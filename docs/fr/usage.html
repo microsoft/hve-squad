@@ -73,7 +73,7 @@ Licensed under the MIT license.
           propose un profil recommandé avant toute création.
         </li>
         <li>
-          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code> ou <code>pack=ai-infra</code>
+          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code> ou <code>pack=cloud-native</code>
           &mdash; ajoute au profil
           les rôles spécialisés, les consignes ciblées ou les deux pour un domaine technologique. Un pack ne remplace jamais le profil, et vous
           pouvez en appliquer plusieurs, séparés par des virgules. Voir <em>Packs</em> ci-dessous.
@@ -1575,6 +1575,7 @@ apm install microsoft/azure-skills/skills/azure-upgrade#65922d293cba61a40d5edf61
           <tr><td><code>azure-functions</code></td><td>developer, deployer, tester, azure-diagnose, modernizer</td><td>Le projet repose sur Azure Functions &mdash; création de projets v4 et de déclencheurs, vérification contrôlée de déploiement Functions, audit d'espace de travail local et de bonnes pratiques, inventaire/santé/diagnostic de Function App, migration vers le worker isolé ou Hosted Skills. Activation explicite ; réutilise <code>developer</code>, <code>deployer</code>, <code>tester</code>, <code>azure-diagnose</code> et <code>modernizer</code> sans ajouter de rôle.</td></tr>
           <tr><td><code>azure-cloud</code></td><td>cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer</td><td>Estimation, optimisation, analyse des dépenses et pics FinOps Azure et garde-fous budgétaires, diagnostics de production inter-services, conformité azqr et Key Vault, inventaire Resource Graph et visualisation Mermaid, posture de fiabilité PaaS et quotas régionaux, Azure Local standard ou multi-baies en préversion, ou migration inter-clouds et mise à niveau de plans/SKU/SDK Azure. Activation explicite ; réutilise <code>cost-manager</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>azure-architect</code> et <code>modernizer</code> sans ajouter de rôle.</td></tr>
           <tr><td><code>ai-infra</code></td><td>architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security</td><td>Zones d'atterrissage IA Azure, passerelle APIM AI Gateway partagée, dimensionnement Day-0 GPU et HPC (GPU <code>ND</code>/<code>NC</code>/<code>GB</code> face au HPC CPU <code>H</code>/<code>HB</code>/<code>HC</code>/<code>HX</code>, AKS GPU et KAITO, CycleCloud et Slurm), réseau InfiniBand/RDMA, stockage Azure Managed Lustre, Azure NetApp Files et Blob, TCO FinOps GPU, ou observabilité et triage d'incidents de plateforme IA (<code>ai-infra-blueprint.md</code>, <code>ai-infra-platform-options.md</code> ; voir la <a href="#ai-infra-setup">configuration de l'infrastructure prête pour l'IA</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>deployer</code>, <code>cost-manager</code>, <code>observability</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code> et <code>security</code> avec la compétence partagée <code>azure-aigateway</code> sans ajouter de rôle.</td></tr>
+          <tr><td><code>cloud-native</code></td><td>architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager</td><td>Parité Day-0/Day-2 entre Azure App Service et Azure Container Apps (ACA), gouvernance Azure API Management d'entreprise hors IA et intégration orientée événements (Service Bus, Event Grid, Event Hubs, Logic Apps Consumption et Standard <code>workflowapp</code>), modernisation et conteneurisation Java/Spring, Node.js/TypeScript et Python, ou golden paths d'ingénierie de plateforme GitHub Actions et migration depuis Azure Deployment Environments (<code>2027-02-22</code>) (<code>cloud-native-blueprint.md</code>, <code>cloud-native-platform-options.md</code> ; voir la <a href="#cloud-native-setup">configuration Cloud Native Apps</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>modernizer</code>, <code>deployer</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>security</code>, <code>supply-chain</code> et <code>vuln-manager</code> sans installation de compétence externe, propose <code>release-engineer</code> à la demande et n'ajoute aucun rôle.</td></tr>
         </tbody>
       </table>
       <p>
@@ -2350,6 +2351,179 @@ git -C apm_modules/.squad-pack-support/azure-skills-968f7bf rev-parse HEAD</code
           </tbody>
         </table>
       </section>
+      <section data-release-change="20261128-cloud-native-pack">
+        <h3 id="cloud-native-setup">Configurer Cloud Native Apps et les API avec l'aide de HVE Squad</h3>
+        <p>
+          Ouvrez votre projet dans l'hôte où HVE Squad est installé et envoyez l'une des demandes
+          ci-dessous. Appliquer <code>cloud-native</code> ajoute le blueprint Cloud Native en quatre
+          piliers (<code>cloud-native-blueprint.md</code>) et les options de plateforme
+          (<code>cloud-native-platform-options.md</code>) couvrant le choix de calcul entre Azure
+          App Service, Azure Container Apps (ACA), AKS et Azure Functions, la gouvernance Azure API
+          Management d'entreprise hors IA et l'intégration orientée événements (Service Bus, Event
+          Grid, Event Hubs et Logic Apps Consumption et Standard <code>workflowapp</code>), la
+          modernisation et conteneurisation polyglotte Java/Spring, Node.js/TypeScript et Python,
+          ainsi que les golden paths d'ingénierie de plateforme GitHub Actions (y compris la
+          migration hors d'Azure Deployment Environments avant son retrait le
+          <code>2027-02-22</code>), avec les rôles spécialistes manquants du catalogue existant.
+          Cette v1 n'enregistre aucune compétence externe ni en préversion
+          (<code>hasPreview: false</code> ; <em>la préversion n'est pas le choix par défaut</em>) et
+          n'installe jamais <code>az</code>, <code>azd</code>, <code>func</code>,
+          <code>docker</code>, <code>az logicapp</code>, de hooks de télémétrie ni de serveurs
+          <code>@azure/mcp</code>.
+        </p>
+        <pre><code>/squad request="Set up the Cloud Native Apps pack. Confirm it registers zero external or preview skills and explain how it composes with sibling Azure packs." profile=azure pack=cloud-native
+/squad request="Compare Azure App Service, Container Apps, AKS, and Functions, and design enterprise APIM, Service Bus, Event Grid, Event Hubs, and Logic Apps Standard integration with verified AVM LLD mappings." profile=azure pack=cloud-native
+/squad request="Assess and containerize our Java Spring Boot, Node.js TypeScript, and Python services for Azure Container Apps with non-root multi-stage Dockerfiles, health probes, and graceful shutdown." profile=modernization pack=cloud-native
+/squad request="Migrate Azure Deployment Environments templates to AVM Bicep and a gated GitHub Actions OIDC digest-promotion workflow before the 2027-02-22 retirement." profile=azure pack=cloud-native,azure-cloud</code></pre>
+        <ol>
+          <li>
+            <strong>Démarrez sans installation de compétence externe et composez les packs frères délibérément.</strong>
+            Comme <code>cloud-native</code> n'enregistre aucune compétence externe en v1,
+            <code>Get-SquadPackResourceInventory</code> renvoie un inventaire vide et
+            <code>Install-SquadPackResources.ps1</code> avec <code>-Pack cloud-native</code> se
+            termine avec <code>PASS</code> sans invite d'installation, tout en conservant
+            <code>azure-pricing</code> et <code>azure-scaffold</code> intégrés ainsi que
+            <code>azure-deployment-preflight</code> à activation explicite. Activer
+            <code>cloud-native</code> seul ne sélectionne ni ne propose
+            <code>azure-aigateway</code> (qui reste réservé à <code>foundry</code> et
+            <code>ai-infra</code>) et ne duplique pas les flux GenAI, RAG ou d'évaluation d'agents
+            de <code>foundry</code>. Composez <code>azure-cloud</code> pour les compétences FinOps,
+            diagnostics, fiabilité, quotas et migration de SDK ou de plans
+            (<code>cost-estimation</code>, <code>cost-optimization</code>,
+            <code>cost-analysis</code>, <code>cost-governance</code>,
+            <code>azure-diagnostics</code>, <code>azure-reliability</code>,
+            <code>azure-quotas</code>, <code>azure-cloud-migrate</code>,
+            <code>azure-upgrade</code>), <code>aks</code> pour les compétences de cluster et de
+            déploiement Kubernetes (<code>azure-kubernetes</code>,
+            <code>azure-kubernetes-app-deploy</code>,
+            <code>azure-kubernetes-automatic-readiness</code>, <code>aks-troubleshooting</code>,
+            <code>aks-cost-optimization</code>), <code>azure-functions</code> pour les déclencheurs
+            serverless, <code>dotnet</code> pour les mises à niveau .NET, et <code>foundry</code> ou
+            <code>ai-infra</code> lorsque votre passerelle nécessite aussi des politiques IA de
+            limitation de jetons ou de cache sémantique. La visibilité par l'hôte ne vaut pas
+            sélection : toute compétence <code>declined</code> dans <code>decisions.md</code> reste
+            indisponible pour la squad sans nouveau consentement explicite.
+          </li>
+          <li>
+            <strong>Concevez App Service, Container Apps, APIM, la messagerie et la modernisation polyglotte sur preuves vérifiées.</strong>
+            <code>azure-architect</code> et <code>architect</code> comparent Azure App Service
+            (emplacements de déploiement <code>Standard</code>, <code>Premium</code> et
+            <code>Isolated</code>, intégration VNet régionale, Private Endpoints) à Azure Container
+            Apps (environnements à profils de charge face au mode Consumption seul, VIP et ingress
+            interne ou externe, règles KEDA avec <code>minReplicas &gt;= 1</code> sur les chemins
+            sensibles à la latence ou sans déclencheur de réveil, sidecars Dapr et révisions
+            immuables), AKS et Azure Functions, et associent les huit familles de ressources aux
+            <a href="https://aka.ms/avm">Azure Verified Modules</a>. Pour les API et la messagerie,
+            la conception couvre le cycle de vie OpenAPI, versions et révisions APIM, injection VNet
+            Classic Developer/Premium face à l'injection VNet Premium v2 et à l'intégration VNet
+            sortante Standard v2/Premium v2 avec Private Link entrant, Service Bus (FIFO
+            <code>requiresSession: true</code>, peek-lock, DLQ), Event Grid, Event Hubs et Logic
+            Apps Consumption face à Standard (<code>workflowapp</code> sur
+            <code>WS1</code>&ndash;<code>WS3</code>). <code>modernizer</code> rédige un plan phasé
+            de modernisation et de conteneurisation en lecture seule sous
+            <code>.copilot-tracking/plans/</code> et transmet les phases approuvées à
+            <code>developer</code> sous <code>.copilot-tracking/changes/</code> pour Java/Spring
+            (matrice JDK/Maven/Gradle, migration <code>jakarta.*</code>, sondes Actuator, JAR en
+            couches ou builds JRE multi-étapes), Node.js/TypeScript (LTS pris en charge, intégrité
+            du lockfile, builds multi-étapes non-root <code>USER node</code> sans image obsolète
+            <code>node:14-alpine</code>) et Python (<code>pyproject.toml</code>, liaison
+            <code>gunicorn</code>/<code>uvicorn</code>, Oryx sur App Service Linux face aux
+            conteneurs non-root personnalisés et migrations de base de données séparées). Lorsqu'il
+            est fourni par le profil ou un pack frère (ou proposé à la demande),
+            <code>cost-manager</code> modélise les compromis indicatifs WAF Cost Optimization
+            (<code>CO:02</code>, <code>CO:04</code>, <code>CO:05</code>, <code>CO:06</code>) sans
+            figer de tarifs ni de tables de SKU.
+          </li>
+          <li>
+            <strong>Gardez le workflow GitHub OIDC réutilisable inerte jusqu'au scaffolding et migrez hors d'ADE avant le 2027-02-22.</strong>
+            Les exécutions de conseil / PSA suivent l'intégralité du pipeline à jalons
+            (<code>Research -&gt; Plan -&gt; Council -&gt; Implement -&gt; Review</code>) avec les
+            responsables d'analyse et de planification en lecture seule et consignent les jalons
+            <code>developer</code>, <code>iac-author</code>, <code>deployer</code> et
+            <code>asbuilt-author</code> comme <code>Not applicable (advisory scope)</code>. Lorsque
+            vous retenez la piste d'implémentation, <code>iac-author</code> rédige du Bicep ou
+            Terraform AVM-first sous <code>infra/{track}/{project}</code> et copie le modèle de
+            référence inerte
+            <code>.github/skills/azure-scaffold/reusable-cloud-native-cicd.workflow.yml</code>
+            vers <code>.github/workflows/reusable-cloud-native-cicd.yml</code> avec substitution des
+            jetons <code>&lt;PLACEHOLDER&gt;</code> uniquement après votre confirmation ; le modèle
+            reste inerte tant qu'il n'est pas généré dans votre dépôt. Il compile une seule fois sur
+            <code>dev</code> (<code>inputs.image_digest == ''</code>), émet les attestations de
+            provenance et de SBOM, puis promeut le condensat immuable
+            <code>image@sha256:&lt;digest&gt;</code> à travers les environnements GitHub Deployment
+            Environments protégés <code>dev</code>, <code>staging</code> et <code>prod</code> avec
+            des identités OIDC Microsoft Entra distinctes par environnement (sans jamais utiliser
+            <code>secrets: inherit</code> implicite ni <code>pull_request_target</code> sur des
+            références non fiables) et une porte OpenVEX à échec fermé où <code>supply-chain</code>
+            et <code>vuln-manager</code> remettent les brouillons
+            <code>.copilot-tracking/security/vex/</code> à un signataire humain avant toute
+            promotion vers <code>staging</code> ou <code>prod</code>. Comme Azure Deployment
+            Environments (ADE) est retiré le <code>2027-02-22</code>, tout nouveau déploiement ADE
+            est interdit : suivez le playbook en quatre étapes de
+            <code>cloud-native-blueprint.md</code> pour inventorier
+            <code>Microsoft.DevCenter/devcenters</code> et les catalogues
+            <code>environment.yaml</code>, extraire les modèles en IaC AVM sous
+            <code>infra/{track}/{project}</code>, câbler les workflows GitHub OIDC par environnement
+            et le nettoyage TTL, puis vérifier la parité par essai à blanc via
+            <code>deployer</code> avant de décommissionner ADE d'ici le <code>2027-02-22</code>.
+          </li>
+          <li>
+            <strong>Respectez les limites zéro confiance, lecture seule, ciblage explicite et Impactful-Action Gate.</strong>
+            Les conceptions imposent par défaut <code>httpsOnly: true</code>,
+            <code>minTlsVersion: '1.2'</code>, <code>ftpsState: 'Disabled'</code>,
+            <code>disableLocalAuth: true</code> sur Service Bus, Event Grid et Event Hubs,
+            <code>allowSharedKeyAccess: false</code> sur le stockage associé lorsqu'il est pris en
+            charge, des Private Endpoints et DNS privés avec
+            <code>publicNetworkAccess: Disabled</code>, la validation JWT Microsoft Entra
+            (<code>validate-jwt</code> / <code>validate-azure-ad-token</code>) sur APIM plutôt que
+            des clés d'abonnement isolées (sans jamais exécuter
+            <code>az apim subscription keys list</code> ni émettre de secrets statiques
+            <code>Ocp-Apim-Subscription-Key</code>), ainsi qu'une séparation stricte entre Managed
+            Identity d'exécution, AKS Workload Identity et GitHub OIDC. Les frontières des
+            spécialistes en lecture seule sont appliquées par instruction tant que
+            <code>#290</code> n'est pas livré, et les vérifications CLI/MCP en lecture seule
+            autorisées doivent passer explicitement <code>--subscription</code> et
+            <code>--tenant</code> (<code>#298</code>), échouer en mode fermé en cas d'ambiguïté et
+            expurger les identifiants au profit d'ID factices
+            (<code>00000000-0000-0000-0000-000000000000</code>, <code>&lt;subscription-id&gt;</code>,
+            <code>&lt;tenant-id&gt;</code>). Les approbations GitHub Environment du consommateur ne
+            remplacent jamais l'Impactful-Action Gate de la squad : les déploiements actifs, bascules
+            de trafic ACA (<code>az containerapp ingress traffic set</code>), échanges
+            d'emplacements App Service (<code>az webapp deployment slot swap</code>), rejeux ou
+            purges DLQ en direct, <code>gh workflow run</code>, <code>git push</code> et
+            <code>gh pr merge</code> attendent toujours une approbation humaine explicite, tandis
+            que les domaines d'entreprise <code>networking</code> et <code>identity</code> sont
+            escaladés au responsable désigné.
+          </li>
+        </ol>
+        <h4>Installation facultative de release-engineer pour les workflows GitHub Actions sur mesure</h4>
+        <p>
+          <code>release-engineer</code> (<code>GitHub Actions Expert</code>) reste un agent Primary
+          externe à activation explicite proposé à la demande plutôt qu'initialisé dans la colonne
+          <code>cloud-native</code> <code>Adds</code>, afin que l'initialisation de
+          <code>cloud-native</code> et les exécutions <code>pack-lifecycle</code> aboutissent même
+          lorsque l'agent externe n'est pas installé. Tandis que <code>iac-author</code> copie
+          <code>reusable-cloud-native-cicd.workflow.yml</code> tel quel avec substitution des jetons
+          <code>&lt;PLACEHOLDER&gt;</code>, la rédaction de workflows sur mesure, la
+          personnalisation du script de porte OpenVEX ou le durcissement de pipeline sont escaladés
+          vers <code>release-engineer</code>. Vérifiez que Git et APM sont disponibles (voir le
+          <a href="getting-started.html">guide de démarrage</a> et la
+          <a href="https://learn.microsoft.com/azure/container-apps/">documentation Azure Container Apps</a>)
+          et exécutez les commandes épinglées ci-dessous lorsque vous souhaitez rédiger et durcir
+          des pipelines personnalisés.
+        </p>
+        <pre><code>apm install github/awesome-copilot/agents/github-actions-expert.agent.md#dc0083dbe22133bfa7ce3500dee85e187e0cd47a --target copilot
+apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe22133bfa7ce3500dee85e187e0cd47a --target copilot</code></pre>
+        <h4>Si la configuration s'arrête</h4>
+        <table>
+          <thead><tr><th>Ce que vous voyez</th><th>Que faire</th></tr></thead>
+          <tbody>
+            <tr><td>La rédaction d'un workflow GitHub Actions sur mesure ou la personnalisation du script OpenVEX demande <code>release-engineer</code></td><td>Installez l'agent épinglé <code>github-actions-expert.agent.md</code> ci-dessus (ou maintenez <code>iac-author</code> sur la substitution <code>reusable-cloud-native-cicd.workflow.yml</code> <code>&lt;PLACEHOLDER&gt;</code> telle quelle), rechargez l'hôte et relancez l'étape.</td></tr>
+            <tr><td>Un guide de modernisation ou de messagerie demande <code>assessment</code>, <code>create-modernization-plan</code>, <code>modernize-java</code>, <code>python-appservice-deploy</code>, <code>azure-messaging</code> ou <code>azure-logic-apps-standard-cli</code></td><td>Maintenez <code>modernizer</code>, <code>developer</code>, <code>azure-architect</code> et <code>deployer</code> sur <code>cloud-native-blueprint.md</code> et la livraison AVM/OIDC contrôlée plutôt que d'installer des compétences bloquées à hooks de télémétrie, couplées à <code>@azure/mcp</code> ou liées à une CLI en préversion.</td></tr>
+            <tr><td>La charge de travail nécessite des politiques APIM AI Gateway (<code>azure-aigateway</code>) ou un échange d'emplacement / bascule de trafic ACA en direct</td><td>Composez <code>foundry</code> ou <code>ai-infra</code> aux côtés de <code>cloud-native</code> pour <code>azure-aigateway</code>, et maintenez les échanges d'emplacements, bascules de trafic ACA et rejeux DLQ derrière <code>deployer</code> et l'Impactful-Action Gate humain.</td></tr>
+          </tbody>
+        </table>
+      </section>
       <section data-release-change="20261115-foundry-and-fabric-pack-parity">
         <h3 id="foundry-setup">Configurer Microsoft Foundry avec l'aide de HVE Squad</h3>
         <p>
@@ -2680,6 +2854,7 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
           <tr><td>Exploiter et dimensionner un cluster AKS</td><td><code>profile=operations pack=aks</code></td></tr>
           <tr><td>Développer et diagnostiquer une application Azure Functions</td><td><code>profile=azure pack=azure-functions</code></td></tr>
           <tr><td>Concevoir une zone d'atterrissage IA Azure, un parc GPU/HPC et une passerelle APIM AI Gateway partagée</td><td><code>profile=azure pack=ai-infra</code></td></tr>
+          <tr><td>Moderniser et exploiter Container Apps, App Service, APIM et des API orientées événements</td><td><code>profile=azure pack=cloud-native</code></td></tr>
           <tr><td>Astreinte pour une charge de travail AWS en service</td><td><code>profile=operations pack=aws</code></td></tr>
           <tr><td>Agent M365 Copilot traitant des données personnelles</td><td><code>profile=security pack=m365-copilot</code></td></tr>
           <tr><td>Solution Power Platform dont l'interface est un agent M365 Copilot</td><td><code>profile=default pack=power-platform,m365-copilot</code></td></tr>

@@ -262,6 +262,16 @@ test('predefined init, intake document upload, pack preview guardrails, and coun
                 (pack) => pack.id === 'ai-infra',
             ),
         );
+        const cloudNativeCard = PACK_CARDS.find((pack) => pack.id === 'cloud-native');
+        assert.ok(cloudNativeCard, 'PACK_CARDS must include cloud-native');
+        assert.equal(cloudNativeCard.title, 'Cloud Native Apps & APIs (ACA, App Service & Integration)');
+        assert.equal(cloudNativeCard.hasPreview, false);
+        assert.equal(cloudNativeCard.previewNote, '');
+        assert.ok(
+            detectSuggestedPacks('Modernize a Spring Boot service on Azure Container Apps with API Management, Service Bus, and KEDA').some(
+                (pack) => pack.id === 'cloud-native',
+            ),
+        );
 
         const launch = composeStudioLaunch({
             goalId: 'docs-report',

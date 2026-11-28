@@ -40,6 +40,8 @@ When the resolved root's `team.md` `Packs:` line includes `azure-cloud`, read `r
 
 When `team.md` `Packs:` includes `ai-infra`, read `references/ai-infra-blueprint.md` and `references/ai-infra-platform-options.md` only while this pack is active (`azure-cloud`/`aks` skills when active, decision is not `declined`; missing support files is not ready). Model full TCO (GPU/RDMA/Lustre/ANF/egress/APIM, PTU vs VM RI/SP/Spot, CO:04/CO:06 idle-GPU) with no static rates, `indicative` labels, separate currencies, `confirm` tier, and Step 5 separation. Do not write squad state.
 
+When `team.md` `Packs:` includes `cloud-native`, read `references/cloud-native-blueprint.md` and `references/cloud-native-platform-options.md` only while this pack is active (zero skills; `cost-*`/`aks-cost-optimization` stay exclusive to `azure-cloud`/`aks`). Model `CO:02`/`CO:04`/`CO:05`/`CO:06` compute, APIM, messaging, and scale-to-zero via `azure-pricing`/`Squad Researcher` with no static rates, `indicative` labels, separate currencies, and `confirm` tier. Do not write squad state.
+
 ## Inputs
 
 * Workload scope: a brief description of the proposed solution and its target environment (dev, test, or prod).

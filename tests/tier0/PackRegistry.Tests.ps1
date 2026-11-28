@@ -1649,3 +1649,220 @@ Describe 'AI-Ready Infrastructure and AI Landing Zones official pack' -Tag 'Unit
         }
     }
 }
+
+Describe 'Cloud Native Apps official pack' -Tag 'Unit' {
+    It 'reuses existing roles, registers zero external skills in v1 while preserving foundry/ai-infra shared azure-aigateway, and blocklists failing candidates with 40-char SHAs (SRC-28, PRF-31)' {
+        function Get-RoleSet {
+            param([string]$Body, [string]$Header, [string]$Name)
+            $rows = @(Get-MarkdownTableRows -Body $Body -HeaderCell $Header)
+            $row = @($rows | Where-Object { $_[1].Trim().Trim('`') -eq $Name })
+            $row | Should -HaveCount 1
+            @($row[0][2] -split ',' | ForEach-Object { $_.Trim().Trim('`') } | Where-Object { $_ } | Sort-Object -Unique)
+        }
+
+        $rosterPackRow = @(Get-MarkdownTableRows -Body $script:RosterBody -HeaderCell 'Pack' |
+                Where-Object { $_[1].Trim().Trim('`') -eq 'cloud-native' })
+        $rosterPackRow | Should -HaveCount 1
+        ($rosterPackRow[0][3].Trim() -replace '`', '') |
+            Should -BeExactly 'cloud-native-blueprint.md; cloud-native-platform-options.md'
+        $rosterPackRow[0][4].Trim() |
+            Should -BeExactly 'App Service/ACA, APIM/messaging, polyglot modernization, or GitHub IDP'
+        $rosterPackRow[0][5].Trim() |
+            Should -BeExactly 'Opt-in. No new role'
+
+        $adds = Get-RoleSet -Body $script:RosterBody -Header 'Pack' -Name 'cloud-native'
+        $mirror = Get-RoleSet -Body $script:ProfilesBody -Header 'Pack' -Name 'cloud-native'
+        ($mirror -join ',') | Should -BeExactly ($adds -join ',')
+        ($adds -join ',') | Should -BeExactly 'architect,asbuilt-author,azure-architect,azure-diagnose,deployer,iac-author,modernizer,security,supply-chain,vuln-manager'
+
+        $profileRows = @(Get-MarkdownTableRows -Body $script:RosterBody -HeaderCell 'Profile')
+        $profileRows | Should -HaveCount 11
+        $full = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'full'
+        $azure = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'azure'
+        $modernization = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'modernization'
+        $architecture = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'architecture'
+        $operations = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'operations'
+        $compliance = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'compliance'
+        $default = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'default'
+        @($adds | Where-Object { $_ -notin $full }) | Should -BeNullOrEmpty
+        (@($adds | Where-Object { $_ -notin $azure } | Sort-Object) -join ',') |
+            Should -BeExactly 'supply-chain,vuln-manager'
+        (@($adds | Where-Object { $_ -notin $modernization } | Sort-Object) -join ',') |
+            Should -BeExactly 'azure-diagnose,deployer,security,supply-chain,vuln-manager'
+        (@($adds | Where-Object { $_ -notin $architecture } | Sort-Object) -join ',') |
+            Should -BeExactly 'asbuilt-author,azure-diagnose,deployer,iac-author,modernizer,security,supply-chain,vuln-manager'
+        (@($adds | Where-Object { $_ -notin $operations } | Sort-Object) -join ',') |
+            Should -BeExactly 'architect,azure-architect,modernizer,security,supply-chain,vuln-manager'
+        $complianceAdded = @($adds | Where-Object { $_ -notin $compliance } | Sort-Object)
+        $complianceAdded | Should -HaveCount 7
+        ($complianceAdded -join ',') |
+            Should -BeExactly 'architect,asbuilt-author,azure-architect,azure-diagnose,deployer,iac-author,modernizer'
+        (@($adds | Where-Object { $_ -notin $default } | Sort-Object) -join ',') |
+            Should -BeExactly ($adds -join ',')
+
+        $rows = @(Get-MarkdownTableRows `
+                -Body (Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Registered External Cast') `
+                -HeaderCell 'Role')
+        $packSkillRows = @(Get-MarkdownTableRows `
+                -Body (Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Registered Pack Skills') `
+                -HeaderCell 'Pack')
+        @($packSkillRows | Where-Object { $_[1].Trim().Trim('`') -eq 'cloud-native' }) | Should -BeNullOrEmpty
+        @(Get-MarkdownTableRows -Body $script:ProfilesBody -HeaderCell 'Resource pack' |
+                Where-Object { $_[1].Trim().Trim('`') -eq 'cloud-native' }) | Should -BeNullOrEmpty
+
+        $gatewayPacks = @(
+            $packSkillRows |
+                Where-Object { $_[2].Trim().Trim('`') -eq 'azure-aigateway' } |
+                ForEach-Object { $_[1].Trim().Trim('`') } |
+                Sort-Object
+        )
+        ($gatewayPacks -join ',') | Should -BeExactly 'ai-infra,foundry'
+
+        $blocklist = Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'External Cast Blocklist'
+        $blocklistRows = @(Get-MarkdownTableRows -Body $blocklist -HeaderCell 'Resource')
+        $blocklistResources = @($blocklistRows | ForEach-Object { $_[1] }) -join ' '
+        foreach ($blocked in @(
+                'assessment', 'create-modernization-plan', 'modernize-java',
+                'python-appservice-deploy', 'azure-messaging', 'azure-logic-apps-standard-cli',
+                'java-upgrade', 'spring-boot-4-migration', 'javascript-typescript-jest',
+                'python-pypi-package-builder')) {
+            $blocklistResources | Should -Match ('`' + [regex]::Escape($blocked) + '`')
+        }
+        $cnBlocklistRows = @($blocklistRows | Where-Object { $_[4].Trim() -eq '2026-11-28' })
+        $cnBlocklistRows | Should -HaveCount 5
+        foreach ($row in $cnBlocklistRows) {
+            $row[3] | Should -Match '@[a-f0-9]{40}\b'
+        }
+        foreach ($sha in @(
+                'a9c9469d86e9dc078018e8fb391abc7744088078',
+                'b02350dad12888d3064c07c58fd1cc407e0c7b6f',
+                '7847020998043c6231929b364c35393b7cdab270',
+                '93fc8b9ee3ef56b9b5e7261e6ce92d314cb2c1cf')) {
+            $blocklist | Should -Match $sha
+        }
+        $blocklist | Should -Not -Match '407e0b6f'
+
+        foreach ($preserved in @(
+                'azure-deployment-preflight', 'azure-pricing', 'azure-diagnostics',
+                'azure-cloud-migrate', 'azure-upgrade', 'github-actions-expert')) {
+            @($rows | Where-Object { $_[3].Trim().Trim('`') -eq $preserved }) | Should -Not -BeNullOrEmpty
+            $blocklistResources | Should -Not -Match ('`' + [regex]::Escape($preserved) + '`')
+        }
+        @($rows | Where-Object { $_[3].Trim().Trim('`') -eq 'azure-compute' }) | Should -BeNullOrEmpty
+        $blocklistResources | Should -Not -Match '`azure-compute`'
+
+        $deferred = Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Deferred official candidates'
+        $deferred | Should -Match '`docker-build-strategies`'
+        $deferred | Should -Match 'docker/skills@19943770ff36bcc38582d7df221e9c3679072705'
+        $blocklistResources | Should -Not -Match '`docker-build-strategies`'
+    }
+
+    It 'enforces blueprint guard tokens, inert reusable workflow SDL pins, charter reach guards, and zero static price patterns (SRC-29)' {
+        $blueprintPath = Join-Path $script:ReferenceRoot 'cloud-native-blueprint.md'
+        $optionsPath = Join-Path $script:ReferenceRoot 'cloud-native-platform-options.md'
+        $blueprint = Get-Content -LiteralPath $blueprintPath -Raw
+        $options = Get-Content -LiteralPath $optionsPath -Raw
+
+        $blueprint | Should -Match 'Use this reference to frame decisions, not to answer volatile product questions from memory'
+        $blueprint | Should -Match 'Host visibility is not selection'
+        $blueprint | Should -Match 'declined resource stays unavailable'
+        $blueprint | Should -Match 'Preview is not the default'
+        $blueprint | Should -Match 'hasPreview: false'
+        $blueprint | Should -Match 'Not applicable \(advisory scope\)'
+        $blueprint | Should -Match 'infra/\{track\}/\{project\}'
+        $blueprint | Should -Match '`networking` and `identity` remain \*\*unselectable\*\*'
+        $blueprint | Should -Match '2027-02-22'
+        $blueprint | Should -Match 'instruction-enforced'
+        $blueprint | Should -Match '#290'
+        $blueprint | Should -Match 'Impactful-Action Gate'
+        $blueprint | Should -Match 'Consumer GitHub Environment approvals do not substitute for the Squad Impactful-Action Gate'
+        $blueprint | Should -Match 'httpsOnly: true'
+        $blueprint | Should -Match "minTlsVersion: '1\.2'"
+        $blueprint | Should -Match "ftpsState: 'Disabled'"
+        $blueprint | Should -Match 'disableLocalAuth: true'
+        $blueprint | Should -Match 'publicNetworkAccess: Disabled'
+        $blueprint | Should -Match 'allowSharedKeyAccess: false'
+        $blueprint | Should -Match 'validate-jwt'
+        $blueprint | Should -Match 'authentication-managed-identity'
+        $blueprint | Should -Match 'az apim subscription keys list'
+        $blueprint | Should -Match 'Ocp-Apim-Subscription-Key'
+        $blueprint | Should -Match 'node:14-alpine'
+        $blueprint | Should -Match 'job_workflow_ref'
+        $blueprint | Should -Match 'include_claim_keys'
+        $blueprint | Should -Match 'under_investigation'
+        $blueprint | Should -Match 'author of record'
+        $blueprint | Should -Not -Match 'secrets:\s*inherit'
+
+        foreach ($avm in @(
+                'avm/res/app/managed-environment', 'avm/res/app/container-app', 'avm/res/app/job',
+                'avm/res/web/serverfarm', 'avm/res/web/site', 'avm/res/api-management/service',
+                'avm/res/service-bus/namespace', 'avm/res/event-grid/topic',
+                'avm/res/event-hub/namespace', 'avm/res/logic/workflow')) {
+            $blueprint | Should -Match ([regex]::Escape($avm))
+        }
+
+        $options | Should -Match 'Host visibility is not selection'
+        $options | Should -Match 'declined resource stays unavailable'
+        $options | Should -Match 'Preview is not the default'
+        $options | Should -Match 'hasPreview: false'
+        $options | Should -Match 'b02350dad12888d3064c07c58fd1cc407e0c7b6f'
+        $options | Should -Not -Match '407e0b6f'
+        $options | Should -Match 'https://microsoft\.github\.io/hve-squad/usage\.html#cloud-native-setup'
+        $options | Should -Not -Match 'secrets:\s*inherit'
+
+        $workflowPath = Join-Path $SourceRoot 'squad-src/.github/skills/azure-scaffold/reusable-cloud-native-cicd.workflow.yml'
+        Test-Path -LiteralPath $workflowPath -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $SourceRoot '.github/workflows/reusable-cloud-native-cicd.yml') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $SourceRoot '.github/workflows/reusable-cloud-native-cicd.workflow.yml') | Should -BeFalse
+        $workflow = Get-Content -LiteralPath $workflowPath -Raw
+        $workflow | Should -Match '(?m)^permissions:\s*\{\}'
+        $workflow | Should -Match "(?m)^\s*if:\s*inputs\.image_digest\s*==\s*''"
+        $workflow | Should -Not -Match 'secrets:\s*inherit'
+        $usesLines = @([regex]::Matches($workflow, '(?m)^\s*-?\s*uses:\s*(?<Ref>\S+.*)$') | ForEach-Object { $_.Groups['Ref'].Value.Trim() })
+        $usesLines | Should -HaveCount 7
+        foreach ($ref in $usesLines) {
+            $ref | Should -Match '^[^@\s]+@[0-9a-f]{40}\s+#\s*v\d+\.\d+\.\d+\b'
+        }
+
+        $script:ProfilesBody | Should -Match '(?s)For `cloud-native`, read \[cloud-native-platform-options\.md\].*?before asking to install resources'
+        $script:RoutingBody | Should -Match 'cloud-native'
+        $script:RoutingBody | Should -Match 'zero registered skills in v1'
+        $script:CoordinatorInitBody | Should -Match 'cloud-native'
+
+        $studioCatalog = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/catalog.mjs') -Raw
+        $studioCatalog | Should -Match "id:\s*'cloud-native'"
+        $studioCatalog | Should -Match ([regex]::Escape("title: 'Cloud Native Apps & APIs (ACA, App Service & Integration)'"))
+        $studioCatalog | Should -Match '(?s)id:\s*''cloud-native''.*?hasPreview:\s*false'
+
+        $charterNames = @(
+            'squad-asbuilt-author', 'squad-azure-architect', 'squad-azure-diagnose',
+            'squad-cost-manager', 'squad-deployer', 'squad-iac-author',
+            'squad-implementor', 'squad-modernization-planner', 'squad-vulnerability-manager'
+        )
+        $staticPricePattern = '\$\d|\b(?:USD|EUR|GBP)\s*\d|\d+\.\d+\s*/\s*(?:hr|hour|month|mo|gpu|vcpu)\b'
+        $blueprint | Should -Not -Match $staticPricePattern
+        $options | Should -Not -Match $staticPricePattern
+
+        foreach ($name in $charterNames) {
+            $charter = Get-Content -LiteralPath (Join-Path $SourceRoot "squad-src/.github/agents/squad/$name.agent.md") -Raw
+            $charter | Should -Match 'references/cloud-native-blueprint\.md'
+            $charter | Should -Match 'references/cloud-native-platform-options\.md'
+            $charter | Should -Match 'only while this pack is active'
+            $charter | Should -Match 'Do not write squad state'
+            $charter | Should -Not -Match $staticPricePattern
+        }
+
+        $iacCharter = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/agents/squad/squad-iac-author.agent.md') -Raw
+        $iacCharter | Should -Match 'reusable-cloud-native-cicd\.workflow\.yml'
+        $iacCharter | Should -Match 'release-engineer'
+
+        foreach ($docs in @($script:EnglishDocs, $script:FrenchDocs)) {
+            $docs | Should -Match '<td(?:\s+[^>]*)?><code>cloud-native</code></td>'
+            $docs | Should -Match 'data-release-change="20261128-cloud-native-pack"'
+            $docs | Should -Match 'id="cloud-native-setup"'
+            foreach ($pre in @([regex]::Matches($docs, '(?s)<pre><code>(?<Code>.*?)</code></pre>') | ForEach-Object { $_.Groups['Code'].Value })) {
+                $pre | Should -Not -Match 'secrets:\s*inherit'
+            }
+        }
+    }
+}

@@ -780,6 +780,45 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         Get-FixtureHash -Root $repo | Should -BeExactly $before
     }
 
+    It 'resolves cloud-native with zero pack resources, rejects stray resourceDecisions, composes with azure-cloud, and passes Install-SquadPackResources with zero installs (SRC-28, SRC-29)' {
+        $repo = New-FixtureRepo
+        $data = Get-SquadInitData -RepoRoot $repo
+
+        $cnOnly = @(Get-SquadPackResourceInventory -InitData $data -Pack @('cloud-native') -RepoRoot $repo)
+        $cnOnly | Should -BeNullOrEmpty
+
+        $resolvedEmpty = Assert-SquadPackResourceDecisions -InitData $data -Pack @('cloud-native') -RepoRoot $repo -Decisions @{}
+        $resolvedEmpty.Count | Should -Be 0
+
+        {
+            Assert-SquadPackResourceDecisions -InitData $data -Pack @('cloud-native') -RepoRoot $repo `
+                -Decisions @{ 'azure-aigateway' = 'declined' }
+        } | Should -Throw '*resourceDecisions names resources that no selected pack owns*'
+
+        $composed = @(Get-SquadPackResourceInventory -InitData $data -Pack @('cloud-native', 'azure-cloud') -RepoRoot $repo)
+        $composed | Should -HaveCount 14
+        @($composed | Where-Object { 'cloud-native' -in $_.packs }) | Should -BeNullOrEmpty
+
+        $withCn = Invoke-Local -Name 'Get-SquadInitContext.ps1' -Repo $repo -Arguments @('-RepoRoot', $repo, '-Pack', 'cloud-native')
+        $withCn.ExitCode | Should -Be 0 -Because $withCn.Output
+        $cnContext = $withCn.Output | ConvertFrom-Json
+        @($cnContext.packResources) | Should -BeNullOrEmpty
+        (@($cnContext.members | ForEach-Object role | Sort-Object) -join ',') |
+            Should -BeExactly 'architect,asbuilt-author,azure-architect,azure-diagnose,deployer,iac-author,modernizer,security,supply-chain,vuln-manager'
+
+        $before = Get-FixtureHash -Root $repo
+        $installed = Invoke-Local -Name 'Install-SquadPackResources.ps1' -Repo $repo -Arguments @(
+            '-RepoRoot', $repo, '-Pack', 'cloud-native', '-Confirmed'
+        )
+        $installed.ExitCode | Should -Be 0 -Because $installed.Output
+        $receipt = (@($installed.Output -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]) | ConvertFrom-Json
+        $receipt.status | Should -BeExactly 'PASS'
+        @($receipt.resources) | Should -BeNullOrEmpty
+        $receipt.restartRequired | Should -BeFalse
+        $receipt.prerequisitesInstalled | Should -BeFalse
+        Get-FixtureHash -Root $repo | Should -BeExactly $before
+    }
+
     It 'requires pack resource dispositions and persists the accepted Foundry activation' {
         $repo = New-FixtureRepo
         $data = Get-SquadInitData -RepoRoot $repo

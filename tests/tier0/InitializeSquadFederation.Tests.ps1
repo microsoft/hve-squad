@@ -323,6 +323,32 @@ Describe 'Confirmed federation Init planning' {
         $aiPayload.members[0].initPayload.packResources.Count | Should -Be 1
         $aiPayload.members[0].initPayload.packResources['azure-aigateway'] | Should -BeExactly 'declined'
         Get-TreeHash -Root $root | Should -BeExactly $before
+
+        foreach ($agent in @(
+                'Squad Modernization Planner', 'SSSC Planner', 'Squad Vulnerability Manager')) {
+            $file = ($agent.ToLowerInvariant() -replace '[^a-z0-9]+', '-') + '.agent.md'
+            [IO.File]::WriteAllText(
+                (Join-Path -Path $repo -ChildPath ".github/agents/$file"),
+                "---`nname: $agent`nuser-invocable: false`n---`n`nFixture agent.`n",
+                [Text.UTF8Encoding]::new($false)
+            )
+        }
+        $cnChoices = Get-ExpansionChoice -Name 'platform' -Pattern 'reusable workflows, avm landing zone, oidc'
+        $cnMember = $cnChoices.subSquads[0]
+        $cnMember.profile = 'custom'
+        $cnMember.roles = @('researcher', 'lead', 'developer', 'tester', 'scribe')
+        $cnMember.packs = @('cloud-native')
+        $cnChoicesPath = Join-Path -Path $repo -ChildPath 'cloud-native-expansion.json'
+        $cnPayloadPath = Join-Path -Path $repo -ChildPath 'cloud-native-expansion-payload.json'
+        Write-Json -Path $cnChoicesPath -Value $cnChoices
+        $cnPrepared = Invoke-Local -Script $script:Plan -Repo $repo -Arguments @(
+            '-RepoRoot', $repo, '-ChoicesPath', $cnChoicesPath, '-PayloadPath', $cnPayloadPath
+        )
+        $cnPrepared.ExitCode | Should -Be 0 -Because $cnPrepared.Output
+        $cnPayload = Get-Content -LiteralPath $cnPayloadPath -Raw | ConvertFrom-Json -AsHashtable
+        @($cnPayload.members[0].initPayload.packs) | Should -Be @('cloud-native')
+        $cnPayload.members[0].initPayload.ContainsKey('packResources') | Should -BeFalse
+        Get-TreeHash -Root $root | Should -BeExactly $before
     }
 
     It 'refuses expansion name, route, and history collisions before writing state' {

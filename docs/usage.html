@@ -73,7 +73,7 @@ Licensed under the MIT license.
           proposes a recommended profile before creating anything.
         </li>
         <li>
-          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, or <code>pack=ai-infra</code>
+          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code>, or <code>pack=cloud-native</code>
           &mdash; adds a technology
           vertical's specialist roles, scoped guidance, or both on top of the profile. A pack never replaces the profile, and you
           can apply more than one (comma-separated). See <em>Packs</em> below.
@@ -1579,6 +1579,7 @@ apm install microsoft/azure-skills/skills/azure-upgrade#65922d293cba61a40d5edf61
           <tr><td><code>azure-functions</code></td><td>developer, deployer, tester, azure-diagnose, modernizer</td><td>The project is built on Azure Functions &mdash; v4 project and trigger scaffolding, gated Functions deployment verification, local workspace and best-practices review, Function App inventory/health/diagnostics, isolated-worker migration, or Hosted Skills. Opt-in; reuses <code>developer</code>, <code>deployer</code>, <code>tester</code>, <code>azure-diagnose</code>, and <code>modernizer</code> and adds no role.</td></tr>
           <tr><td><code>azure-cloud</code></td><td>cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer</td><td>Azure FinOps cost estimation, optimization, spend/spike analysis, and budget guardrails, cross-service production diagnostics, azqr and Key Vault compliance, Resource Graph lookup and Mermaid visualization, PaaS reliability and regional quota checks, standard or preview multi-rack Azure Local, or cross-cloud and Azure plan/SKU/SDK migration. Opt-in; reuses <code>cost-manager</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>azure-architect</code>, and <code>modernizer</code> and adds no role.</td></tr>
           <tr><td><code>ai-infra</code></td><td>architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security</td><td>Azure AI Landing Zones, shared APIM AI Gateway, GPU and HPC Day-0 sizing (<code>ND</code>/<code>NC</code>/<code>GB</code> GPU vs. <code>H</code>/<code>HB</code>/<code>HC</code>/<code>HX</code> CPU HPC, AKS GPU and KAITO, CycleCloud and Slurm), InfiniBand/RDMA networking, Azure Managed Lustre, Azure NetApp Files, and Blob storage, GPU FinOps TCO, or AI platform observability and incident triage (<code>ai-infra-blueprint.md</code>, <code>ai-infra-platform-options.md</code>; see <a href="#ai-infra-setup">AI-Ready Infrastructure setup</a>). Opt-in; reuses <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>deployer</code>, <code>cost-manager</code>, <code>observability</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, and <code>security</code> with shared <code>azure-aigateway</code> and adds no role.</td></tr>
+          <tr><td><code>cloud-native</code></td><td>architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager</td><td>Azure App Service and Azure Container Apps (ACA) Day-0/Day-2 parity, enterprise non-AI Azure API Management and event-driven integration (Service Bus, Event Grid, Event Hubs, Logic Apps Consumption and Standard <code>workflowapp</code>), Java/Spring, Node.js/TypeScript, and Python modernization and containerization, or GitHub Actions platform-engineering golden paths and Azure Deployment Environments (<code>2027-02-22</code>) migration (<code>cloud-native-blueprint.md</code>, <code>cloud-native-platform-options.md</code>; see <a href="#cloud-native-setup">Cloud Native Apps setup</a>). Opt-in; reuses <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>modernizer</code>, <code>deployer</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>security</code>, <code>supply-chain</code>, and <code>vuln-manager</code> with zero external skill installs, offers <code>release-engineer</code> on demand, and adds no role.</td></tr>
         </tbody>
       </table>
       <p>
@@ -2301,6 +2302,161 @@ git -C apm_modules/.squad-pack-support/azure-skills-968f7bf rev-parse HEAD</code
           </tbody>
         </table>
       </section>
+      <section data-release-change="20261128-cloud-native-pack">
+        <h3 id="cloud-native-setup">Cloud Native Apps and APIs setup, with help from HVE Squad</h3>
+        <p>
+          Open your project in the host where HVE Squad is installed and send one of the requests
+          below. Applying <code>cloud-native</code> adds the four-pillar Cloud Native blueprint
+          (<code>cloud-native-blueprint.md</code>) and platform options
+          (<code>cloud-native-platform-options.md</code>) covering Azure App Service vs. Azure
+          Container Apps (ACA) vs. AKS vs. Azure Functions compute selection, enterprise non-AI
+          Azure API Management and event-driven integration (Service Bus, Event Grid, Event Hubs,
+          and Logic Apps Consumption and Standard <code>workflowapp</code>), polyglot Java/Spring,
+          Node.js/TypeScript, and Python modernization and containerization, and GitHub Actions
+          platform-engineering golden paths (including migration off retiring Azure Deployment
+          Environments before <code>2027-02-22</code>), plus any missing specialist roles from the
+          existing cast. It registers zero external skills and zero preview skills in v1
+          (<code>hasPreview: false</code>; <em>Preview is not the default</em>) and never installs
+          <code>az</code>, <code>azd</code>, <code>func</code>, <code>docker</code>,
+          <code>az logicapp</code>, telemetry hooks, or <code>@azure/mcp</code> servers.
+        </p>
+        <pre><code>/squad request="Set up the Cloud Native Apps pack. Confirm it registers zero external or preview skills and explain how it composes with sibling Azure packs." profile=azure pack=cloud-native
+/squad request="Compare Azure App Service, Container Apps, AKS, and Functions, and design enterprise APIM, Service Bus, Event Grid, Event Hubs, and Logic Apps Standard integration with verified AVM LLD mappings." profile=azure pack=cloud-native
+/squad request="Assess and containerize our Java Spring Boot, Node.js TypeScript, and Python services for Azure Container Apps with non-root multi-stage Dockerfiles, health probes, and graceful shutdown." profile=modernization pack=cloud-native
+/squad request="Migrate Azure Deployment Environments templates to AVM Bicep and a gated GitHub Actions OIDC digest-promotion workflow before the 2027-02-22 retirement." profile=azure pack=cloud-native,azure-cloud</code></pre>
+        <ol>
+          <li>
+            <strong>Start with zero external skill installs and compose sibling packs intentionally.</strong>
+            Because <code>cloud-native</code> registers zero external skills in v1,
+            <code>Get-SquadPackResourceInventory</code> returns an empty inventory and
+            <code>Install-SquadPackResources.ps1</code> with <code>-Pack cloud-native</code>
+            completes with <code>PASS</code> and zero install prompts while keeping bundled
+            <code>azure-pricing</code>, bundled <code>azure-scaffold</code>, and opt-in
+            <code>azure-deployment-preflight</code> unchanged. Activating <code>cloud-native</code>
+            alone does not select or offer <code>azure-aigateway</code> (which stays scoped to
+            <code>foundry</code> and <code>ai-infra</code>) and does not duplicate
+            <code>foundry</code> GenAI, RAG, or agent evaluation flows. Compose
+            <code>azure-cloud</code> for FinOps, diagnostics, reliability, quota, and SDK/plan
+            migration skills (<code>cost-estimation</code>, <code>cost-optimization</code>,
+            <code>cost-analysis</code>, <code>cost-governance</code>,
+            <code>azure-diagnostics</code>, <code>azure-reliability</code>,
+            <code>azure-quotas</code>, <code>azure-cloud-migrate</code>,
+            <code>azure-upgrade</code>), <code>aks</code> for Kubernetes cluster and deployment
+            skills (<code>azure-kubernetes</code>, <code>azure-kubernetes-app-deploy</code>,
+            <code>azure-kubernetes-automatic-readiness</code>, <code>aks-troubleshooting</code>,
+            <code>aks-cost-optimization</code>), <code>azure-functions</code> for serverless
+            trigger skills, <code>dotnet</code> for .NET upgrades, and <code>foundry</code> or
+            <code>ai-infra</code> when your gateway also needs AI token-rate or semantic-cache
+            policies. Host visibility is not selection: any <code>declined</code> skill in
+            <code>decisions.md</code> remains unavailable to the squad without explicit re-consent.
+          </li>
+          <li>
+            <strong>Design App Service, Container Apps, APIM, messaging, and polyglot modernization with verified evidence.</strong>
+            <code>azure-architect</code> and <code>architect</code> compare Azure App Service
+            (<code>Standard</code>, <code>Premium</code>, and <code>Isolated</code> deployment
+            slots, regional VNet integration, Private Endpoints) against Azure Container Apps
+            (Workload Profiles vs. Consumption-only environments, internal vs. external VIP and app
+            ingress, KEDA scale rules with <code>minReplicas &gt;= 1</code> for latency-sensitive or
+            non-wakeable paths, Dapr sidecars, and immutable revisions), AKS, and Azure Functions,
+            and map all eight resource families to <a href="https://aka.ms/avm">Azure Verified Modules</a>.
+            For APIs and messaging, designs cover OpenAPI lifecycle, APIM versions vs. revisions,
+            Classic Developer/Premium VNet injection vs. Premium v2 VNet injection vs. Standard
+            v2/Premium v2 outbound VNet integration with inbound Private Link, Service Bus
+            (<code>requiresSession: true</code> FIFO, peek-lock, DLQ), Event Grid, Event Hubs, and
+            Logic Apps Consumption vs. Standard (<code>workflowapp</code> on <code>WS1</code>&ndash;<code>WS3</code>).
+            <code>modernizer</code> writes a read-only phased modernization and containerization
+            plan under <code>.copilot-tracking/plans/</code> and hands approved phases to
+            <code>developer</code> under <code>.copilot-tracking/changes/</code> for Java/Spring
+            (JDK/Maven/Gradle matrix, <code>jakarta.*</code> migration, Actuator probes, layered
+            JARs or multi-stage JRE builds), Node.js/TypeScript (supported LTS, lockfile integrity,
+            multi-stage non-root <code>USER node</code> builds without EOL
+            <code>node:14-alpine</code>), and Python (<code>pyproject.toml</code>,
+            <code>gunicorn</code>/<code>uvicorn</code> binding, Linux App Service Oryx vs. custom
+            non-root containers, and separated DB migrations). When present from the profile or a
+            sibling pack (or offered on demand), <code>cost-manager</code> models indicative WAF
+            Cost Optimization (<code>CO:02</code>, <code>CO:04</code>, <code>CO:05</code>,
+            <code>CO:06</code>) trade-offs without hard-coding static prices or SKU tables.
+          </li>
+          <li>
+            <strong>Keep the reusable GitHub OIDC workflow inert until scaffolded and migrate off ADE before 2027-02-22.</strong>
+            Advisory / PSA runs execute the full stage-gated pipeline
+            (<code>Research -&gt; Plan -&gt; Council -&gt; Implement -&gt; Review</code>) across
+            read-only and planning owners and record <code>developer</code>,
+            <code>iac-author</code>, <code>deployer</code>, and <code>asbuilt-author</code>
+            checkpoints as <code>Not applicable (advisory scope)</code>. When you select the
+            implementation track, <code>iac-author</code> authors AVM-first Bicep or Terraform under
+            <code>infra/{track}/{project}</code> and copies the inert reference template
+            <code>.github/skills/azure-scaffold/reusable-cloud-native-cicd.workflow.yml</code>
+            to <code>.github/workflows/reusable-cloud-native-cicd.yml</code> with
+            <code>&lt;PLACEHOLDER&gt;</code> substitution only when you confirm; the template stays
+            inert until scaffolded into your repository. It builds once on <code>dev</code>
+            (<code>inputs.image_digest == ''</code>), mints provenance and SBOM attestations, and
+            promotes the immutable <code>image@sha256:&lt;digest&gt;</code> across protected
+            <code>dev</code>, <code>staging</code>, and <code>prod</code> GitHub Deployment
+            Environments using separate per-environment Microsoft Entra OIDC identities (never
+            implicit <code>secrets: inherit</code> or <code>pull_request_target</code> on untrusted
+            refs) and a fail-closed OpenVEX gate where <code>supply-chain</code> and
+            <code>vuln-manager</code> hand draft <code>.copilot-tracking/security/vex/</code>
+            statements to a human author of record before <code>staging</code> or <code>prod</code>
+            promotion. Because Azure Deployment Environments (ADE) retires on
+            <code>2027-02-22</code>, greenfield ADE onboarding is forbidden: follow the four-step
+            playbook in <code>cloud-native-blueprint.md</code> to inventory
+            <code>Microsoft.DevCenter/devcenters</code> and <code>environment.yaml</code> catalogs,
+            extract templates to AVM IaC under <code>infra/{track}/{project}</code>, wire
+            per-environment GitHub OIDC and TTL cleanup workflows, and verify parity via
+            <code>deployer</code> dry-run before offboarding ADE prior to <code>2027-02-22</code>.
+          </li>
+          <li>
+            <strong>Preserve zero-trust, read-only, target-binding, and Impactful-Action Gate boundaries.</strong>
+            Designs default to <code>httpsOnly: true</code>, <code>minTlsVersion: '1.2'</code>,
+            <code>ftpsState: 'Disabled'</code>, <code>disableLocalAuth: true</code> across Service
+            Bus, Event Grid, and Event Hubs, <code>allowSharedKeyAccess: false</code> on backing
+            Storage where supported, Private Endpoints and Private DNS with
+            <code>publicNetworkAccess: Disabled</code>, Microsoft Entra JWT validation
+            (<code>validate-jwt</code> / <code>validate-azure-ad-token</code>) on APIM rather than
+            standalone subscription keys (never running <code>az apim subscription keys list</code>
+            or emitting static <code>Ocp-Apim-Subscription-Key</code> secrets), and strict
+            separation between runtime Managed Identity, AKS Workload Identity, and GitHub OIDC.
+            Read-only specialist boundaries are instruction-enforced until <code>#290</code> lands,
+            and authorized read-only CLI/MCP checks must pass explicit
+            <code>--subscription</code> and <code>--tenant</code> arguments (<code>#298</code>),
+            fail closed on ambiguity, and redact identifiers to placeholder IDs
+            (<code>00000000-0000-0000-0000-000000000000</code>, <code>&lt;subscription-id&gt;</code>,
+            <code>&lt;tenant-id&gt;</code>). Consumer GitHub Environment approvals never replace the
+            Squad Impactful-Action Gate: live infrastructure applies, ACA traffic shifts
+            (<code>az containerapp ingress traffic set</code>), App Service slot swaps
+            (<code>az webapp deployment slot swap</code>), live DLQ replay or purge,
+            <code>gh workflow run</code>, <code>git push</code>, and <code>gh pr merge</code> always
+            wait for explicit human approval, while enterprise <code>networking</code> and
+            <code>identity</code> escalate to your named enterprise owner.
+          </li>
+        </ol>
+        <h4>Optional release-engineer installation for custom GitHub Actions authoring</h4>
+        <p>
+          <code>release-engineer</code> (<code>GitHub Actions Expert</code>) stays an opt-in
+          external Primary offered on demand rather than seeded in <code>cloud-native</code>
+          <code>Adds</code>, so <code>cloud-native</code> initialization and
+          <code>pack-lifecycle</code> runs succeed even when the external agent is not installed.
+          While <code>iac-author</code> copies
+          <code>reusable-cloud-native-cicd.workflow.yml</code> verbatim with
+          <code>&lt;PLACEHOLDER&gt;</code> substitution, custom workflow authoring, OpenVEX gate
+          script customization, or pipeline hardening escalates to <code>release-engineer</code>.
+          Confirm Git and APM are available (see <a href="getting-started.html">Getting started</a>
+          and the <a href="https://learn.microsoft.com/azure/container-apps/">Azure Container Apps documentation</a>)
+          and run the pinned commands below when you want custom pipeline authoring and hardening.
+        </p>
+        <pre><code>apm install github/awesome-copilot/agents/github-actions-expert.agent.md#dc0083dbe22133bfa7ce3500dee85e187e0cd47a --target copilot
+apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe22133bfa7ce3500dee85e187e0cd47a --target copilot</code></pre>
+        <h4>If setup stops</h4>
+        <table>
+          <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td>Custom GitHub Actions workflow authoring or OpenVEX gate script customization asks for <code>release-engineer</code></td><td>Install the pinned <code>github-actions-expert.agent.md</code> agent above (or keep <code>iac-author</code> on verbatim <code>reusable-cloud-native-cicd.workflow.yml</code> <code>&lt;PLACEHOLDER&gt;</code> substitution), reload the host, and rerun the step.</td></tr>
+            <tr><td>Modernization or messaging guidance asks for <code>assessment</code>, <code>create-modernization-plan</code>, <code>modernize-java</code>, <code>python-appservice-deploy</code>, <code>azure-messaging</code>, or <code>azure-logic-apps-standard-cli</code></td><td>Keep <code>modernizer</code>, <code>developer</code>, <code>azure-architect</code>, and <code>deployer</code> on <code>cloud-native-blueprint.md</code> and gated AVM/OIDC delivery rather than installing blocklisted telemetry-hook, <code>@azure/mcp</code>-coupled, or preview CLI skills.</td></tr>
+            <tr><td>Workload needs APIM AI Gateway policies (<code>azure-aigateway</code>) or a live slot swap / ACA traffic shift</td><td>Compose <code>foundry</code> or <code>ai-infra</code> alongside <code>cloud-native</code> for <code>azure-aigateway</code>, and keep live slot swaps, ACA traffic shifts, and DLQ replay behind <code>deployer</code> and the human Impactful-Action Gate.</td></tr>
+          </tbody>
+        </table>
+      </section>
       <section data-release-change="20261115-foundry-and-fabric-pack-parity">
         <h3 id="foundry-setup">Microsoft Foundry setup, with help from HVE Squad</h3>
         <p>
@@ -2623,6 +2779,7 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
           <tr><td>Operating and rightsizing an AKS cluster</td><td><code>profile=operations pack=aks</code></td></tr>
           <tr><td>Building and triaging an Azure Functions app</td><td><code>profile=azure pack=azure-functions</code></td></tr>
           <tr><td>Designing an Azure AI Landing Zone, GPU/HPC estate, and shared APIM AI Gateway</td><td><code>profile=azure pack=ai-infra</code></td></tr>
+          <tr><td>Modernizing and operating Container Apps, App Service, APIM, and event-driven APIs</td><td><code>profile=azure pack=cloud-native</code></td></tr>
           <tr><td>On call for a live AWS workload</td><td><code>profile=operations pack=aws</code></td></tr>
           <tr><td>An M365 Copilot agent that handles personal data</td><td><code>profile=security pack=m365-copilot</code></td></tr>
           <tr><td>A Power Platform solution fronted by an M365 Copilot agent</td><td><code>profile=default pack=power-platform,m365-copilot</code></td></tr>

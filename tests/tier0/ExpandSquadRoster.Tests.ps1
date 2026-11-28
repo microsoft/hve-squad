@@ -1365,4 +1365,70 @@ Describe 'All-present registered pack expansion' {
         [IO.File]::ReadAllText((Join-Path $fullRoot 'team.md')) | Should -Match '(?m)^Packs: foundry, ai-infra$'
         [IO.File]::ReadAllText((Join-Path $fullRoot 'decisions.md')) | Should -Match 'Provenance: full \+foundry \+ai-infra'
     }
+
+    It 'expands cloud-native with zero pack resources across azure and full, preserves shared roles on partial removal with azure-cloud, and reapplies cleanly (SRC-29, PRF-31)' {
+        $azureRepo = New-RepoFixture
+        $azureRoot = Initialize-ProfileSquad -Repo $azureRepo -Profile 'azure'
+        $cnPlan = New-ExpansionPlanReady -Repo $azureRepo -Root $azureRoot -Choices @{
+            confirmed = $true
+            runId = 'azure-cloud-native-apply'
+            packs = @('cloud-native')
+        }
+        $cnPlan.Result.ExitCode | Should -Be 0 -Because $cnPlan.Result.Output
+        (@($cnPlan.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'supply-chain,vuln-manager'
+        $cnPlan.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $azureRepo -Plan $cnPlan).ExitCode | Should -Be 0
+        $azureTeamPath = Join-Path $azureRoot 'team.md'
+        [IO.File]::ReadAllText($azureTeamPath) | Should -Match '(?m)^Packs: cloud-native$'
+        [IO.File]::ReadAllText($azureTeamPath) | Should -Match '\| supply-chain \|'
+        [IO.File]::ReadAllText($azureTeamPath) | Should -Match '\| vuln-manager \|'
+
+        $acPlan = New-ExpansionPlanReady -Repo $azureRepo -Root $azureRoot -Choices @{
+            confirmed = $true
+            runId = 'azure-cn-then-azure-cloud'
+            packs = @('azure-cloud')
+        }
+        $acPlan.Result.ExitCode | Should -Be 0 -Because $acPlan.Result.Output
+        @($acPlan.Receipt.addedRoles) | Should -BeNullOrEmpty
+        $acPlan.Receipt.packResources.Count | Should -Be 14
+        (Invoke-Expansion -Repo $azureRepo -Plan $acPlan).ExitCode | Should -Be 0
+        $bothTeam = [IO.File]::ReadAllText($azureTeamPath)
+        $bothTeam | Should -Match '(?m)^Packs: cloud-native, azure-cloud$'
+        [IO.File]::ReadAllText((Join-Path $azureRoot 'decisions.md')) | Should -Match 'Provenance: azure \+cloud-native \+azure-cloud'
+
+        # Partial removal of cloud-native drops only supply-chain and vuln-manager while shared roles survive
+        $partialRemoved = $bothTeam -replace '(?m)^Packs: cloud-native, azure-cloud\r?\n', "Packs: azure-cloud`n"
+        $partialRemoved = [regex]::Replace($partialRemoved, '(?m)^\| (supply-chain|vuln-manager) \|.*\r?\n', '')
+        [IO.File]::WriteAllText($azureTeamPath, $partialRemoved, [Text.UTF8Encoding]::new($false))
+        $afterPartial = [IO.File]::ReadAllText($azureTeamPath)
+        $afterPartial | Should -Match '(?m)^Packs: azure-cloud$'
+        $afterPartial | Should -Match '(?m)^\| azure-architect \|'
+        $afterPartial | Should -Match '(?m)^\| modernizer \|'
+        $afterPartial | Should -Not -Match '(?m)^\| supply-chain \|'
+
+        $reappliedCn = New-ExpansionPlanReady -Repo $azureRepo -Root $azureRoot -Choices @{
+            confirmed = $true
+            runId = 'azure-cloud-native-reapply'
+            packs = @('cloud-native')
+        }
+        $reappliedCn.Result.ExitCode | Should -Be 0 -Because $reappliedCn.Result.Output
+        (@($reappliedCn.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'supply-chain,vuln-manager'
+        $reappliedCn.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $azureRepo -Plan $reappliedCn).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText($azureTeamPath) | Should -Match '(?m)^Packs: azure-cloud, cloud-native$'
+
+        $fullRepo = New-RepoFixture
+        $fullRoot = Initialize-ProfileSquad -Repo $fullRepo -Profile 'full'
+        $fullCn = New-ExpansionPlan -Repo $fullRepo -Root $fullRoot -Choices @{
+            confirmed = $true
+            runId = 'full-cloud-native'
+            packs = @('cloud-native')
+        }
+        $fullCn.Result.ExitCode | Should -Be 0 -Because $fullCn.Result.Output
+        @($fullCn.Receipt.addedRoles) | Should -BeNullOrEmpty
+        $fullCn.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $fullRepo -Plan $fullCn).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText((Join-Path $fullRoot 'team.md')) | Should -Match '(?m)^Packs: cloud-native$'
+        [IO.File]::ReadAllText((Join-Path $fullRoot 'decisions.md')) | Should -Match 'Provenance: full \+cloud-native'
+    }
 }

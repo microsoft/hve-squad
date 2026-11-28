@@ -253,7 +253,8 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         'model-catalog.md', 'model-benchmarks.md', 'model-routing.md', 'model-scoring.md', 'scribe-payload-template.md',
         'scribe-cold-init-and-seeding.md', 'scribe-cold-federation.md', 'scribe-cold-gates-and-verdicts.md',
         'consumption-rates-template.md', 'economy-scribe.md', 'scribe-cold-charter.md',
-        'ai-infra-blueprint.md', 'ai-infra-platform-options.md'
+        'ai-infra-blueprint.md', 'ai-infra-platform-options.md',
+        'cloud-native-blueprint.md', 'cloud-native-platform-options.md'
     ) {
         Test-Path -LiteralPath (Join-Path $script:PluginReferencesRoot $_) -PathType Leaf |
             Should -BeTrue -Because 'the deliverable requires every new reference file to ship in the plugin build, not only in squad-src'
@@ -992,7 +993,7 @@ print(json.dumps(rows))
         $json = & $python.Source -c $inspector @script:TemplateWorkflowPaths
         $LASTEXITCODE | Should -Be 0 -Because ($json -join "`n")
         $rows = @($json | ConvertFrom-Json)
-        $rows.Count | Should -Be 5
+        $rows.Count | Should -Be 6
         foreach ($row in $rows) {
             $row.hasTopPermissions | Should -BeTrue -Because "$($row.file) must declare workflow-level permissions"
             $row.topWrite | Should -BeFalse -Because "$($row.file) must not grant write permissions at workflow scope"
@@ -1202,7 +1203,7 @@ print(json.dumps({
         $json = & $python.Source -c $inspector $script:SourceRootCi07
         $LASTEXITCODE | Should -Be 0 -Because ($json -join "`n")
         $data = $json | ConvertFrom-Json
-        [int]$data.templateCount | Should -Be 5 -Because 'Python Path.rglob must discover all 5 shipped .workflow.yml templates under squad-src/.github'
+        [int]$data.templateCount | Should -Be 6 -Because 'Python Path.rglob must discover all 6 shipped .workflow.yml templates under squad-src/.github'
 
         foreach ($wf in @('zizmor.yml', 'checkov.yml', 'codeql.yml')) {
             @($data.security.$wf.pushBranches) | Should -Be @('main') -Because "$wf push trigger must target only main"

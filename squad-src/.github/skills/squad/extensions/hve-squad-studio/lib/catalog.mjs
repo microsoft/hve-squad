@@ -122,6 +122,14 @@ export const PACK_CARDS = Object.freeze([
         keywords: /\b(ai\s+landing\s+zone|ai\s+infra|gpu\s+cluster|hpc\b|slurm\b|cyclecloud|infiniband|rdma\b|managed\s+lustre|dcgm\b|kaito\b)\b/i,
     },
     {
+        id: 'cloud-native',
+        title: 'Cloud Native Apps & APIs (ACA, App Service & Integration)',
+        plainWhy: 'Adds Container Apps, App Service, API Management, Service Bus/Event Grid/Event Hubs/Logic Apps, Java/Node/Python modernization, and GitHub Actions platform engineering specialists.',
+        hasPreview: false,
+        previewNote: '',
+        keywords: /\b(container\s+apps?|app\s+service|api\s+management|apim\b|service\s+bus|event\s+grid|event\s+hubs?|logic\s+apps?|keda\b|dapr\b|spring\s+boot|cloud[- ]native)\b/i,
+    },
+    {
         id: 'foundry',
         title: 'Custom AI Assistants (Microsoft Foundry)',
         plainWhy: 'Adds AI model gateway, prompt safety, and AI evaluation specialists.',

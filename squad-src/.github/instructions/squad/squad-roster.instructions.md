@@ -121,9 +121,9 @@ The common finding is structural: each of the four is an **orchestrator**, not a
 | SSSC Reviewer           | Deferred | The `supply-chain` role reaches `SSSC Planner` and `Supply Chain Skill Assessor` directly. Its VEX pipeline modes are reached instead through `vuln-manager`, or escalated to the user to invoke `SSSC Reviewer` directly — the `vex-scan` and `vex-triage` prompts that used to front it were removed outright from hve-core at `727e262d7fa7f59c6568fe85a441958301a41589` with no replacement, so there is no longer a slash command for this |
 | Privacy Reviewer        | Deferred | The `privacy` role reaches `Privacy Planner` directly. Unlike the other three this one has no dispatchable assessor beneath it, so a charter would have to reimplement the review rather than wrap it — which is the case for authoring a real capability later, not for a thin shell now. Diff-level privacy checks stay with `tester` |
 
-A fifth reviewer-class orchestrator, previously covering the same supply-chain ground as SSSC Reviewer through the same two subagents, was removed outright from HVE Core at `8692fe38cc0415ff8d21aa1b5d8198f008cd4038` with no replacement agent. Its coverage was already fully absorbed by `SSSC Planner` and `Supply Chain Skill Assessor`, both still shipped and dispatchable, so its removal closes no gap and the roster needed no other change here.
+A fifth supply-chain reviewer orchestrator was removed from HVE Core at `8692fe38cc0415ff8d21aa1b5d8198f008cd4038`; `SSSC Planner` and `Supply Chain Skill Assessor` already absorb its coverage, so the roster needed no change.
 
-Revisit a deferral when the squad has a concrete need the listed path cannot meet. Record the need before authoring the charter, so the roster does not accumulate shells nobody dispatches.
+Revisit a deferral only when a concrete need cannot be met by the listed path, and record it before authoring a charter.
 
 ### Worker Agents Are Not Roles
 
@@ -348,6 +348,7 @@ Optional `Guidance` files go only to the accepted pack's roles and the methodolo
 | `azure-functions` | developer, deployer, tester, azure-diagnose, modernizer | `azure-functions-platform-options.md` | Azure Functions apps, triggers/bindings, Function App triage/review, or Hosted Skills | Opt-in. No new role |
 | `azure-cloud` | cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer | `azure-cloud-platform-options.md` | Azure FinOps, diagnostics, compliance, reliability, Local, or upgrade | Opt-in. No new role |
 | `ai-infra` | architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security | `ai-infra-blueprint.md`; `ai-infra-platform-options.md` | AI Landing Zones, GPU/HPC, AI networking/storage, GPU FinOps, or AI infra observability | Opt-in. No new role |
+| `cloud-native` | architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager | `cloud-native-blueprint.md`; `cloud-native-platform-options.md` | App Service/ACA, APIM/messaging, polyglot modernization, or GitHub IDP | Opt-in. No new role |
 
 **AWS is a pack while `azure` is a profile, and that asymmetry is deliberate.** `azure` predates packs and stays a profile per *Profile or Pack*: this repository's work is intrinsically Azure-shaped, so an Azure squad is a dominant team shape. AWS is governed by the three tests, and all three say pack — it has no methodology spine, composes with any profile, and answers "what is it built on". Thus a multi-cloud project takes `profile=azure` plus `pack=aws` and gets both without a false choice; an AWS-only project takes whichever profile matches its work (`architecture` or `default`) plus `aws`. Carrying `aws` does not imply general multi-cloud capability or Google Cloud coverage (see `gcp` in the *Cast Catalog*).
 
