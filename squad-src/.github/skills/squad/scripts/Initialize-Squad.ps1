@@ -196,7 +196,9 @@ if ($MyInvocation.InvocationName -ne '.') {
     try {
         Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
         $Payload = Get-Content -LiteralPath $PayloadPath -Raw | ConvertFrom-Json -AsHashtable
-        Assert-ObjectKey $Payload @('squadRoot', 'runId', 'roster', 'provenance') @('timestamp', 'usage', 'payloadType', 'turn', 'mode', 'modelRouting', 'sessionModel', 'modelOverrides', 'notify', 'stateAdvance', 'ledgerCommand', 'packs', 'packResources', 'availableSkills')
+        Assert-ObjectKey $Payload @('squadRoot', 'runId', 'roster', 'provenance') @('timestamp', 'usage', 'payloadType', 'turn', 'mode', 'modelRouting', 'sessionModel', 'modelOverrides', 'notify', 'stateAdvance', 'ledgerCommand', 'packs', 'packResources', 'availableSkills', 'identityMode')
+        $IdentityMode = if ($Payload.Contains('identityMode')) { [string]$Payload.identityMode } else { 'off' }
+        if ($IdentityMode -notin @('off', 'advisory', 'strict')) { throw 'Invalid identityMode.' }
         $Now = [DateTimeOffset]::UtcNow
         if (-not $Payload.Contains('timestamp')) { $Payload.timestamp = $Now.ToString('o') }
         if ($Payload.timestamp -is [DateTime]) { $Payload.timestamp = $Payload.timestamp.ToString('o') }
@@ -381,8 +383,13 @@ if ($MyInvocation.InvocationName -ne '.') {
         $RosterMetadata = @()
         if ($Packs.Count) { $RosterMetadata += 'Packs: ' + ($Packs -join ', ') }
         if ($Routing -ne 'off') { $RosterMetadata += "Model routing: $Routing" }
+        if ($IdentityMode -ne 'off') { $RosterMetadata += "Identity mode: $IdentityMode" }
         if ($RosterMetadata.Count) { $Team = $Team.Replace('# Squad Roster', "# Squad Roster`n$($RosterMetadata -join "`n")") }
         $Team += '| ' + ($Columns -join ' | ') + " |`n| " + (($Columns | ForEach-Object { '---' }) -join ' | ') + " |`n" + ($Rows -join "`n") + "`n"
+        if ($IdentityMode -in @('advisory', 'strict')) {
+            $IdentityColumns = @('Binding ID', 'Role', 'Member Name', 'Endpoint Scope', 'Tenant ID', 'Agent Object ID', 'Agent Client ID', 'Blueprint ID', 'Cloud', 'Host Adapter', 'Allowed Capabilities', 'Target Scopes', 'Desired RBAC Roles')
+            $Team += "`n## Identity Bindings`n`n| " + ($IdentityColumns -join ' | ') + " |`n| " + (($IdentityColumns | ForEach-Object { '---' }) -join ' | ') + " |`n"
+        }
         $Routes = (Get-Seed 'seed-templates.md' 'routing.md') -split "`n" | Where-Object {
             if ($_ -notmatch '^\| ' -or $_ -match '^\| Pattern|^\|\s*-') { return $true }
             $Cells = $_.Trim('|').Split('|')

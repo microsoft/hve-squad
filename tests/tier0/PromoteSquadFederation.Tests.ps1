@@ -23,6 +23,8 @@ BeforeAll {
     $script:Ledger = Join-Path $skillRoot 'scripts/Measure-SquadLedger.ps1'
     $script:InitContext = Join-Path $skillRoot 'scripts/Get-SquadInitContext.ps1'
     $script:Initialize = Join-Path $skillRoot 'scripts/Initialize-Squad.ps1'
+    $script:FederationPlan = Join-Path $skillRoot 'scripts/Get-SquadFederationInitPlan.ps1'
+    $script:InitializeFederation = Join-Path $skillRoot 'scripts/Initialize-SquadFederation.ps1'
     $script:Handoff = Join-Path $skillRoot 'scripts/Write-SquadHandoff.ps1'
     $script:OriginalCopilotHome = $env:COPILOT_HOME
     $env:COPILOT_HOME = Join-Path $TestDrive 'empty-copilot-home'
@@ -588,5 +590,87 @@ Describe 'Deterministic federation promotion transaction' {
         $status = ($result.Output.Trim().Split("`n") | Where-Object { $_ -match '^\{' } | Select-Object -Last 1) | ConvertFrom-Json
         $status.ledgerCheck | Should -Be 'PASS'
         $status.turn | Should -Be 3
+    }
+
+    It 'preserves member-local Identity Bindings on promotion, never leaks identity metadata to federation root, and enforces strict mode on federation expansion without copying rows' {
+        $fixture = New-PlainSquad
+        Add-Candidate $fixture 'plans'
+        $teamPath = Join-Path $fixture.Root 'team.md'
+        $baseTeam = [IO.File]::ReadAllText($teamPath)
+        $strictSection = @(
+            ''
+            'Identity mode: strict'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-product-res | researcher | Researcher | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+        ) -join "`n"
+        [IO.File]::WriteAllText($teamPath, ($baseTeam.TrimEnd() + "`n" + $strictSection + "`n"), [Text.UTF8Encoding]::new($false))
+
+        $plan = New-Plan $fixture
+        $promotion = Invoke-Promotion $fixture $plan -Relocate plans
+        $promotion.ExitCode | Should -Be 0 -Because $promotion.Output
+
+        $productTeam = [IO.File]::ReadAllText((Join-Path $fixture.Root 'members/product/team.md'))
+        $productTeam | Should -Match '(?m)^Identity mode:\s*strict$'
+        $productTeam | Should -Match '(?m)^## Identity Bindings$'
+        $productTeam | Should -Match 'id-product-res'
+
+        foreach ($rootFile in @('federation.md', 'meta-routing.md', 'decisions.md', 'state.json')) {
+            $rootContent = [IO.File]::ReadAllText((Join-Path $fixture.Root $rootFile))
+            $rootContent | Should -Not -Match 'Identity Bindings|id-product-res|33333333-3333-3333-3333-333333333333|Identity mode:'
+        }
+
+        # Expanding the federation with an explicit downgrade to off must fail closed
+        $downgradeChoices = Join-Path $fixture.Repo 'expand-downgrade.json'
+        $downgradePayload = Join-Path $fixture.Repo 'expand-downgrade-payload.json'
+        Write-Json $downgradeChoices @{
+            confirmed = $true
+            runId = 'expand-1'
+            naming = 'skip'
+            notify = @{ approvalChannel = 'in-chat'; enabled = $false }
+            subSquads = @(
+                @{
+                    name = 'platform'
+                    profile = 'default'
+                    description = 'Platform sub-squad'
+                    identityMode = 'off'
+                    routes = @(@{ pattern = 'infra/**'; parallelEligible = $true })
+                }
+            )
+        }
+        $downgradeRes = Invoke-Local $script:FederationPlan $fixture.Repo @('-RepoRoot', $fixture.Repo, '-ChoicesPath', $downgradeChoices, '-PayloadPath', $downgradePayload)
+        $downgradeRes.ExitCode | Should -Be 1
+        $downgradeRes.Output | Should -Match 'federation-identity-mode-downgrade-denied'
+
+        # Expanding the federation without downgrade initializes the new member with Identity mode: strict and an empty table (no rows copied from product)
+        $expandChoices = Join-Path $fixture.Repo 'expand-strict.json'
+        $expandPayload = Join-Path $fixture.Repo 'expand-strict-payload.json'
+        Write-Json $expandChoices @{
+            confirmed = $true
+            runId = 'expand-2'
+            naming = 'skip'
+            notify = @{ approvalChannel = 'in-chat'; enabled = $false }
+            subSquads = @(
+                @{
+                    name = 'platform'
+                    profile = 'default'
+                    description = 'Platform sub-squad'
+                    routes = @(@{ pattern = 'infra/**'; parallelEligible = $true })
+                }
+            )
+        }
+        $expandPlanRes = Invoke-Local $script:FederationPlan $fixture.Repo @('-RepoRoot', $fixture.Repo, '-ChoicesPath', $expandChoices, '-PayloadPath', $expandPayload)
+        $expandPlanRes.ExitCode | Should -Be 0 -Because $expandPlanRes.Output
+        $expandPlanReceipt = $expandPlanRes.Output | ConvertFrom-Json
+        $expandInitRes = Invoke-Local $script:InitializeFederation $fixture.Repo @('-RepoRoot', $fixture.Repo, '-PayloadPath', $expandPayload, '-ExpectedPayloadSha256', $expandPlanReceipt.payloadSha256, '-Confirmed')
+        $expandInitRes.ExitCode | Should -Be 0 -Because $expandInitRes.Output
+
+        $platformTeam = [IO.File]::ReadAllText((Join-Path $fixture.Root 'members/platform/team.md'))
+        $platformTeam | Should -Match '(?m)^Identity mode:\s*strict$'
+        $platformTeam | Should -Match '(?m)^## Identity Bindings$'
+        $platformTeam | Should -Not -Match 'id-product-res|33333333-3333-3333-3333-333333333333'
     }
 }

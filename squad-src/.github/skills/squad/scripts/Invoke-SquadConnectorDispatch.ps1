@@ -120,7 +120,8 @@ function Invoke-SquadConnectorDispatch {
     try {
         $required = @('workspaceRoot', 'manifestPath', 'connectorId', 'role', 'deliverableRoot')
         $optional = @('teamPath', 'squadRoot', 'owner', 'memberName', 'bindingId', 'targetKind',
-            'executionChoice', 'allowedOutputs', 'task', 'taskId', 'deadline', 'retryCap')
+            'executionChoice', 'allowedOutputs', 'task', 'taskId', 'deadline', 'retryCap',
+            'requestedIdentityMode', 'requiredCapabilities', 'targetScope', 'hostCapabilities')
         if (@(Get-ClosedSchemaIssuesLocal -Object $InputObject -Required $required -Optional $optional).Count -gt 0) {
             Stop-ConnectorDispatchLocal 'invalid-dispatch-input'
         }
@@ -158,6 +159,13 @@ function Invoke-SquadConnectorDispatch {
             verification = 'external-unverified'; metering = 'external-unmetered'
         }
         $member = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'memberName' -Default '')
+        $requestedIdentityMode = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'requestedIdentityMode' -Default '')
+        $requiredCapabilities = @((Get-ConnectorInputValueLocal -Object $InputObject -Name 'requiredCapabilities' -Default @()) | ForEach-Object { [string]$_ } | Where-Object { $_ })
+        $targetScope = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'targetScope' -Default '')
+        $hostCapabilities = Get-ConnectorInputValueLocal -Object $InputObject -Name 'hostCapabilities' -Default $null
+        $idData = $null
+        $connIdentityBinding = $null
+        $primaryIdentityBinding = $null
         if ($version -eq '1.0') {
             foreach ($field in @('bindingId', 'targetKind', 'executionChoice', 'allowedOutputs')) {
                 if ($null -ne (Get-ConnectorInputValueLocal -Object $InputObject -Name $field)) { Stop-ConnectorDispatchLocal 'v11-input-under-v10' }
@@ -166,11 +174,32 @@ function Invoke-SquadConnectorDispatch {
             $teamValue = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'teamPath' -Default (Join-Path $squad 'team.md'))
             $teamPath = Get-ConnectorDispatchPathLocal -WorkspaceRoot $workspace -Path $teamValue -AllowAbsolute
             if (Test-Path -LiteralPath $teamPath -PathType Leaf) {
+                $idData = Read-SquadIdentityBindings -TeamPath $teamPath -RequestedIdentityMode $requestedIdentityMode
+                $fatalIdErrors = @($idData.errors | Where-Object {
+                        $_.reasonCode -cin @(
+                            'secret-material-rejected',
+                            'invalid-identity-mode',
+                            'duplicate-identity-mode-header',
+                            'invalid-requested-identity-mode',
+                            'identity-mode-downgrade-denied'
+                        )
+                    })
+                if ($fatalIdErrors.Count -gt 0) { Stop-ConnectorDispatchLocal ([string]$fatalIdErrors[0].reasonCode) }
+                if ($idData.identityMode -ceq 'strict') {
+                    Stop-ConnectorDispatchLocal 'v10-unsupported-in-strict-identity-mode'
+                }
                 $roster = Get-SquadConnectorRosterState -TeamPath $teamPath
                 foreach ($row in @($roster.Members | Where-Object Role -EQ $InputObject.role)) {
                     if (@(Get-ApplicableBindingsForMemberRowLocal -Row $row -Bindings $roster.Bindings).Count -gt 0) {
                         Stop-ConnectorDispatchLocal 'legacy-conflicts-with-active-binding'
                     }
+                }
+            }
+            elseif (-not [string]::IsNullOrWhiteSpace($requestedIdentityMode)) {
+                $idData = Read-SquadIdentityBindings -TeamMarkdown "Identity mode: off`n" -RequestedIdentityMode $requestedIdentityMode
+                if ($idData.errors.Count -gt 0) { Stop-ConnectorDispatchLocal ([string]$idData.errors[0].reasonCode) }
+                if ($idData.identityMode -ceq 'strict') {
+                    Stop-ConnectorDispatchLocal 'v10-unsupported-in-strict-identity-mode'
                 }
             }
             if ($member) { $provenance.target += "/$member" }
@@ -196,7 +225,8 @@ function Invoke-SquadConnectorDispatch {
             Push-Location -LiteralPath $workspace
             try {
                 $selection = Resolve-SquadConnectorExecution -TeamPath $teamPath -Role $InputObject.role `
-                    -Execution "connector:$bindingId" -Owner ([string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'owner' -Default '')) -Unattended $true
+                    -Execution "connector:$bindingId" -Owner ([string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'owner' -Default '')) `
+                    -Unattended $true -SkipIdentityEnforcement:$true
             }
             finally { Pop-Location }
             if ($selection.Status -ne 'ok' -or $selection.ConnectorId -cne $manifest.connectorId) {
@@ -211,6 +241,43 @@ function Invoke-SquadConnectorDispatch {
             if ($response.executionChoice -cnotin @("connector:$bindingId", 'both')) { Stop-ConnectorDispatchLocal 'invalid-execution-choice' }
             if ((Get-ConnectorInputValueLocal -Object $InputObject -Name 'targetKind' -Default 'role') -cne 'role') {
                 Stop-ConnectorDispatchLocal 'invalid-target-kind'
+            }
+
+            $idData = Read-SquadIdentityBindings -TeamPath $teamPath -RequestedIdentityMode $requestedIdentityMode
+            $fatalIdErrors = @($idData.errors | Where-Object {
+                    $_.reasonCode -cin @(
+                        'secret-material-rejected',
+                        'invalid-identity-mode',
+                        'duplicate-identity-mode-header',
+                        'invalid-requested-identity-mode',
+                        'identity-mode-downgrade-denied'
+                    )
+                })
+            if ($fatalIdErrors.Count -gt 0) { Stop-ConnectorDispatchLocal ([string]$fatalIdErrors[0].reasonCode) }
+
+            if ($idData.identityMode -cne 'off' -or $idData.hasBindingsTable) {
+                $connIdentityBinding = Resolve-SquadIdentityBinding `
+                    -TeamPath $teamPath `
+                    -Role ([string]$InputObject.role) `
+                    -MemberName $member `
+                    -EndpointScope "connector:$bindingId" `
+                    -RequiredCapabilities $requiredCapabilities `
+                    -TargetScope $targetScope `
+                    -HostCapabilities $hostCapabilities `
+                    -RequestedIdentityMode $requestedIdentityMode `
+                    -IdentityData $idData
+                if ($response.executionChoice -ceq 'both') {
+                    $primaryIdentityBinding = Resolve-SquadIdentityBinding `
+                        -TeamPath $teamPath `
+                        -Role ([string]$InputObject.role) `
+                        -MemberName ([string]$selection.RosterMemberName) `
+                        -EndpointScope 'primary' `
+                        -RequiredCapabilities $requiredCapabilities `
+                        -TargetScope $targetScope `
+                        -HostCapabilities $hostCapabilities `
+                        -RequestedIdentityMode $requestedIdentityMode `
+                        -IdentityData $idData
+                }
             }
         }
         $response.bindingId = $provenance.bindingId
@@ -236,8 +303,51 @@ function Invoke-SquadConnectorDispatch {
             memberName = $member
             teamPath = ConvertTo-ConnectorPathKeyLocal -Path ([System.IO.Path]::GetRelativePath($workspace, $teamPath))
         }
+        if ($null -ne $idData -and ($idData.identityMode -cne 'off' -or $idData.hasBindingsTable)) {
+            $workerIdentityTuple = [ordered]@{
+                identityMode        = [string]$idData.identityMode
+                bindingId           = if ($null -ne $connIdentityBinding -and $connIdentityBinding.bindingId) { [string]$connIdentityBinding.bindingId } else { '' }
+                tenantId            = if ($null -ne $connIdentityBinding -and $connIdentityBinding.tenantId) { ([string]$connIdentityBinding.tenantId).ToLowerInvariant() } else { '' }
+                agentObjectId       = if ($null -ne $connIdentityBinding -and $connIdentityBinding.agentObjectId) { ([string]$connIdentityBinding.agentObjectId).ToLowerInvariant() } else { '' }
+                agentClientId       = if ($null -ne $connIdentityBinding -and $connIdentityBinding.agentClientId) { ([string]$connIdentityBinding.agentClientId).ToLowerInvariant() } else { '' }
+                allowedCapabilities = @(if ($null -ne $connIdentityBinding -and $connIdentityBinding.allowedCapabilities) { $connIdentityBinding.allowedCapabilities | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique })
+                targetScopes        = @(if ($null -ne $connIdentityBinding -and $connIdentityBinding.targetScopes) { $connIdentityBinding.targetScopes | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique })
+            }
+            if ($null -ne $primaryIdentityBinding) {
+                $workerIdentityTuple['primaryBindingId'] = if ($primaryIdentityBinding.bindingId) { [string]$primaryIdentityBinding.bindingId } else { '' }
+                $workerIdentityTuple['primaryAgentObjectId'] = if ($primaryIdentityBinding.agentObjectId) { ([string]$primaryIdentityBinding.agentObjectId).ToLowerInvariant() } else { '' }
+                $workerIdentityTuple['primaryIdentityHash'] = if ($primaryIdentityBinding.identityHash) { [string]$primaryIdentityBinding.identityHash } else { '' }
+            }
+            $identity['workerIdentity'] = $workerIdentityTuple
+        }
         $identityHash = Get-ConnectorDispatchHashLocal -Text ($identity | ConvertTo-Json -Depth 8 -Compress)
+        $assertStrictIdentity = {
+            if ($version -eq '1.1' -and $null -ne $idData -and $idData.identityMode -ceq 'strict') {
+                if ($response.executionChoice -ceq 'both') {
+                    $sameBothOid = ($null -ne $primaryIdentityBinding -and $null -ne $connIdentityBinding -and
+                        $primaryIdentityBinding.agentObjectId -and $connIdentityBinding.agentObjectId -and
+                        ([string]$primaryIdentityBinding.agentObjectId).Equals([string]$connIdentityBinding.agentObjectId, [StringComparison]::OrdinalIgnoreCase))
+                    $missingEitherBoth = ($null -eq $primaryIdentityBinding -or $null -eq $connIdentityBinding -or
+                        $primaryIdentityBinding.reasonCode -cin @('missing-worker-identity-binding', 'missing-connector-identity-binding') -or
+                        $connIdentityBinding.reasonCode -cin @('missing-worker-identity-binding', 'missing-connector-identity-binding'))
+                    if ($missingEitherBoth -or $sameBothOid) {
+                        Stop-ConnectorDispatchLocal 'distinct-both-identities-required'
+                    }
+                    if ($primaryIdentityBinding.status -ceq 'blocked') {
+                        Stop-ConnectorDispatchLocal ([string]$primaryIdentityBinding.reasonCode)
+                    }
+                    if ($connIdentityBinding.status -ceq 'blocked') {
+                        Stop-ConnectorDispatchLocal ([string]$connIdentityBinding.reasonCode)
+                    }
+                }
+                elseif ($null -eq $connIdentityBinding -or $connIdentityBinding.status -ceq 'blocked') {
+                    $code = if ($null -ne $connIdentityBinding -and $connIdentityBinding.reasonCode) { [string]$connIdentityBinding.reasonCode } else { 'missing-connector-identity-binding' }
+                    Stop-ConnectorDispatchLocal $code
+                }
+            }
+        }
         if (-not $resume) {
+            & $assertStrictIdentity
             $task = Get-ConnectorInputValueLocal -Object $InputObject -Name 'task'
             if ($task -isnot [string] -or [string]::IsNullOrWhiteSpace($task)) { Stop-ConnectorDispatchLocal 'missing-task' }
             $now = [DateTimeOffset]::UtcNow
@@ -311,6 +421,7 @@ function Invoke-SquadConnectorDispatch {
             Stop-ConnectorDispatchLocal 'invalid-dispatch-state'
         }
         if ($state.consumed) { Stop-ConnectorDispatchLocal 'replayed-task-id' }
+        & $assertStrictIdentity
         if ($state.manifestHash -cne $manifestHash -or $state.identityHash -cne $identityHash) { Stop-ConnectorDispatchLocal 'changed-dispatch-identity' }
         foreach ($kind in @('request', 'snapshot')) {
             $hash = Get-ConnectorDispatchFileHashLocal -Path $paths[$kind]
@@ -338,7 +449,13 @@ function Invoke-SquadConnectorDispatch {
         if (Test-Path -LiteralPath $paths.result) {
             $result = Read-ConnectorDispatchJsonLocal -Path $paths.result
             $check = Test-SquadConnectorResultShape -Result $result -SchemaVersion $version -EndpointKind $provenance.endpointKind
-            if ($check.Status -ne 'ok') { Stop-ConnectorDispatchLocal 'invalid-result' }
+            if ($check.Status -ne 'ok') {
+                if (@($check.Issues | Where-Object { $_ -like 'self-asserted-identity-field-refused:*' }).Count -gt 0) {
+                    $response.reasons = @('invalid-result', 'self-asserted-identity-field-refused')
+                    return [pscustomobject]$response
+                }
+                Stop-ConnectorDispatchLocal 'invalid-result'
+            }
             $check = Test-SquadConnectorExchange -Manifest $manifest -Request $request -Result $result `
                 -WorkspaceRoot $workspace -PreExistingPaths $snapshotCheck.PreExistingPaths
             if ($check.Status -ne 'ok') {

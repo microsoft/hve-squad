@@ -7,6 +7,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:SkillRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Resolve-SquadConnectorDispatch.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1')
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
 
 function Read-SquadTables {
@@ -305,12 +306,15 @@ function New-SquadInitPayload {
         [Parameter(Mandatory)][string]$RepoRoot
     )
     $required = @('confirmed', 'squadRoot', 'runId', 'profile', 'naming', 'notify')
-    $optional = @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage', 'resourceDecisions', 'availableSkills')
+    $optional = @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage', 'resourceDecisions', 'availableSkills', 'identityMode')
     foreach ($key in $required) {
         if (-not $Choices.Contains($key)) { throw "Missing confirmed Init choice: $key" }
     }
     foreach ($key in $Choices.Keys) {
         if ($key -notin ($required + $optional)) { throw "Unsupported Init choice: $key" }
+    }
+    if ($Choices.Contains('identityMode') -and $Choices.identityMode -notin @('off', 'advisory', 'strict')) {
+        throw 'Invalid identityMode.'
     }
     if ($Choices.confirmed -isnot [bool] -or -not $Choices.confirmed) { throw 'Init requires explicit user confirmation.' }
     if ($Choices.naming -notin @('skip', 'aliases', 'custom', 'mixed')) { throw 'Supply the answered naming policy: skip, aliases, custom, or mixed.' }
@@ -425,7 +429,7 @@ function New-SquadInitPayload {
     if ($packNames.Count) { $payload.packs = $packNames }
     if ($resourceDecisions.Count) { $payload.packResources = $resourceDecisions }
     if ($availableSkills.Count) { $payload.availableSkills = $availableSkills }
-    foreach ($key in @('mode', 'sessionModel', 'modelOverrides', 'usage')) {
+    foreach ($key in @('mode', 'sessionModel', 'modelOverrides', 'usage', 'identityMode')) {
         if ($Choices.Contains($key)) { $payload[$key] = $Choices[$key] }
     }
     $payload
@@ -1106,4 +1110,4 @@ function Get-SquadDepthPlan {
     $result
 }
 
-Export-ModuleMember -Function Read-SquadTables, Get-SquadReferenceSection, Get-SquadRulePath, Resolve-SquadRepositoryPath, Get-SquadAgentIndex, Get-SquadSkillIndex, Get-SquadRoster, Invoke-SquadLocalScript, Get-SquadInitData, Get-SquadPackResourceInventory, Assert-SquadPackResourceDecisions, New-SquadInitPayload, Resolve-SquadConnectorExecution, Get-SquadConnectorReplacementTarget, Write-SquadTransportJson, Get-SquadFederationSnapshot, New-SquadOrchestrationConsumption, ConvertTo-SquadModelKey, Get-SquadRoleClassMap, Get-SquadDispatchReservation, Get-SquadDecision, Get-SquadPendingConnectors, Get-SquadDepthPlan, Get-SquadDepthStagePolicy, Get-SquadDepthClause, Get-SquadEconomyConsentScope, Test-SquadDeliverableFanOutPlan, Get-SquadDepthStageForUnit
+Export-ModuleMember -Function Read-SquadTables, Get-SquadReferenceSection, Get-SquadRulePath, Resolve-SquadRepositoryPath, Get-SquadAgentIndex, Get-SquadSkillIndex, Get-SquadRoster, Invoke-SquadLocalScript, Get-SquadInitData, Get-SquadPackResourceInventory, Assert-SquadPackResourceDecisions, New-SquadInitPayload, Resolve-SquadConnectorExecution, Get-SquadConnectorReplacementTarget, Get-SquadIdentityMode, Read-SquadIdentityBindings, Test-WorkerIdentitySecretLocal, Resolve-SquadIdentityBinding, Get-SquadRoleDefaultRequiredCapabilities, Get-SquadProtectedIdentityRoles, Write-SquadTransportJson, Get-SquadFederationSnapshot, New-SquadOrchestrationConsumption, ConvertTo-SquadModelKey, Get-SquadRoleClassMap, Get-SquadDispatchReservation, Get-SquadDecision, Get-SquadPendingConnectors, Get-SquadDepthPlan, Get-SquadDepthStagePolicy, Get-SquadDepthClause, Get-SquadEconomyConsentScope, Test-SquadDeliverableFanOutPlan, Get-SquadDepthStageForUnit

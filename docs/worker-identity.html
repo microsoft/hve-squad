@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Worker identity and Entra — hve-squad</title>
+  <meta name="description" content="Understand what HVE Squad can configure for role-specific Microsoft Entra Agent IDs, what Entra and Azure RBAC must enforce, and which host capabilities remain required." />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <script src="assets/theme.js"></script>
+  <link rel="stylesheet" href="assets/style.css" />
+  <script src="assets/site.js" defer></script>
+  <link rel="alternate" hreflang="fr" href="fr/worker-identity.html" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" />hve<span class="dot">-</span>squad</a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="concepts.html">Concepts</a>
+        <a href="getting-started.html">Getting Started</a>
+        <a href="usage.html">Usage</a>
+        <a href="demo.html">Demo</a>
+        <a href="ecosystem.html">Ecosystem</a>
+        <a href="connector.html">Connector</a>
+        <a href="worker-identity.html" class="active">Worker identity</a>
+        <a href="maintaining.html">Maintaining</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+        <a href="contributing.html">Contributing</a>
+        <a href="https://github.com/microsoft/hve-squad">GitHub</a>
+        <a class="language-link" href="fr/worker-identity.html" lang="fr">Fran&ccedil;ais</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container">
+      <div class="eyebrow">Reference</div>
+      <h1>Worker identity and Microsoft Entra</h1>
+      <p class="lead">
+        A plain-language guide to role-specific Microsoft Entra Agent IDs: what HVE Squad configures,
+        what Microsoft Entra and Azure enforce, and what an execution host must provide.
+      </p>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="container">
+      <div class="callout" data-release-change="20261129-worker-identity-bindings">
+        <p>
+          <strong>Short answer:</strong> HVE Squad can map a squad role to a specific Microsoft Entra
+          Agent ID and enforce that role's declared capabilities and target scopes in
+          <code>strict</code> mode. HVE Squad does not create the Entra identity, grant Azure RBAC,
+          or acquire and inject the token. An identity-capable host or broker must perform that
+          runtime work.
+        </p>
+      </div>
+
+      <h2 id="three-separate-layers">Three separate layers work together</h2>
+      <p>
+        Worker identity is not one setting. It is a chain of three responsibilities:
+      </p>
+      <table>
+        <thead>
+          <tr><th>Layer</th><th>Owner</th><th>What it controls</th><th>Can HVE Squad provide it?</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>HVE Squad policy</strong></td>
+            <td>Repository operator</td>
+            <td>Which role should use which identity reference, which operation it may request, and which target scopes HVE Squad permits.</td>
+            <td><strong>Yes.</strong> It is stored and validated in <code>team.md</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Microsoft Entra and Azure RBAC</strong></td>
+            <td>Tenant and Azure administrators</td>
+            <td>The real Agent Identity, its credential or federation, and the Azure permissions assigned to its service principal.</td>
+            <td><strong>No.</strong> These are tenant and cloud resources outside this repository.</td>
+          </tr>
+          <tr>
+            <td><strong>Execution host or broker</strong></td>
+            <td>Copilot host, MAF, Foundry, or another trusted adapter</td>
+            <td>Obtaining the selected worker's token, isolating it from other workers, and using it for the protected tool or cloud call.</td>
+            <td><strong>No.</strong> HVE Squad requires host attestation when this layer is needed.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        A useful analogy is an office badge: HVE Squad maintains the directory entry saying which
+        worker should carry which badge; Entra/Azure issues the badge and configures the doors; the
+        execution host must ensure the correct worker actually carries it.
+      </p>
+
+      <h2 id="what-the-squad-can-configure">What HVE Squad can configure</h2>
+      <p>
+        A squad or federation member can declare an optional identity mode and an
+        <code>## Identity Bindings</code> table in <code>team.md</code>. A binding can identify:
+      </p>
+      <ul>
+        <li>The squad role and named roster member.</li>
+        <li>The endpoint: a primary agent, an alternate agent, or a connector.</li>
+        <li>The Microsoft Entra tenant ID, Agent Object ID, Agent Client ID, and optional Blueprint ID.</li>
+        <li>The Azure cloud and host adapter.</li>
+        <li>Allowed capabilities such as Azure read, deployment preview, deployment apply, tracker write, or connector invocation.</li>
+        <li>Allowed Azure resource scopes or tracker scopes.</li>
+        <li>The intended Azure RBAC role.</li>
+      </ul>
+      <p>
+        The declared RBAC role is <strong>intent only</strong>. A line in <code>team.md</code> does
+        not create an Azure role assignment.
+      </p>
+
+      <h2 id="identity-modes">Identity modes</h2>
+      <table>
+        <thead><tr><th>Mode</th><th>Behavior</th><th>Recommended use</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>off</code></td>
+            <td>The existing behavior. Identity bindings do not determine dispatch admission. This is also the default when <code>Identity mode</code> is omitted.</td>
+            <td>Existing squads and hosts that are not using a worker-identity broker.</td>
+          </tr>
+          <tr>
+            <td><code>advisory</code></td>
+            <td>Bindings are parsed and recorded. Missing or unattested identity information produces warnings, but execution can continue.</td>
+            <td>Preparing, reviewing, or testing bindings before strict enforcement.</td>
+          </tr>
+          <tr>
+            <td><code>strict</code></td>
+            <td>Protected work is blocked unless the binding is valid, the requested capability and scope are allowed, and the host supplies trusted identity-capability attestation.</td>
+            <td>Identity-capable production or governed environments.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        In <code>strict</code> mode, prompt text cannot claim host attestation. The host must provide
+        structured <code>hostCapabilities.workerIdentity</code> data from a non-prompt-editable
+        runtime boundary.
+      </p>
+
+      <h2 id="strict-mode-request">What strict mode checks before a protected action</h2>
+      <ol>
+        <li>Find the exact role, member, and endpoint binding.</li>
+        <li>Validate the binding schema, UUID formats, host adapter, cloud, capabilities, and target scopes.</li>
+        <li>Verify that an alternate agent or connector is not inheriting another endpoint's identity.</li>
+        <li>Verify that the requested capability is allowed.</li>
+        <li>Verify that the requested target scope is inside an allowed target scope.</li>
+        <li>Verify that the external host reports worker-identity support and host-attested enforcement.</li>
+        <li>Preserve the selected binding and identity hash across retries and connector resume.</li>
+        <li>Admit the worker, or return a blocked reason and stop the dependent work.</li>
+      </ol>
+      <p>
+        The coordinator should supply the structured <code>targetScope</code> from the work request.
+        HVE Squad validates the value it receives; it is not a cloud inventory or a substitute for the
+        authoritative Azure authorization decision.
+      </p>
+
+      <h2 id="deployer-example">Example: Deployer is allowed on RG A but receives a request for RG B</h2>
+      <p>
+        Assume the Deployer binding permits deployments only on resource group <code>RG-A</code>.
+        Its Entra Agent ID has the intended Azure RBAC assignment on <code>RG-A</code>. A request
+        then asks the Deployer to deploy to <code>RG-B</code>, where the user running HVE Squad has
+        access.
+      </p>
+      <h3 id="hve-squad-check-first">The HVE Squad check happens first</h3>
+      <p>
+        When the dispatch planner receives <code>RG-B</code> as the target scope, it compares the
+        request with the Deployer binding. Because <code>RG-B</code> is outside the allowed scope,
+        strict mode returns <code>scope-not-allowed-for-worker</code>. The worker is blocked and no
+        deployment command starts.
+      </p>
+      <pre><code>HVE Squad request: deploy to RG-B
+Deployer allowed scopes: RG-A
+Result: scope-not-allowed-for-worker
+Action: stop; do not start the deployment</code></pre>
+
+      <h3 id="azure-check-second">The Azure check is still required</h3>
+      <p>
+        If the worker reaches Azure, Azure evaluates the identity on the actual token. It does not
+        evaluate the human user's access. With a correctly implemented broker, the token belongs to
+        the Deployer Agent ID, not to the user.
+      </p>
+      <pre><code>Broker acquires a token for the Deployer Agent ID
+Deployer sends the RG-B request
+Azure evaluates Deployer RBAC
+No permission on RG-B
+Result: 403 Forbidden</code></pre>
+      <p>
+        HVE Squad must not retry that request with the user's <code>az login</code>, the coordinator
+        identity, Squad Researcher, or a shared MCP credential.
+      </p>
+
+      <h2 id="missing-entra-or-rbac">If Entra or RBAC is not configured</h2>
+      <table>
+        <thead><tr><th>Missing setup</th><th>Where execution stops</th><th>Expected outcome</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>No identity-capable host or broker</td>
+            <td>HVE Squad strict-mode admission</td>
+            <td>The worker is blocked because host attestation is absent. Azure is not called.</td>
+          </tr>
+          <tr>
+            <td>The configured Agent ID does not exist or cannot obtain a credential</td>
+            <td>Host/broker authentication with Microsoft Entra</td>
+            <td>Token acquisition fails. The worker cannot call Azure.</td>
+          </tr>
+          <tr>
+            <td>The Agent ID exists but has no Azure RBAC assignment</td>
+            <td>Azure authorization</td>
+            <td>Azure returns <code>403 Forbidden</code>. No deployment occurs.</td>
+          </tr>
+          <tr>
+            <td>The Agent ID has permission only on RG A</td>
+            <td>HVE Squad scope check or Azure RBAC, depending on the path reached</td>
+            <td>RG A is allowed; RG B is blocked or denied.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        In <code>advisory</code> mode, missing identity support may only produce warnings. In
+        <code>strict</code> mode, it must not silently fall back to a shared or human credential.
+      </p>
+
+      <h2 id="mistyped-identity">What happens when an identity ID is mistyped?</h2>
+      <h3 id="invalid-id-format">Invalid UUID format</h3>
+      <p>
+        A malformed Tenant ID, Agent Object ID, or Agent Client ID fails local HVE Squad validation
+        before execution.
+      </p>
+      <h3 id="valid-but-nonexistent">Valid UUID, but no matching Entra object</h3>
+      <p>
+        HVE Squad does not query Microsoft Entra. A well-formed UUID can pass local validation. The
+        host/broker then fails when it tries to resolve that identity or acquire its token.
+      </p>
+      <h3 id="wrong-existing-id">Valid UUID belonging to a different identity</h3>
+      <p>
+        This is not automatically detected by HVE Squad. If the entered Agent ID exists, the broker may
+        use that identity and Azure will evaluate that identity's permissions:
+      </p>
+      <ul>
+        <li>If it has no access, Azure denies the operation.</li>
+        <li>If it has access, Azure can permit the operation even though the operator configured the wrong identity.</li>
+        <li>If it has the same permissions as intended, the error may be visible only in Entra and Azure audit logs.</li>
+      </ul>
+      <p>
+        The Agent <strong>Object ID</strong> is the service-principal identifier used for Azure RBAC.
+        The Agent <strong>Client ID</strong> is used by OAuth/token acquisition. They are different
+        values and should be verified independently.
+      </p>
+
+      <h2 id="what-is-enforced-where">What is enforced where?</h2>
+      <table>
+        <thead><tr><th>Control</th><th>Local Squad policy</th><th>Host/broker</th><th>Microsoft Entra</th><th>Azure RBAC</th></tr></thead>
+        <tbody>
+          <tr><td>Role-to-identity mapping</td><td><strong>Yes</strong></td><td>Must consume it</td><td>No</td><td>No</td></tr>
+          <tr><td>Capability and target-scope declaration</td><td><strong>Yes</strong></td><td>Must honor it for protected tools</td><td>No</td><td>No</td></tr>
+          <tr><td>Create Agent ID and credential</td><td>No</td><td>May provision separately</td><td><strong>Yes</strong></td><td>No</td></tr>
+          <tr><td>Acquire the worker token</td><td>No</td><td><strong>Required</strong></td><td>Issues/validates token</td><td>No</td></tr>
+          <tr><td>Grant resource access</td><td>Intent only</td><td>No</td><td>Provides identity object</td><td><strong>Yes</strong></td></tr>
+          <tr><td>Authorize the Azure operation</td><td>Pre-dispatch policy</td><td>Sends the token</td><td>Authenticates identity</td><td><strong>Authoritative decision</strong></td></tr>
+          <tr><td>Require human approval for deployment</td><td><strong>Always</strong></td><td>Must preserve</td><td>No</td><td>No</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="setup-checklist">Setup checklist</h2>
+      <h3 id="configure-hve-squad">1. Configure HVE Squad</h3>
+      <ul>
+        <li>Choose the identity mode.</li>
+        <li>Create one exact binding for each protected primary, alternate, and connector endpoint.</li>
+        <li>List only the capabilities and target scopes that worker requires.</li>
+        <li>Use distinct Agent Object IDs for roles that must not share a principal.</li>
+        <li>Keep secrets, tokens, certificates, and credentials out of the repository.</li>
+      </ul>
+
+      <h3 id="configure-entra">2. Configure Microsoft Entra</h3>
+      <ul>
+        <li>Create or select the intended Agent Identity and Blueprint.</li>
+        <li>Record the correct Tenant ID, Agent Object ID, and Agent Client ID.</li>
+        <li>Configure the supported credential flow, such as workload federation or managed identity.</li>
+        <li>Verify in Entra that the object exists and belongs to the intended owner.</li>
+      </ul>
+
+      <h3 id="configure-rbac">3. Configure Azure RBAC</h3>
+      <ul>
+        <li>Assign the least-privileged role to the Agent Object ID.</li>
+        <li>Use the smallest workable Azure scope.</li>
+        <li>Separate preview and apply capability where possible.</li>
+        <li>Verify that the identity has no access to out-of-scope resources.</li>
+        <li>Remember that ARM <code>what-if</code> can require deployment-level control-plane permissions even though it does not apply the deployment.</li>
+      </ul>
+
+      <h3 id="configure-host">4. Configure the execution host or broker</h3>
+      <ul>
+        <li>Confirm that the host supports worker-specific token acquisition and credential isolation.</li>
+        <li>Provide structured <code>hostCapabilities.workerIdentity</code> attestation.</li>
+        <li>Ensure the MCP server or tool invokes Azure with the worker token, not with a shared process credential.</li>
+        <li>Prevent retry, fallback, and connector resume from changing the selected identity.</li>
+      </ul>
+
+      <h3 id="verify-audit">5. Verify the result</h3>
+      <ul>
+        <li>Compare the local Squad history record with the host/broker record.</li>
+        <li>Confirm token issuance in Microsoft Entra sign-in logs.</li>
+        <li>Confirm the Azure caller and operation in the appropriate target-resource logs.</li>
+        <li>Test one allowed operation on the intended scope and one denied operation outside it.</li>
+      </ul>
+
+      <h2 id="guarantees-and-limitations">Current guarantees and limitations</h2>
+      <div class="callout">
+        <p>
+          <strong>Guaranteed by the repository contract in strict mode:</strong> HVE Squad validates
+          the declared binding, capability, and target scope; rejects prompt self-attestation; blocks
+          known unsupported paths; preserves identity across retry and connector resume; and refuses
+          ambient user-credential fallback.
+        </p>
+      </div>
+      <div class="callout">
+        <p>
+          <strong>Still dependent on external systems:</strong> live identity existence, token
+          acquisition, process-level credential isolation, actual MCP-to-Azure identity propagation,
+          Azure RBAC enforcement, and audit-log attribution. HVE Squad cannot prove these without
+          a capable host/broker and live validation.
+        </p>
+      </div>
+      <p>
+        A correctly formatted UUID is not proof that it is the intended Entra object. A
+        repository declaration is not proof that Azure received that object as the caller. A human
+        approval is not proof of Azure access. Each of those is a separate check.
+      </p>
+
+      <h2 id="practical-summary">Practical summary</h2>
+      <p>
+        If an HVE Squad policy exists for the right role, the correct Entra Agent ID exists, Azure
+        grants only the intended RBAC, and the host/broker really uses that identity, the worker can
+        operate only inside that boundary.
+      </p>
+      <p>
+        If any required piece is missing, strict mode stops locally, the broker fails to authenticate,
+        or Azure denies the operation. The worker should not silently become you or another privileged
+        user to complete the task.
+      </p>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>
+        HVE Squad documentation.
+        <a href="https://github.com/microsoft/hve-squad/blob/main/LICENSE.TXT">MIT licensed</a>.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

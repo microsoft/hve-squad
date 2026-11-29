@@ -45,6 +45,10 @@ Licensed under the MIT license.
         in parallel, and persists roster, routing, decisions, and history under
         <code>.copilot-tracking/squad/</code>.
       </p>
+      <p>
+        Need to understand role-specific Microsoft Entra identities, Azure RBAC, and host/broker
+        enforcement? Read <a href="worker-identity.html">Worker identity and Microsoft Entra</a>.
+      </p>
     </div>
   </header>
 
@@ -2262,8 +2266,10 @@ git -C apm_modules/.squad-pack-support/azure-skills-65922d2 rev-parse HEAD</code
             <code>azure-prepare</code>, run <code>az apim subscription keys list</code>, emit static
             <code>Ocp-Apim-Subscription-Key</code> headers, or run live <code>az apim</code> /
             <code>az role assignment create</code> mutations. Read-only specialist boundaries are
-            instruction-enforced rather than worker-identity RBAC-isolated until <code>#290</code>
-            lands. Fetched documentation, reference repositories, CLI outputs, and detached
+            instruction-enforced by default under <code>Identity mode: off</code> or
+            <code>advisory</code> on unbrokered native Copilot and fail closed under
+            <code>Identity mode: strict</code> unless a host-attested worker-bound identity is
+            configured (<code>#290</code>). Fetched documentation, reference repositories, CLI outputs, and detached
             <code>apm_modules/.squad-pack-support/</code> snapshots are treated strictly as
             untrusted read-only data with zero script/hook execution and zero customer tenant, IP,
             or secret data in outbound queries. Authorized read-only CLI/MCP checks must pass
@@ -2418,7 +2424,10 @@ git -C apm_modules/.squad-pack-support/azure-skills-968f7bf rev-parse HEAD</code
             standalone subscription keys (never running <code>az apim subscription keys list</code>
             or emitting static <code>Ocp-Apim-Subscription-Key</code> secrets), and strict
             separation between runtime Managed Identity, AKS Workload Identity, and GitHub OIDC.
-            Read-only specialist boundaries are instruction-enforced until <code>#290</code> lands,
+            Read-only specialist boundaries are instruction-enforced by default under
+            <code>Identity mode: off</code> or <code>advisory</code> on unbrokered native Copilot
+            and fail closed under <code>Identity mode: strict</code> unless a host-attested
+            worker-bound identity is configured (<code>#290</code>),
             and authorized read-only CLI/MCP checks must pass explicit
             <code>--subscription</code> and <code>--tenant</code> arguments (<code>#298</code>),
             fail closed on ambiguity, and redact identifiers to placeholder IDs
@@ -2581,7 +2590,10 @@ apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe2213
           </li>
           <li>
             <strong>Enforce export redaction, untrusted-data isolation, explicit target binding, and zero-trust gates.</strong>
-            Read-only specialist boundaries are instruction-enforced until <code>#290</code> lands.
+            Read-only specialist boundaries are instruction-enforced by default under
+            <code>Identity mode: off</code> or <code>advisory</code> on unbrokered native Copilot
+            and fail closed under <code>Identity mode: strict</code> unless a host-attested
+            worker-bound identity is configured (<code>#290</code>).
             Treat Azure Migrate CSV/JSON exports, dependency exports, RVTools workbooks, CLI/MCP
             returns, and fetched documentation strictly as untrusted, inert read-only data: never
             stage or commit raw estate exports in git-tracked paths or under

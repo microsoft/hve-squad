@@ -433,6 +433,26 @@ Tier 0 pins the connector cases in `tests/tier0/ConnectorContract.Tests.ps1`
 and `tests/tier0/ConnectorRoleModes.Tests.ps1`. Offline execution-selection
 coverage also lives in `tests/tier1/ConnectorRoleModes.Tests.ps1`.
 
+### Worker identity
+
+| ID | Assertion | Rationale |
+|---|---|---|
+| WI-01 | An omitted `Identity mode:` remains `off`; no existing roster, connector, ledger, or state contract changes because of the worker identity feature | Legacy squads retain their current behavior |
+| WI-02 | A strict binding resolves only an exact `(Role, Member Name, Endpoint Scope)` row for `primary`, `alternate:<agent-name>`, or `connector:<binding-id>`; an alternate or connector never inherits the primary binding | Prevents permission transfer between execution endpoints |
+| WI-03 | Strict resolution rejects malformed or duplicated bindings, all-zero placeholder UUIDs, secret/token material, shared worker principals where separation is required, and capabilities or target scopes outside the binding | A repository declaration cannot weaken the closed policy surface |
+| WI-04 | A strict protected dispatch requires structured, non-prompt host attestation; prompt or connector-result claims cannot establish `host-attested` enforcement, and a missing or unsupported host blocks with no ambient-user or shared-worker fallback | The model and repository configuration are not token brokers |
+| WI-05 | Dispatch planning preserves the selected identity binding and hash across retry or connector resume, and rejects an attempted identity change (`identity-rebind-on-retry-denied` or `changed-dispatch-identity`) | Retries and resume cannot silently switch principals |
+| WI-06 | Parallel dispatches that share a bound principal or overlapping external target scopes are partitioned into sequential waves | Separates protected credential/session contexts without claiming process isolation |
+| WI-07 | Federation bindings remain member-local, and a requested or existing `strict` identity mode cannot be downgraded during initialization, promotion, or expansion | One sub-squad cannot inherit or weaken another sub-squad's worker identity |
+| WI-08 | Handoff provenance accepts only validated binding metadata, writes the optional worker identity bullet after `#### Consumption`, and keeps `state.json` and the ten-field consumption schema closed | Local attribution never changes state compatibility or turns declarations into cloud proof |
+
+Tier 0 pins these cases in `tests/tier0/CoordinatorRuntime.Tests.ps1`,
+`tests/tier0/GetSquadDispatchBrief.Tests.ps1`,
+`tests/tier0/PromoteSquadFederation.Tests.ps1`,
+`tests/tier0/ConnectorDispatch.Tests.ps1`,
+`tests/tier0/Build-SquadPlugin.Tests.ps1`, and
+`tests/tier0/WriteSquadHandoff.Tests.ps1`.
+
 ## Tier 1 — Single squad
 
 Fixture: a small repository with no `.copilot-tracking/squad/` directory.

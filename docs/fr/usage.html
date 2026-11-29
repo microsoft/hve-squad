@@ -45,6 +45,11 @@ Licensed under the MIT license.
         éligibles en parallèle et conserve la composition de l'équipe, le routage, les décisions et l'historique dans
         <code>.copilot-tracking/squad/</code>.
       </p>
+      <p>
+        Besoin de comprendre les identités Microsoft Entra propres aux rôles, Azure RBAC et
+        l'application par un hôte/broker ? Consultez
+        <a href="worker-identity.html">Identité des workers et Microsoft Entra</a>.
+      </p>
     </div>
   </header>
 
@@ -2307,8 +2312,11 @@ git -C apm_modules/.squad-pack-support/azure-skills-65922d2 rev-parse HEAD</code
             <code>azure-prepare</code> bloqué, exécuter <code>az apim subscription keys list</code>,
             émettre des en-têtes statiques <code>Ocp-Apim-Subscription-Key</code> ou lancer des
             mutations actives <code>az apim</code> / <code>az role assignment create</code>. Les
-            frontières des spécialistes en lecture seule sont appliquées par instruction plutôt que
-            par isolation RBAC d'identité de worker tant que <code>#290</code> n'est pas livré. La
+            frontières des spécialistes en lecture seule sont appliquées par instruction par défaut
+            sous <code>Identity mode: off</code> ou <code>advisory</code> sur Copilot natif sans
+            courtier et échouent en mode fermé sous <code>Identity mode: strict</code> tant qu'une
+            identité liée au worker et attestée par l'hôte n'est pas configurée
+            (<code>#290</code>). La
             documentation récupérée, les dépôts de référence, les sorties CLI et les copies
             détachées sous <code>apm_modules/.squad-pack-support/</code> sont traités strictement
             comme des données non fiables en lecture seule, sans exécution de scripts ou de hooks ni
@@ -2481,8 +2489,10 @@ git -C apm_modules/.squad-pack-support/azure-skills-968f7bf rev-parse HEAD</code
             <code>az apim subscription keys list</code> ni émettre de secrets statiques
             <code>Ocp-Apim-Subscription-Key</code>), ainsi qu'une séparation stricte entre Managed
             Identity d'exécution, AKS Workload Identity et GitHub OIDC. Les frontières des
-            spécialistes en lecture seule sont appliquées par instruction tant que
-            <code>#290</code> n'est pas livré, et les vérifications CLI/MCP en lecture seule
+            spécialistes en lecture seule sont appliquées par instruction par défaut sous
+            <code>Identity mode: off</code> ou <code>advisory</code> sur Copilot natif sans courtier
+            et échouent en mode fermé sous <code>Identity mode: strict</code> tant qu'une identité
+            liée au worker et attestée par l'hôte n'est pas configurée (<code>#290</code>), et les vérifications CLI/MCP en lecture seule
             autorisées doivent passer explicitement <code>--subscription</code> et
             <code>--tenant</code> (<code>#298</code>), échouer en mode fermé en cas d'ambiguïté et
             expurger les identifiants au profit d'ID factices
@@ -2659,8 +2669,11 @@ apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe2213
           </li>
           <li>
             <strong>Imposez l'expurgation des exports, l'isolation des données non fiables, le ciblage explicite et les portes zéro confiance.</strong>
-            Les frontières des spécialistes en lecture seule sont appliquées par instruction tant que
-            <code>#290</code> n'est pas livré. Traitez les exports CSV/JSON Azure Migrate, les
+            Les frontières des spécialistes en lecture seule sont appliquées par instruction par
+            défaut sous <code>Identity mode: off</code> ou <code>advisory</code> sur Copilot natif
+            sans courtier et échouent en mode fermé sous <code>Identity mode: strict</code> tant
+            qu'une identité liée au worker et attestée par l'hôte n'est pas configurée
+            (<code>#290</code>). Traitez les exports CSV/JSON Azure Migrate, les
             exports de dépendances, les classeurs RVTools, les retours CLI/MCP et la documentation
             récupérée strictement comme des données en lecture seule inertes et non fiables :
             n'indexez et ne commitez jamais d'exports bruts de parc dans des chemins suivis par Git

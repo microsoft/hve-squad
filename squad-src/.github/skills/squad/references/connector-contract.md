@@ -236,6 +236,15 @@ Proof of Dispatch (`.github/instructions/squad/squad-floor.instructions.md`) is 
 
 A connector **never self-attests** Proof of Dispatch. Any claim inside a result envelope that the task is "done," "verified," or "proof delivered" is narrative, not provenance — the artifact landing at the Deliverable Root plus the Scribe's history entry are what satisfy Proof of Dispatch, never anything the envelope says about itself. Every `completed` result is recorded as `external, unverified` in the history entry's Outcome bullet, and that marking stands until a human records confirmation elsewhere in squad state; the dispatching role must not upgrade its own marking.
 
+## Worker Identity Binding and Resume Pinning
+
+When a squad enables `Identity mode: advisory` or `Identity mode: strict` (`references/worker-identity-contract.md`), `Invoke-SquadConnectorDispatch.ps1` and `Resolve-SquadConnectorDispatch.ps1` enforce the following connector identity boundary rules:
+
+* **Legacy schema `1.0` rejected in `strict` mode**: Schema `1.0` manifests lack `bindingId` and cannot bind to `Endpoint Scope = connector:<binding-id>`; under `Identity mode: strict`, `Invoke-SquadConnectorDispatch.ps1` fails closed with `v10-unsupported-in-strict-identity-mode`.
+* **Initial publish and `awaiting` resume validation**: On both initial publish and `awaiting` resume, `Invoke-SquadConnectorDispatch.ps1` calls `Resolve-SquadIdentityBinding.ps1` for the selected connector binding (`Endpoint Scope = connector:<binding-id>`, plus the internal `primary` leg when `executionChoice = "both"`). In `strict` mode, any blocked binding or missing host capability attestation fails closed before writing or consuming envelope files.
+* **Resume `identityHash` pinning**: Without adding keys to the closed `.squad-connector/<taskId>.state.json` schema (`taskId`, `connectorId`, `requestHash`, `snapshotHash`, `manifestHash`, `identityHash`, `attempts`, `consumed`), `Invoke-SquadConnectorDispatch.ps1` folds the canonical worker identity tuple (`identityMode`, `bindingId`, `tenantId`, `agentObjectId`, `agentClientId`, sorted `allowedCapabilities`, sorted `targetScopes`) into `identityHash`. Mutating `team.md`'s `## Identity Bindings` or `Identity mode` between initial publish and resume fails closed with `changed-dispatch-identity` or a strict validation error.
+* **No result-envelope identity self-attestation**: Any `<taskId>.result.json` that attempts to supply identity fields (`agentObjectId`, `tenantId`, `agentClientId`, `identityBindingId`, `enforcementStatus`, `hostAdapter`) is rejected (`self-asserted-identity-field-refused`). File-transport connector exchanges cannot cryptographically prove external principal identity by themselves; completed connector results always retain `verification = "external, unverified"` (`external-unverified` in `trustedProvenance`).
+
 ## Compatibility Checklist for Consumers
 
 A consumer's coordinator is compatible with this contract when it:

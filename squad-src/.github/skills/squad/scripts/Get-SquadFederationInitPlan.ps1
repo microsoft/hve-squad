@@ -75,8 +75,11 @@ function Get-RootBaseline {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $choices = Get-Content -LiteralPath $ChoicesPath -Raw | ConvertFrom-Json -AsHashtable
-    Assert-FieldSet $choices @('confirmed', 'runId', 'naming', 'notify', 'subSquads') @('sessionModel', 'modelOverrides', 'orchestration')
+    Assert-FieldSet $choices @('confirmed', 'runId', 'naming', 'notify', 'subSquads') @('sessionModel', 'modelOverrides', 'orchestration', 'identityMode')
     if ($choices.confirmed -isnot [bool] -or -not $choices.confirmed) { throw 'Federation Init requires explicit confirmation.' }
+    if ($choices.Contains('identityMode') -and $choices.identityMode -notin @('off', 'advisory', 'strict')) {
+        throw 'Invalid federation identityMode.'
+    }
     Assert-Line $choices.runId
     if ($choices.naming -notin @('skip', 'aliases', 'custom', 'mixed')) { throw 'Invalid federation naming policy.' }
     if ($choices.notify -isnot [Collections.IDictionary]) { throw 'Federation Init requires the confirmed notify object.' }
@@ -113,6 +116,7 @@ try {
 
     $operation = if ($hasFederation) { 'expand' } else { 'fresh' }
     $existingState = $null
+    $existingStrictMember = $null
     if ($operation -eq 'expand') {
         foreach ($required in @('meta-routing.md', 'decisions.md', 'state.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $required) -PathType Leaf)) {
@@ -139,7 +143,20 @@ try {
             @($memberDirectories | Where-Object { $_ -notin $registered }).Count) {
             throw 'Existing federation registry and member directories do not match.'
         }
-        foreach ($name in $registered) { $null = $seen.Add($name) }
+        foreach ($name in $registered) {
+            $null = $seen.Add($name)
+            $existingMemberRoot = Join-Path $root 'members' $name
+            $existingMemberTeam = Join-Path $existingMemberRoot 'team.md'
+            if (Test-Path -LiteralPath $existingMemberTeam -PathType Leaf) {
+                $existingMode = Get-SquadIdentityMode -SquadRoot $existingMemberRoot -TeamPath $existingMemberTeam
+                if (-not $existingMode.valid) {
+                    throw "Existing federation member '$name' has invalid Identity mode ($($existingMode.reasonCode): $($existingMode.reason))."
+                }
+                if ($existingMode.declaredMode -ceq 'strict' -and -not $existingStrictMember) {
+                    $existingStrictMember = $name
+                }
+            }
+        }
 
         $routingTables = @(Read-SquadTables (Join-Path $root 'meta-routing.md') |
                 Where-Object { 'Pattern / Domain' -in $_.Header -and 'Sub-squad' -in $_.Header -and 'Parallel-Eligible' -in $_.Header })
@@ -195,7 +212,7 @@ try {
             Assert-FieldSet $member @('name', 'profile', 'description', 'routes') @(
                 'owner', 'packs', 'roles', 'excludeRoles', 'names', 'naming', 'notify',
                 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage',
-                'resourceDecisions', 'availableSkills'
+                'resourceDecisions', 'availableSkills', 'identityMode'
             )
             Assert-Line $member.name
             Assert-Line $member.profile
@@ -221,6 +238,24 @@ try {
                     [ordered]@{ pattern = $route.pattern; parallelEligible = $route.parallelEligible }
                 }
             )
+            $memberIdentityMode = if ($member.Contains('identityMode')) {
+                [string]$member.identityMode
+            }
+            elseif ($choices.Contains('identityMode')) {
+                [string]$choices.identityMode
+            }
+            elseif ($existingStrictMember) {
+                'strict'
+            }
+            else {
+                $null
+            }
+            if ($null -ne $memberIdentityMode -and $memberIdentityMode -notin @('off', 'advisory', 'strict')) {
+                throw "Invalid identityMode for federation member '$($member.name)'."
+            }
+            if ($existingStrictMember -and $memberIdentityMode -cne 'strict') {
+                throw "federation-identity-mode-downgrade-denied: Existing federation member '$existingStrictMember' uses Identity mode: strict; new member '$($member.name)' must also initialize with Identity mode: strict."
+            }
             $initChoices = [ordered]@{
                 confirmed = $true
                 squadRoot = ".copilot-tracking/squad/members/$($member.name)"
@@ -229,6 +264,7 @@ try {
                 naming = $(if ($member.Contains('naming')) { $member.naming } else { $choices.naming })
                 notify = $(if ($member.Contains('notify')) { $member.notify } else { $choices.notify })
             }
+            if ($null -ne $memberIdentityMode) { $initChoices['identityMode'] = $memberIdentityMode }
             foreach ($field in @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'usage', 'resourceDecisions', 'availableSkills')) {
                 if ($member.Contains($field)) { $initChoices[$field] = $member[$field] }
             }

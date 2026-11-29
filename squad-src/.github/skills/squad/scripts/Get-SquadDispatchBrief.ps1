@@ -334,6 +334,7 @@ $ledger = switch ($sections.Count) { 3 { 'ok' } 0 { 'stub (do not dispatch the S
 $teamText = Get-Content -LiteralPath $teamPath -Raw -Encoding utf8
 $recordedRouting = if ($teamText -match '(?m)^Model routing:\s*`?(?<mode>[a-z]+)`?\s*$') { $Matches['mode'] } else { 'off' }
 $routing = if ($RequestedModelRouting) { $RequestedModelRouting } else { $recordedRouting }
+$identityData = Read-SquadIdentityBindings -SquadRoot $SquadRoot -TeamPath $teamPath -TeamMarkdown $teamText
 
 $capText = $env:COPILOT_SUBAGENT_MAX_CONCURRENT
 $cap = if ($capText -match '^\d+$' -and [int]$capText -gt 0) { [int]$capText } else { 4 }
@@ -343,10 +344,16 @@ $unattended = $state['trigger'] -is [System.Collections.IDictionary]
 $workflowDepth = $DepthSource -ceq 'workflow'
 $depth = if ($RequestedDepth -ceq 'quick' -and (-not $unattended -or $workflowDepth)) { 'quick' } else { 'standard' }
 $depthSourceUsed = if ($RequestedDepth) { $(if ($unattended -and $workflowDepth) { 'workflow' } else { 'input' }) } else { 'default' }
-$covered = $depth -eq 'quick' -and -not $federationParent -and -not $ceiling
+$covered = $depth -eq 'quick' -and -not $federationParent -and -not $ceiling -and $identityData.identityMode -ceq 'off'
 $autopilotRule = 'Before the first dispatch run Get-SquadProcedure.ps1 -Name autopilot,progress. After EACH role returns and its artifact exists, run one Write-SquadHandoff.ps1 -Mode autopilot with only that role''s record, verify it, then dispatch the next role; never merge stages into one hand-off.'
 $out.Add("state: schema $($state['schemaVersion']), turn $turn (next hand-off turn: $($turn + 1)), mode $($state['mode']), updated $updated")
 $out.Add("federation: $(if ($federated) { 'yes' } else { 'no' }) | cost ceiling: $(if ($ceiling) { 'active' } else { 'none' }) | ledger: $ledger | model routing: $routing | concurrency cap: $cap")
+if ($identityData.identityMode -cne 'off' -or $identityData.hasBindingsTable) {
+    $out.Add("identity mode: $($identityData.identityMode) (declared $($identityData.declaredMode); bindings: $($identityData.bindings.Count); valid: $($identityData.valid))")
+    foreach ($idErr in $identityData.errors) {
+        $out.Add("WARN identity [$($idErr.reasonCode)]: $($idErr.message)")
+    }
+}
 $autopilotRequested = $RequestedMode -ceq 'autopilot'
 if ($RequestedMode) { $out.Add($(if ($autopilotRequested) { "mode: autopilot requested (recorded $($state['mode'])). $autopilotRule" } else { "mode: $RequestedMode requested (recorded $($state['mode']))" })) }
 if ($RequestedModelRouting) { $out.Add("routing intent: requested $RequestedModelRouting; recorded $recordedRouting. Prepare the selected role units before dispatch; this brief is not a dispatch plan.") }
@@ -573,6 +580,49 @@ if ($AsJson) {
                 $item.alternates = Get-Cell $row @('Alternate Agents')
                 $item.selectionCue = Get-Cell $row @('Selection Cue')
             }
+            if ($identityData.identityMode -cne 'off' -or $identityData.hasBindingsTable) {
+                $memberBindings = @(
+                    $identityData.bindings | Where-Object {
+                        $_.role -ceq $item.role -and (
+                            $_.memberName -ceq $item.memberName -or
+                            ($name -ceq 'Squad Connector' -and $_.endpointScope -clike 'connector:*')
+                        )
+                    }
+                )
+                if ($memberBindings.Count -gt 0) {
+                    $firstB = $memberBindings[0]
+                    $item.identityBinding = [ordered]@{
+                        bindingId           = $firstB.bindingId
+                        endpointScope       = $firstB.endpointScope
+                        agentObjectId       = $firstB.agentObjectId
+                        allowedCapabilities = @($firstB.allowedCapabilities)
+                        targetScopes        = @($firstB.targetScopes)
+                        status              = $(if ($firstB.rowValid -and -not $firstB.sharedPrincipalViolation) { 'valid' } else { 'invalid' })
+                    }
+                    $item.identityBindings = @(
+                        foreach ($mb in $memberBindings) {
+                            [ordered]@{
+                                bindingId           = $mb.bindingId
+                                endpointScope       = $mb.endpointScope
+                                agentObjectId       = $mb.agentObjectId
+                                allowedCapabilities = @($mb.allowedCapabilities)
+                                targetScopes        = @($mb.targetScopes)
+                                status              = $(if ($mb.rowValid -and -not $mb.sharedPrincipalViolation) { 'valid' } else { 'invalid' })
+                            }
+                        }
+                    )
+                }
+                else {
+                    $item.identityBinding = [ordered]@{
+                        bindingId           = $null
+                        endpointScope       = 'primary'
+                        agentObjectId       = $null
+                        allowedCapabilities = @()
+                        targetScopes        = @()
+                        status              = $(if ($identityData.identityMode -ceq 'strict') { 'missing' } else { 'unbound' })
+                    }
+                }
+            }
             $item
         }
     )
@@ -608,6 +658,7 @@ if ($AsJson) {
         recordedModelRouting = $recordedRouting
         requestedModelRouting = $RequestedModelRouting
         modelRouting = $routing
+        identityMode = $identityData.identityMode
         dispatchReady = $false
         dispatchPreparation = $(if ($RequestedModelRouting -eq 'off' -and $recordedRouting -ne 'off') { 'cold-scribe-routing-off' } else { 'New-SquadDispatchPlan.ps1 -ApplyModelRouting' })
         costPreflight = $preflight
@@ -626,6 +677,25 @@ if ($AsJson) {
         concurrencyCap = $cap
         pendingConnectorTasks = @(Get-SquadPendingConnectors -RepoRoot $RepoRoot -SquadRoot $SquadRoot)
         reference = 'references/coordinator-runtime.md'
+    }
+    if ($identityData.identityMode -cne 'off' -or $identityData.hasBindingsTable) {
+        $squadBrief['declaredIdentityMode'] = $identityData.declaredMode
+        $squadBrief['identityValid'] = [bool]$identityData.valid
+        $squadBrief['identityErrors'] = @($identityData.errors)
+        $squadBrief['identityBindings'] = @(
+            foreach ($ib in $identityData.bindings) {
+                [ordered]@{
+                    bindingId           = $ib.bindingId
+                    role                = $ib.role
+                    memberName          = $ib.memberName
+                    endpointScope       = $ib.endpointScope
+                    agentObjectId       = $ib.agentObjectId
+                    allowedCapabilities = @($ib.allowedCapabilities)
+                    targetScopes        = @($ib.targetScopes)
+                    status              = $(if ($ib.rowValid -and -not $ib.sharedPrincipalViolation) { 'valid' } else { 'invalid' })
+                }
+            }
+        )
     }
     $squadBrief['requestedDepth'] = $(if ($RequestedDepth) { $RequestedDepth } else { 'standard' })
     $squadBrief['depthSource'] = $depthSourceUsed

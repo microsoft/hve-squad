@@ -64,7 +64,7 @@ An orchestration entry uses the dispatch entry shape below with the `#### Consum
 ```
 ````
 
-Write every one of those four prose fields. The turn number and the work the turn covered have no field in the block — the set is closed at ten — so an entry that omits the prose leaves them nowhere to go and they leak into the JSON as `turn` and `task`, which breaks the field-order contract and drops the block out of the ledger rewrite.
+Write every one of those four prose fields. Turn and task have no JSON field — the set is closed at ten — so omitting prose leaks them into JSON and drops the block out of the ledger rewrite.
 
 ```markdown
 ---
@@ -76,9 +76,9 @@ description: "Append-only dispatch history for a single squad agent"
 Each entry records a request this agent handled, the findings or outcome it returned, and the turn it was dispatched on. Entries are appended in chronological order and never edited.
 ```
 
-**The heading is literally `# History: <agent>`.** Not the bare agent name, not a role-flavored rewrite of the description. A later turn locates a history file by that heading, and a file headed `# Squad Researcher` reads as a file with no header at all.
+**The heading is literally `# History: <agent>`.** Not the bare agent name or a role-flavored rewrite: a file headed `# Squad Researcher` reads as a file with no header at all.
 
-Every appended dispatch entry uses exactly this shape. The `#### Consumption` heading is the container the ledger rewrite reads blocks back from, so its level and wording are fixed and it takes **no suffix**: `### Consumption`, `#### Consumption Block`, `#### Consumption — Research`, and `#### Consumption — Orchestration (Turn 1)` are all unreadable and drop that dispatch out of every later aggregate. The only legal variant is `#### Consumption — Orchestration`, which marks an orchestration block rather than a dispatch. Turn and timestamp belong in the entry heading above the block or inside the JSON, never appended to the heading.
+Every appended dispatch entry uses this exact shape. The `#### Consumption` heading is the container the ledger rewrite reads back from, so its level and wording are fixed and take **no suffix**: `### Consumption`, `#### Consumption Block`, `#### Consumption — Research`, and `#### Consumption — Orchestration (Turn 1)` are unreadable and drop that dispatch from aggregates. Only `#### Consumption — Orchestration` is legal (marking orchestration). Turn and timestamp belong above the block or inside JSON, never on the heading.
 
 ````markdown
 ### <timestamp> <short title>
@@ -108,9 +108,9 @@ Every appended dispatch entry uses exactly this shape. The `#### Consumption` he
 ```
 ````
 
-Field order is contractual and every numeric field is a bare number. The block records consumption only: rates, `est_cost_usd`, and `est_credits` are the ledger's, and `priced_as` is what tells it which rate row to use. See *Consumption Accounting* in [scribe-procedure.md](scribe-procedure.md) for how each value is resolved and how the ledger prices them.
+Field order is contractual and every numeric field is a bare number. The block records consumption only: rates, `est_cost_usd`, and `est_credits` are the ledger's, and `priced_as` selects the rate row. See *Consumption Accounting* in [scribe-procedure.md](scribe-procedure.md).
 
-**Optional identity bullets.** When a `routing=` mode other than `off` resolved this dispatch's model, the entry additionally carries four narrative bullets immediately beneath the `#### Consumption` block, using exactly this wording, per [model-routing.md](model-routing.md) § *Identity Bullets*:
+**Optional identity bullets.** When `routing=` other than `off` resolved this dispatch's model, the entry carries four narrative bullets immediately beneath `#### Consumption` using this exact wording ([model-routing.md](model-routing.md) § *Identity Bullets*):
 
 ```markdown
 * **Requested model** — <id routing resolved, or "none (parameter omitted)">
@@ -119,9 +119,11 @@ Field order is contractual and every numeric field is a bare number. The block r
 * **Route rationale** — <assignment class, rank/override source, floor applied, `identity-mismatch:` token when applicable>
 ```
 
-These bullets are additive and never a new JSON key — the closed ten-field block above is unchanged whether or not they are present. Omit all four entirely when no routing policy applied to this dispatch: a no-policy entry keeps exactly the block shape above with nothing beneath it.
+These bullets are additive and never a new JSON key — the closed ten-field block is unchanged. Omit all four when no routing policy applied.
 
 **Connector provenance.** Only `Squad Connector` uses `externalProvenance` (`connector-role-modes.md` §9): no extra/missing keys. Literal `* ` bullets only. Validated reports go in `Deliverable:`; source changes go in `Outcome:`.
+
+**Worker identity provenance (`Identity mode: advisory|strict`).** When `team.md` declares `Identity mode` (`off|advisory|strict`) and `## Identity Bindings` (`| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |`), an entry with `identityAttribution` appends `* **Worker Identity Binding**: ...` *after* `#### Consumption` (and any routing/connector bullets) per [worker-identity-contract.md](worker-identity-contract.md).
 
 When Cost Preflight is configured, the `Cost Preflight Ref` and `Cost Preflight Slot` pair is also unique across history. One admitted slot authorizes one dispatch; a second entry carrying the same run, round, and slot is a replay and must be rejected before any write.
 

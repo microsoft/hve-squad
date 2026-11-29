@@ -17,6 +17,7 @@ Licensed under the MIT license.
 The runtime comprises `Resolve-SquadConnectorDispatch.ps1`,
 `Invoke-SquadConnectorDispatch.ps1`,
 `Resolve-SquadConnectorHistory.ps1`,
+`Resolve-SquadIdentityBinding.ps1`,
 `Resolve-SquadModelRoute.ps1`, its shared `ModelBenchmarkScoring.ps1`,
 `Get-SquadDispatchBrief.ps1`,
 `New-SquadDispatchPlan.ps1`, `Set-SquadModelRouting.ps1`,
@@ -44,7 +45,7 @@ controls, not a sandbox or a substitute for host filesystem permissions.
 
 | Surface | Current controls | Residual boundary |
 |---|---|---|
-| Routing and registration | Explicit roster bindings, actual-unit model resolution, hash-bound Model-cell and additive roster expansion, confirmation-gated new-binding registration, manifest role admission, reserved governance roles, fail-closed ambiguity | Configuration and installed scripts must remain operator-controlled. |
+| Routing and registration | Explicit roster bindings, actual-unit model resolution, hash-bound Model-cell and additive roster expansion, confirmation-gated new-binding registration, manifest role admission, reserved governance roles, opt-in per-worker Microsoft Entra Agent ID binding resolution (`off`, `advisory`, `strict`) with `Primary`/`Alternate`/connector specificity and secret-token rejection, fail-closed ambiguity | Configuration and installed scripts must remain operator-controlled; Entra Agent Blueprint/Identity provisioning, FIC/Managed Identity token acquisition, per-worker MCP credential brokering, and Azure RBAC assignments remain host/tenant responsibilities. |
 | Offline capability evidence | Exact model/configuration checks, explicit verification dates, common versioned panels, digest validation and visible fallback | Curated verification facts and source hashes are not authenticated measurement signatures. |
 | External file exchange | Closed schemas, request/result identity matching, output allowlists, structural path containment | A matching envelope does not authenticate its author. |
 | Persistence | Closed handoff/verdict payload validation, shared per-root writer locks, hash/CAS routing and preflight transactions, staged federation Init/Expansion/Promotion with verification and rollback, binding-matched provenance, distinct member accounting, cumulative exact-session journal with history-prefix and native-identity deduplication, unique APM/plugin agent-name canonicalization, ledger checks | History, verdicts, lifecycle plans, and exact-session snapshots are local and editable by principals with repository write access; hashes detect changes but do not authenticate authors. |
@@ -77,8 +78,9 @@ Different filesystem permissions or unattended policies change the risk.
   blockers; no commands are derived from issue text, and no installation,
   history, roster, or gate repair is attempted. Host inventory is an
   operator-supplied observation, not authenticated evidence of execution.
-* Connector/model resolvers and the dispatch brief read roster, manifests,
-  packaged model metadata, and local availability information.
+* Connector/model/identity resolvers (`Resolve-SquadIdentityBinding.ps1`) and the dispatch brief read roster, manifests,
+  packaged model metadata, `Identity mode: off|advisory|strict`, `## Identity Bindings`, and local availability information.
+  **Worker-Level Identity & Capability Boundary (`#290`)**: HVE Squad enforces offline schema validation, secret/token rejection (`secret-material-rejected`), `Primary` (`primary`) vs. `Alternate` (`alternate:<agent-name>`) vs. connector (`connector:<binding-id>`) `Endpoint Scope` specificity (`missing-worker-identity-binding`, `missing-alternate-identity-binding`, `missing-connector-identity-binding`), `both`-mode independent dual resolution (`distinct-both-identities-required` / `both-mode-shared-principal-denied`), `isolationKey` (`<tenantId>:<agentObjectId>:<bindingId>:<unitId>`) tagging, `strict`-mode fail-closed refusal (`placeholder-uuid-forbidden-in-strict-mode`, `unsupported-host-worker-identity`, `v10-unsupported-in-strict-identity-mode`, `self-asserted-identity-field-refused`), connector `$identity.workerIdentity` `identityHash` retry pinning (`changed-dispatch-identity`), federation member-local identity isolation (`requestedIdentityMode` floor without downward inheritance), and post-Consumption `* **Worker Identity Binding**:` provenance in `history/<agent>.md` while keeping `state.json` (`1.4`) and the 10-field `#### Consumption` block untouched. Entra Agent Blueprint/Identity/Agent User provisioning, FIC/Managed Identity token acquisition, per-worker MCP credential brokering, and Azure RBAC assignments remain host/tenant responsibilities, and `strict` worker identity binding never replaces or weakens the Impactful-Action Gate (`impactful-action-gate.ps1`), Tracker-Write Gate (`dispatch-guards.ps1`), Intake Gate, or final human validation.
 * The dispatch planner resolves only selected role units. Its routing writer may
   add/change an active mode, Model column/cells, and supplied economy consent under
   the exact team hash; roster membership, routing rows, `routing=off`, and state
@@ -448,6 +450,8 @@ least-privilege worktrees and isolation outside the prompt layer.
 
 * [Connector transport contract](references/connector-contract.md)
 * [Connector binding and governance contract](references/connector-role-modes.md)
+* [Worker identity contract (`#290`)](references/worker-identity-contract.md)
+* [Worker identity resolver (`#290`)](scripts/Resolve-SquadIdentityBinding.ps1)
 * [Connector resolver](scripts/Resolve-SquadConnectorDispatch.ps1)
 * [Connector lifecycle wrapper](scripts/Invoke-SquadConnectorDispatch.ps1)
 * [Handoff writer](scripts/Write-SquadHandoff.ps1)

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Identité des workers et Entra — hve-squad</title>
+  <meta name="description" content="Comprendre ce que HVE Squad peut configurer pour des identités Microsoft Entra Agent ID par rôle, ce que Microsoft Entra et Azure RBAC doivent appliquer, et les capacités d'hôte encore nécessaires." />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <script src="../assets/theme.js"></script>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/site.js" defer></script>
+  <link rel="alternate" hreflang="en" href="../worker-identity.html" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html"><img src="../assets/logo.svg" alt="" />hve<span class="dot">-</span>squad</a>
+      <div class="nav-links">
+        <a href="index.html">Accueil</a>
+        <a href="concepts.html">Concepts</a>
+        <a href="getting-started.html">Bien démarrer</a>
+        <a href="usage.html">Utilisation</a>
+        <a href="demo.html">Démonstration</a>
+        <a href="ecosystem.html">Écosystème</a>
+        <a href="connector.html">Connecteur</a>
+        <a href="worker-identity.html" class="active">Identité des workers</a>
+        <a href="maintaining.html">Maintenance</a>
+        <a href="troubleshooting.html">Dépannage</a>
+        <a href="contributing.html">Contribuer</a>
+        <a href="https://github.com/microsoft/hve-squad">GitHub</a>
+        <a class="language-link" href="../worker-identity.html" lang="en">English</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container">
+      <div class="eyebrow">Référence</div>
+      <h1>Identité des workers et Microsoft Entra</h1>
+      <p class="lead">
+        Un guide en langage simple sur les identités Microsoft Entra Agent ID par rôle : ce que
+        HVE Squad configure, ce que Microsoft Entra et Azure appliquent, et ce qu'un hôte
+        d'exécution doit fournir.
+      </p>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="container">
+      <div class="callout" data-release-change="20261129-worker-identity-bindings">
+        <p>
+          <strong>Réponse courte :</strong> HVE Squad peut associer un rôle de squad à une identité
+          Microsoft Entra Agent ID précise et appliquer les capacités et portées déclarées pour ce
+          rôle en mode <code>strict</code>. HVE Squad ne crée pas l'identité Entra, n'accorde pas
+          Azure RBAC et n'obtient ni n'injecte le jeton. Un hôte ou un broker compatible doit
+          assurer ce travail d'exécution.
+        </p>
+      </div>
+
+      <h2 id="three-separate-layers">Trois couches distinctes collaborent</h2>
+      <p>
+        L'identité des workers ne correspond pas à un seul paramètre. Il s'agit d'une chaîne de
+        trois responsabilités :
+      </p>
+      <table>
+        <thead>
+          <tr><th>Couche</th><th>Responsable</th><th>Ce qu'elle contrôle</th><th>HVE Squad peut-il la fournir ?</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Politique HVE Squad</strong></td>
+            <td>Opérateur du dépôt</td>
+            <td>Le rôle qui doit utiliser quelle référence d'identité, les opérations qu'il peut demander et les portées que HVE Squad autorise.</td>
+            <td><strong>Oui.</strong> Elle est stockée et validée dans <code>team.md</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Microsoft Entra et Azure RBAC</strong></td>
+            <td>Administrateurs du tenant et d'Azure</td>
+            <td>La véritable identité d'agent, ses informations d'identification ou sa fédération, et les permissions Azure attribuées à son principal de service.</td>
+            <td><strong>Non.</strong> Ce sont des ressources du tenant et du cloud externes à ce dépôt.</td>
+          </tr>
+          <tr>
+            <td><strong>Hôte ou broker d'exécution</strong></td>
+            <td>Hôte Copilot, MAF, Foundry ou autre adaptateur approuvé</td>
+            <td>L'obtention du jeton du worker sélectionné, son isolation des autres workers et son utilisation lors de l'appel protégé à l'outil ou au cloud.</td>
+            <td><strong>Non.</strong> HVE Squad exige une attestation de l'hôte lorsque cette couche est nécessaire.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Une analogie utile est celle d'un badge de bureau : HVE Squad tient l'annuaire qui indique
+        quel worker doit porter quel badge ; Entra/Azure émettent le badge et configurent les portes ;
+        l'hôte d'exécution doit s'assurer que le bon worker le porte réellement.
+      </p>
+
+      <h2 id="what-the-squad-can-configure">Ce que HVE Squad peut configurer</h2>
+      <p>
+        Une squad ou un membre de fédération peut déclarer un mode d'identité facultatif et un tableau
+        <code>## Identity Bindings</code> dans <code>team.md</code>. Une association peut identifier :
+      </p>
+      <ul>
+        <li>Le rôle de la squad et le membre du roster nommé.</li>
+        <li>Le point d'exécution : un agent principal, un agent alternatif ou un connecteur.</li>
+        <li>Le Tenant ID Microsoft Entra, l'Agent Object ID, l'Agent Client ID et un Blueprint ID facultatif.</li>
+        <li>Le cloud Azure et l'adaptateur d'hôte.</li>
+        <li>Les capacités autorisées, par exemple la lecture Azure, l'aperçu d'un déploiement, l'application d'un déploiement, l'écriture dans un tracker ou l'appel d'un connecteur.</li>
+        <li>Les portées de ressources Azure ou de trackers autorisées.</li>
+        <li>Le rôle Azure RBAC prévu.</li>
+      </ul>
+      <p>
+        Le rôle RBAC déclaré est uniquement une <strong>intention</strong>. Une ligne dans
+        <code>team.md</code> ne crée pas d'attribution de rôle Azure.
+      </p>
+
+      <h2 id="identity-modes">Modes d'identité</h2>
+      <table>
+        <thead><tr><th>Mode</th><th>Comportement</th><th>Usage recommandé</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>off</code></td>
+            <td>Comportement existant. Les associations d'identité ne déterminent pas l'admission des dispatchs. C'est aussi la valeur par défaut si <code>Identity mode</code> est omis.</td>
+            <td>Squads existantes et hôtes qui n'utilisent pas de broker d'identité par worker.</td>
+          </tr>
+          <tr>
+            <td><code>advisory</code></td>
+            <td>Les associations sont analysées et enregistrées. Une identité manquante ou non attestée produit des avertissements, mais l'exécution peut continuer.</td>
+            <td>Préparation, revue ou test des associations avant l'application stricte.</td>
+          </tr>
+          <tr>
+            <td><code>strict</code></td>
+            <td>Le travail protégé est bloqué sauf si l'association est valide, la capacité et la portée sont autorisées, et l'hôte fournit une attestation fiable de sa capacité d'identité.</td>
+            <td>Environnements de production ou gouvernés compatibles avec l'identité des workers.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        En mode <code>strict</code>, le texte d'un prompt ne peut pas revendiquer l'attestation de
+        l'hôte. Celui-ci doit fournir des données structurées
+        <code>hostCapabilities.workerIdentity</code> depuis une frontière d'exécution qui ne peut pas
+        être modifiée par le prompt.
+      </p>
+
+      <h2 id="strict-mode-request">Ce que le mode strict vérifie avant une action protégée</h2>
+      <ol>
+        <li>Trouver l'association exacte pour le rôle, le membre et le point d'exécution.</li>
+        <li>Valider le schéma, les UUID, l'adaptateur, le cloud, les capacités et les portées.</li>
+        <li>Vérifier qu'un agent alternatif ou un connecteur n'hérite pas d'une autre identité.</li>
+        <li>Vérifier que la capacité demandée est autorisée.</li>
+        <li>Vérifier que la portée demandée se trouve dans une portée autorisée.</li>
+        <li>Vérifier que l'hôte externe annonce la prise en charge des identités et une application attestée par l'hôte.</li>
+        <li>Conserver l'association sélectionnée et son empreinte lors des reprises et des reprises de connecteur.</li>
+        <li>Admettre le worker, ou retourner une raison de blocage et arrêter le travail dépendant.</li>
+      </ol>
+      <p>
+        Le coordinateur doit fournir la <code>targetScope</code> structurée à partir de la demande.
+        HVE Squad valide la valeur reçue ; il ne s'agit ni d'un inventaire du cloud ni d'un
+        remplacement de la décision d'autorisation faisant autorité dans Azure.
+      </p>
+
+      <h2 id="deployer-example">Exemple : le Deployer est autorisé sur RG A, mais reçoit une demande pour RG B</h2>
+      <p>
+        Supposons que l'association du Deployer autorise les déploiements uniquement sur le groupe de
+        ressources <code>RG-A</code>. Son identité Entra Agent ID possède l'attribution Azure RBAC
+        prévue sur <code>RG-A</code>. Une demande lui demande ensuite de déployer sur
+        <code>RG-B</code>, où l'utilisateur qui lance HVE Squad a accès.
+      </p>
+      <h3 id="hve-squad-check-first">Le contrôle HVE Squad intervient d'abord</h3>
+      <p>
+        Lorsque le plan de dispatch reçoit <code>RG-B</code> comme portée cible, il compare la
+        demande à l'association du Deployer. Comme <code>RG-B</code> se trouve hors de la portée
+        autorisée, le mode strict retourne <code>scope-not-allowed-for-worker</code>. Le worker est
+        bloqué et aucune commande de déploiement ne démarre.
+      </p>
+      <pre><code>HVE Squad request: deploy to RG-B
+Deployer allowed scopes: RG-A
+Result: scope-not-allowed-for-worker
+Action: stop; do not start the deployment</code></pre>
+
+      <h3 id="azure-check-second">Le contrôle Azure reste obligatoire</h3>
+      <p>
+        Si le worker atteint Azure, Azure évalue l'identité portée par le jeton réel. Il n'évalue pas
+        l'accès de l'utilisateur humain. Avec un broker correctement implémenté, le jeton appartient
+        à l'identité Agent ID du Deployer, pas à l'utilisateur.
+      </p>
+      <pre><code>Broker acquires a token for the Deployer Agent ID
+Deployer sends the RG-B request
+Azure evaluates Deployer RBAC
+No permission on RG-B
+Result: 403 Forbidden</code></pre>
+      <p>
+        HVE Squad ne doit pas réessayer cette demande avec la connexion <code>az login</code> de
+        l'utilisateur, l'identité du coordinateur, Squad Researcher ou un identifiant MCP partagé.
+      </p>
+
+      <h2 id="missing-entra-or-rbac">Si Entra ou RBAC n'est pas configuré</h2>
+      <table>
+        <thead><tr><th>Configuration manquante</th><th>Point d'arrêt</th><th>Résultat attendu</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Pas d'hôte ou de broker compatible avec l'identité</td>
+            <td>Admission HVE Squad en mode strict</td>
+            <td>Le worker est bloqué faute d'attestation de l'hôte. Azure n'est pas appelé.</td>
+          </tr>
+          <tr>
+            <td>L'Agent ID configuré n'existe pas ou ne peut pas obtenir d'informations d'identification</td>
+            <td>Authentification hôte/broker auprès de Microsoft Entra</td>
+            <td>L'acquisition du jeton échoue. Le worker ne peut pas appeler Azure.</td>
+          </tr>
+          <tr>
+            <td>L'Agent ID existe, mais aucune attribution Azure RBAC</td>
+            <td>Autorisation Azure</td>
+            <td>Azure retourne <code>403 Forbidden</code>. Aucun déploiement n'a lieu.</td>
+          </tr>
+          <tr>
+            <td>L'Agent ID a des permissions uniquement sur RG A</td>
+            <td>Contrôle de portée HVE Squad ou RBAC Azure, selon le chemin atteint</td>
+            <td>RG A est autorisé ; RG B est bloqué ou refusé.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        En mode <code>advisory</code>, l'absence de prise en charge d'identité peut seulement produire
+        des avertissements. En mode <code>strict</code>, aucun repli silencieux vers un identifiant
+        partagé ou humain ne doit avoir lieu.
+      </p>
+
+      <h2 id="mistyped-identity">Que se passe-t-il lorsqu'un ID d'identité est mal saisi ?</h2>
+      <h3 id="invalid-id-format">Format UUID invalide</h3>
+      <p>
+        Un Tenant ID, Agent Object ID ou Agent Client ID mal formé échoue à la validation locale
+        HVE Squad avant l'exécution.
+      </p>
+      <h3 id="valid-but-nonexistent">UUID valide, mais aucun objet Entra correspondant</h3>
+      <p>
+        HVE Squad n'interroge pas Microsoft Entra. Un UUID bien formé peut passer la validation
+        locale. L'hôte/broker échoue ensuite lorsqu'il tente de résoudre cette identité ou d'obtenir
+        son jeton.
+      </p>
+      <h3 id="wrong-existing-id">UUID valide appartenant à une autre identité</h3>
+      <p>
+        HVE Squad ne détecte pas automatiquement ce cas. Si l'Agent ID saisi existe, le broker peut
+        utiliser cette identité, et Azure évalue alors ses permissions :
+      </p>
+      <ul>
+        <li>Sans accès, Azure refuse l'opération.</li>
+        <li>Avec accès, Azure peut autoriser l'opération même si l'opérateur a configuré une identité incorrecte.</li>
+        <li>Avec les mêmes permissions que celles prévues, l'erreur peut n'apparaître que dans les journaux d'audit Entra et Azure.</li>
+      </ul>
+      <p>
+        L'<strong>Agent Object ID</strong> est l'identifiant du principal de service utilisé pour
+        Azure RBAC. L'<strong>Agent Client ID</strong> est utilisé par OAuth et l'acquisition de
+        jetons. Il s'agit de valeurs différentes qui doivent être vérifiées séparément.
+      </p>
+
+      <h2 id="what-is-enforced-where">Qu'est-ce qui est appliqué à quel endroit ?</h2>
+      <table>
+        <thead><tr><th>Contrôle</th><th>Politique Squad locale</th><th>Hôte/broker</th><th>Microsoft Entra</th><th>Azure RBAC</th></tr></thead>
+        <tbody>
+          <tr><td>Association rôle-identité</td><td><strong>Oui</strong></td><td>Doit la consommer</td><td>Non</td><td>Non</td></tr>
+          <tr><td>Déclaration des capacités et portées cibles</td><td><strong>Oui</strong></td><td>Doit la respecter pour les outils protégés</td><td>Non</td><td>Non</td></tr>
+          <tr><td>Créer l'Agent ID et ses informations d'identification</td><td>Non</td><td>Peut provisionner séparément</td><td><strong>Oui</strong></td><td>Non</td></tr>
+          <tr><td>Obtenir le jeton du worker</td><td>Non</td><td><strong>Requis</strong></td><td>Émet/valide le jeton</td><td>Non</td></tr>
+          <tr><td>Accorder l'accès aux ressources</td><td>Intention uniquement</td><td>Non</td><td>Fournit l'objet d'identité</td><td><strong>Oui</strong></td></tr>
+          <tr><td>Autoriser l'opération Azure</td><td>Politique avant dispatch</td><td>Envoie le jeton</td><td>Authentifie l'identité</td><td><strong>Décision faisant autorité</strong></td></tr>
+          <tr><td>Exiger une approbation humaine du déploiement</td><td><strong>Toujours</strong></td><td>Doit la conserver</td><td>Non</td><td>Non</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="setup-checklist">Liste de configuration</h2>
+      <h3 id="configure-hve-squad">1. Configurer HVE Squad</h3>
+      <ul>
+        <li>Choisir le mode d'identité.</li>
+        <li>Créer une association exacte pour chaque point d'exécution principal, alternatif et connecteur protégé.</li>
+        <li>Ne lister que les capacités et portées nécessaires au worker.</li>
+        <li>Utiliser des Agent Object ID distincts pour les rôles qui ne doivent pas partager un principal.</li>
+        <li>Conserver les secrets, jetons, certificats et informations d'identification hors du dépôt.</li>
+      </ul>
+
+      <h3 id="configure-entra">2. Configurer Microsoft Entra</h3>
+      <ul>
+        <li>Créer ou sélectionner l'Agent Identity et le Blueprint prévus.</li>
+        <li>Noter le Tenant ID, l'Agent Object ID et l'Agent Client ID corrects.</li>
+        <li>Configurer le flux d'informations d'identification pris en charge, comme la fédération de workload ou l'identité managée.</li>
+        <li>Vérifier dans Entra que l'objet existe et appartient au propriétaire prévu.</li>
+      </ul>
+
+      <h3 id="configure-rbac">3. Configurer Azure RBAC</h3>
+      <ul>
+        <li>Attribuer le rôle le moins privilégié possible à l'Agent Object ID.</li>
+        <li>Utiliser la portée Azure la plus petite possible.</li>
+        <li>Séparer si possible les capacités d'aperçu et d'application.</li>
+        <li>Vérifier que l'identité n'a aucun accès aux ressources hors portée.</li>
+        <li>Ne pas oublier que le <code>what-if</code> ARM peut exiger des permissions du plan de contrôle de niveau déploiement même s'il n'applique pas le déploiement.</li>
+      </ul>
+
+      <h3 id="configure-host">4. Configurer l'hôte d'exécution ou le broker</h3>
+      <ul>
+        <li>Confirmer que l'hôte prend en charge l'acquisition de jetons et l'isolation des informations d'identification par worker.</li>
+        <li>Fournir l'attestation structurée <code>hostCapabilities.workerIdentity</code>.</li>
+        <li>S'assurer que le serveur MCP ou l'outil appelle Azure avec le jeton du worker, et non avec les informations d'identification partagées du processus.</li>
+        <li>Empêcher une reprise, un repli ou la reprise d'un connecteur de modifier l'identité sélectionnée.</li>
+      </ul>
+
+      <h3 id="verify-audit">5. Vérifier le résultat</h3>
+      <ul>
+        <li>Comparer l'enregistrement historique local de Squad à celui de l'hôte/broker.</li>
+        <li>Confirmer l'émission du jeton dans les journaux de connexion Microsoft Entra.</li>
+        <li>Confirmer l'appelant et l'opération Azure dans les journaux appropriés de la ressource cible.</li>
+        <li>Tester une opération autorisée sur la portée prévue et une opération refusée hors portée.</li>
+      </ul>
+
+      <h2 id="guarantees-and-limitations">Garanties actuelles et limites</h2>
+      <div class="callout">
+        <p>
+          <strong>Garanties du contrat du dépôt en mode strict :</strong> HVE Squad valide
+          l'association déclarée, la capacité et la portée cible ; refuse l'auto-attestation dans les
+          prompts ; bloque les chemins connus comme non pris en charge ; conserve l'identité pendant
+          les reprises et la reprise d'un connecteur ; et refuse le repli vers les informations
+          d'identification ambiantes de l'utilisateur.
+        </p>
+      </div>
+      <div class="callout">
+        <p>
+          <strong>Éléments encore dépendants de systèmes externes :</strong> existence de l'identité
+          en environnement réel, acquisition du jeton, isolation des informations d'identification
+          au niveau du processus, propagation réelle de l'identité entre MCP et Azure, application
+          d'Azure RBAC et attribution dans les journaux d'audit. HVE Squad ne peut pas les prouver
+          sans un hôte/broker compatible et une validation en environnement réel.
+        </p>
+      </div>
+      <p>
+        Un UUID correctement formé ne prouve pas qu'il s'agit de l'objet Entra prévu. Une déclaration
+        du dépôt ne prouve pas qu'Azure a reçu cet objet comme appelant. Une approbation humaine ne
+        prouve pas l'accès Azure. Chacun de ces points exige un contrôle distinct.
+      </p>
+
+      <h2 id="practical-summary">Résumé pratique</h2>
+      <p>
+        Si une politique HVE Squad existe pour le bon rôle, si l'Agent ID Entra est correct, si Azure
+        accorde uniquement le RBAC prévu et si l'hôte/broker utilise réellement cette identité, le
+        worker ne peut agir qu'à l'intérieur de cette frontière.
+      </p>
+      <p>
+        Si un élément requis manque, le mode strict s'arrête localement, le broker échoue à
+        l'authentification ou Azure refuse l'opération. Le worker ne doit pas devenir silencieusement
+        l'utilisateur ou un autre compte privilégié pour terminer la tâche.
+      </p>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>
+        Documentation HVE Squad.
+        <a href="https://github.com/microsoft/hve-squad/blob/main/LICENSE.TXT">Sous licence MIT</a>.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

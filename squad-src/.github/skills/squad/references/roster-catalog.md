@@ -145,6 +145,8 @@ Apply the attribution posture in `.github/instructions/hve-core/licensing-postur
 
 Re-verification remains tier-driven: bundled rows when their SHA changes; opt-in rows after failed dispatch, selected-profile/pack build, or 90 days; every HVE Core change re-runs collision checks. Re-verification also re-checks origin ownership, redirects, marketplace-to-origin mapping, path existence, frontmatter, licence, prerequisites, and preview/WIP status. Classify an untouched row without advancing `Verified On`. Advance that date only for a row whose full gate ran in the same change.
 
+**Workspace-global MCP credential context (`#290`):** Standard workspace-global stdio `@azure/mcp` declarations in `.vscode/mcp.json` or `mcp.template.json` share a single credential context across the session unless fronted by a host-attested per-worker identity broker. Per-worker Microsoft Entra Agent ID bindings are declared in `team.md` `## Identity Bindings` and governed by `references/worker-identity-contract.md` (`#290`); the `identity` role row in the Cast Catalog above remains unselectable as a standalone role.
+
 #### Registered External Cast
 
 | Role         | Tier    | Resource          | Resource Kind | Origin                                                    | Install or Entry                                                                                  | License | Prerequisites | Dispatchability Verified                      | Verified On |

@@ -397,4 +397,44 @@ Describe 'Get-SquadDispatchBrief.ps1 consent and Route markers (B1)' {
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $result.Output | Should -Not -Match 'consent:'
     }
+
+    It 'projects identityMode and per-member identityBinding status in text and -AsJson brief output when Identity Bindings are configured' {
+        $repo = New-BriefRepo -Routing 'ranked'
+        Write-Text (Join-Path $repo '.copilot-tracking/squad/routing.md') @"
+# Squad Routing
+
+| Role(s) | Parallel-Eligible |
+| ------- | ----------------- |
+| developer, tester | yes |
+"@
+        $teamPath = Join-Path $repo '.copilot-tracking/squad/team.md'
+        $teamText = [System.IO.File]::ReadAllText($teamPath)
+        $identityBlock = @(
+            ''
+            'Identity mode: advisory'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-developer-1 | developer | Dev | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+        ) -join "`n"
+        Write-Text $teamPath ($teamText.TrimEnd() + "`n" + $identityBlock + "`n")
+
+        $textBrief = Invoke-Brief -Repo $repo
+        $textBrief.ExitCode | Should -Be 0 -Because $textBrief.Output
+        $textBrief.Output | Should -Match 'identity mode: advisory \(declared advisory; bindings: 1; valid: True\)'
+
+        $jsonBrief = Invoke-Brief -Repo $repo -Extra @('-AsJson')
+        $jsonBrief.ExitCode | Should -Be 0 -Because $jsonBrief.Output
+        $parsed = $jsonBrief.Output | ConvertFrom-Json
+        $parsed.identityMode | Should -Be 'advisory'
+        $parsed.identityValid | Should -BeTrue
+        $parsed.identityBindings.Count | Should -Be 1
+        $developerRoster = @($parsed.roster | Where-Object { $_.role -eq 'developer' })[0]
+        $developerRoster.identityBinding.bindingId | Should -Be 'id-developer-1'
+        $developerRoster.identityBinding.status | Should -Be 'valid'
+        $testerRoster = @($parsed.roster | Where-Object { $_.role -eq 'tester' })[0]
+        $testerRoster.identityBinding.status | Should -Be 'unbound'
+    }
 }

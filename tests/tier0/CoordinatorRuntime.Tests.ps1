@@ -2202,4 +2202,526 @@ Describe 'Pack Alternate resolution uses the dispatch plan' {
             $unpacked.Output | Should -Not -Match 'Squad Power Platform Architect|Squad Power Platform Integrator|Squad M365 Agent Architect|Squad M365 Agent Integrator|Power Platform Expert|MCP M365 Agent Expert'
         }
     }
+
+    It 'resolves worker identity bindings offline across off, advisory, and strict modes and enforces capability, scope, host, secret, shared-principal, and retry pinning rules' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo -ModelRouting ranked
+        $teamPath = Join-Path $fixture.Root 'team.md'
+        $baseTeam = [IO.File]::ReadAllText($teamPath)
+
+        # 1. Default off mode without Identity Bindings table preserves not-applicable compatibility
+        $offRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher'
+        $offRes.status | Should -Be 'not-applicable'
+        $offRes.identityMode | Should -Be 'off'
+        $offRes.fallbackAllowed | Should -BeTrue
+
+        # 2. Strict mode with valid 13-column Identity Bindings table
+        $strictTable = @(
+            ''
+            'Identity mode: strict'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-researcher-1 | researcher | Researcher | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+            '| id-deployer-1 | deployer | Deployer | primary | 11111111-1111-1111-1111-111111111111 | 55555555-5555-5555-5555-555555555555 | 66666666-6666-6666-6666-666666666666 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | azure-resource:read; azure-deployment:what-if | /subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e | Reader; Contributor |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $strictTable + "`n")
+
+        $validHost = @{
+            workerIdentity = @{
+                supported   = $true
+                enforcement = 'host-attested'
+                tenantId    = '11111111-1111-1111-1111-111111111111'
+                cloud       = 'AzureCloud'
+                adapter     = 'maf-broker'
+            }
+        }
+
+        # Host capabilities missing in strict mode -> unsupported-host-worker-identity
+        $noHostRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher'
+        $noHostRes.status | Should -Be 'blocked'
+        $noHostRes.reasonCode | Should -Be 'unsupported-host-worker-identity'
+        $noHostRes.fallbackAllowed | Should -BeFalse
+
+        # Valid host capabilities + matching capabilities and scope -> bound
+        $boundRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -RequiredCapabilities @('local-only') -TargetScope 'none' -HostCapabilities $validHost
+        $boundRes.status | Should -Be 'bound'
+        $boundRes.bindingId | Should -Be 'id-researcher-1'
+        $boundRes.isolationKey | Should -Be 'id-researcher-1:33333333-3333-3333-3333-333333333333'
+        $boundRes.identityHash | Should -Match '^[a-f0-9]{64}$'
+
+        # Capability violation -> capability-not-allowed-for-worker
+        $capFail = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -RequiredCapabilities @('azure-deployment:apply') -TargetScope 'none' -HostCapabilities $validHost
+        $capFail.status | Should -Be 'blocked'
+        $capFail.reasonCode | Should -Be 'capability-not-allowed-for-worker'
+
+        # Scope violation -> scope-not-allowed-for-worker
+        $scopeFail = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'deployer' -MemberName 'Deployer' `
+            -RequiredCapabilities @('azure-deployment:what-if') -TargetScope '/subscriptions/bbbb0b0b-cc1c-dd2d-ee3e-ffffff4f4f4f/resourceGroups/prod' -HostCapabilities $validHost
+        $scopeFail.status | Should -Be 'blocked'
+        $scopeFail.reasonCode | Should -Be 'scope-not-allowed-for-worker'
+
+        # Hierarchical scope match (/subscriptions/aaaa... covers /subscriptions/aaaa.../resourceGroups/app) -> bound
+        $scopePass = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'deployer' -MemberName 'Deployer' `
+            -RequiredCapabilities @('azure-deployment:what-if') -TargetScope '/subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e/resourceGroups/app' -HostCapabilities $validHost
+        $scopePass.status | Should -Be 'bound'
+
+        # Tenant mismatch -> tenant-or-cloud-mismatch
+        $wrongTenantHost = @{
+            workerIdentity = @{
+                supported   = $true
+                enforcement = 'host-attested'
+                tenantId    = '99999999-9999-9999-9999-999999999999'
+                cloud       = 'AzureCloud'
+                adapter     = 'maf-broker'
+            }
+        }
+        $tenantFail = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -HostCapabilities $wrongTenantHost
+        $tenantFail.status | Should -Be 'blocked'
+        $tenantFail.reasonCode | Should -Be 'tenant-or-cloud-mismatch'
+
+        # Missing alternate binding -> missing-alternate-identity-binding
+        $altFail = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -EndpointScope 'alternate:Subagent Researcher' -HostCapabilities $validHost
+        $altFail.status | Should -Be 'blocked'
+        $altFail.reasonCode | Should -Be 'missing-alternate-identity-binding'
+
+        # Retry identity pinning -> identity-rebind-on-retry-denied
+        $retryFail = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -HostCapabilities $validHost -PreviousIdentityBindingId 'id-other-binding'
+        $retryFail.status | Should -Be 'blocked'
+        $retryFail.reasonCode | Should -Be 'identity-rebind-on-retry-denied'
+
+        # Shared principal violation across distinct roles and placeholder UUID in strict mode
+        $sharedAndPlaceholderTable = @(
+            ''
+            'Identity mode: strict'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-researcher-shared | researcher | Researcher | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+            '| id-developer-shared | developer | Developer | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 66666666-6666-6666-6666-666666666666 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+            '| id-lead-placeholder | lead | Lead | primary | 00000000-0000-0000-0000-000000000000 | 00000000-0000-0000-0000-000000000000 | 00000000-0000-0000-0000-000000000000 | 00000000-0000-0000-0000-000000000000 | AzureCloud | maf-broker | local-only | none | none |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $sharedAndPlaceholderTable + "`n")
+        $sharedRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' -HostCapabilities $validHost
+        $sharedRes.status | Should -Be 'blocked'
+        $sharedRes.reasonCode | Should -Be 'shared-principal-violation'
+
+        $placeholderRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'lead' -MemberName 'Lead' -HostCapabilities $validHost
+        $placeholderRes.status | Should -Be 'blocked'
+        $placeholderRes.reasonCode | Should -Be 'placeholder-uuid-forbidden-in-strict-mode'
+
+        # Secret rejection
+        (Test-WorkerIdentitySecretLocal -Text 'Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c') | Should -BeTrue
+    }
+
+    It 'enforces strict worker identity bindings in New-SquadDispatchPlan.ps1, excludes blocked units from waves and Cost Preflight, and emits autopilot halt-and-escalate' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo -ModelRouting ranked
+        $teamPath = Join-Path $fixture.Root 'team.md'
+        $baseTeam = [IO.File]::ReadAllText($teamPath)
+        $strictTable = @(
+            ''
+            'Identity mode: strict'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-researcher-1 | researcher | Alpha | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $strictTable + "`n")
+
+        # Plan with bound researcher and unbound developer in strict mode -> developer blocked, waves contain only researcher, status=blocked, autopilotAction=halt-and-escalate
+        $planPath = Join-Path $repo 'strict-plan.json'
+        Write-FixtureJson $planPath @{
+            squadRoot        = $fixture.Root
+            sessionModel     = 'gpt-5.6-sol'
+            availableModels  = @('gpt-5.6-sol')
+            hostCapabilities = @{
+                workerIdentity = @{
+                    supported   = $true
+                    enforcement = 'host-attested'
+                    tenantId    = '11111111-1111-1111-1111-111111111111'
+                    cloud       = 'AzureCloud'
+                    adapter     = 'maf-broker'
+                }
+            }
+            units            = @(
+                @{ id = 'res'; role = 'researcher'; readOnly = $true }
+                @{ id = 'dev'; role = 'developer' }
+            )
+        }
+        $res = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $planPath)
+        $res.ExitCode | Should -Be 0 -Because $res.Output
+        $plan = $res.Output | ConvertFrom-Json
+        $plan.status | Should -Be 'blocked'
+        $plan.identityMode | Should -Be 'strict'
+        $plan.autopilotAction | Should -Be 'halt-and-escalate'
+        $plan.fallbackAllowed | Should -BeFalse
+        $plan.blockedUnits.Count | Should -Be 1
+        $plan.blockedUnits[0].id | Should -Be 'dev'
+        $plan.blockedUnits[0].reasonCode | Should -Be 'missing-worker-identity-binding'
+        $plan.waves.Count | Should -Be 1
+        $plan.waves[0].units | Should -Be @('res')
+        $plan.units[0].endpoint.isolationKey | Should -Be '11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333:id-researcher-1:res'
+        $plan.units[0].endpoint.identityBinding.isolationKey | Should -Be '11111111-1111-1111-1111-111111111111:33333333-3333-3333-3333-333333333333:id-researcher-1:res'
+    }
+
+    It 'propagates federation requestedIdentityMode floor to member endpoints and evaluates member-local Identity Bindings independently without cross-member inheritance' {
+        $repo = New-FixtureRepo
+        $choicesPath = Join-Path $repo 'fed-choices.json'
+        $payloadPath = Join-Path $repo 'fed-payload.json'
+        Write-FixtureJson $choicesPath @{
+            confirmed = $true
+            runId = 'fed-id-1'
+            naming = 'skip'
+            notify = @{ approvalChannel = 'in-chat'; enabled = $false }
+            subSquads = @(
+                @{
+                    name = 'alpha-squad'
+                    profile = 'default'
+                    description = 'Alpha sub-squad'
+                    identityMode = 'strict'
+                    routes = @(@{ pattern = 'alpha/**'; parallelEligible = $true })
+                }
+                @{
+                    name = 'beta-squad'
+                    profile = 'default'
+                    description = 'Beta sub-squad'
+                    identityMode = 'off'
+                    routes = @(@{ pattern = 'beta/**'; parallelEligible = $true })
+                }
+            )
+        }
+        $fedPlan = Invoke-Local 'Get-SquadFederationInitPlan.ps1' $repo @('-RepoRoot', $repo, '-ChoicesPath', $choicesPath, '-PayloadPath', $payloadPath)
+        $fedPlan.ExitCode | Should -Be 0 -Because $fedPlan.Output
+        $fedPlanReceipt = $fedPlan.Output | ConvertFrom-Json
+        $fedInit = Invoke-Local 'Initialize-SquadFederation.ps1' $repo @('-RepoRoot', $repo, '-PayloadPath', $payloadPath, '-ExpectedPayloadSha256', $fedPlanReceipt.payloadSha256, '-Confirmed')
+        $fedInit.ExitCode | Should -Be 0 -Because $fedInit.Output
+
+        $alphaRoot = Join-Path $repo '.copilot-tracking/squad/members/alpha-squad'
+        $betaRoot = Join-Path $repo '.copilot-tracking/squad/members/beta-squad'
+        $alphaTeam = [IO.File]::ReadAllText((Join-Path $alphaRoot 'team.md'))
+        $alphaRow = '| id-alpha-res | researcher | Researcher | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+        Write-FixtureText (Join-Path $alphaRoot 'team.md') ($alphaTeam.TrimEnd() + "`n" + $alphaRow + "`n")
+
+        # Federation plan with requestedIdentityMode=strict imposes strict floor on beta-squad even though beta-squad declared off
+        $fedDispatchInput = Join-Path $repo 'fed-dispatch.json'
+        Write-FixtureJson $fedDispatchInput @{
+            squadRoot = (Join-Path $repo '.copilot-tracking/squad')
+            requestedIdentityMode = 'strict'
+            units = @(
+                @{ id = 'u-alpha'; squad = 'alpha-squad'; writePaths = @('.copilot-tracking/squad/members/alpha-squad/research') }
+                @{ id = 'u-beta'; squad = 'beta-squad'; writePaths = @('.copilot-tracking/squad/members/beta-squad/research') }
+            )
+        }
+        $fedDispatch = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $fedDispatchInput)
+        $fedDispatch.ExitCode | Should -Be 0 -Because $fedDispatch.Output
+        $fedDispatchJson = $fedDispatch.Output | ConvertFrom-Json
+        $fedDispatchJson.units[0].endpoint.requestedIdentityMode | Should -Be 'strict'
+        $fedDispatchJson.units[0].endpoint.memberIdentityMode | Should -Be 'strict'
+        $fedDispatchJson.units[1].endpoint.requestedIdentityMode | Should -Be 'strict'
+        $fedDispatchJson.units[1].endpoint.memberIdentityMode | Should -Be 'off'
+
+        # Inner member dispatch for beta-squad with requestedIdentityMode=strict fails closed and does NOT inherit alpha-squad's binding
+        $betaDispatchInput = Join-Path $repo 'beta-dispatch.json'
+        Write-FixtureJson $betaDispatchInput @{
+            squadRoot = $betaRoot
+            requestedIdentityMode = 'strict'
+            hostCapabilities = @{
+                workerIdentity = @{
+                    supported = $true
+                    enforcement = 'host-attested'
+                    tenantId = '11111111-1111-1111-1111-111111111111'
+                    cloud = 'AzureCloud'
+                    adapter = 'maf-broker'
+                }
+            }
+            units = @(@{ id = 'beta-res'; role = 'researcher'; readOnly = $true })
+        }
+        $betaDispatch = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $betaDispatchInput)
+        $betaDispatch.ExitCode | Should -Be 0 -Because $betaDispatch.Output
+        $betaPlan = $betaDispatch.Output | ConvertFrom-Json
+        $betaPlan.status | Should -Be 'blocked'
+        $betaPlan.identityMode | Should -Be 'strict'
+        $betaPlan.blockedUnits[0].reasonCode | Should -Be 'missing-identity-bindings-table'
+    }
+
+    It 'documents strict worker-identity MCP fallback rules, ARM what-if RBAC limits, pack disclosures, and security/usage docs (#290)' {
+        $mcpInstructions = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md'))
+        $mcpInstructions | Should -Match '`strict` \(`identity-required`\) mode'
+        $mcpInstructions | Should -Match 'no-shared-principal-fallback'
+        $mcpInstructions | Should -Match 'Squad Researcher'
+
+        $rosterCatalog = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/skills/squad/references/roster-catalog.md'))
+        $rosterCatalog | Should -Match 'Workspace-global MCP credential context \(`#290`\)'
+        $rosterCatalog | Should -Match 'references/worker-identity-contract\.md'
+
+        foreach ($charter in @(
+                'squad-azure-architect', 'squad-azure-diagnose', 'squad-asbuilt-author',
+                'squad-deployer', 'squad-iac-author', 'squad-cost-manager',
+                'squad-backlog-executor', 'squad-sql-migration-advisor')) {
+            $body = [IO.File]::ReadAllText((Join-Path $SourceRoot "squad-src/.github/agents/squad/$charter.agent.md"))
+            $body | Should -Match 'Identity mode: strict' -Because $charter
+            $body | Should -Match 'references/worker-identity-contract\.md' -Because $charter
+        }
+
+        $deployerBody = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/agents/squad/squad-deployer.agent.md'))
+        $deployerBody | Should -Match 'Microsoft\.Resources/deployments/whatIf/action'
+        $deployerBody | Should -Match 'azure-deployment:what-if'
+        $deployerBody | Should -Match 'azure-deployment:apply'
+
+        $securityMd = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/skills/squad/SECURITY.md'))
+        $securityMd | Should -Match 'Identity mode: off\|advisory\|strict'
+        $securityMd | Should -Match 'references/worker-identity-contract\.md'
+        $securityMd | Should -Not -Match 'until #290 lands'
+
+        $securityModelMd = [IO.File]::ReadAllText((Join-Path $SourceRoot 'docs/security/security-model.md'))
+        $securityModelMd | Should -Match 'Worker-Level Identity & Capability Boundary'
+        $securityModelMd | Should -Match 'Audit Attribution Matrix'
+        $securityModelMd | Should -Not -Match 'until #290 lands'
+
+        $consumerTeam = [IO.File]::ReadAllText((Join-Path $SourceRoot 'docs/templates/connector-example/consumer-team.1.1.md'))
+        $consumerTeam | Should -Match '## Identity Bindings'
+        $consumerTeam | Should -Match '00000000-0000-0000-0000-000000000000'
+
+        $consumerGuide = [IO.File]::ReadAllText((Join-Path $SourceRoot 'docs/templates/connector-example/CONSUMER-GUIDE.md'))
+        $consumerGuide | Should -Match 'Identity mode: strict'
+
+        $usageEn = [IO.File]::ReadAllText((Join-Path $SourceRoot 'docs/usage.html'))
+        $usageEn | Should -Match 'Identity mode'
+        $usageEn | Should -Not -Match 'until #290 lands'
+
+        $usageFr = [IO.File]::ReadAllText((Join-Path $SourceRoot 'docs/fr/usage.html'))
+        $usageFr | Should -Match 'Identity mode'
+        $usageFr | Should -Not -Match "jusqu'à #290"
+
+        $contractMd = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/skills/squad/references/worker-identity-contract.md'))
+        $contractMd | Should -Match '\|\s*Binding ID\s*\|\s*Role\s*\|\s*Member Name\s*\|\s*Endpoint Scope\s*\|\s*Tenant ID\s*\|\s*Agent Object ID\s*\|\s*Agent Client ID\s*\|\s*Blueprint ID\s*\|\s*Cloud\s*\|\s*Host Adapter\s*\|\s*Allowed Capabilities\s*\|\s*Target Scopes\s*\|\s*Desired RBAC Roles\s*\|'
+        $contractMd | Should -Match 'autopilotAction'
+        $contractMd | Should -Not -Match 'autopilotHalt'
+        $contractMd | Should -Match 'hostCapabilities\.workerIdentity'
+        $contractMd | Should -Match '\* \*\*Worker Identity Binding\*\*:'
+        $contractMd | Should -Not -Match '#### Identity Provenance'
+        $contractMd | Should -Match 'Get-SquadFederationInitPlan\.ps1'
+        $contractMd | Should -Match 'Initialize-SquadFederation\.ps1'
+        foreach ($code in @(
+                'identity-rebind-on-retry-denied',
+                'governance-role-external-capability-denied',
+                'v10-unsupported-in-strict-identity-mode',
+                'changed-dispatch-identity',
+                'self-asserted-identity-field-refused',
+                'secret-material-rejected',
+                'placeholder-uuid-forbidden-in-strict-mode',
+                'unsupported-host-worker-identity'
+            )) {
+            $contractMd | Should -Match ([regex]::Escape($code)) -Because $code
+        }
+    }
+
+    It 'validates consumer-team.1.1.md through Read-SquadIdentityBindings and Resolve-SquadIdentityBinding (#290 RV-002)' {
+        . (Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1')
+        $examplePath = Join-Path $SourceRoot 'docs/templates/connector-example/consumer-team.1.1.md'
+        $exampleRoot = Split-Path -Parent $examplePath
+        $idData = Read-SquadIdentityBindings -SquadRoot $exampleRoot -TeamPath $examplePath
+        $idData.valid | Should -BeTrue -Because ($idData.errors | ConvertTo-Json -Compress)
+        $idData.recordedMode | Should -Be 'off'
+        $idData.identityMode | Should -Be 'off'
+        $idData.bindings.Count | Should -Be 2
+        $idData.bindings[0].agentObjectId | Should -Be '00000000-0000-4000-8000-000000000001'
+        $idData.bindings[1].agentObjectId | Should -Be '00000000-0000-4000-8000-000000000002'
+        $idData.bindings[0].hostAdapter | Should -Be 'custom-adapter'
+        $idData.bindings[0].endpointScope | Should -Be 'connector:research-org'
+        $idData.bindings[1].endpointScope | Should -Be 'connector:implementation-org'
+
+        $strictRes = Resolve-SquadIdentityBinding -SquadRoot $exampleRoot -TeamPath $examplePath `
+            -Role 'researcher' -MemberName 'Org Researcher' -EndpointScope 'connector:research-org' `
+            -RequiredCapabilities @('connector:invoke') -RequestedIdentityMode 'strict'
+        $strictRes.status | Should -Be 'blocked'
+        $strictRes.reasonCode | Should -Be 'placeholder-uuid-forbidden-in-strict-mode'
+    }
+
+    It 'handles both-mode advisory/off identity bindings and downstream dependency-identity-blocked propagation without PSCustomObject indexing errors (#290 RV-003)' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo -ModelRouting off
+        $squadRoot = $fixture.Root
+        $teamPath = Join-Path $squadRoot 'team.md'
+        $dropDir = Join-Path $repo '.copilot-tracking/squad-drop'
+        $null = New-Item -ItemType Directory -Path $dropDir -Force
+        Write-FixtureText (Join-Path $repo '.github/agents/squad-connector.agent.md') "---`nname: Squad Connector`n---`n"
+        Write-FixtureJson (Join-Path $dropDir 'connector.manifest.json') @{
+            schemaVersion          = '1.1'
+            connectorId            = 'sec-both-conn'
+            endpointKind           = 'agent'
+            transport              = 'file'
+            roles                  = @('researcher')
+            capabilities           = @('security-review')
+            dropPath               = '.copilot-tracking/squad-drop'
+            deadlineMinutesDefault = 60
+            retryCapDefault        = 1
+            contact                = 'sec@example.invalid'
+            version                = '1.0.0'
+        }
+        $baseTeam = [IO.File]::ReadAllText($teamPath)
+        $connSection = @(
+            ''
+            'Identity mode: advisory'
+            ''
+            '## Connector Bindings'
+            ''
+            '| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |'
+            '| ---------- | ------------ | -------- | ------------- | --------- | ----------- | ------ | ----------- | ---------- | ------------ | ----------------- |'
+            '| sec-both | sec-both-conn | .copilot-tracking/squad-drop/connector.manifest.json | agent | replace | role | role:researcher | External Researcher | | | both |'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| ---------- | ---- | ----------- | -------------- | --------- | --------------- | --------------- | ------------ | ----- | ------------ | -------------------- | ------------- | ------------------ |'
+            '| id-res-prim | researcher | Alpha | primary | 11111111-1111-4111-8111-111111111111 | 33333333-3333-4333-8333-333333333331 | 44444444-4444-4444-8444-444444444441 | 22222222-2222-4222-8222-222222222222 | AzureCloud | maf-broker | local-only | local | none |'
+            '| id-res-conn | researcher | External Researcher | connector:sec-both | 11111111-1111-4111-8111-111111111111 | 33333333-3333-4333-8333-333333333332 | 44444444-4444-4444-8444-444444444442 | 22222222-2222-4222-8222-222222222222 | AzureCloud | custom-adapter | connector:sec-both | workspace:.copilot-tracking/squad-drop | none |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $connSection + "`n")
+
+        $bothOutputs = @(
+            @{ outputId = 'orig-out'; deliverableRoot = 'docs/orig' }
+            @{ outputId = 'conn-out'; deliverableRoot = 'docs/conn' }
+        )
+        $advPlanPath = Join-Path $repo 'adv-both-plan.json'
+        Write-FixtureJson $advPlanPath @{
+            squadRoot         = $squadRoot
+            admissionApproved = $true
+            units             = @(
+                @{ id = 'u-both'; role = 'researcher'; execution = 'both'; readOnly = $true; allowedOutputs = $bothOutputs }
+            )
+        }
+        $advRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $advPlanPath)
+        $advRes.ExitCode | Should -Be 0 -Because $advRes.Output
+        $advPlan = $advRes.Output | ConvertFrom-Json
+        $advPlan.status | Should -Be 'ok'
+        $advPlan.blockedUnits.Count | Should -Be 0
+        $advPlan.units[0].endpoint.identityBinding.status | Should -Be 'bound'
+        $advPlan.units[0].endpoint.identityBinding.connectorBindingId | Should -Be 'id-res-conn'
+        $advPlan.units[0].endpoint.identityBinding.connectorAgentObjectId | Should -Be '33333333-3333-4333-8333-333333333332'
+
+        # Strict blocked dependency propagation across PSCustomObject and dictionary identityBinding objects
+        $strictDepPath = Join-Path $repo 'strict-dep-plan.json'
+        Write-FixtureJson $strictDepPath @{
+            squadRoot             = $squadRoot
+            admissionApproved     = $true
+            requestedIdentityMode = 'strict'
+            hostCapabilities      = @{
+                workerIdentity = @{
+                    supported   = $true
+                    enforcement = 'host-attested'
+                    tenantId    = '11111111-1111-4111-8111-111111111111'
+                    cloud       = 'AzureCloud'
+                }
+            }
+            units                 = @(
+                @{ id = 'u-blocked'; role = 'developer' }
+                @{ id = 'u-downstream-single'; role = 'researcher'; execution = 'original'; readOnly = $true; dependsOn = @('u-blocked') }
+                @{ id = 'u-downstream-both'; role = 'researcher'; execution = 'both'; readOnly = $true; allowedOutputs = $bothOutputs; dependsOn = @('u-downstream-single') }
+            )
+        }
+        $depRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $strictDepPath)
+        $depRes.ExitCode | Should -Be 0 -Because $depRes.Output
+        $depPlan = $depRes.Output | ConvertFrom-Json
+        $depPlan.status | Should -Be 'blocked'
+        $depPlan.blockedUnits.Count | Should -Be 3
+        $depPlan.blockedUnits[0].reasonCode | Should -Be 'missing-worker-identity-binding'
+        $depPlan.blockedUnits[1].reasonCode | Should -Be 'dependency-identity-blocked'
+        $depPlan.blockedUnits[2].reasonCode | Should -Be 'dependency-identity-blocked'
+        $depPlan.units[1].endpoint.identityBinding.status | Should -Be 'blocked'
+        $depPlan.units[1].endpoint.identityBinding.reasonCode | Should -Be 'dependency-identity-blocked'
+        $depPlan.units[2].endpoint.identityBinding.status | Should -Be 'blocked'
+        $depPlan.units[2].endpoint.identityBinding.reasonCode | Should -Be 'dependency-identity-blocked'
+    }
+
+    It 'partitions parallel-eligible units into sequential waves when they share a bound principal or overlapping external targetScope (#290 RV-004)' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo -ModelRouting off
+        $squadRoot = $fixture.Root
+        $teamPath = Join-Path $squadRoot 'team.md'
+        $baseTeam = [IO.File]::ReadAllText($teamPath)
+
+        # Case 1: two parallel-eligible units bound to the same Agent Object ID -> partitioned into Wave 1 and Wave 2
+        $sharedOidSection = @(
+            ''
+            'Identity mode: advisory'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| ---------- | ---- | ----------- | -------------- | --------- | --------------- | --------------- | ------------ | ----- | ------------ | -------------------- | ------------- | ------------------ |'
+            '| id-res | researcher | Alpha | primary | 11111111-1111-4111-8111-111111111111 | 33333333-3333-4333-8333-333333333331 | 44444444-4444-4444-8444-444444444441 | 22222222-2222-4222-8222-222222222222 | AzureCloud | maf-broker | local-only | local | none |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $sharedOidSection + "`n")
+
+        $samePrincipalPath = Join-Path $repo 'same-principal-wave.json'
+        Write-FixtureJson $samePrincipalPath @{
+            squadRoot = $squadRoot
+            units     = @(
+                @{ id = 'u-res-1'; role = 'researcher'; parallel = $true; readOnly = $true }
+                @{ id = 'u-res-2'; role = 'researcher'; parallel = $true; readOnly = $true }
+            )
+        }
+        $sameRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $samePrincipalPath)
+        $sameRes.ExitCode | Should -Be 0 -Because $sameRes.Output
+        $samePlan = $sameRes.Output | ConvertFrom-Json
+        $samePlan.waves.Count | Should -Be 2
+        $samePlan.waves[0].units | Should -Be @('u-res-1')
+        $samePlan.waves[1].units | Should -Be @('u-res-2')
+
+        # Case 2 & 3: distinct Agent Object IDs with overlapping vs. disjoint external targetScope values
+        $distinctOidSection = @(
+            ''
+            'Identity mode: advisory'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| ---------- | ---- | ----------- | -------------- | --------- | --------------- | --------------- | ------------ | ----- | ------------ | -------------------- | ------------- | ------------------ |'
+            '| id-res | researcher | Alpha | primary | 11111111-1111-4111-8111-111111111111 | 33333333-3333-4333-8333-333333333331 | 44444444-4444-4444-8444-444444444441 | 22222222-2222-4222-8222-222222222222 | AzureCloud | maf-broker | azure-resource:read | /subscriptions/11111111-1111-4111-8111-111111111111 | Reader |'
+            '| id-tst | tester | Delta | primary | 11111111-1111-4111-8111-111111111111 | 33333333-3333-4333-8333-333333333332 | 44444444-4444-4444-8444-444444444442 | 22222222-2222-4222-8222-222222222222 | AzureCloud | maf-broker | azure-resource:read | /subscriptions/11111111-1111-4111-8111-111111111111 | Reader |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $distinctOidSection + "`n")
+
+        $overlapScopePath = Join-Path $repo 'overlap-scope-wave.json'
+        Write-FixtureJson $overlapScopePath @{
+            squadRoot = $squadRoot
+            units     = @(
+                @{ id = 'u-rg'; role = 'researcher'; parallel = $true; readOnly = $true; targetScope = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-shared' }
+                @{ id = 'u-sa'; role = 'tester'; parallel = $true; readOnly = $true; targetScope = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-shared/providers/Microsoft.Storage/storageAccounts/sa1' }
+            )
+        }
+        $overlapRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $overlapScopePath)
+        $overlapRes.ExitCode | Should -Be 0 -Because $overlapRes.Output
+        $overlapPlan = $overlapRes.Output | ConvertFrom-Json
+        $overlapPlan.waves.Count | Should -Be 2
+        $overlapPlan.waves[0].units | Should -Be @('u-rg')
+        $overlapPlan.waves[1].units | Should -Be @('u-sa')
+
+        $disjointScopePath = Join-Path $repo 'disjoint-scope-wave.json'
+        Write-FixtureJson $disjointScopePath @{
+            squadRoot = $squadRoot
+            units     = @(
+                @{ id = 'u-rg-a'; role = 'researcher'; parallel = $true; readOnly = $true; targetScope = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-a' }
+                @{ id = 'u-rg-b'; role = 'tester'; parallel = $true; readOnly = $true; targetScope = '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-b' }
+            )
+        }
+        $disjointRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $disjointScopePath)
+        $disjointRes.ExitCode | Should -Be 0 -Because $disjointRes.Output
+        $disjointPlan = $disjointRes.Output | ConvertFrom-Json
+        $disjointPlan.waves.Count | Should -Be 1
+        $disjointPlan.waves[0].units | Should -Be @('u-rg-a', 'u-rg-b')
+    }
 }

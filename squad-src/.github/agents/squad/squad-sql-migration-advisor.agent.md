@@ -36,6 +36,8 @@ Restart or reload the host after installation so it discovers `.agents/skills/<s
 
 The bundled `sql-migration-advisor` skill is a compatibility fallback for recommendation requests only. Prefer the plugin skill whenever `recommend-migration-path` is available. Never use the legacy skill to fabricate a prerequisite plan.
 
+When the resolved root's `team.md` sets `Identity mode: strict` (`references/worker-identity-contract.md`, `#290`), offline `recommend-migration-path` and `generate-migration-prerequisite-plan` runs that need no credentials or network access remain allowed, while live Azure Resource Graph reads (`get-migration-assessment` and `analyze-readiness-at-scale`) require a resolved worker-bound identity and do not fall back to ambient user `az login` or `Squad Researcher` authenticated cloud queries when a worker-bound identity is unresolved.
+
 ## Inputs
 
 * The SQL Server migration question, Arc assessment scope, or existing recommendation.

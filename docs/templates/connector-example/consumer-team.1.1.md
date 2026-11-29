@@ -9,6 +9,8 @@ Licensed under the MIT license.
 
 # Consumer Connector Team
 
+Identity mode: off
+
 Merge these example rows into your existing squad through a confirmed refresh.
 Do not overwrite its other members, edited roots, model choices, or routes.
 For a federation member, rebase tracking roots to that member's `squadRoot`.
@@ -38,6 +40,15 @@ The manifests here are repository-relative; update their paths when copying.
 | gcp-assessor | acme-capability-assessor | docs/templates/connector-example/manifest.capability-assessor.1.1.json | agent | add | role | role:gcp/GCP Assessor | GCP Assessor | gcp | azure-architect | connector |
 | dotnet-assessor | acme-capability-assessor | docs/templates/connector-example/manifest.capability-assessor.1.1.json | agent | add | role | role:dotnet-practices/Dotnet Assessor | Dotnet Assessor | dotnet-practices | tester | connector |
 | data-quality-assessor | acme-capability-assessor | docs/templates/connector-example/manifest.capability-assessor.1.1.json | agent | add | role | role:data-quality/Data Assessor | Data Assessor | data-quality | tester | connector |
+
+## Identity Bindings
+
+Optional worker-level Microsoft Entra Agent ID metadata (`#290`). Keep `Identity mode: off` (default) in the top-level `team.md` header for local and unbrokered runs using synthetic placeholder `Tenant ID` / `Blueprint ID` values (`00000000-0000-0000-0000-000000000000`) and distinct per-worker `Agent Object ID` / `Agent Client ID` UUIDs. Switch to `Identity mode: strict` only after replacing synthetic UUIDs with distinct real tenant/object/client/blueprint UUIDs provisioned in Microsoft Entra ID and configuring a per-worker `custom-adapter`, `maf-broker`, or `foundry-agent-id` host adapter; declaring a row in `team.md` does not mint tokens or assign Azure RBAC by itself.
+
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| id-research-org | researcher | Org Researcher | connector:research-org | 00000000-0000-0000-0000-000000000000 | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000011 | 00000000-0000-0000-0000-000000000000 | AzureCloud | custom-adapter | connector:research-org | none | none |
+| id-implementation-org | developer | Org Implementor | connector:implementation-org | 00000000-0000-0000-0000-000000000000 | 00000000-0000-4000-8000-000000000002 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-0000-0000-000000000000 | AzureCloud | custom-adapter | connector:implementation-org | none | none |
 
 ## Routing fragment
 

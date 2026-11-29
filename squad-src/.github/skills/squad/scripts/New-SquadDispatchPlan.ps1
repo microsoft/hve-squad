@@ -82,6 +82,80 @@ function Get-SquadRegisteredAgentInstallCommand {
     $command
 }
 
+function Test-SquadIdentityWaveConflict {
+    param(
+        [Parameter(Mandatory)][object]$Left,
+        [Parameter(Mandatory)][object]$Right
+    )
+    $zeroUuid = '00000000-0000-0000-0000-000000000000'
+    $leftEp = $Left.endpoint
+    $rightEp = $Right.endpoint
+    if ($null -ne $leftEp -and $null -ne $rightEp) {
+        $leftIso = if ($leftEp.Contains('isolationKey')) { ([string]$leftEp['isolationKey']).Trim() } else { '' }
+        $rightIso = if ($rightEp.Contains('isolationKey')) { ([string]$rightEp['isolationKey']).Trim() } else { '' }
+        if ($leftIso -and $rightIso) {
+            if ($leftIso -ceq $rightIso) { return $true }
+            $leftPrefix = ($leftIso -replace ':[^:]+$', '')
+            $rightPrefix = ($rightIso -replace ':[^:]+$', '')
+            if ($leftPrefix -and $rightPrefix -and $leftPrefix -ceq $rightPrefix -and $leftPrefix -notmatch [regex]::Escape($zeroUuid)) {
+                return $true
+            }
+        }
+
+        $getPrincipals = {
+            param($ib)
+            $list = [Collections.Generic.List[string]]::new()
+            if ($null -eq $ib) { return @() }
+            $addOid = {
+                param([string]$oid)
+                $trimmed = ([string]$oid).Trim().ToLowerInvariant()
+                if ($trimmed -and $trimmed -cne $zeroUuid -and -not $list.Contains($trimmed)) {
+                    $list.Add($trimmed)
+                }
+            }
+            if ($ib -is [Collections.IDictionary]) {
+                if ($ib.Contains('agentObjectId')) { & $addOid ([string]$ib['agentObjectId']) }
+                if ($ib.Contains('connectorAgentObjectId')) { & $addOid ([string]$ib['connectorAgentObjectId']) }
+                if ($ib.Contains('connectorBinding') -and $null -ne $ib['connectorBinding'] -and $ib['connectorBinding'].PSObject.Properties['agentObjectId']) {
+                    & $addOid ([string]$ib['connectorBinding'].agentObjectId)
+                }
+            }
+            else {
+                if ($ib.PSObject.Properties['agentObjectId']) { & $addOid ([string]$ib.agentObjectId) }
+                if ($ib.PSObject.Properties['connectorAgentObjectId']) { & $addOid ([string]$ib.connectorAgentObjectId) }
+                if ($ib.PSObject.Properties['connectorBinding'] -and $null -ne $ib.connectorBinding -and $ib.connectorBinding.PSObject.Properties['agentObjectId']) {
+                    & $addOid ([string]$ib.connectorBinding.agentObjectId)
+                }
+            }
+            return @($list)
+        }
+        $leftIb = if ($leftEp.Contains('identityBinding')) { $leftEp['identityBinding'] } else { $null }
+        $rightIb = if ($rightEp.Contains('identityBinding')) { $rightEp['identityBinding'] } else { $null }
+        $leftPrincipals = @(& $getPrincipals $leftIb)
+        $rightPrincipals = @(& $getPrincipals $rightIb)
+        foreach ($lp in $leftPrincipals) {
+            if ($rightPrincipals -ccontains $lp) { return $true }
+        }
+    }
+
+    $leftScope = if ($Left.PSObject.Properties['targetScope']) { ([string]$Left.targetScope).Trim() } else { '' }
+    $rightScope = if ($Right.PSObject.Properties['targetScope']) { ([string]$Right.targetScope).Trim() } else { '' }
+    if (-not [string]::IsNullOrWhiteSpace($leftScope) -and -not [string]::IsNullOrWhiteSpace($rightScope) -and
+        $leftScope -inotmatch '^(?:none|local|workspace(?::.*)?)$' -and
+        $rightScope -inotmatch '^(?:none|local|workspace(?::.*)?)$') {
+        $s1 = ($leftScope -replace '\\', '/').TrimEnd('/')
+        $s2 = ($rightScope -replace '\\', '/').TrimEnd('/')
+        if ($s1 -ieq $s2 -or
+            $s1.StartsWith("$s2/", [StringComparison]::OrdinalIgnoreCase) -or
+            $s2.StartsWith("$s1/", [StringComparison]::OrdinalIgnoreCase) -or
+            $s1.StartsWith("${s2}:", [StringComparison]::OrdinalIgnoreCase) -or
+            $s2.StartsWith("${s1}:", [StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
+}
+
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $inputData = Get-Content -LiteralPath $InputPath -Raw | ConvertFrom-Json -AsHashtable
@@ -90,7 +164,7 @@ try {
         if (-not $inputData.Contains($key)) { throw "Missing dispatch-plan field: $key" }
     }
     foreach ($key in $inputData.Keys) {
-        if ($key -notin @('squadRoot', 'units', 'council', 'planPath', 'admissionApproved', 'agentTypes', 'availableModels', 'rejectedModels', 'sessionModel', 'asOf', 'requestedModelRouting', 'manualModels', 'economyConsent', 'requestedDepth', 'depthSource', 'depthEvidence', 'reasoningEfforts', 'cost')) { throw "Unsupported dispatch-plan field: $key" }
+        if ($key -notin @('squadRoot', 'units', 'council', 'planPath', 'admissionApproved', 'agentTypes', 'availableModels', 'rejectedModels', 'sessionModel', 'asOf', 'requestedModelRouting', 'manualModels', 'economyConsent', 'requestedDepth', 'depthSource', 'depthEvidence', 'reasoningEfforts', 'cost', 'requestedIdentityMode', 'hostCapabilities')) { throw "Unsupported dispatch-plan field: $key" }
     }
     if ($inputData.units -isnot [array] -or $inputData.units.Count -eq 0) { throw 'units must be a nonempty array.' }
     foreach ($key in @('council', 'admissionApproved')) {
@@ -124,6 +198,14 @@ try {
     $requestedModelRouting = if ($inputData.Contains('requestedModelRouting')) { [string]$inputData.requestedModelRouting } else { '' }
     if ($requestedModelRouting -and $requestedModelRouting -notin @('ranked', 'economy', 'manual')) {
         throw 'requestedModelRouting must be ranked, economy, or manual.'
+    }
+    $requestedIdentityMode = if ($inputData.Contains('requestedIdentityMode')) { [string]$inputData.requestedIdentityMode } else { '' }
+    if ($requestedIdentityMode -and $requestedIdentityMode -cnotin @('off', 'advisory', 'strict')) {
+        throw 'requestedIdentityMode must be off, advisory, or strict.'
+    }
+    $hostCapabilities = if ($inputData.Contains('hostCapabilities')) { $inputData.hostCapabilities } else { $null }
+    if ($null -ne $hostCapabilities -and $hostCapabilities -isnot [Collections.IDictionary]) {
+        throw 'hostCapabilities must be an object.'
     }
     $manualModels = if ($inputData.Contains('manualModels')) { $inputData.manualModels } else { [ordered]@{} }
     if ($manualModels -isnot [Collections.IDictionary]) { throw 'manualModels must be a role-to-model object.' }
@@ -195,6 +277,24 @@ try {
     if ($routingTables.Count -ne 1) { throw 'Missing or ambiguous routing table.' }
     $routing = $routingTables[0].Rows
     $teamText = if ($federation) { '' } else { [IO.File]::ReadAllText((Join-Path $root 'team.md')) }
+    $identityData = if ($federation) { $null } else { Read-SquadIdentityBindings -SquadRoot $root -TeamPath (Join-Path $root 'team.md') -TeamMarkdown $teamText -RequestedIdentityMode $requestedIdentityMode }
+    $recordedIdentityMode = if ($federation) { 'off' } else { [string]$identityData.recordedMode }
+    $identityMode = if ($federation) { 'off' } else { [string]$identityData.identityMode }
+    $identityDiagnostics = [Collections.Generic.List[object]]::new()
+    if (-not $federation -and $identityData.errors.Count -gt 0) {
+        foreach ($idErr in $identityData.errors) {
+            $identityDiagnostics.Add([ordered]@{
+                    unitId          = ''
+                    role            = [string]$idErr.role
+                    memberName      = $(if ($idErr.PSObject.Properties['memberName']) { [string]$idErr.memberName } else { '' })
+                    endpointScope   = ''
+                    status          = $(if ($identityMode -ceq 'strict') { 'blocked' } else { 'advisory' })
+                    reasonCode      = [string]$idErr.reasonCode
+                    reason          = [string]$idErr.message
+                    fallbackAllowed = ($identityMode -cne 'strict')
+                })
+        }
+    }
     $modeMatch = [regex]::Match($teamText, '(?m)^Model routing:[ \t]*`?(?<mode>off|ranked|economy|manual)`?[ \t]*\r?$')
     $recordedModelRouting = if ($modeMatch.Success) { $modeMatch.Groups['mode'].Value } else { 'off' }
     $modelRouting = if ($requestedModelRouting) { $requestedModelRouting } else { $recordedModelRouting }
@@ -341,7 +441,7 @@ try {
     foreach ($unit in $inputData.units) {
         if ($unit -isnot [Collections.IDictionary]) { throw 'Each unit must be an object.' }
         foreach ($key in $unit.Keys) {
-            if ($key -notin @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs')) { throw "Unsupported dispatch unit field: $key" }
+            if ($key -notin @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs', 'requiredCapabilities', 'targetScope', 'previousIdentityBindingId', 'previousIdentityHash')) { throw "Unsupported dispatch unit field: $key" }
         }
         if (-not $unit.Contains('id') -or $unit.id -isnot [string] -or $unit.id -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or -not $seen.Add($unit.id)) {
             throw 'Each unit needs a unique lower-kebab-case id.'
@@ -349,8 +449,14 @@ try {
         foreach ($key in @('parallel', 'readOnly')) {
             if ($unit.Contains($key) -and $unit[$key] -isnot [bool]) { throw "$($unit.id).$key must be boolean." }
         }
-        foreach ($key in @('dependsOn', 'writePaths', 'allowedOutputs')) {
+        foreach ($key in @('dependsOn', 'writePaths', 'allowedOutputs', 'requiredCapabilities')) {
             if ($unit.Contains($key) -and $unit[$key] -isnot [array]) { throw "$($unit.id).$key must be an array." }
+        }
+        if ($unit.Contains('requiredCapabilities') -and @($unit.requiredCapabilities | Where-Object { $_ -isnot [string] }).Count) {
+            throw "$($unit.id).requiredCapabilities entries must be strings."
+        }
+        foreach ($key in @('targetScope', 'previousIdentityBindingId', 'previousIdentityHash')) {
+            if ($unit.Contains($key) -and $unit[$key] -isnot [string]) { throw "$($unit.id).$key must be a string." }
         }
         $depends = @(if ($unit.Contains('dependsOn')) { $unit.dependsOn })
         if (@($depends | Where-Object { $_ -isnot [string] }).Count -or @($depends | Select-Object -Unique).Count -ne $depends.Count) { throw 'Dependencies must be distinct string IDs.' }
@@ -377,6 +483,14 @@ try {
             $matchingRoutes = @($routing | Where-Object { $_['Sub-squad'] -ceq $name })
             $eligible = @($matchingRoutes | Where-Object { $_['Parallel-Eligible'] -eq 'yes' }).Count -gt 0
             $endpoint = [ordered]@{ squad = $name; squadRoot = $memberRoot; protocol = 'scoped-single-squad'; inputsReadOnly = $true; requestedModelRouting = $requestedModelRouting }
+            $memberModeInfo = Get-SquadIdentityMode -SquadRoot $memberRoot -TeamPath (Join-Path $memberRoot 'team.md') -RequestedIdentityMode $requestedIdentityMode
+            if (-not $memberModeInfo.valid) {
+                throw "Sub-squad '$name' has invalid Identity mode in team.md ($($memberModeInfo.reasonCode): $($memberModeInfo.reason))."
+            }
+            if ($requestedIdentityMode -or $memberModeInfo.declaredMode -cne 'off') {
+                $endpoint['requestedIdentityMode'] = $memberModeInfo.effectiveMode
+                $endpoint['memberIdentityMode'] = $memberModeInfo.declaredMode
+            }
             if ($depthQuick) {
                 $endpoint['requestedDepth'] = 'quick'
                 $endpoint['depthSource'] = 'federation'
@@ -399,7 +513,8 @@ try {
             $selection = Resolve-SquadConnectorExecution -TeamPath (Join-Path $root 'team.md') -Role $unit.role -Owner $owner -Execution $execution `
                 -Unattended:($state.mode -ne 'interactive') -CouncilDispatch:$council -ParallelEligible:$eligible `
                 -AllowedOutputs @(if ($unit.Contains('allowedOutputs')) { $unit.allowedOutputs }) `
-                -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved)
+                -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved) `
+                -SkipIdentityEnforcement:$true
             if ($selection.Status -ne 'ok') { throw "Endpoint resolution $($selection.Status): $($selection.Reason). Follow references/connector-role-modes.md; do not substitute." }
             # Replacement changes the dispatch identity, not the Members row that owns the model.
             $connectorDispatch = $selection.Choice -clike 'connector:*'
@@ -453,6 +568,170 @@ try {
             $assignmentClass = if ($null -ne $route) { [string]$route.class }
             elseif ($roleClasses.ContainsKey([string]$unit.role)) { [string]$roleClasses[[string]$unit.role] }
             else { 'implementation' }
+            $unitRequiredCaps = if ($unit.Contains('requiredCapabilities')) { @($unit.requiredCapabilities | ForEach-Object { [string]$_ }) } else { @(Get-SquadRoleDefaultRequiredCapabilities -Role ([string]$unit.role)) }
+            $unitTargetScope = if ($unit.Contains('targetScope')) { [string]$unit.targetScope } else { '' }
+            $prevBindingId = if ($unit.Contains('previousIdentityBindingId')) { [string]$unit.previousIdentityBindingId } else { '' }
+            $prevHash = if ($unit.Contains('previousIdentityHash')) { [string]$unit.previousIdentityHash } else { '' }
+            $idRes = $null
+            if ($selection.Choice -ceq 'both') {
+                $primaryId = Resolve-SquadIdentityBinding -SquadRoot $root -TeamPath (Join-Path $root 'team.md') `
+                    -Role ([string]$unit.role) -MemberName ([string]$selection.MemberName) -EndpointScope 'primary' `
+                    -RequiredCapabilities $unitRequiredCaps -TargetScope $unitTargetScope -HostCapabilities $hostCapabilities `
+                    -PreviousIdentityBindingId $prevBindingId -PreviousIdentityHash $prevHash `
+                    -RequestedIdentityMode $requestedIdentityMode -UnitId ([string]$unit.id) -IdentityData $identityData
+                $connectorMember = if ($selection.PSObject.Properties['ConnectorMemberName'] -and $selection.ConnectorMemberName) { [string]$selection.ConnectorMemberName } else { [string]$selection.MemberName }
+                $connectorId = Resolve-SquadIdentityBinding -SquadRoot $root -TeamPath (Join-Path $root 'team.md') `
+                    -Role ([string]$unit.role) -MemberName $connectorMember -EndpointScope "connector:$($selection.BindingId)" `
+                    -RequiredCapabilities $unitRequiredCaps -TargetScope $unitTargetScope -HostCapabilities $hostCapabilities `
+                    -RequestedIdentityMode $requestedIdentityMode -UnitId ([string]$unit.id) -IdentityData $identityData
+                if ($identityMode -ceq 'strict') {
+                    if ($primaryId.status -ceq 'blocked' -or $connectorId.status -ceq 'blocked' -or
+                        $primaryId.status -cne 'bound' -or $connectorId.status -cne 'bound' -or
+                        [string]$primaryId.agentObjectId -ceq [string]$connectorId.agentObjectId) {
+                        $bothReasonCode = 'distinct-both-identities-required'
+                        $bothReason = "Role '$($unit.role)' in 'both' mode requires distinct bound identities for primary and connector endpoints."
+                        if ($primaryId.status -ceq 'bound' -and $connectorId.status -ceq 'bound' -and [string]$primaryId.agentObjectId -ceq [string]$connectorId.agentObjectId) {
+                            $bothReasonCode = 'distinct-both-identities-required'
+                            $bothReason = "Role '$($unit.role)' in 'both' mode requires distinct Agent Object ID values for primary and connector endpoints ('$($primaryId.agentObjectId)')."
+                        }
+                        elseif ($primaryId.status -ceq 'blocked' -and $primaryId.reasonCode -cnotin @('missing-worker-identity-binding', 'missing-connector-identity-binding')) {
+                            $bothReasonCode = [string]$primaryId.reasonCode
+                            $bothReason = [string]$primaryId.reason
+                        }
+                        elseif ($connectorId.status -ceq 'blocked' -and $connectorId.reasonCode -cnotin @('missing-worker-identity-binding', 'missing-connector-identity-binding')) {
+                            $bothReasonCode = [string]$connectorId.reasonCode
+                            $bothReason = [string]$connectorId.reason
+                        }
+                        $idRes = [ordered]@{
+                            status                 = 'blocked'
+                            identityMode           = $identityMode
+                            recordedIdentityMode   = $recordedIdentityMode
+                            role                   = [string]$unit.role
+                            memberName             = [string]$selection.MemberName
+                            endpointScope          = 'both'
+                            bindingId              = $primaryId.bindingId
+                            connectorBindingId     = $connectorId.bindingId
+                            agentObjectId          = $primaryId.agentObjectId
+                            connectorAgentObjectId = $connectorId.agentObjectId
+                            primaryBinding         = $primaryId
+                            connectorBinding       = $connectorId
+                            binding                = $primaryId.binding
+                            isolationKey           = $null
+                            identityHash           = $null
+                            reasonCode             = $bothReasonCode
+                            reason                 = $bothReason
+                            fallbackAllowed        = $false
+                            warnings               = @()
+                        }
+                    }
+                    else {
+                        $idRes = [ordered]@{
+                            status                 = 'bound'
+                            identityMode           = $identityMode
+                            recordedIdentityMode   = $recordedIdentityMode
+                            role                   = [string]$unit.role
+                            memberName             = [string]$selection.MemberName
+                            endpointScope          = 'both'
+                            bindingId              = $primaryId.bindingId
+                            connectorBindingId     = $connectorId.bindingId
+                            agentObjectId          = $primaryId.agentObjectId
+                            connectorAgentObjectId = $connectorId.agentObjectId
+                            primaryBinding         = $primaryId
+                            connectorBinding       = $connectorId
+                            binding                = $primaryId.binding
+                            isolationKey           = "$($primaryId.isolationKey)+$($connectorId.isolationKey)"
+                            identityHash           = "$($primaryId.identityHash)+$($connectorId.identityHash)"
+                            reasonCode             = 'bound'
+                            reason                 = "Resolved distinct primary ('$($primaryId.bindingId)') and connector ('$($connectorId.bindingId)') worker identity bindings."
+                            fallbackAllowed        = $false
+                            warnings               = @($primaryId.warnings) + @($connectorId.warnings)
+                        }
+                    }
+                }
+                else {
+                    $combinedWarnings = [Collections.Generic.List[object]]::new()
+                    foreach ($w in @($primaryId.warnings)) { if ($null -ne $w) { $combinedWarnings.Add($w) } }
+                    foreach ($w in @($connectorId.warnings)) { if ($null -ne $w) { $combinedWarnings.Add($w) } }
+                    if ($identityMode -ceq 'advisory' -and $primaryId.status -ceq 'bound' -and $connectorId.status -ceq 'bound' -and
+                        [string]$primaryId.agentObjectId -ceq [string]$connectorId.agentObjectId -and
+                        [string]$primaryId.agentObjectId -cne '00000000-0000-0000-0000-000000000000') {
+                        $combinedWarnings.Add([pscustomobject]@{
+                                reasonCode = 'distinct-both-identities-required'
+                                message    = "Role '$($unit.role)' in 'both' mode shares Agent Object ID '$($primaryId.agentObjectId)' across primary and connector endpoints."
+                            })
+                    }
+                    $idRes = [pscustomobject][ordered]@{
+                        status                 = $primaryId.status
+                        admitted               = $primaryId.admitted
+                        enforcementStatus      = $primaryId.enforcementStatus
+                        attestationSource      = $primaryId.attestationSource
+                        identityMode           = $primaryId.identityMode
+                        role                   = $primaryId.role
+                        memberName             = $primaryId.memberName
+                        endpointScope          = $primaryId.endpointScope
+                        bindingId              = $primaryId.bindingId
+                        connectorBindingId     = $connectorId.bindingId
+                        tenantId               = $primaryId.tenantId
+                        agentObjectId          = $primaryId.agentObjectId
+                        connectorAgentObjectId = $connectorId.agentObjectId
+                        agentClientId          = $primaryId.agentClientId
+                        blueprintId            = $primaryId.blueprintId
+                        cloud                  = $primaryId.cloud
+                        hostAdapter            = $primaryId.hostAdapter
+                        allowedCapabilities    = $primaryId.allowedCapabilities
+                        targetScopes           = $primaryId.targetScopes
+                        desiredRbacRoles       = $primaryId.desiredRbacRoles
+                        requiredCapabilities   = $primaryId.requiredCapabilities
+                        targetScope            = $primaryId.targetScope
+                        identityHash           = $primaryId.identityHash
+                        isolationKey           = $primaryId.isolationKey
+                        primaryBinding         = $primaryId
+                        connectorBinding       = $connectorId
+                        binding                = $primaryId.binding
+                        fallbackAllowed        = $primaryId.fallbackAllowed
+                        warnings               = @($combinedWarnings)
+                        reasonCode             = $primaryId.reasonCode
+                        reason                 = $primaryId.reason
+                    }
+                }
+            }
+            else {
+                $epScope = if ($selection.Choice -clike 'connector:*') { "connector:$($selection.BindingId)" }
+                elseif ($unit.Contains('agent') -and $unit.agent -cne $selection.Agent) { "alternate:$agent" }
+                else { 'primary' }
+                $idRes = Resolve-SquadIdentityBinding -SquadRoot $root -TeamPath (Join-Path $root 'team.md') `
+                    -Role ([string]$unit.role) -MemberName ([string]$selection.MemberName) -EndpointScope $epScope `
+                    -RequiredCapabilities $unitRequiredCaps -TargetScope $unitTargetScope -HostCapabilities $hostCapabilities `
+                    -PreviousIdentityBindingId $prevBindingId -PreviousIdentityHash $prevHash `
+                    -RequestedIdentityMode $requestedIdentityMode -UnitId ([string]$unit.id) -IdentityData $identityData
+            }
+            $unitIdentityBlocked = ($idRes.status -ceq 'blocked')
+            if ($unitIdentityBlocked) {
+                $identityDiagnostics.Add([ordered]@{
+                        unitId          = [string]$unit.id
+                        role            = [string]$unit.role
+                        memberName      = [string]$selection.MemberName
+                        endpointScope   = [string]$idRes.endpointScope
+                        status          = 'blocked'
+                        reasonCode      = [string]$idRes.reasonCode
+                        reason          = [string]$idRes.reason
+                        fallbackAllowed = $false
+                    })
+            }
+            elseif ($idRes.warnings.Count -gt 0) {
+                foreach ($w in $idRes.warnings) {
+                    $identityDiagnostics.Add([ordered]@{
+                            unitId          = [string]$unit.id
+                            role            = [string]$unit.role
+                            memberName      = [string]$selection.MemberName
+                            endpointScope   = [string]$idRes.endpointScope
+                            status          = 'advisory'
+                            reasonCode      = [string]$w.reasonCode
+                            reason          = [string]$w.message
+                            fallbackAllowed = $true
+                        })
+                }
+            }
             $model = ''
             $routeRationale = ''
             $cellStatus = ''
@@ -468,7 +747,7 @@ try {
                 }
                 # The writer clears unassigned cells on entry to Manual, even if a prior automatic pick matches.
                 $manualAssignment = $routingModeChanged -and $modelRouting -ceq 'manual' -and $routeManualModels.Contains($unit.role)
-                if ($persistedModel -cne $model -or $manualAssignment) {
+                if (-not $unitIdentityBlocked -and ($persistedModel -cne $model -or $manualAssignment)) {
                     $nodeRoutingChange = [ordered]@{
                         role = [string]$unit.role
                         memberName = $rosterMemberName
@@ -490,6 +769,14 @@ try {
                 modelRationale = $routeRationale; assignmentClass = $assignmentClass
                 autonomyTier = $tier
                 nativeAgentTypes = $nativeTypes
+                identityBinding = $idRes
+                isolationKey = $idRes.isolationKey
+            }
+            if ($unitIdentityBlocked) {
+                $endpoint['status'] = 'blocked'
+                $endpoint['reasonCode'] = $idRes.reasonCode
+                $endpoint['reason'] = $idRes.reason
+                $endpoint['fallbackAllowed'] = $false
             }
         }
         $roleId = if ($federation) { '' } else { [string]$unit.role }
@@ -503,6 +790,8 @@ try {
                 routeParallelEligible = $eligible; readOnly = $readOnly; tier = $tier
                 depthStage = $depthStage; writePaths = $paths; endpoint = $endpoint
                 routeKey = $routeKey; routingChange = $nodeRoutingChange
+                identityBlocked = $(if ($federation) { $false } else { [bool]$unitIdentityBlocked })
+                targetScope = $(if ($federation) { '' } else { [string]$unitTargetScope })
             })
     }
     foreach ($node in $nodes) {
@@ -562,12 +851,77 @@ try {
         }
     }
 
+    $blockedIdSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($node in @($nodes | Where-Object { $_.identityBlocked })) {
+        $null = $blockedIdSet.Add([string]$node.id)
+    }
+    $changedBlocked = $true
+    while ($changedBlocked) {
+        $changedBlocked = $false
+        foreach ($node in @($nodes | Where-Object { -not $_.identityBlocked })) {
+            $blockedDep = @($node.dependsOn | Where-Object { $blockedIdSet.Contains([string]$_) })
+            if ($blockedDep.Count -gt 0) {
+                $node.identityBlocked = $true
+                $null = $blockedIdSet.Add([string]$node.id)
+                $node.endpoint['status'] = 'blocked'
+                $node.endpoint['reasonCode'] = 'dependency-identity-blocked'
+                $node.endpoint['reason'] = "Unit '$($node.id)' depends on identity-blocked unit '$($blockedDep[0])'."
+                $node.endpoint['fallbackAllowed'] = $false
+                if ($node.endpoint.Contains('identityBinding') -and $null -ne $node.endpoint['identityBinding']) {
+                    $ib = $node.endpoint['identityBinding']
+                    if ($ib -is [Collections.IDictionary]) {
+                        $ib['status'] = 'blocked'
+                        $ib['reasonCode'] = 'dependency-identity-blocked'
+                        $ib['reason'] = $node.endpoint['reason']
+                        $ib['fallbackAllowed'] = $false
+                    }
+                    else {
+                        $ib.status = 'blocked'
+                        $ib.reasonCode = 'dependency-identity-blocked'
+                        $ib.reason = $node.endpoint['reason']
+                        $ib.fallbackAllowed = $false
+                    }
+                }
+                $identityDiagnostics.Add([ordered]@{
+                        unitId          = [string]$node.id
+                        role            = [string]$node.endpoint.role
+                        memberName      = [string]$node.endpoint.memberName
+                        endpointScope   = $(if ($node.endpoint.Contains('identityBinding') -and $null -ne $node.endpoint['identityBinding']) { [string]$node.endpoint['identityBinding'].endpointScope } else { '' })
+                        status          = 'blocked'
+                        reasonCode      = 'dependency-identity-blocked'
+                        reason          = [string]$node.endpoint['reason']
+                        fallbackAllowed = $false
+                    })
+                $changedBlocked = $true
+            }
+        }
+    }
+    $blockedNodes = @($nodes | Where-Object { $_.identityBlocked })
+    $schedulableNodes = @($nodes | Where-Object { -not $_.identityBlocked })
+
     $completed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $waves = [Collections.Generic.List[object]]::new()
-    while ($completed.Count -lt $nodes.Count) {
-        $ready = @($nodes | Where-Object { -not $completed.Contains($_.id) -and @($_.dependsOn | Where-Object { -not $completed.Contains($_) }).Count -eq 0 })
+    while ($completed.Count -lt $schedulableNodes.Count) {
+        $ready = @($schedulableNodes | Where-Object { -not $completed.Contains($_.id) -and @($_.dependsOn | Where-Object { -not $completed.Contains($_) }).Count -eq 0 })
         if (-not $ready.Count) { throw 'Dispatch dependencies contain a cycle.' }
-        $batch = if (-not $ready[0].parallel) { @($ready[0]) } else { @($ready | Where-Object parallel | Select-Object -First $MaxConcurrent) }
+        $batch = if (-not $ready[0].parallel) {
+            @($ready[0])
+        }
+        else {
+            $selectedBatch = [Collections.Generic.List[object]]::new()
+            foreach ($cand in @($ready | Where-Object parallel)) {
+                if ($selectedBatch.Count -ge $MaxConcurrent) { break }
+                $hasConflict = $false
+                foreach ($existing in $selectedBatch) {
+                    if (Test-SquadIdentityWaveConflict -Left $existing -Right $cand) {
+                        $hasConflict = $true
+                        break
+                    }
+                }
+                if (-not $hasConflict) { $selectedBatch.Add($cand) }
+            }
+            @($selectedBatch)
+        }
         for ($i = 0; $i -lt $batch.Count; $i++) {
             for ($j = $i + 1; $j -lt $batch.Count; $j++) {
                 foreach ($left in $batch[$i].writePaths) {
@@ -797,7 +1151,7 @@ try {
     }
 
     $result = [ordered]@{
-        status = 'ok'
+        status = $(if ($blockedNodes.Count -gt 0) { 'blocked' } else { 'ok' })
         kind = $(if ($federation) { 'federation' } else { 'squad' })
         gates = 'not-evaluated'
         admission = $admission
@@ -805,7 +1159,7 @@ try {
         admittedUnits = @($admittedUnits)
         waves = $waves.ToArray()
         units = @($nodes | ForEach-Object {
-                [ordered]@{
+                $unitRecord = [ordered]@{
                     id = $_.id
                     dependsOn = @($_.dependsOn)
                     parallel = [bool]$_.parallel
@@ -813,9 +1167,28 @@ try {
                     writePaths = @($_.writePaths)
                     endpoint = $_.endpoint
                 }
+                if ($_.identityBlocked) {
+                    $unitRecord['status'] = 'blocked'
+                    $unitRecord['admitted'] = $false
+                }
+                $unitRecord
             })
         recordedModelRouting = $recordedModelRouting
         modelRouting = $modelRouting
+        recordedIdentityMode = $recordedIdentityMode
+        identityMode = $identityMode
+        identityDiagnostics = $identityDiagnostics.ToArray()
+        blockedUnits = @($blockedNodes | ForEach-Object {
+                [ordered]@{
+                    id              = $_.id
+                    role            = $_.endpoint.role
+                    memberName      = $_.endpoint.memberName
+                    endpointScope   = $(if ($_.endpoint.Contains('identityBinding') -and $null -ne $_.endpoint['identityBinding']) { $_.endpoint['identityBinding'].endpointScope } else { '' })
+                    reasonCode      = $_.endpoint.reasonCode
+                    reason          = $_.endpoint.reason
+                    fallbackAllowed = $false
+                }
+            })
         modelPolicy = $(if ($routeReport) { $routeReport.scoringPolicy } else { 'off' })
         modelSnapshot = $(if ($routeReport) { $routeReport.snapshotIdentity } else { 'not-evaluated' })
         modelAvailability = $(if ($routeReport) { $routeReport.availability } else { 'not-evaluated' })
@@ -831,7 +1204,12 @@ try {
         stateWritten = $false
     }
     $result['depth'] = $depth
-    if ($ApplyModelRouting -and -not $federation -and $routingRefresh.required) {
+    if ($blockedNodes.Count -gt 0) {
+        $result['fallbackAllowed'] = $false
+        $result['autopilotAction'] = 'halt-and-escalate'
+        $result['haltReason'] = (@($blockedNodes | ForEach-Object { "$($_.id): $($_.endpoint.reasonCode)" }) -join '; ')
+    }
+    if ($ApplyModelRouting -and -not $federation -and $routingRefresh.required -and $blockedNodes.Count -eq 0) {
         $transport = Write-SquadTransportJson -SquadRoot $root -Value $result -Path (Join-Path ([IO.Path]::GetTempPath()) "hve-squad-model-plan-$([guid]::NewGuid().ToString('N')).json")
         try {
             $written = Invoke-SquadLocalScript -Name 'Set-SquadModelRouting.ps1' -Arguments @('-RepoRoot', $RepoRoot, '-PlanPath', $transport)

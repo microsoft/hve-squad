@@ -662,3 +662,120 @@ Describe 'CONN-30 dispatch configuration and process boundaries' {
         ($raw | ConvertFrom-Json).reasons | Should -Contain 'provide-one-dispatch-input'
     }
 }
+
+Describe 'CONN-31 strict worker identity enforcement and resume pinning (COND-SEC-05)' {
+    It 'rejects legacy schema 1.0 under Identity mode: strict with v10-unsupported-in-strict-identity-mode' {
+        $Fixture = New-DispatchFixture -Version '1.0'
+        'Identity mode: strict' | Set-Content -LiteralPath (Join-Path $Fixture.Root 'team.md') -Encoding utf8NoBOM
+        $Fixture.Input.teamPath = 'team.md'
+        $res = Invoke-TestDispatch $Fixture
+        $res.status | Should -Be 'failed'
+        $res.reasons | Should -Contain 'v10-unsupported-in-strict-identity-mode'
+    }
+
+    It 'validates connector worker identity on initial publish and awaiting resume while preserving closed state keys and external-unverified verification' {
+        $Fixture = New-DispatchFixture -Version '1.1'
+        $teamText = (Get-Content -LiteralPath (Join-Path $Fixture.Root 'team.md') -Raw) + @"
+
+Identity mode: strict
+
+## Identity Bindings
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-research-conn | researcher | Partner | connector:research-org | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | custom-adapter | connector:research-org | none | none |
+"@
+        $teamText | Set-Content -LiteralPath (Join-Path $Fixture.Root 'team.md') -Encoding utf8NoBOM
+        $Fixture.Input.hostCapabilities = @{
+            workerIdentity = @{
+                supported      = $true
+                enforcement    = 'host-attested'
+                tenantId       = '00000000-0000-4000-8000-000000000001'
+                authorityCloud = 'AzureCloud'
+                hostAdapter    = 'custom-adapter'
+            }
+        }
+
+        $publish = Invoke-TestDispatch $Fixture
+        $publish.status | Should -Be 'awaiting'
+        $Fixture.Input.taskId = $publish.taskId
+
+        $stateObj = Read-ConnectorDispatchJsonLocal (Get-ExchangePath $Fixture 'state')
+        @($stateObj.Keys) | Should -Be @('taskId', 'connectorId', 'requestHash', 'snapshotHash', 'manifestHash', 'identityHash', 'attempts', 'consumed')
+
+        [void](Save-TestResult $Fixture)
+        $resumed = Invoke-TestDispatch $Fixture
+        $resumed.status | Should -Be 'completed'
+        $resumed.verification | Should -Be 'external, unverified'
+        $resumed.trustedProvenance.verification | Should -Be 'external-unverified'
+    }
+
+    It 'fails closed with changed-dispatch-identity when ## Identity Bindings is mutated between initial publish and awaiting resume' {
+        $Fixture = New-DispatchFixture -Version '1.1'
+        $teamPath = Join-Path $Fixture.Root 'team.md'
+        $baseTeam = (Get-Content -LiteralPath $teamPath -Raw) + @"
+
+Identity mode: strict
+
+## Identity Bindings
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-research-conn | researcher | Partner | connector:research-org | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | custom-adapter | connector:research-org | none | none |
+"@
+        $baseTeam | Set-Content -LiteralPath $teamPath -Encoding utf8NoBOM
+        $Fixture.Input.hostCapabilities = @{
+            workerIdentity = @{
+                supported      = $true
+                enforcement    = 'host-attested'
+                tenantId       = '00000000-0000-4000-8000-000000000001'
+                authorityCloud = 'AzureCloud'
+                hostAdapter    = 'custom-adapter'
+            }
+        }
+
+        $publish = Invoke-TestDispatch $Fixture
+        $publish.status | Should -Be 'awaiting'
+        $Fixture.Input.taskId = $publish.taskId
+        [void](Save-TestResult $Fixture)
+
+        # Mutate Agent Object ID in team.md before resume
+        ($baseTeam.Replace('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000099')) | Set-Content -LiteralPath $teamPath -Encoding utf8NoBOM
+        $resumed = Invoke-TestDispatch $Fixture
+        $resumed.status | Should -Be 'failed'
+        $resumed.reasons | Should -Contain 'changed-dispatch-identity'
+    }
+
+    It 'fails closed on resume when Identity mode is switched to strict without valid connector binding' {
+        $Fixture = New-DispatchFixture -Version '1.1'
+        $teamPath = Join-Path $Fixture.Root 'team.md'
+        $publish = Invoke-TestDispatch $Fixture
+        $publish.status | Should -Be 'awaiting'
+        $Fixture.Input.taskId = $publish.taskId
+        [void](Save-TestResult $Fixture)
+
+        $strictWithoutConn = (Get-Content -LiteralPath $teamPath -Raw) + @"
+
+Identity mode: strict
+
+## Identity Bindings
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-research-primary | researcher | Original | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | maf-broker | none | none | none |
+"@
+        $strictWithoutConn | Set-Content -LiteralPath $teamPath -Encoding utf8NoBOM
+        $resumed = Invoke-TestDispatch $Fixture
+        $resumed.status | Should -Be 'failed'
+        $resumed.reasons | Should -Contain 'missing-connector-identity-binding'
+    }
+
+    It 'rejects result envelopes containing self-asserted identity fields during dispatch' {
+        $Fixture = New-DispatchFixture -Version '1.1'
+        $publish = Invoke-TestDispatch $Fixture
+        $Fixture.Input.taskId = $publish.taskId
+        $result = Save-TestResult $Fixture
+        $result.agentObjectId = '00000000-0000-4000-8000-000000000013'
+        $result | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath (Get-ExchangePath $Fixture 'result') -Encoding utf8NoBOM
+        $resumed = Invoke-TestDispatch $Fixture
+        $resumed.status | Should -Be 'failed'
+        $resumed.reasons | Should -Contain 'self-asserted-identity-field-refused'
+    }
+}

@@ -252,4 +252,15 @@ Describe 'CONN-22 and Consumption shape: trusted provenance extends history with
         $script:WriteHandoff | Should -Match ([regex]::Escape('$Bases = @(''estimated'', ''tier-default'')'))
         $script:WriteHandoff | Should -Match ([regex]::Escape('-Required @($ConsumptionOrder | Where-Object { $_ -ne ''priced_as'' }) -Optional @(''priced_as'')'))
     }
+
+    It 'documents worker identity binding and resume pinning rules in connector-contract.md and connector-role-modes.md' {
+        $contract = Get-Content -LiteralPath (Join-Path $script:Model.SquadSkillRoot 'references/connector-contract.md') -Raw
+        $contract | Should -Match 'v10-unsupported-in-strict-identity-mode'
+        $contract | Should -Match 'changed-dispatch-identity'
+        $contract | Should -Match 'self-asserted-identity-field-refused'
+        $contract | Should -Match 'external, unverified'
+
+        $script:RoleModes | Should -Match 'missing-connector-identity-binding'
+        $script:RoleModes | Should -Match 'distinct-both-identities-required'
+    }
 }

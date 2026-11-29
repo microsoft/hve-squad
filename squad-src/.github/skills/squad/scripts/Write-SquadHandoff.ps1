@@ -70,7 +70,9 @@
         worker identity), internalToolCalls? (nonnegative reported count), passedModel? (required with
         cli-pinned and must equal model), costPreflightRef?/costPreflightSlot? (required
         together under an active ceiling), consumption? {ten fields}, routingIdentity?{
-        requestedModel, effectiveModel, observedModel, routeRationale}} ] (may be empty),
+        requestedModel, effectiveModel, observedModel, routeRationale}, identityAttribution?{
+        bindingId, tenantId, agentObjectId, agentClientId?, endpointScope, hostAdapter,
+        enforcementStatus}} ] (may be empty),
       orchestration? {request?, outcome?, passedModel?, consumption? {ten fields}},
       stateAdvance {activeRoles[], openEscalationsRaised[]?, openEscalationsResolved[]?,
         sessionModel?, modelOverrides?}.
@@ -298,6 +300,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1')
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 function Stop-Handoff {
@@ -1536,6 +1539,7 @@ foreach ($binding in @($allConnectorBindings)) {
 
 $derivationSession = $preState.SessionModel
 if ((Get-Kind $payload['stateAdvance']) -eq 'Object' -and (Get-Kind $payload['stateAdvance']['sessionModel']) -eq 'String') { $derivationSession = Get-NodeString $payload['stateAdvance']['sessionModel'] }
+$teamIdentityData = Read-SquadIdentityBindings -TeamPath $teamPath
 $records = [System.Collections.Generic.List[hashtable]]::new()
 $recordNodes = $payload['historyRecords']
 if ((Get-Kind $recordNodes) -ne 'Array') { $problems.Add('payload.historyRecords must be an array (empty when no dispatch was recorded).') }
@@ -1547,7 +1551,7 @@ else {
     foreach ($node in $recordNodes) {
         $where = "historyRecords[$index]"
         $index++
-        if (-not (Test-ObjectKeys -Node $node -Required @('agent', 'request', 'deliverable', 'outcome') -Optional @('consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance') -Where $where)) { continue }
+        if (-not (Test-ObjectKeys -Node $node -Required @('agent', 'request', 'deliverable', 'outcome') -Optional @('consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'identityAttribution') -Where $where)) { continue }
         $agent = Get-TextField -Node $node -Key 'agent' -Where $where
         $request = Get-TextField -Node $node -Key 'request' -Where $where
         $deliverable = Get-TextField -Node $node -Key 'deliverable' -Where $where
@@ -1592,6 +1596,47 @@ else {
                 }
             }
         }
+        $identityAttribution = $null
+        if ($null -ne $node['identityAttribution']) {
+            $requiredIdentityKeys = @('bindingId', 'tenantId', 'agentObjectId', 'endpointScope', 'hostAdapter', 'enforcementStatus')
+            if (Test-ObjectKeys -Node $node['identityAttribution'] -Required $requiredIdentityKeys -Optional @('agentClientId') -Where "$where.identityAttribution") {
+                $ia = [ordered]@{}
+                foreach ($field in $requiredIdentityKeys) {
+                    $ia[$field] = Get-TextField -Node $node['identityAttribution'] -Key $field -Where "$where.identityAttribution"
+                }
+                $iaClient = Get-TextField -Node $node['identityAttribution'] -Key 'agentClientId' -Where "$where.identityAttribution" -Optional
+                $ia['agentClientId'] = if ([string]::IsNullOrWhiteSpace($iaClient) -or $iaClient -ceq '-') { '-' } else { $iaClient }
+                $guidRegex = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                if ($ia['bindingId'] -and $ia['bindingId'] -cnotmatch '^[a-z0-9][a-z0-9._-]{0,63}$') {
+                    $problems.Add("$where.identityAttribution.bindingId '$($ia['bindingId'])' must be a valid binding slug.")
+                }
+                if ($ia['tenantId'] -and $ia['tenantId'] -notmatch $guidRegex) {
+                    $problems.Add("$where.identityAttribution.tenantId '$($ia['tenantId'])' must be a valid UUID.")
+                }
+                if ($ia['agentObjectId'] -and $ia['agentObjectId'] -notmatch $guidRegex) {
+                    $problems.Add("$where.identityAttribution.agentObjectId '$($ia['agentObjectId'])' must be a valid UUID.")
+                }
+                if ($ia['agentClientId'] -cne '-' -and $ia['agentClientId'] -notmatch $guidRegex) {
+                    $problems.Add("$where.identityAttribution.agentClientId '$($ia['agentClientId'])' must be a valid UUID or '-'.")
+                }
+                if ($ia['endpointScope'] -and $ia['endpointScope'] -cnotmatch '^(?:primary|alternate:[a-z0-9][a-z0-9._-]{0,63}|connector:[a-z0-9][a-z0-9._-]{0,63})$') {
+                    $problems.Add("$where.identityAttribution.endpointScope '$($ia['endpointScope'])' must be 'primary', 'alternate:<agent-name>', or 'connector:<binding-id>'.")
+                }
+                if ($ia['hostAdapter'] -and $ia['hostAdapter'] -cnotin @('maf-broker', 'foundry-agent-id', 'custom-adapter', 'none')) {
+                    $problems.Add("$where.identityAttribution.hostAdapter '$($ia['hostAdapter'])' must be one of: maf-broker, foundry-agent-id, custom-adapter, none.")
+                }
+                if ($ia['enforcementStatus'] -and $ia['enforcementStatus'] -cnotin @('declared-only', 'caller-attested', 'host-attested')) {
+                    $problems.Add("$where.identityAttribution.enforcementStatus '$($ia['enforcementStatus'])' must be one of: declared-only, caller-attested, host-attested.")
+                }
+                foreach ($val in $ia.Values) {
+                    if ($val -and (Test-WorkerIdentitySecretLocal -Text ([string]$val))) {
+                        $problems.Add("$where.identityAttribution contains forbidden secret, token, JWT, or credential material.")
+                        break
+                    }
+                }
+                $identityAttribution = $ia
+            }
+        }
         if (($null -eq $ref) -ne ($null -eq $slot)) { $problems.Add("$where must supply costPreflightRef and costPreflightSlot together.") }
         if ($null -eq $agent -or $null -eq $request -or $null -eq $deliverable -or $null -eq $outcome -or ($null -ne $node['consumption'] -and $null -eq $consumption)) { continue }
         if ($agent -eq $ScribeAgent) { $problems.Add("$where.agent must not be '$ScribeAgent'; its orchestration entry is written from payload.orchestration."); continue }
@@ -1625,6 +1670,52 @@ else {
                 }
             }
         }
+        if ($null -ne $identityAttribution) {
+            if ($agent -eq 'Squad Connector' -and $identity.Binding) {
+                $expectedEp = "connector:$($identity.Binding.BindingId)"
+                if ($identityAttribution['endpointScope'] -cne $expectedEp) {
+                    $problems.Add("$where.identityAttribution.endpointScope '$($identityAttribution['endpointScope'])' must equal '$expectedEp' for Squad Connector.")
+                }
+            }
+            elseif (-not $identity.IsPrimary) {
+                if ($identityAttribution['endpointScope'] -cnotlike 'alternate:*') {
+                    $problems.Add("$where.identityAttribution.endpointScope '$($identityAttribution['endpointScope'])' must use 'alternate:<agent-name>' for Alternate agent '$agent'.")
+                }
+            }
+            else {
+                if ($identityAttribution['endpointScope'] -cne 'primary') {
+                    $problems.Add("$where.identityAttribution.endpointScope '$($identityAttribution['endpointScope'])' must be 'primary' for Primary agent '$agent'.")
+                }
+            }
+            if ($teamIdentityData.hasBindingsTable) {
+                $matchedIb = @($teamIdentityData.bindings | Where-Object { $_.bindingId -ceq $identityAttribution['bindingId'] })
+                if ($matchedIb.Count -eq 0) {
+                    $problems.Add("$where.identityAttribution.bindingId '$($identityAttribution['bindingId'])' does not match any ## Identity Bindings row in team.md.")
+                }
+                else {
+                    $ib = $matchedIb[0]
+                    if ($ib.role -cne $identity.Role) {
+                        $problems.Add("$where.identityAttribution.bindingId '$($ib.bindingId)' is bound to role '$($ib.role)', not '$($identity.Role)'.")
+                    }
+                    if ($ib.tenantId -and $identityAttribution['tenantId'] -and $ib.tenantId.ToLowerInvariant() -ne $identityAttribution['tenantId'].ToLowerInvariant()) {
+                        $problems.Add("$where.identityAttribution.tenantId '$($identityAttribution['tenantId'])' does not match team.md binding '$($ib.tenantId)'.")
+                    }
+                    if ($ib.agentObjectId -and $identityAttribution['agentObjectId'] -and $ib.agentObjectId.ToLowerInvariant() -ne $identityAttribution['agentObjectId'].ToLowerInvariant()) {
+                        $problems.Add("$where.identityAttribution.agentObjectId '$($identityAttribution['agentObjectId'])' does not match team.md binding '$($ib.agentObjectId)'.")
+                    }
+                    $expectedClient = if ([string]::IsNullOrWhiteSpace($ib.agentClientId)) { '-' } else { $ib.agentClientId }
+                    if ($identityAttribution['agentClientId'] -and $expectedClient.ToLowerInvariant() -ne $identityAttribution['agentClientId'].ToLowerInvariant()) {
+                        $problems.Add("$where.identityAttribution.agentClientId '$($identityAttribution['agentClientId'])' does not match team.md binding '$expectedClient'.")
+                    }
+                    if ($ib.endpointScope -and $identityAttribution['endpointScope'] -and $ib.endpointScope -cne $identityAttribution['endpointScope']) {
+                        $problems.Add("$where.identityAttribution.endpointScope '$($identityAttribution['endpointScope'])' does not match team.md binding '$($ib.endpointScope)'.")
+                    }
+                    if ($ib.hostAdapter -and $identityAttribution['hostAdapter'] -and $ib.hostAdapter -cne $identityAttribution['hostAdapter']) {
+                        $problems.Add("$where.identityAttribution.hostAdapter '$($identityAttribution['hostAdapter'])' does not match team.md binding '$($ib.hostAdapter)'.")
+                    }
+                }
+            }
+        }
         if ($null -eq $node['consumption']) {
             $consumption = Get-DerivedConsumption -Agent $agent -Role $identity.ClassRole -PassedModel $passedModel -Where "$where.consumption" -SessionModel $derivationSession -ReportedModel $reportedModel -InternalToolCalls $internalToolCalls
             if ($null -eq $consumption) { continue }
@@ -1651,20 +1742,21 @@ else {
         }
         $renderedOutcome = if ($agent -eq 'Squad Connector') { 'external, unverified' } else { $outcome }
         $records.Add(@{
-                Agent              = $agent
-                Title              = $(if ($title) { $title } else { $request.Substring(0, [Math]::Min(80, $request.Length)) })
-                Request            = $request
-                DeliverablePath    = $deliverablePath
-                DeliverableSize    = $deliverableSize
-                Outcome            = $renderedOutcome
-                MemberName         = $memberName
-                SelectionCue       = $selectionCue
-                Ref                = $ref
-                Slot               = $slot
-                Consumption        = $consumption
-                Routing            = $routing
-                ExternalProvenance = $trustedProvenance
-                ResolvedRole       = $identity.Role
+                Agent               = $agent
+                Title               = $(if ($title) { $title } else { $request.Substring(0, [Math]::Min(80, $request.Length)) })
+                Request             = $request
+                DeliverablePath     = $deliverablePath
+                DeliverableSize     = $deliverableSize
+                Outcome             = $renderedOutcome
+                MemberName          = $memberName
+                SelectionCue        = $selectionCue
+                Ref                 = $ref
+                Slot                = $slot
+                Consumption         = $consumption
+                Routing             = $routing
+                IdentityAttribution = $identityAttribution
+                ExternalProvenance  = $trustedProvenance
+                ResolvedRole        = $identity.Role
             })
     }
 }
@@ -2029,6 +2121,11 @@ foreach ($record in $records) {
         $lines.Add("* **Effective model** — $($record.Routing['effectiveModel'])")
         $lines.Add("* **Observed model** — $($record.Routing['observedModel'])")
         $lines.Add("* **Route rationale** — $($record.Routing['routeRationale'])")
+    }
+    if ($record.IdentityAttribution) {
+        if (-not $record.Routing) { $lines.Add('') }
+        $ia = $record.IdentityAttribution
+        $lines.Add("* **Worker Identity Binding**: binding=$($ia['bindingId']); tenant=$($ia['tenantId']); object=$($ia['agentObjectId']); client=$($ia['agentClientId']); scope=$($ia['endpointScope']); adapter=$($ia['hostAdapter']); enforcement=$($ia['enforcementStatus']) (caller-supplied adapter metadata; unverified offline)")
     }
     if ($record.ExternalProvenance) {
         $lines.Add('')

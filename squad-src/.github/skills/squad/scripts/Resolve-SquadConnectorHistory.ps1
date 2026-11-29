@@ -17,8 +17,22 @@ function Get-SquadConnectorBindingIdentityModel {
     $issues = [System.Collections.Generic.List[string]]::new()
     $columns = @('Binding ID', 'Connector ID', 'Manifest', 'Endpoint Kind', 'Role Mode',
         'Target Kind', 'Target', 'Member Name', 'Added Role', 'Aligned Role', 'Default Execution')
+    $connectorSpecificColumns = @('Connector ID', 'Manifest', 'Endpoint Kind', 'Role Mode')
+    $identitySpecificColumns = @(
+        'Tenant ID', 'Agent Object ID', 'Agent Client ID', 'Endpoint Scope',
+        'Blueprint ID', 'Agent Blueprint ID', 'Host Adapter',
+        'Allowed Capabilities', 'Target Scopes', 'Desired RBAC Roles'
+    )
     $tables = @(Get-MarkdownTablesFromContentLocal -Content $TeamContent)
-    $candidates = @($tables | Where-Object { 'Binding ID' -in $_.Header -or 'Connector ID' -in $_.Header -or 'Role Mode' -in $_.Header })
+    $candidates = @(
+        $tables | Where-Object {
+            $header = $_.Header
+            $hasConnectorMarker = ('Binding ID' -in $header -or 'Connector ID' -in $header -or 'Role Mode' -in $header)
+            $hasConnectorSpecific = (@($connectorSpecificColumns | Where-Object { $_ -in $header }).Count -gt 0)
+            $hasIdentitySpecific = (@($identitySpecificColumns | Where-Object { $_ -in $header }).Count -gt 0)
+            $hasConnectorMarker -and ($hasConnectorSpecific -or -not $hasIdentitySpecific)
+        }
+    )
     $bindingTables = @($candidates | Where-Object {
             $table = $_
             @($columns | Where-Object { $_ -notin $table.Header }).Count -eq 0

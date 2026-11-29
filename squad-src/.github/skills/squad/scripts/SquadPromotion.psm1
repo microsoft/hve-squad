@@ -180,6 +180,12 @@ function ConvertTo-SquadPromotionTeam {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Name
     )
+    if (Get-Command Read-SquadIdentityBindings -ErrorAction SilentlyContinue) {
+        $identityTable = Read-SquadIdentityBindings -SquadRoot (Split-Path -Parent $Path) -TeamPath $Path
+        if (-not $identityTable.valid) {
+            throw "Promotion refused invalid Identity Bindings in team.md ($($identityTable.reasonCode): $($identityTable.reason))."
+        }
+    }
     $bytes = [IO.File]::ReadAllBytes($Path)
     $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xef -and $bytes[1] -eq 0xbb -and $bytes[2] -eq 0xbf
     $encoding = [Text.UTF8Encoding]::new($hasBom)

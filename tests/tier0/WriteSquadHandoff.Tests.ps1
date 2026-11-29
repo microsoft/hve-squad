@@ -1519,6 +1519,37 @@ Describe 'Write-SquadHandoff.ps1 enforces deterministic Cost Preflight slots' {
             $result.Output | Should -Match 'governance are protected'
             Get-TreeHash $root | Should -Be $before
         }
+
+        It 'allows connector provenance alongside a canonical Identity Bindings table and still rejects truncated Connector Bindings tables (#290 RV-001)' {
+            $root = New-ConnectorRoot
+            $teamPath = Join-Path $root 'team.md'
+            $identityTable = @(
+                ''
+                '## Identity Bindings'
+                ''
+                '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+                '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+                '| id-gcp-assessor | gcp | GCP Assessor | connector:gcp-architecture-assessor | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000011 | 00000000-0000-4000-8000-000000000021 | 00000000-0000-4000-8000-000000000031 | AzureCloud | custom-adapter | connector:gcp-architecture-assessor | none | none |'
+            ) -join "`n"
+            Add-Content -LiteralPath $teamPath -Value $identityTable
+            $result = Invoke-Writer -Root $root -Payload (New-ConnectorPayload)
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $check = Invoke-LedgerCheck -Root $root -Counts '{"Squad Connector":1,"Squad Scribe":1}'
+            $check.ExitCode | Should -Be 0 -Because $check.Output
+
+            $truncatedConnectorTable = @(
+                ''
+                '## Connector Bindings (Truncated)'
+                ''
+                '| Binding ID | Connector ID | Role Mode |'
+                '| --- | --- | --- |'
+                '| broken-binding | acme-delivery-orchestrator-v3 | add |'
+            ) -join "`n"
+            Add-Content -LiteralPath $teamPath -Value $truncatedConnectorTable
+            $badCheck = Invoke-LedgerCheck -Root $root -Counts '{"Squad Connector":1,"Squad Scribe":1}'
+            $badCheck.ExitCode | Should -Be 1 -Because $badCheck.Output
+            $badCheck.Output | Should -Match 'incomplete-binding-columns'
+        }
     }
 
     It 'keeps an existing Cost Comparison consistent: squad figures and saving follow the new total, never going stale' {
@@ -2422,6 +2453,53 @@ Describe 'Write-SquadHandoff.ps1 Route markers (H6) and consent warning (H7)' {
         $result = Invoke-Writer -Root $root -Payload (New-Payload)
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $result.Output | Should -Not -Match 'economy consent not recorded'
+    }
+
+    It 'renders Worker Identity Binding after the Consumption JSON block and validates team.md binding alignment (#290)' {
+        $root = New-Root
+        $teamPath = Join-Path $root 'team.md'
+        $teamContent = Get-Content -LiteralPath $teamPath -Raw
+        $identitySection = @(
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| researcher-primary | researcher | Alpha | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000011 | 00000000-0000-4000-8000-000000000021 | bp-res | AzureCloud | maf-broker | local-workspace | workspace:repo | Reader |'
+        ) -join "`n"
+        Set-Content -LiteralPath $teamPath -Value ($teamContent.TrimEnd() + "`n" + $identitySection + "`n") -Encoding utf8NoBOM
+
+        $payload = New-Payload
+        $payload.historyRecords[0].identityAttribution = [ordered]@{
+            bindingId         = 'researcher-primary'
+            tenantId          = '00000000-0000-4000-8000-000000000001'
+            agentObjectId     = '00000000-0000-4000-8000-000000000011'
+            agentClientId     = '00000000-0000-4000-8000-000000000021'
+            endpointScope     = 'primary'
+            hostAdapter       = 'maf-broker'
+            enforcementStatus = 'host-attested'
+        }
+        $result = Invoke-Writer -Root $root -Payload $payload
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $history = Get-Content -LiteralPath (Join-Path $root 'history/Squad Researcher.md') -Raw
+        $consumptionPos = $history.IndexOf('#### Consumption')
+        $bindingBullet = '* **Worker Identity Binding**: binding=researcher-primary; tenant=00000000-0000-4000-8000-000000000001; object=00000000-0000-4000-8000-000000000011; client=00000000-0000-4000-8000-000000000021; scope=primary; adapter=maf-broker; enforcement=host-attested (caller-supplied adapter metadata; unverified offline)'
+        $bindingPos = $history.IndexOf($bindingBullet)
+        $consumptionPos | Should -BeGreaterOrEqual 0
+        $bindingPos | Should -BeGreaterThan $consumptionPos
+
+        $badPayload = New-Payload
+        $badPayload.historyRecords[0].identityAttribution = [ordered]@{
+            bindingId         = 'researcher-primary'
+            tenantId          = '00000000-0000-4000-8000-000000000099'
+            agentObjectId     = '00000000-0000-4000-8000-000000000011'
+            endpointScope     = 'primary'
+            hostAdapter       = 'maf-broker'
+            enforcementStatus = 'host-attested'
+        }
+        $badResult = Invoke-Writer -Root $root -Payload $badPayload
+        $badResult.ExitCode | Should -Be 1 -Because $badResult.Output
+        $badResult.Output | Should -Match 'does not match team\.md binding'
     }
 }
 

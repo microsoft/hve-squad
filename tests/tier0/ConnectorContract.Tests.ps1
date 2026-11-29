@@ -1865,3 +1865,110 @@ Describe 'consumer agent and arbitrary additive connector examples' -Tag 'Unit' 
         finally { Remove-Item -LiteralPath $teamPath }
     }
 }
+
+Describe 'CONN-IDENTITY worker identity boundary for connector contract and role modes (COND-SEC-05)' -Tag 'Unit' {
+    It 'rejects self-asserted identity field <Field> in result envelopes' -ForEach @(
+        @{ Field = 'agentObjectId' },
+        @{ Field = 'tenantId' },
+        @{ Field = 'agentClientId' },
+        @{ Field = 'identityBindingId' },
+        @{ Field = 'enforcementStatus' },
+        @{ Field = 'hostAdapter' }
+    ) {
+        $result = Get-ExampleJson -Name 'result-envelope.1.1.sample.json'
+        $result | Add-Member -NotePropertyName $Field -NotePropertyValue '00000000-0000-4000-8000-000000000099' -Force
+        $shape = Test-SquadConnectorResultShape -Result $result -SchemaVersion '1.1'
+        $shape.Status | Should -Be 'error'
+        @($shape.Issues) | Should -Contain "self-asserted-identity-field-refused:$Field"
+        @($shape.Issues) | Should -Contain "extra:$Field"
+    }
+
+    It 'requires an explicit connector identity row in strict replace mode without inheriting primary' {
+        $teamPath = New-TempTeamFile -Content @'
+Identity mode: strict
+
+| Role | Member Name | Agent Name (Primary) |
+| --- | --- | --- |
+| developer | Gamma | Squad Implementor |
+
+## Connector Bindings
+
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| developer-delivery-orchestrator | acme-delivery-orchestrator-v3 | docs/templates/connector-example/manifest.1.1.json | orchestrator | replace | role | role:developer/Gamma | Partner Developer |  |  | connector |
+
+## Identity Bindings
+
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-dev-primary | developer | Gamma | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | maf-broker | none | none | none |
+'@
+        try {
+            $resolved = Resolve-SquadConnectorExecution -TeamPath $teamPath -Role 'developer' -MemberName 'Gamma' -Execution 'connector:developer-delivery-orchestrator'
+            $resolved.Status | Should -Be 'error'
+            $resolved.Reason | Should -Be 'missing-connector-identity-binding'
+        }
+        finally { Remove-Item -LiteralPath $teamPath -ErrorAction SilentlyContinue }
+    }
+
+    It 'enforces distinct Agent Object IDs in strict both mode and succeeds when distinct' {
+        $sameOidTeam = New-TempTeamFile -Content @'
+Identity mode: strict
+
+| Role | Member Name | Agent Name (Primary) |
+| --- | --- | --- |
+| developer | Gamma | Squad Implementor |
+
+## Connector Bindings
+
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| developer-delivery-orchestrator | acme-delivery-orchestrator-v3 | docs/templates/connector-example/manifest.1.1.json | orchestrator | replace | role | role:developer/Gamma | Partner Developer |  |  | both |
+
+## Identity Bindings
+
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-dev-primary | developer | Gamma | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | maf-broker | none | none | none |
+| id-dev-conn | developer | Partner Developer | connector:developer-delivery-orchestrator | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000022 | 00000000-0000-4000-8000-000000000021 | AzureCloud | custom-adapter | connector:developer-delivery-orchestrator | none | none |
+'@
+        $distinctOidTeam = New-TempTeamFile -Content @'
+Identity mode: strict
+
+| Role | Member Name | Agent Name (Primary) |
+| --- | --- | --- |
+| developer | Gamma | Squad Implementor |
+
+## Connector Bindings
+
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| developer-delivery-orchestrator | acme-delivery-orchestrator-v3 | docs/templates/connector-example/manifest.1.1.json | orchestrator | replace | role | role:developer/Gamma | Partner Developer |  |  | both |
+
+## Identity Bindings
+
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-dev-primary | developer | Gamma | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | maf-broker | none | none | none |
+| id-dev-conn | developer | Partner Developer | connector:developer-delivery-orchestrator | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000023 | 00000000-0000-4000-8000-000000000022 | 00000000-0000-4000-8000-000000000021 | AzureCloud | custom-adapter | connector:developer-delivery-orchestrator | none | none |
+'@
+        try {
+            $outputs = @(
+                @{ outputId = 'implementation-note'; deliverableRoot = 'changes/impl' },
+                @{ outputId = 'validation-note'; deliverableRoot = 'changes/validation' }
+            )
+            $sameRes = Resolve-SquadConnectorExecution -TeamPath $sameOidTeam -Role 'developer' -MemberName 'Gamma' -Execution 'both' -ParallelEligible $true -AdmissionApproved $true -AllowedOutputs $outputs
+            $sameRes.Status | Should -Be 'error'
+            $sameRes.Reason | Should -Be 'distinct-both-identities-required'
+
+            $distinctRes = Resolve-SquadConnectorExecution -TeamPath $distinctOidTeam -Role 'developer' -MemberName 'Gamma' -Execution 'both' -ParallelEligible $true -AdmissionApproved $true -AllowedOutputs $outputs
+            $distinctRes.Status | Should -Be 'ok'
+            $distinctRes.Choice | Should -Be 'both'
+            $distinctRes.PrimaryIdentityBinding.agentObjectId | Should -Be '00000000-0000-4000-8000-000000000013'
+            $distinctRes.ConnectorIdentityBinding.agentObjectId | Should -Be '00000000-0000-4000-8000-000000000023'
+        }
+        finally {
+            Remove-Item -LiteralPath $sameOidTeam, $distinctOidTeam -ErrorAction SilentlyContinue
+        }
+    }
+}

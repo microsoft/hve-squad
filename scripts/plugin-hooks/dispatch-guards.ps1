@@ -49,6 +49,16 @@ try {
     }
     $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
     if (-not (Test-Path -LiteralPath $module)) { $module = Join-Path -Path $PSScriptRoot -ChildPath 'runtime' -AdditionalChildPath 'SquadCoordinator.psm1' }
+    if (-not (Test-Path -LiteralPath $module)) { $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'squad-src', '.github', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1' }
+    if (-not (Test-Path -LiteralPath $module -PathType Leaf)) {
+        Deny-Dispatch 'dispatch-guards: SquadCoordinator.psm1 not found; run squad-init-hooks to refresh runtime scripts.'
+    }
+    $scriptRoot = Split-Path -Parent $module
+    foreach ($dep in @('Resolve-SquadConnectorDispatch.ps1', 'Resolve-SquadIdentityBinding.ps1', 'SquadAgentDiscovery.ps1')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $scriptRoot $dep) -PathType Leaf)) {
+            Deny-Dispatch "dispatch-guards: required runtime script '$dep' not found next to SquadCoordinator.psm1; run squad-init-hooks to refresh runtime scripts."
+        }
+    }
     Import-Module $module -Force
     $agents = Get-SquadAgentIndex $repo
 
@@ -140,6 +150,212 @@ try {
         $teamPath = Join-Path $root 'team.md'
         if ($agentName -eq 'Squad Scribe' -or -not (Test-Path -LiteralPath $teamPath -PathType Leaf)) { continue }
         $team = [IO.File]::ReadAllText($teamPath)
+
+        # Worker Identity Guard (#290): runs even when Model routing is off or absent (COND-RAI-02).
+        $requestedIdentityMode = if ($hook.ContainsKey('requestedIdentityMode') -and $null -ne $hook['requestedIdentityMode']) {
+            [string]$hook['requestedIdentityMode']
+        }
+        else { '' }
+        if ([string]::IsNullOrWhiteSpace($requestedIdentityMode) -and $root -ne $squadBase) {
+            $parentTeamPath = Join-Path $squadBase 'team.md'
+            if (Test-Path -LiteralPath $parentTeamPath -PathType Leaf) {
+                $parentModeInfo = Get-SquadIdentityMode -TeamPath $parentTeamPath
+                if ($parentModeInfo.effectiveMode -in @('advisory', 'strict')) {
+                    $requestedIdentityMode = $parentModeInfo.effectiveMode
+                }
+            }
+        }
+        $identityData = $null
+        try {
+            $identityData = Read-SquadIdentityBindings -TeamPath $teamPath -TeamMarkdown $team -RequestedIdentityMode $requestedIdentityMode
+        }
+        catch {
+            if ($team -match '(?im)^Identity mode:\s*`?strict`?' -or $requestedIdentityMode -ceq 'strict') {
+                Deny-Dispatch "Worker identity guard (#290): failed to parse team.md in strict identity mode: $($_.Exception.Message)"
+            }
+            throw
+        }
+        $fatalIdentityErrs = @($identityData.errors | Where-Object {
+                $_.reasonCode -cin @(
+                    'secret-material-rejected',
+                    'invalid-identity-mode',
+                    'duplicate-identity-mode-header',
+                    'invalid-requested-identity-mode',
+                    'identity-mode-downgrade-denied',
+                    'federation-identity-mode-downgrade-denied'
+                )
+            })
+        if ($fatalIdentityErrs.Count -gt 0) {
+            Deny-Dispatch "Worker identity guard (#290): $($fatalIdentityErrs[0].reasonCode) — $($fatalIdentityErrs[0].message)"
+        }
+        if ($identityData.identityMode -ceq 'strict') {
+            # Host capabilities must come only from top-level hook input, never from prompt text or toolArgs (COND-SEC-01).
+            $hookHostCaps = if ($hook.ContainsKey('hostCapabilities')) { $hook['hostCapabilities'] } else { $null }
+            $hostCapAttested = $false
+            if ($null -ne $hookHostCaps) {
+                $wCap = if ($hookHostCaps -is [Collections.IDictionary] -and $hookHostCaps.Contains('workerIdentity')) { $hookHostCaps['workerIdentity'] }
+                elseif ($hookHostCaps.PSObject.Properties['workerIdentity']) { $hookHostCaps.workerIdentity }
+                else { $hookHostCaps }
+                if ($null -ne $wCap) {
+                    $sup = if ($wCap -is [Collections.IDictionary]) { $wCap['supported'] } else { $wCap.supported }
+                    $enf = if ($wCap -is [Collections.IDictionary]) {
+                        if ($wCap.Contains('enforcement')) { $wCap['enforcement'] } else { 'host-attested' }
+                    }
+                    elseif ($wCap.PSObject.Properties['enforcement']) { $wCap.enforcement }
+                    else { 'host-attested' }
+                    if ($sup -is [bool] -and $sup -and ([string]$enf).Trim() -ceq 'host-attested') {
+                        $hostCapAttested = $true
+                    }
+                }
+            }
+            if (($dispatch.ContainsKey('hostCapabilities') -or $raw -match '(?i)(?:\[WorkerIdentityBinding:[^\]]*Enforcement:\s*host-attested|(?:Identity-Attested|Host-Attested)\s*:\s*true|enforcementStatus\s*=\s*host-attested)') -and -not $hostCapAttested) {
+                Deny-Dispatch 'Worker identity guard (#290): forged-or-unverified-prompt-identity-marker — forged or prompt-supplied worker identity markers and toolArgs hostCapabilities cannot self-attest worker identity in strict mode; hostCapabilities.workerIdentity must be provided by a non-prompt-editable host adapter.'
+            }
+
+            # Close indirect Squad Researcher cloud/Azure/ADO/SQL query fallback in strict mode (COND-SEC-04).
+            $promptText = [string]$dispatch['prompt']
+            $isResearcher = ($agentName -ceq 'Squad Researcher' -or $agentType -match '(?:^|:)squad-researcher$')
+            $hasAdoQuery = $promptText -match '(?i)\b(?:ado-query|wiql|work-item)\b|\baz\s+(?:devops|boards|pipelines|repos)\b|dev\.azure\.com'
+            $hasAzureQuery = $promptText -match '(?i)\b(?:azure-resource|sqlcmd|Invoke-Sqlcmd|Get-Az\w*|Invoke-AzRestMethod)\b|\baz\s+(?:monitor|resource|policy|account|group|deployment|rest|ad|role|keyvault|sql|aks|storage|network|webapp|functionapp)\b|management\.azure\.com'
+            if ($isResearcher -and ($hasAdoQuery -or $hasAzureQuery)) {
+                $resReqCaps = @(
+                    if ($hasAzureQuery) { 'azure-resource:read' }
+                    if ($hasAdoQuery) { 'ado-query:read' }
+                )
+                $resBinding = Resolve-SquadIdentityBinding -IdentityData $identityData -Role 'researcher' -EndpointScope 'primary' -RequiredCapabilities $resReqCaps -RequestedIdentityMode 'strict' -HostCapabilities $hookHostCaps
+                if (-not $resBinding.admitted -or $resBinding.enforcementStatus -cne 'host-attested') {
+                    Deny-Dispatch "Worker identity guard (#290): $($resBinding.reasonCode) — Squad Researcher cannot execute direct cloud, Azure, ADO, policy, or SQL queries under ambient credentials in strict mode ($($resBinding.reason))."
+                }
+            }
+
+            if (-not $identityData.valid) {
+                $firstErr = $identityData.errors[0]
+                Deny-Dispatch "Worker identity guard (#290): $($firstErr.reasonCode) — $($firstErr.message)"
+            }
+
+            if ($null -eq $roster) {
+                $roster = @(Get-SquadRoster $root)
+                $rows = @(Get-DispatchRosterRow -Roster $roster -AgentName $agentName)
+            }
+
+            $protectedSpecialistMap = @{
+                'Squad Deployer'              = 'deployer'
+                'squad-deployer'              = 'deployer'
+                'Squad Azure Architect'       = 'azure-architect'
+                'squad-azure-architect'       = 'azure-architect'
+                'Squad Azure Diagnose'        = 'azure-diagnose'
+                'squad-azure-diagnose'        = 'azure-diagnose'
+                'Squad As-Built Author'       = 'asbuilt-author'
+                'squad-asbuilt-author'        = 'asbuilt-author'
+                'Squad Cost Manager'          = 'cost-manager'
+                'squad-cost-manager'          = 'cost-manager'
+                'Squad SQL Migration Advisor' = 'sql-migration-advisor'
+                'squad-sql-migration-advisor' = 'sql-migration-advisor'
+                'Squad Backlog Executor'      = 'backlog-executor'
+                'squad-backlog-executor'      = 'backlog-executor'
+                'ADO Backlog Executor'        = 'ado-backlog-executor'
+                'ado-backlog-executor'        = 'ado-backlog-executor'
+                'GitHub Backlog Executor'     = 'github-backlog-executor'
+                'github-backlog-executor'     = 'github-backlog-executor'
+                'Jira Backlog Executor'       = 'jira-backlog-executor'
+                'jira-backlog-executor'       = 'jira-backlog-executor'
+            }
+            $protectedRoles = @(Get-SquadProtectedIdentityRoles)
+            $identityCandidates = [Collections.Generic.List[hashtable]]::new()
+            if ($agentName -ceq 'Squad Connector' -or $agentType -match '(?:^|:)squad-connector$') {
+                $cbTables = @(Read-SquadTables $teamPath | Where-Object { 'Binding ID' -in $_.Header -and 'Role Mode' -in $_.Header })
+                foreach ($cbTable in $cbTables) {
+                    foreach ($cbRow in $cbTable.Rows) {
+                        $cbId = ([string]$cbRow['Binding ID']).Trim()
+                        if (-not $cbId -or $cbId -in @('-', [string][char]0x2014)) { continue }
+                        $cbMode = ([string]$cbRow['Role Mode']).Trim().ToLowerInvariant()
+                        $cbTarget = ([string]$cbRow['Target']).Trim()
+                        $cbRole = if ($cbMode -ceq 'add') { ([string]$cbRow['Added Role']).Trim().ToLowerInvariant() }
+                        elseif ($cbTarget -match '^(?i)role:([^/\s]+)') { $Matches[1].ToLowerInvariant() }
+                        else { $cbTarget.ToLowerInvariant() }
+                        $cbMember = ([string]$cbRow['Member Name']).Trim()
+                        $identityCandidates.Add(@{
+                                Role                 = $cbRole
+                                MemberName           = $cbMember
+                                EndpointScope        = "connector:$cbId"
+                                RequiredCapabilities = @('connector:invoke')
+                                EnforceStrict        = $true
+                            })
+                    }
+                }
+                if ($identityCandidates.Count -eq 0) {
+                    Deny-Dispatch 'Worker identity guard (#290): missing-connector-identity-binding — Squad Connector dispatch in strict mode requires a matching Connector Bindings and Identity Bindings entry in team.md.'
+                }
+            }
+            elseif ($rows.Count -gt 0) {
+                foreach ($r in $rows) {
+                    $rRole = ([string]$r.Role).Trim().ToLowerInvariant()
+                    $rMember = if ($r.ContainsKey('Member Name')) { ([string]$r['Member Name']).Trim() } else { '' }
+                    $isPrimaryMatch = ([string]$r['Agent Name (Primary)'] -ceq $agentName)
+                    $epScope = if ($isPrimaryMatch) { 'primary' } else { "alternate:$(($agentName.ToLowerInvariant() -replace '\s+', '-'))" }
+                    $matchingBindings = @($identityData.bindings | Where-Object {
+                            $_.role -ceq $rRole -and (
+                                $_.endpointScope -ceq $epScope -or
+                                ($epScope -clike 'alternate:*' -and $_.endpointScope -clike 'alternate:*' -and (($_.endpointScope -replace '[\s_]+', '-').ToLowerInvariant() -ceq ($epScope -replace '[\s_]+', '-').ToLowerInvariant()))
+                            )
+                        })
+                    $hasExternalBinding = @($matchingBindings | Where-Object { $_.hasExternalCapabilities -or $_.hasExternalScopes }).Count -gt 0
+                    $anyRoleExternalBinding = @($identityData.bindings | Where-Object { $_.role -ceq $rRole -and ($_.hasExternalCapabilities -or $_.hasExternalScopes) }).Count -gt 0
+                    $stemKey = ($agentType -split ':')[-1]
+                    $isProtected = ($rRole -cin $protectedRoles -or $protectedSpecialistMap.ContainsKey($agentName) -or $protectedSpecialistMap.ContainsKey($stemKey))
+                    if ($isProtected -or $hasExternalBinding -or ($epScope -clike 'alternate:*' -and $anyRoleExternalBinding)) {
+                        $identityCandidates.Add(@{
+                                Role                 = $rRole
+                                MemberName           = $rMember
+                                EndpointScope        = $epScope
+                                RequiredCapabilities = @()
+                                EnforceStrict        = $true
+                            })
+                    }
+                }
+            }
+            else {
+                $stemKey = ($agentType -split ':')[-1]
+                $mappedRole = if ($protectedSpecialistMap.ContainsKey($agentName)) { $protectedSpecialistMap[$agentName] }
+                elseif ($protectedSpecialistMap.ContainsKey($stemKey)) { $protectedSpecialistMap[$stemKey] }
+                else { '' }
+                if (-not [string]::IsNullOrWhiteSpace($mappedRole)) {
+                    $identityCandidates.Add(@{
+                            Role                 = $mappedRole
+                            MemberName           = ''
+                            EndpointScope        = 'primary'
+                            RequiredCapabilities = @()
+                            EnforceStrict        = $true
+                        })
+                }
+            }
+
+            if ($identityCandidates.Count -gt 0) {
+                $admittedCandidates = [Collections.Generic.List[object]]::new()
+                $blockedCandidates = [Collections.Generic.List[object]]::new()
+                foreach ($cand in $identityCandidates) {
+                    $res = Resolve-SquadIdentityBinding `
+                        -IdentityData $identityData `
+                        -Role $cand.Role `
+                        -MemberName $cand.MemberName `
+                        -EndpointScope $cand.EndpointScope `
+                        -RequiredCapabilities $cand.RequiredCapabilities `
+                        -RequestedIdentityMode 'strict' `
+                        -HostCapabilities $hookHostCaps
+                    if ($res.admitted -and $res.enforcementStatus -ceq 'host-attested') {
+                        $admittedCandidates.Add($res)
+                    }
+                    else {
+                        $blockedCandidates.Add($res)
+                    }
+                }
+                if ($admittedCandidates.Count -eq 0 -and $blockedCandidates.Count -gt 0) {
+                    $firstBlocked = $blockedCandidates[0]
+                    Deny-Dispatch "Worker identity guard (#290): $($firstBlocked.reasonCode) — $($firstBlocked.reason)"
+                }
+            }
+        }
+
         if ($team -notmatch '(?m)^Model routing:\s*`?(ranked|economy|manual)`?\s*$') { continue }
         if ($null -eq $roster) {
             $roster = @(Get-SquadRoster $root)

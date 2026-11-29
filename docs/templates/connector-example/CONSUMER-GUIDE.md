@@ -356,6 +356,17 @@ not to federation-global authority. Tracking roots are rebased; mailbox/manifest
 paths remain transport configuration. Complete or abandon pending exchanges
 before promotion, then create fresh requests with the new roots.
 
+### Opt-in Worker Identity Bindings (`#290`)
+
+By default (`Identity mode: off` in the top-level `team.md` header), connector bindings run without requiring Microsoft Entra Agent ID metadata. You can optionally declare the closed 13-column `## Identity Bindings` table in `team.md` (`Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles`, as shown in [`consumer-team.1.1.md`](./consumer-team.1.1.md)) using `Endpoint Scope = connector:<binding-id>`, distinct per-worker `Agent Object ID` / `Agent Client ID` UUIDs, and placeholder `Tenant ID` / `Blueprint ID` UUIDs (`00000000-0000-0000-0000-000000000000`) while testing in `off` or `advisory` mode.
+
+When `Identity mode: strict` is enabled:
+
+* Every dispatched connector binding must resolve a valid `## Identity Bindings` entry with non-zero UUIDs (`Tenant ID`, `Agent Object ID`, `Agent Client ID`), a supported non-`none` `Host Adapter` (`custom-adapter`, `maf-broker`, or `foundry-agent-id`), and no embedded secrets or tokens (`secret-material-rejected`); legacy Contract `1.0` manifests are rejected (`v10-unsupported-in-strict-identity-mode`).
+* For `Role Mode = both` (or `executionChoice = both`), the internal member (`Endpoint Scope = primary` or `alternate:<agent-name>`) and the external connector (`Endpoint Scope = connector:<binding-id>`) must resolve distinct `Agent Object ID` bindings (`distinct-both-identities-required` / `both-mode-shared-principal-denied`).
+* `Invoke-SquadConnectorDispatch.ps1` pins the resolved `$identity.workerIdentity` tuple (`bindingId`, `tenantId`, `agentObjectId`, `agentClientId`, `endpointScope`, `hostAdapter`, `identityHash`) into `dropPath/.squad-connector/<taskId>.state.json` `identityHash` on initial request publication and re-verifies it on every `awaiting` resume (`changed-dispatch-identity`). Result envelopes stay closed and may never self-assert identity fields (`self-asserted-identity-field-refused`); accepted external work remains `external, unverified`.
+* Declaring `## Identity Bindings` in `team.md` is an offline contract and dispatch precondition: your external host/broker and Entra tenant admin still own Agent Blueprint/Identity provisioning, Federated Identity Credential (`fic-workload-identity`) or Managed Identity token acquisition, and Azure RBAC assignments, and human Impactful-Action / Tracker-Write gates remain mandatory.
+
 ## Copy the templates
 
 The published [inline template section](../../connector.html#copy-the-templates)

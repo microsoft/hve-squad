@@ -43,6 +43,15 @@ param(
     [string]$InputJson
 )
 
+$resolverRunCli = ($MyInvocation.InvocationName -ne '.') -and ($PSCmdlet.ParameterSetName -eq 'Run')
+$resolverOperation = $Operation
+$resolverInputPath = $InputPath
+$resolverInputJson = $InputJson
+
+if (-not (Get-Command Resolve-SquadIdentityBinding -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1')
+}
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -184,7 +193,8 @@ function Test-ConnectorSecretLocal {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
     # Scribe credential indicators, including quoted JSON/YAML keys; never echo a match.
     $pattern = '(?i)\b(password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|bearer|connection[_-]?string|accountkey|sharedaccesskey|sharedaccesssignature|private[_-]?key)\s*["'']?\s*[=:]|\bauthorization\s*["'']?\s*:|\bbearer\s+[A-Za-z0-9._~+/=-]{16,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{8,}|\bsig=|\bsv=\d{4}-|-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|DefaultEndpointsProtocol=|AccountKey='
-    [regex]::IsMatch($Text, $pattern)
+    if ([regex]::IsMatch($Text, $pattern)) { return $true }
+    return (Test-WorkerIdentitySecretLocal -Text $Text)
 }
 
 function Get-ConnectorDocumentIssuesLocal {
@@ -615,6 +625,168 @@ function Get-SquadConnectorReplacementTarget {
     }
 }
 
+function Complete-ConnectorExecutionIdentityLocal {
+    param(
+        [Parameter(Mandatory)]$Selection,
+        [Parameter(Mandatory)][string]$TeamPath,
+        [AllowNull()][string]$RequestedIdentityMode = '',
+        [string[]]$RequiredCapabilities = @(),
+        [AllowNull()][string]$TargetScope = '',
+        [AllowNull()]$HostCapabilities = $null,
+        [bool]$HasHostCapabilities = $false,
+        [bool]$CouncilDispatch = $false,
+        [bool]$SkipIdentityEnforcement = $false
+    )
+
+    if ($null -eq $Selection -or $Selection.Status -cne 'ok' -or $CouncilDispatch -or $SkipIdentityEnforcement) {
+        return $Selection
+    }
+    if (-not (Test-Path -LiteralPath $TeamPath -PathType Leaf)) {
+        return $Selection
+    }
+
+    $idData = Read-SquadIdentityBindings -TeamPath $TeamPath -RequestedIdentityMode $RequestedIdentityMode
+    $mode = [string]$idData.identityMode
+    $fatalErrors = @($idData.errors | Where-Object {
+            $_.reasonCode -cin @(
+                'secret-material-rejected',
+                'invalid-identity-mode',
+                'duplicate-identity-mode-header',
+                'invalid-requested-identity-mode',
+                'identity-mode-downgrade-denied'
+            )
+        })
+    if ($fatalErrors.Count -gt 0) {
+        return [pscustomobject]@{
+            Status     = 'error'
+            Reason     = [string]$fatalErrors[0].reasonCode
+            Role       = $Selection.Role
+            MemberName = $Selection.MemberName
+        }
+    }
+
+    if ($mode -ceq 'off') {
+        return $Selection
+    }
+
+    $choice = [string]$Selection.Choice
+    if ($choice -ceq 'both') {
+        $primaryId = Resolve-SquadIdentityBinding `
+            -TeamPath $TeamPath `
+            -Role ([string]$Selection.Role) `
+            -MemberName ([string]$Selection.MemberName) `
+            -EndpointScope 'primary' `
+            -RequiredCapabilities $RequiredCapabilities `
+            -TargetScope ([string]$TargetScope) `
+            -HostCapabilities $HostCapabilities `
+            -RequestedIdentityMode ([string]$RequestedIdentityMode) `
+            -IdentityData $idData
+        $connMember = if ($Selection.PSObject.Properties['ConnectorMemberName'] -and $Selection.ConnectorMemberName) { [string]$Selection.ConnectorMemberName } else { [string]$Selection.MemberName }
+        $connectorId = Resolve-SquadIdentityBinding `
+            -TeamPath $TeamPath `
+            -Role ([string]$Selection.Role) `
+            -MemberName $connMember `
+            -EndpointScope "connector:$($Selection.BindingId)" `
+            -RequiredCapabilities $RequiredCapabilities `
+            -TargetScope ([string]$TargetScope) `
+            -HostCapabilities $HostCapabilities `
+            -RequestedIdentityMode ([string]$RequestedIdentityMode) `
+            -IdentityData $idData
+
+        if ($mode -ceq 'strict') {
+            $sameObjectId = ($primaryId.agentObjectId -and $connectorId.agentObjectId -and
+                ([string]$primaryId.agentObjectId).Equals([string]$connectorId.agentObjectId, [StringComparison]::OrdinalIgnoreCase))
+            $missingEither = ($primaryId.reasonCode -cin @('missing-worker-identity-binding', 'missing-connector-identity-binding') -or
+                $connectorId.reasonCode -cin @('missing-worker-identity-binding', 'missing-connector-identity-binding'))
+            if ($missingEither -or $sameObjectId) {
+                return [pscustomobject]@{
+                    Status                   = 'error'
+                    Reason                   = 'distinct-both-identities-required'
+                    Role                     = $Selection.Role
+                    MemberName               = $Selection.MemberName
+                    BindingId                = $Selection.BindingId
+                    IdentityMode             = $mode
+                    IdentityBinding          = $primaryId
+                    ConnectorIdentityBinding = $connectorId
+                }
+            }
+            foreach ($leg in @($primaryId, $connectorId)) {
+                if ($leg.status -ceq 'blocked' -and ($HasHostCapabilities -or $leg.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+                    return [pscustomobject]@{
+                        Status                   = 'error'
+                        Reason                   = [string]$leg.reasonCode
+                        Role                     = $Selection.Role
+                        MemberName               = $Selection.MemberName
+                        BindingId                = $Selection.BindingId
+                        IdentityMode             = $mode
+                        IdentityBinding          = $primaryId
+                        ConnectorIdentityBinding = $connectorId
+                    }
+                }
+            }
+        }
+
+        $Selection | Add-Member -NotePropertyName IdentityMode -NotePropertyValue $mode -Force
+        $Selection | Add-Member -NotePropertyName IdentityBinding -NotePropertyValue $primaryId -Force
+        $Selection | Add-Member -NotePropertyName PrimaryIdentityBinding -NotePropertyValue $primaryId -Force
+        $Selection | Add-Member -NotePropertyName ConnectorIdentityBinding -NotePropertyValue $connectorId -Force
+        return $Selection
+    }
+
+    if ($choice -clike 'connector:*') {
+        $connId = Resolve-SquadIdentityBinding `
+            -TeamPath $TeamPath `
+            -Role ([string]$Selection.Role) `
+            -MemberName ([string]$Selection.MemberName) `
+            -EndpointScope $choice `
+            -RequiredCapabilities $RequiredCapabilities `
+            -TargetScope ([string]$TargetScope) `
+            -HostCapabilities $HostCapabilities `
+            -RequestedIdentityMode ([string]$RequestedIdentityMode) `
+            -IdentityData $idData
+        if ($mode -ceq 'strict' -and $connId.status -ceq 'blocked' -and
+            ($HasHostCapabilities -or $connId.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+            return [pscustomobject]@{
+                Status          = 'error'
+                Reason          = [string]$connId.reasonCode
+                Role            = $Selection.Role
+                MemberName      = $Selection.MemberName
+                BindingId       = $Selection.BindingId
+                IdentityMode    = $mode
+                IdentityBinding = $connId
+            }
+        }
+        $Selection | Add-Member -NotePropertyName IdentityMode -NotePropertyValue $mode -Force
+        $Selection | Add-Member -NotePropertyName IdentityBinding -NotePropertyValue $connId -Force
+        return $Selection
+    }
+
+    $origId = Resolve-SquadIdentityBinding `
+        -TeamPath $TeamPath `
+        -Role ([string]$Selection.Role) `
+        -MemberName ([string]$Selection.MemberName) `
+        -EndpointScope 'primary' `
+        -RequiredCapabilities $RequiredCapabilities `
+        -TargetScope ([string]$TargetScope) `
+        -HostCapabilities $HostCapabilities `
+        -RequestedIdentityMode ([string]$RequestedIdentityMode) `
+        -IdentityData $idData
+    if ($mode -ceq 'strict' -and $origId.status -ceq 'blocked' -and
+        ($HasHostCapabilities -or $origId.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+        return [pscustomobject]@{
+            Status          = 'error'
+            Reason          = [string]$origId.reasonCode
+            Role            = $Selection.Role
+            MemberName      = $Selection.MemberName
+            IdentityMode    = $mode
+            IdentityBinding = $origId
+        }
+    }
+    $Selection | Add-Member -NotePropertyName IdentityMode -NotePropertyValue $mode -Force
+    $Selection | Add-Member -NotePropertyName IdentityBinding -NotePropertyValue $origId -Force
+    return $Selection
+}
+
 function Resolve-SquadConnectorExecution {
     <#
     .SYNOPSIS
@@ -636,8 +808,28 @@ function Resolve-SquadConnectorExecution {
         [bool]$Unattended = $false,
         [bool]$ParallelEligible = $false,
         [bool]$CouncilDispatch = $false,
-        [bool]$AdmissionApproved = $false
+        [bool]$AdmissionApproved = $false,
+        [AllowNull()][string]$RequestedIdentityMode = '',
+        [string[]]$RequiredCapabilities = @(),
+        [AllowNull()][string]$TargetScope = '',
+        [AllowNull()]$HostCapabilities = $null,
+        [bool]$SkipIdentityEnforcement = $false
     )
+
+    $hasHostCaps = ($PSBoundParameters.ContainsKey('HostCapabilities') -and $null -ne $HostCapabilities)
+    $completeIdentity = {
+        param($Sel)
+        Complete-ConnectorExecutionIdentityLocal `
+            -Selection $Sel `
+            -TeamPath $TeamPath `
+            -RequestedIdentityMode $RequestedIdentityMode `
+            -RequiredCapabilities $RequiredCapabilities `
+            -TargetScope $TargetScope `
+            -HostCapabilities $HostCapabilities `
+            -HasHostCapabilities $hasHostCaps `
+            -CouncilDispatch $CouncilDispatch `
+            -SkipIdentityEnforcement $SkipIdentityEnforcement
+    }
 
     $roster = Get-SquadConnectorRosterState -TeamPath $TeamPath
     $roleKey = ([string]$Role).Trim().ToLowerInvariant()
@@ -732,7 +924,7 @@ function Resolve-SquadConnectorExecution {
             if (-not $originalRow) {
                 return [pscustomobject]@{ Status = 'error'; Reason = 'original-missing-internal-member'; Role = $roleKey; MemberName = $row.MemberName }
             }
-            return [pscustomobject]@{
+            return (& $completeIdentity ([pscustomobject]@{
                 Status            = 'ok'
                 Reason            = 'explicit-original'
                 Choice            = 'original'
@@ -740,7 +932,7 @@ function Resolve-SquadConnectorExecution {
                 MemberName        = $originalRow.MemberName
                 Agent             = $originalRow.Agent
                 ApplicableBinding = @($applicable | ForEach-Object { $_.BindingId })
-            }
+            }))
         }
         if ($Execution -eq 'both') {
             if (-not $originalRow) {
@@ -764,7 +956,7 @@ function Resolve-SquadConnectorExecution {
             }
             $both = & $validateBoth $connectorBinding
             if ($both.Status -ne 'ok') { return $both }
-            return [pscustomobject]@{
+            return (& $completeIdentity ([pscustomobject]@{
                 Status             = 'ok'
                 Reason             = 'explicit-both'
                 Choice             = 'both'
@@ -779,14 +971,14 @@ function Resolve-SquadConnectorExecution {
                 BindingTarget      = if ($connectorBinding) { $connectorBinding.Target } else { '' }
                 ConnectorAgent     = 'Squad Connector'
                 ConnectorMemberName = if ($connectorBinding) { $connectorBinding.MemberName } else { '' }
-            }
+            }))
         }
         if ($Execution -like 'connector:*') {
             if ($CouncilDispatch) { return [pscustomobject]@{ Status = 'error'; Reason = 'connector-refused-council' } }
             $bindingId = ([string]$Execution).Substring('connector:'.Length).Trim()
             $match = @($applicable | Where-Object BindingId -eq $bindingId)
             if ($match.Count -ne 1) { return [pscustomobject]@{ Status = 'error'; Reason = 'unknown-connector-binding'; BindingId = $bindingId } }
-            return [pscustomobject]@{
+            return (& $completeIdentity ([pscustomobject]@{
                 # NR-001: a connector dispatch exposes its own distinct connector identity
                 # (`Agent='Squad Connector'`, the binding's own `MemberName`) rather than
                 # reusing the internal role-row identity it is replacing/defaulting to. This
@@ -805,7 +997,7 @@ function Resolve-SquadConnectorExecution {
                 EndpointKind     = $match[0].EndpointKind
                 RoleMode         = $match[0].RoleMode
                 TargetKind       = $match[0].TargetKind
-            }
+            }))
         }
         return [pscustomobject]@{ Status = 'error'; Reason = 'invalid-execution-choice'; Choice = $Execution }
     }
@@ -832,14 +1024,14 @@ function Resolve-SquadConnectorExecution {
         if (-not $originalRow) {
             return [pscustomobject]@{ Status = 'error'; Reason = 'original-missing-internal-member'; Role = $roleKey; MemberName = $row.MemberName }
         }
-        return [pscustomobject]@{
+        return (& $completeIdentity ([pscustomobject]@{
             Status     = 'ok'
             Reason     = 'no-applicable-binding'
             Choice     = 'original'
             Role       = $roleKey
             MemberName = $originalRow.MemberName
             Agent      = $originalRow.Agent
-        }
+        }))
     }
 
     $defaults = @($applicable | Where-Object { $_.DefaultExecution -and $_.DefaultExecution -ne 'ask' })
@@ -849,7 +1041,7 @@ function Resolve-SquadConnectorExecution {
             # NR-001: expose the connector's own identity, not the internal role-row
             # identity it is replacing/defaulting to (CouncilDispatch is already handled
             # and returned above, so this branch is only reached for non-council routes).
-            return [pscustomobject]@{
+            return (& $completeIdentity ([pscustomobject]@{
                 Status           = 'ok'
                 Reason           = 'binding-default-connector'
                 Choice           = "connector:$($defaults[0].BindingId)"
@@ -863,7 +1055,7 @@ function Resolve-SquadConnectorExecution {
                 BindingTarget    = $defaults[0].Target
                 RoleMode         = $defaults[0].RoleMode
                 TargetKind       = $defaults[0].TargetKind
-            }
+            }))
         }
         if ($default -eq 'both') {
             if (-not $originalRow) {
@@ -871,7 +1063,7 @@ function Resolve-SquadConnectorExecution {
             }
             $both = & $validateBoth $defaults[0]
             if ($both.Status -ne 'ok') { return $both }
-            return [pscustomobject]@{
+            return (& $completeIdentity ([pscustomobject]@{
                 Status              = 'ok'
                 Reason              = 'binding-default-both'
                 Choice              = 'both'
@@ -886,19 +1078,19 @@ function Resolve-SquadConnectorExecution {
                 BindingTarget       = $defaults[0].Target
                 ConnectorAgent      = 'Squad Connector'
                 ConnectorMemberName = $defaults[0].MemberName
-            }
+            }))
         }
         if ($default -eq 'original' -and -not $originalRow) {
             return [pscustomobject]@{ Status = 'error'; Reason = 'original-missing-internal-member'; Role = $roleKey; MemberName = $row.MemberName }
         }
-        return [pscustomobject]@{
+        return (& $completeIdentity ([pscustomobject]@{
             Status     = 'ok'
             Reason     = 'binding-default'
             Choice     = $default
             Role       = $roleKey
             MemberName = if ($originalRow) { $originalRow.MemberName } else { $row.MemberName }
             Agent      = if ($originalRow) { $originalRow.Agent } else { $row.Agent }
-        }
+        }))
     }
 
     if ($Unattended) {
@@ -1185,6 +1377,15 @@ function Test-SquadConnectorResultShape {
     $issues = [System.Collections.Generic.List[string]]::new()
     $v10 = @('taskId', 'connectorId', 'role', 'status', 'artifacts', 'narrative', 'createdAt')
     $v11 = @('bindingId', 'outputs')
+    $selfAssertedIdentityFields = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@('agentObjectId', 'tenantId', 'agentClientId', 'identityBindingId', 'enforcementStatus', 'hostAdapter'),
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+    foreach ($propName in @(Get-ConnectorObjectPropertyNamesLocal -Object $Result)) {
+        if ($selfAssertedIdentityFields.Contains($propName)) {
+            $issues.Add("self-asserted-identity-field-refused:$propName")
+        }
+    }
     if (Test-ConnectorGovernanceRoleLocal -Role (Get-ConnectorInputValueLocal -Object $Result -Name 'role')) {
         $issues.Add('invalid:reserved-role')
     }
@@ -1463,30 +1664,44 @@ function Test-SquadConnectorExchange {
     }
 }
 
-if ($PSCmdlet.ParameterSetName -eq 'Run') {
+if ($resolverRunCli) {
     try {
-        if ([string]::IsNullOrWhiteSpace($InputPath) -and [string]::IsNullOrWhiteSpace($InputJson)) {
+        if ([string]::IsNullOrWhiteSpace($resolverInputPath) -and [string]::IsNullOrWhiteSpace($resolverInputJson)) {
             throw "Resolve-SquadConnectorDispatch: provide -InputPath or -InputJson with -Operation."
         }
-        if ($InputPath -and $InputJson) {
+        if ($resolverInputPath -and $resolverInputJson) {
             throw "Resolve-SquadConnectorDispatch: specify either -InputPath or -InputJson, not both."
         }
 
-        $json = if ($InputPath) { Get-Content -LiteralPath $InputPath -Raw } else { $InputJson }
+        $json = if ($resolverInputPath) { Get-Content -LiteralPath $resolverInputPath -Raw } else { $resolverInputJson }
         $input = $json | ConvertFrom-Json -AsHashtable -Depth 64
-        $result = switch ($Operation) {
+        $result = switch ($resolverOperation) {
             'resolve-execution' {
-                Resolve-SquadConnectorExecution `
-                    -TeamPath ([string](Get-ConnectorInputValueLocal -Object $input -Name 'teamPath' -Default '')) `
-                    -Role ([string](Get-ConnectorInputValueLocal -Object $input -Name 'role' -Default '')) `
-                    -Owner ([string](Get-ConnectorInputValueLocal -Object $input -Name 'owner' -Default '')) `
-                    -MemberName ([string](Get-ConnectorInputValueLocal -Object $input -Name 'memberName' -Default '')) `
-                    -Execution ([string](Get-ConnectorInputValueLocal -Object $input -Name 'execution' -Default '')) `
-                    -AllowedOutputs @((Get-ConnectorInputValueLocal -Object $input -Name 'allowedOutputs' -Default @())) `
-                    -Unattended (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'unattended')) `
-                    -ParallelEligible (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'parallelEligible')) `
-                    -CouncilDispatch (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'councilDispatch')) `
-                    -AdmissionApproved (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'admissionApproved'))
+                $execArgs = @{
+                    TeamPath          = [string](Get-ConnectorInputValueLocal -Object $input -Name 'teamPath' -Default '')
+                    Role              = [string](Get-ConnectorInputValueLocal -Object $input -Name 'role' -Default '')
+                    Owner             = [string](Get-ConnectorInputValueLocal -Object $input -Name 'owner' -Default '')
+                    MemberName        = [string](Get-ConnectorInputValueLocal -Object $input -Name 'memberName' -Default '')
+                    Execution         = [string](Get-ConnectorInputValueLocal -Object $input -Name 'execution' -Default '')
+                    AllowedOutputs    = @((Get-ConnectorInputValueLocal -Object $input -Name 'allowedOutputs' -Default @()))
+                    Unattended        = (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'unattended'))
+                    ParallelEligible  = (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'parallelEligible'))
+                    CouncilDispatch   = (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'councilDispatch'))
+                    AdmissionApproved = (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'admissionApproved'))
+                }
+                if ($null -ne (Get-ConnectorInputValueLocal -Object $input -Name 'requestedIdentityMode')) {
+                    $execArgs['RequestedIdentityMode'] = [string](Get-ConnectorInputValueLocal -Object $input -Name 'requestedIdentityMode' -Default '')
+                }
+                if ($null -ne (Get-ConnectorInputValueLocal -Object $input -Name 'requiredCapabilities')) {
+                    $execArgs['RequiredCapabilities'] = @((Get-ConnectorInputValueLocal -Object $input -Name 'requiredCapabilities' -Default @()) | ForEach-Object { [string]$_ })
+                }
+                if ($null -ne (Get-ConnectorInputValueLocal -Object $input -Name 'targetScope')) {
+                    $execArgs['TargetScope'] = [string](Get-ConnectorInputValueLocal -Object $input -Name 'targetScope' -Default '')
+                }
+                if ($null -ne (Get-ConnectorInputValueLocal -Object $input -Name 'hostCapabilities')) {
+                    $execArgs['HostCapabilities'] = (Get-ConnectorInputValueLocal -Object $input -Name 'hostCapabilities')
+                }
+                Resolve-SquadConnectorExecution @execArgs
             }
             'validate-manifest' {
                 Test-SquadConnectorManifestShape -Manifest (Get-ConnectorInputValueLocal -Object $input -Name 'manifest' -Default $null)
@@ -1521,7 +1736,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         $result = [pscustomobject]@{
             Status    = 'error'
             Reason    = 'operation-failed'
-            Operation = $Operation
+            Operation = $resolverOperation
             Message   = $_.Exception.Message
         }
     }

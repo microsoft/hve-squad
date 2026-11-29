@@ -83,6 +83,10 @@ try {
 
     $source = Get-SquadPromotionTreeSnapshot $root
     $roster = @(Get-SquadRoster $root)
+    $identityTable = Read-SquadIdentityBindings -SquadRoot $root -TeamPath (Join-Path $root 'team.md')
+    if (-not $identityTable.valid) {
+        throw "Plain squad has invalid Identity Bindings in team.md ($($identityTable.reasonCode): $($identityTable.reason))."
+    }
     $inferredProfile = Get-SquadPromotionProfile -DecisionsPath (Join-Path $root 'decisions.md') -Roster $roster -InitData (Get-SquadInitData -RepoRoot $RepoRoot)
     Assert-SquadPromotionText $inferredProfile
     if (-not $Description) { $Description = "Promoted $inferredProfile squad" }

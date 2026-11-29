@@ -76,36 +76,34 @@ Root plans never activate member models. Forward brief
 `responsibleUsePath`/`sourceDataRule` verbatim to isolated contexts; read policy once.
 
 Before child dispatch, snapshot with
-`Get-SquadDispatchBrief.ps1 ... -AsJson -SnapshotPath <transport>`. Keep it
-outside state; never author its costs/hashes. It preserves prior root overhead.
+`Get-SquadDispatchBrief.ps1 ... -AsJson -SnapshotPath <transport>` outside state;
+never author costs/hashes. It preserves prior root overhead.
 
 Forward `profile`, `pack`, `discovery`, `tier`, `owner`, `execution`, `mode`,
-`cost-ceiling`, `routing`, `depth`; explicit depth carries
-`depthSource: federation`, omission means `standard`. Connectors are member-local;
-routing and depth only narrow.
-Ordinary/targeted runs use independent member ceilings. Ask qualifying discovery
-once, never unattended. Expand a confirmed member roster before its new role.
+`cost-ceiling`, `routing`, `depth` (`depthSource: federation`; default `standard`).
+Connectors and `## Identity Bindings` are member-local in `members/<name>/team.md`
+(never inherited across members or copied to root on promotion/expansion);
+`requestedIdentityMode` is a floor (`strict` cannot downgrade). Routing and depth
+only narrow. Ordinary/targeted runs use member ceilings. Ask discovery once, never
+unattended. Expand a confirmed roster before its new role.
 
 Resolve paths from current roster roots, verify files/decision references, then
-forward read-only `inputs=`. Missing input
-means recover: one
-producer run, only the producing stage for partial/stale output, offer expansion
-when unowned, or a user-named input/explicit gap decision. Interactive recovery
-waits; planned autopilot recovery proceeds. A second consecutive miss escalates.
-Never let a consumer invent the producer's requirements.
+forward read-only `inputs=`. Missing input recovers: one producer run, only the
+producing stage for partial/stale output, offer expansion when unowned, or a
+user-named input/explicit gap decision. Interactive waits; planned autopilot
+proceeds; a second miss escalates. Never invent producer requirements.
 
 ## Ordinary Persistence and Two-Level Proof
 
 Supported member stages use this sequence in ordinary/targeted-autopilot runs:
-artifact check, `Write-SquadHandoff.ps1 -Quiet`, then the standard inner
-completion check. Before proof succeeds, never mark progress complete, dispatch
-a later/dependent worker, or run the root handoff; routing refresh/artifacts are
-not handoffs. Retain each actual handoff/proof and receipt turn.
-Member Council, Intake Readiness, and Discovery Verdicts then use the same
-`Write-SquadVerdict.ps1 -Quiet` call a plain squad uses, targeted at that member's
-root, with `verdict-writer.md` as the payload contract. Never route a member
-verdict through the federation meta-root or dispatch
-Scribe merely because the caller is the Federation Coordinator.
+artifact check, `Write-SquadHandoff.ps1 -Quiet`, then the inner completion
+check. Before proof succeeds, never mark progress complete, dispatch a
+dependent worker, or run the root handoff; routing refresh/artifacts are not
+handoffs. Retain each actual handoff/proof and receipt turn.
+Member Council, Intake Readiness, and Discovery Verdicts use
+`Write-SquadVerdict.ps1 -Quiet` at that member's root (`verdict-writer.md`);
+never route a member verdict through the federation root or dispatch Scribe
+merely because the caller is the Federation Coordinator.
 
 For an ordinary or single-target-autopilot root turn, run
 `Write-SquadFederationHandoff.ps1 -RepoRoot <repo> -SquadRoot <root>

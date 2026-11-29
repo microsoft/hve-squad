@@ -378,6 +378,14 @@ admit an unlisted later entry, override an invalid active binding, or authorize 
 governance role. Reusing a binding id for a newly confirmed identity leaves the
 former identity attached only to its listed completed entries. A default-only,
 route-only, or deliverable-root refresh does not retire an unchanged identity.
+
+## 11) Worker Identity Bindings Across `replace`, `add`, and `both` Modes
+
+When `Identity mode` is `advisory` or `strict` (`references/worker-identity-contract.md`), `Resolve-SquadConnectorExecution` and `Invoke-SquadConnectorDispatch.ps1` bind worker identities per execution mode without implicit inheritance:
+
+* **`replace` mode (`connector:<binding-id>`)**: Requires an explicit `## Identity Bindings` row with `Endpoint Scope = connector:<binding-id>` and matching connector `Member Name`. A replacement connector never inherits the replaced internal role's `primary` identity binding; in `strict` mode, a missing connector row fails closed with `missing-connector-identity-binding`.
+* **`add` mode (`connector:<binding-id>`)**: Requires an explicit `## Identity Bindings` row matching the additive role row's `Role`, `Member Name`, and `Endpoint Scope = connector:<binding-id>`.
+* **`both` mode (`both`)**: Resolves both the internal `primary` binding (`Role`, internal `Member Name`, `Endpoint Scope = primary`) and the external connector binding (`Role`, connector `Member Name`, `Endpoint Scope = connector:<binding-id>`). In `strict` mode, if either binding is missing or if both resolve to the same `Agent Object ID`, execution fails closed with `distinct-both-identities-required`.
 Keep retirement decisions with their owning squad during federation promotion.
 If an earlier confirmed change lacks this evidence, report the gap and obtain
 the prior validated configuration and operator confirmation before appending a
