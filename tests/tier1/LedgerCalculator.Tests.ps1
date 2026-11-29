@@ -2978,6 +2978,62 @@ description: "Append-only dispatch history for a single squad agent"
         ($json.roles | Where-Object role -eq 'orchestration').requests | Should -Be 1
     }
 
+    It 'keeps exact native usage updating across turns for a federation member after a single-member federation root handoff and script reads' {
+        $events = @(
+            $script:BaseEvents | ForEach-Object {
+                $_.Replace(
+                    'Write to .copilot-tracking/research/x.md',
+                    'Squad root: .copilot-tracking/squad/members/product\nInputs: .copilot-tracking/squad/members/azure/plans/ref.md\nWrite to .copilot-tracking/squad/members/product/research/x.md'
+                )
+            }
+        )
+        $f = New-SessionFixtureLocal -Member 'product' -EventLines $events
+        $first = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $first.ExitCode | Should -Be 0 -Because $first.Output
+        (Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw) | Should -Match '\*\*0\.5255\*\* \| \*\*52\.55\*\* \| \*\*exact-native\*\*'
+
+        # End of Turn 0: read-only script inspections and a single-member federation root handoff, followed by Turn 1 work for the same member.
+        Add-Content -LiteralPath (Join-Path $f.SessionDir 'events.jsonl') -Value @(
+            '{"type":"tool.execution_start","data":{"toolCallId":"read-fed","toolName":"powershell","arguments":{"command":"Get-Content Write-SquadFederationHandoff.ps1 -TotalCount 60; Select-String -Path Promote-SquadFederation.ps1 -Pattern Confirmed"}},"timestamp":"2026-10-01T10:03:10.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"fed-handoff","toolName":"powershell","arguments":{"command":"pwsh -NoProfile -File $s\\Write-SquadFederationHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath p.json"}},"timestamp":"2026-10-01T10:03:20.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"t2","toolName":"task","arguments":{"agent_type":"Squad Researcher","prompt":"Squad root: .copilot-tracking/squad/members/product\nRevise plan after council stop."}},"timestamp":"2026-10-01T10:04:00.000Z"}'
+            '{"type":"subagent.started","agentId":"r2","data":{"toolCallId":"t2","agentName":"Squad Researcher","agentDisplayName":"researcher","model":"claude-sonnet-4.6"},"timestamp":"2026-10-01T10:04:01.000Z"}'
+            (New-ExactUsageEventLocal -AgentId 'r2' -SourceSessionId 'sess-0001-r2' -UsageId 'u-r2' -Model 'claude-sonnet-4.6' -FreshInput 10000 -Cached 0 -CacheWrite 0 -Output 1000 -InputRate 3 -CachedRate 0.3 -CacheWriteRate 3.75 -OutputRate 15 -Timestamp '2026-10-01T10:04:10.000Z')
+        )
+
+        $second = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $second.ExitCode | Should -Be 0 -Because $second.Output
+        $ledger = Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw
+        $ledger | Should -Match '\*\*0\.5705\*\* \| \*\*57\.05\*\* \| \*\*exact-native\*\*'
+        $ledger | Should -Not -Match '(?m)^NOTE: the live native session'
+        $journal = Get-Content -LiteralPath (Join-Path $f.Root 'consumption-sessions.json') -Raw | ConvertFrom-Json
+        @($journal.sessions | ForEach-Object records) | Should -Be @(3)
+        (Invoke-Ledger -SquadRoot $f.Root -Check).ExitCode | Should -Be 0
+    }
+
+    It 'falls back for a federation member when a session <Case>' -ForEach @(
+        @{ Case = 'runs Promote-SquadFederation.ps1'; Extra = '{"type":"tool.execution_start","data":{"toolCallId":"promo","toolName":"powershell","arguments":{"command":"pwsh -NoProfile -File $s\\Promote-SquadFederation.ps1 -PlanPath p.json -ExpectedPlanSha256 abc -Confirmed"}},"timestamp":"2026-10-01T10:03:30.000Z"}' }
+        @{ Case = 'runs Initialize-SquadFederation.ps1'; Extra = '{"type":"tool.execution_start","data":{"toolCallId":"initfed","toolName":"bash","arguments":{"command":"pwsh -NoProfile -File ./Initialize-SquadFederation.ps1 -PayloadPath p.json -ExpectedPayloadSha256 abc -Confirmed"}},"timestamp":"2026-10-01T10:03:30.000Z"}' }
+        @{ Case = 'hands off another member root'; Extra = '{"type":"tool.execution_start","data":{"toolCallId":"other-ho","toolName":"powershell","arguments":{"command":"pwsh -NoProfile -File $s\\Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad/members/azure -PayloadPath p.json -Quiet"}},"timestamp":"2026-10-01T10:03:30.000Z"}' }
+        @{ Case = 'dispatches another member whose prompt mentions this member as read-only input'; Extra = '{"type":"tool.execution_start","data":{"toolCallId":"other-declared","toolName":"task","arguments":{"agent_type":"Squad Researcher","prompt":"Squad root: .copilot-tracking/squad/members/azure\nInputs: .copilot-tracking/squad/members/product/plans/x.md"}},"timestamp":"2026-10-01T10:03:30.000Z"}' }
+    ) {
+        $events = @(
+            $script:BaseEvents | ForEach-Object {
+                $_.Replace(
+                    'Write to .copilot-tracking/research/x.md',
+                    'Write to .copilot-tracking/squad/members/product/research/x.md'
+                )
+            }
+        ) + @($Extra)
+        $f = New-SessionFixtureLocal -Member 'product' -EventLines $events
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Format json
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $result.Output | Should -Match "requires every model dispatch in the native session to name that member root"
+        $json = ($result.Output -split '\r?\n' | Where-Object { $_ -notmatch '^(WARNING|AVERTISSEMENT)' }) -join "`n" | ConvertFrom-Json
+        $json.basis | Should -Be 'estimated'
+        $json.exact | Should -BeNullOrEmpty
+    }
+
     It 'falls back for a federation member when the native session also dispatches outside that member root' {
         $events = @(
             $script:BaseEvents | ForEach-Object {
@@ -3824,6 +3880,30 @@ description: "Append-only dispatch history for a single squad agent"
             @((Get-JournalSessionsLocal -Root $f.Root).records) | Should -Be @(2)
         }
 
+        It 'refreshes a prior single-member session that closed with Write-SquadFederationHandoff when a later session runs' {
+            $events = @($script:BaseEvents | ForEach-Object { $_.Replace('Write to .copilot-tracking/research/x.md', 'Write to .copilot-tracking/squad/members/product/research/x.md') })
+            $f = New-SessionFixtureLocal -Member 'product' -EventLines $events
+            (Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write).ExitCode | Should -Be 0
+
+            # First session closes with a federation root handoff and one late coordinator usage record.
+            Add-Content -LiteralPath (Join-Path $f.SessionDir 'events.jsonl') -Value @(
+                '{"type":"tool.execution_start","data":{"toolCallId":"fed-ho-1","toolName":"powershell","arguments":{"command":"pwsh -NoProfile -File $s\\Write-SquadFederationHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath p.json"}},"timestamp":"2026-10-01T10:03:20.000Z"}'
+                (New-ExactUsageEventLocal -AgentId '' -SourceSessionId 'sess-0001' -UsageId 'u-late' -Model 'claude-sonnet-4.6' -FreshInput 10000 -Cached 0 -CacheWrite 0 -Output 1000 -InputRate 3 -CachedRate 0.3 -CacheWriteRate 3.75 -OutputRate 15 -Timestamp '2026-10-01T10:03:30.000Z')
+            )
+            Add-SecondSessionHistoryLocal -Root $f.Root
+            $second = Add-SecondSessionLogLocal -Fixture $f
+            Add-Content -LiteralPath (Join-Path $second 'events.jsonl') -Value '{"type":"tool.execution_start","data":{"toolCallId":"t3","toolName":"task","arguments":{"agent_type":"Squad Researcher","prompt":"Squad root: .copilot-tracking/squad/members/product\nFollow-up work."}},"timestamp":"2026-10-02T10:00:00.000Z"}'
+
+            $write = Invoke-LedgerAutoLocal -Fixture $f -AgentSessionId 'sess-0002' -Write
+            $write.ExitCode | Should -Be 0 -Because $write.Output
+            $ledger = Get-LedgerTextLocal -Root $f.Root
+            # 0.5255 + 0.0450 (late sess-0001 coordinator record) + 0.0991 (sess-0002) = 0.6696
+            $ledger | Should -Match '\*\*0\.6696\*\* \| \*\*66\.96\*\* \| \*\*exact-native\*\*'
+            $ledger | Should -Not -Match 'could not be re-read'
+            @((Get-JournalSessionsLocal -Root $f.Root).records) | Should -Be @(3, 2)
+            (Invoke-Ledger -SquadRoot $f.Root -Check).ExitCode | Should -Be 0
+        }
+
         It 'does not let a plain chat written more recently stand in for the session doing the hand-off, <Case>' -ForEach @(
             @{ Case = 'when the host names the running session'; AgentSessionId = 'sess-0002' }
             @{ Case = 'when the host names none'; AgentSessionId = '' }
@@ -4418,9 +4498,11 @@ Describe 'Measure-SquadLedger history-writer evidence is a shell call that write
         $parseErrors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:LedgerScript, [ref]$tokens, [ref]$parseErrors)
         if ($parseErrors.Count) { throw 'Measure-SquadLedger did not parse.' }
-        $pattern = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$script:HandoffWriterPattern' }, $true)
-        . ([scriptblock]::Create($pattern.Extent.Text))
-        foreach ($name in 'ConvertTo-RootKeyLocal', 'Test-RootArgumentLocal', 'Get-HandoffWriterScopeLocal') {
+        foreach ($varName in '$script:HandoffWriterPattern', '$script:ShellToolNamePattern') {
+            $pattern = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq $varName }, $true)
+            . ([scriptblock]::Create($pattern.Extent.Text))
+        }
+        foreach ($name in 'ConvertTo-RootKeyLocal', 'Test-RootArgumentLocal', 'Test-ScriptInvocationLocal', 'Get-HandoffWriterScopeLocal') {
             $function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
             . ([scriptblock]::Create($function.Extent.Text))
         }
@@ -4468,6 +4550,8 @@ Describe 'Measure-SquadLedger history-writer evidence is a shell call that write
         @{ Case = 'a sub-agent prompt that tells it to run the hand-off'; Expected = 'none'; Tool = 'task'; Arguments = @{ agent_type = 'Squad Scribe'; prompt = 'Run Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad' } }
         @{ Case = 'a shell search of the script'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'Select-String -Path "$s\Write-SquadHandoff.ps1","$s\Write-SquadVerdict.ps1" -Pattern x' } }
         @{ Case = 'a shell read of the script'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'Get-Content .\Write-SquadHandoff.ps1 | Select-Object -First 5' } }
+        @{ Case = 'a shell read of the federation hand-off script'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'Get-Content Write-SquadFederationHandoff.ps1 -TotalCount 60' } }
+        @{ Case = 'a shell search of the federation lifecycle scripts'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'Get-ChildItem -Recurse -Include "Promote-SquadFederation.ps1","Initialize-SquadFederation.ps1"' } }
         @{ Case = 'a hand-off that names no root'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'pwsh -File $s\Write-SquadHandoff.ps1 -PayloadPath p.json' } }
         @{ Case = 'a ledger check'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'pwsh -File $s\Measure-SquadLedger.ps1 -SquadRoot .copilot-tracking/squad -Check' } }
         @{ Case = 'a ledger check for a federation member'; Expected = 'none'; Tool = 'powershell'; Arguments = @{ command = 'pwsh -File $s\Measure-SquadLedger.ps1 -SquadRoot .copilot-tracking/squad/members/azure -Check' } }
