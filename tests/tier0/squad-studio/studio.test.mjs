@@ -272,6 +272,16 @@ test('predefined init, intake document upload, pack preview guardrails, and coun
                 (pack) => pack.id === 'cloud-native',
             ),
         );
+        const azureMigrateCard = PACK_CARDS.find((pack) => pack.id === 'azure-migrate');
+        assert.ok(azureMigrateCard, 'PACK_CARDS must include azure-migrate');
+        assert.equal(azureMigrateCard.title, 'Enterprise Migrate & Modernize (VMs, DBs, AVS & AVD)');
+        assert.equal(azureMigrateCard.hasPreview, false);
+        assert.equal(azureMigrateCard.previewNote, '');
+        assert.ok(
+            detectSuggestedPacks('Assess RVTools vSphere estate for Azure Migrate 6R cutover waves, AVS HCX, and AVD FSLogix host pools').some(
+                (pack) => pack.id === 'azure-migrate',
+            ),
+        );
 
         const launch = composeStudioLaunch({
             goalId: 'docs-report',

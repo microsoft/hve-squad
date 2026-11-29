@@ -2406,6 +2406,7 @@ $(Format-WatchSelectionMarkdown)
         $catalog.PackSkills['azure-cloud'] | Should -HaveCount 14
         $catalog.PackSkills['ai-infra'] | Should -HaveCount 1
         $catalog.PackSkills.ContainsKey('cloud-native') | Should -BeFalse
+        $catalog.PackSkills.ContainsKey('azure-migrate') | Should -BeFalse
         $cases = @(
             @{ Name = 'default'; Packs = @(); Installed = @(); Roles = @($catalog.Profiles['default']); Ok = $true }
             @{ Name = 'security'; Packs = @(); Installed = @(); Roles = @($catalog.Profiles['security']); Ok = $true }
@@ -2431,6 +2432,8 @@ $(Format-WatchSelectionMarkdown)
             @{ Name = 'default'; Packs = @('ai-infra'); Installed = @('ai-infra'); Skills = @($catalog.PackSkills['ai-infra']); Roles = @($catalog.Profiles['default'] + $catalog.Packs['ai-infra'] | Select-Object -Unique); Ok = $true }
             @{ Name = 'default'; Packs = @('cloud-native'); Installed = @(); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['cloud-native'] | Select-Object -Unique); Ok = $false }
             @{ Name = 'default'; Packs = @('cloud-native'); Installed = @('cloud-native'); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['cloud-native'] | Select-Object -Unique); Ok = $true }
+            @{ Name = 'default'; Packs = @('azure-migrate'); Installed = @(); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['azure-migrate'] | Select-Object -Unique); Ok = $false }
+            @{ Name = 'default'; Packs = @('azure-migrate'); Installed = @('azure-migrate'); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['azure-migrate'] | Select-Object -Unique); Ok = $true }
             @{ Name = 'default'; Packs = @('foundry'); Installed = @('foundry'); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['foundry'] | Select-Object -Unique); Ok = $false }
             @{ Name = 'default'; Packs = @('foundry'); Installed = @('foundry'); Skills = @($catalog.PackSkills['foundry'] | Where-Object { $_ -ne 'agentops-governance' }); Roles = @($catalog.Profiles['default'] + $catalog.Packs['foundry'] | Select-Object -Unique); Ok = $false }
             @{ Name = 'default'; Packs = @('foundry'); Installed = @('foundry'); Skills = @($catalog.PackSkills['foundry']); Roles = @($catalog.Profiles['default'] + $catalog.Packs['foundry'] | Select-Object -Unique); Ok = $true }
@@ -2480,6 +2483,10 @@ $(Format-WatchSelectionMarkdown)
             elseif (-not $case.Ok -and $case.Packs -contains 'cloud-native') {
                 $resolved.Ok | Should -BeFalse
                 $resolved.Reason | Should -BeExactly 'pack-not-installed:cloud-native'
+            }
+            elseif (-not $case.Ok -and $case.Packs -contains 'azure-migrate') {
+                $resolved.Ok | Should -BeFalse
+                $resolved.Reason | Should -BeExactly 'pack-not-installed:azure-migrate'
             }
             elseif (-not $case.Ok -and $case.Packs -contains 'foundry') {
                 $resolved.Ok | Should -BeFalse

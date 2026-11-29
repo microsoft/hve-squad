@@ -349,10 +349,11 @@ Optional `Guidance` files go only to the accepted pack's roles and the methodolo
 | `azure-cloud` | cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer | `azure-cloud-platform-options.md` | Azure FinOps, diagnostics, compliance, reliability, Local, or upgrade | Opt-in. No new role |
 | `ai-infra` | architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security | `ai-infra-blueprint.md`; `ai-infra-platform-options.md` | AI Landing Zones, GPU/HPC, AI networking/storage, GPU FinOps, or AI infra observability | Opt-in. No new role |
 | `cloud-native` | architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager | `cloud-native-blueprint.md`; `cloud-native-platform-options.md` | App Service/ACA, APIM/messaging, polyglot modernization, or GitHub IDP | Opt-in. No new role |
+| `azure-migrate` | modernizer, architect, azure-architect, cost-manager, security, risk-manager, iac-author, deployer, asbuilt-author | `azure-migrate-blueprint.md`; `azure-migrate-platform-options.md` | Legacy VM/DB estate migration, non-SQL DBs, AVS, AVD, or PSA readiness | Opt-in. No new role |
 
-**AWS is a pack while `azure` is a profile, and that asymmetry is deliberate.** `azure` predates packs and stays a profile per *Profile or Pack*: this repository's work is intrinsically Azure-shaped, so an Azure squad is a dominant team shape. AWS is governed by the three tests, and all three say pack — it has no methodology spine, composes with any profile, and answers "what is it built on". Thus a multi-cloud project takes `profile=azure` plus `pack=aws` and gets both without a false choice; an AWS-only project takes whichever profile matches its work (`architecture` or `default`) plus `aws`. Carrying `aws` does not imply general multi-cloud capability or Google Cloud coverage (see `gcp` in the *Cast Catalog*).
+**AWS is a pack while `azure` is a profile, and that asymmetry is deliberate.** `azure` predates packs and stays a profile per *Profile or Pack* because this repo's work is intrinsically Azure-shaped. AWS passes all three pack tests — no methodology spine, composes with any profile, and names a platform. A multi-cloud project takes `profile=azure` plus `pack=aws`; an AWS-only project takes `architecture` or `default` plus `aws`. Carrying `aws` does not imply general multi-cloud or Google Cloud coverage (see `gcp` in the *Cast Catalog*).
 
-**Worked pairings.** The profile is chosen from the shape of the work and the pack from the technology, so the same pack appears against several profiles. These are illustrations rather than an allowlist — any pack composes with any profile:
+**Worked pairings.** The profile comes from the work shape and the pack from the technology. These are illustrations, not an allowlist — any pack composes with any profile:
 
 | Situation                                                       | Profile        | Pack                          |
 |-----------------------------------------------------------------|----------------|-------------------------------|
@@ -369,7 +370,7 @@ Optional `Guidance` files go only to the accepted pack's roles and the methodolo
 | A Microsoft 365 Copilot agent that handles personal data         | `security`     | `m365-copilot`                |
 | A Power Platform solution fronted by an M365 Copilot agent       | `default`      | `power-platform`, `m365-copilot` |
 
-The `operations` plus `aws` row is the case a profile could never have served: `operations` already carries `azure-diagnose`, and the pack adds `aws-diagnose` beside it, so one squad triages both clouds. The last row is the case a profile could not have served either, because two verticals apply at once and a profile is single-choice.
+The `operations` plus `aws` row pairs `azure-diagnose` with `aws-diagnose` so one squad triages both clouds, and the last row applies two verticals at once — neither is possible with a single-choice profile.
 
 Power BI is deliberately absent from `power-platform`: semantic models, DAX, PBIR/PBIP reports, and Microsoft Fabric workloads belong to `data-scientist` behind the `fabric` pack because upstream Power BI and Fabric agents failed the verification gate.
 

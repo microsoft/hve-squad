@@ -254,7 +254,8 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         'scribe-cold-init-and-seeding.md', 'scribe-cold-federation.md', 'scribe-cold-gates-and-verdicts.md',
         'consumption-rates-template.md', 'economy-scribe.md', 'scribe-cold-charter.md',
         'ai-infra-blueprint.md', 'ai-infra-platform-options.md',
-        'cloud-native-blueprint.md', 'cloud-native-platform-options.md'
+        'cloud-native-blueprint.md', 'cloud-native-platform-options.md',
+        'azure-migrate-blueprint.md', 'azure-migrate-platform-options.md'
     ) {
         Test-Path -LiteralPath (Join-Path $script:PluginReferencesRoot $_) -PathType Leaf |
             Should -BeTrue -Because 'the deliverable requires every new reference file to ship in the plugin build, not only in squad-src'

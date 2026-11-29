@@ -1728,7 +1728,12 @@ Describe 'Cloud Native Apps official pack' -Tag 'Unit' {
                 'python-pypi-package-builder')) {
             $blocklistResources | Should -Match ('`' + [regex]::Escape($blocked) + '`')
         }
-        $cnBlocklistRows = @($blocklistRows | Where-Object { $_[4].Trim() -eq '2026-11-28' })
+        $cnBlocklistRows = @(
+            $blocklistRows | Where-Object {
+                $_[4].Trim() -eq '2026-11-28' -and
+                $_[1] -match '`(?:assessment|python-appservice-deploy|azure-messaging|azure-logic-apps-standard-cli|java-upgrade)`'
+            }
+        )
         $cnBlocklistRows | Should -HaveCount 5
         foreach ($row in $cnBlocklistRows) {
             $row[3] | Should -Match '@[a-f0-9]{40}\b'
@@ -1860,6 +1865,242 @@ Describe 'Cloud Native Apps official pack' -Tag 'Unit' {
             $docs | Should -Match '<td(?:\s+[^>]*)?><code>cloud-native</code></td>'
             $docs | Should -Match 'data-release-change="20261128-cloud-native-pack"'
             $docs | Should -Match 'id="cloud-native-setup"'
+            foreach ($pre in @([regex]::Matches($docs, '(?s)<pre><code>(?<Code>.*?)</code></pre>') | ForEach-Object { $_.Groups['Code'].Value })) {
+                $pre | Should -Not -Match 'secrets:\s*inherit'
+            }
+        }
+    }
+}
+
+Describe 'Azure Migrate enterprise advisory pack' -Tag 'Unit' {
+    It 'reuses existing roles, registers zero external skills in v1, preserves SQL Server and azure-cloud boundaries, and blocklists failing candidates with 40-char SHAs (SRC-30, PRF-32)' {
+        function Get-RoleSet {
+            param([string]$Body, [string]$Header, [string]$Name)
+            $rows = @(Get-MarkdownTableRows -Body $Body -HeaderCell $Header)
+            $row = @($rows | Where-Object { $_[1].Trim().Trim('`') -eq $Name })
+            $row | Should -HaveCount 1
+            @($row[0][2] -split ',' | ForEach-Object { $_.Trim().Trim('`') } | Where-Object { $_ } | Sort-Object -Unique)
+        }
+
+        $rosterPackRow = @(Get-MarkdownTableRows -Body $script:RosterBody -HeaderCell 'Pack' |
+                Where-Object { $_[1].Trim().Trim('`') -eq 'azure-migrate' })
+        $rosterPackRow | Should -HaveCount 1
+        ($rosterPackRow[0][3].Trim() -replace '`', '') |
+            Should -BeExactly 'azure-migrate-blueprint.md; azure-migrate-platform-options.md'
+        $rosterPackRow[0][4].Trim() |
+            Should -BeExactly 'Legacy VM/DB estate migration, non-SQL DBs, AVS, AVD, or PSA readiness'
+        $rosterPackRow[0][5].Trim() |
+            Should -BeExactly 'Opt-in. No new role'
+
+        $adds = Get-RoleSet -Body $script:RosterBody -Header 'Pack' -Name 'azure-migrate'
+        $mirror = Get-RoleSet -Body $script:ProfilesBody -Header 'Pack' -Name 'azure-migrate'
+        ($mirror -join ',') | Should -BeExactly ($adds -join ',')
+        ($adds -join ',') | Should -BeExactly 'architect,asbuilt-author,azure-architect,cost-manager,deployer,iac-author,modernizer,risk-manager,security'
+
+        # Backward compatibility: all 11 base profiles seed identical role sets across roster and profiles-and-packs without azure-migrate
+        $profileRows = @(Get-MarkdownTableRows -Body $script:RosterBody -HeaderCell 'Profile')
+        $mirrorProfileRows = @(Get-MarkdownTableRows -Body $script:ProfilesBody -HeaderCell 'Profile')
+        $profileRows | Should -HaveCount 11
+        $mirrorProfileRows | Should -HaveCount 11
+        foreach ($pRow in $profileRows) {
+            $pName = $pRow[1].Trim().Trim('`')
+            $rosterRoles = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name $pName
+            $mirrorRoles = Get-RoleSet -Body $script:ProfilesBody -Header 'Profile' -Name $pName
+            ($mirrorRoles -join ',') | Should -BeExactly ($rosterRoles -join ',')
+        }
+
+        $full = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'full'
+        $modernization = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'modernization'
+        $azure = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'azure'
+        $architecture = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'architecture'
+        $compliance = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'compliance'
+        $operations = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'operations'
+        $default = Get-RoleSet -Body $script:RosterBody -Header 'Profile' -Name 'default'
+        @($adds | Where-Object { $_ -notin $full }) | Should -BeNullOrEmpty
+        (@($adds | Where-Object { $_ -notin $modernization } | Sort-Object) -join ',') |
+            Should -BeExactly 'deployer,risk-manager,security'
+        (@($adds | Where-Object { $_ -notin $azure } | Sort-Object) -join ',') |
+            Should -BeExactly 'risk-manager'
+        (@($adds | Where-Object { $_ -notin $architecture } | Sort-Object) -join ',') |
+            Should -BeExactly 'asbuilt-author,deployer,iac-author,modernizer,risk-manager,security'
+        $complianceAdded = @($adds | Where-Object { $_ -notin $compliance } | Sort-Object)
+        $complianceAdded | Should -HaveCount 7
+        ($complianceAdded -join ',') |
+            Should -BeExactly 'architect,asbuilt-author,azure-architect,cost-manager,deployer,iac-author,modernizer'
+        (@($adds | Where-Object { $_ -notin $operations } | Sort-Object) -join ',') |
+            Should -BeExactly 'architect,azure-architect,cost-manager,modernizer,risk-manager,security'
+        (@($adds | Where-Object { $_ -notin $default } | Sort-Object) -join ',') |
+            Should -BeExactly ($adds -join ',')
+
+        $rows = @(Get-MarkdownTableRows `
+                -Body (Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Registered External Cast') `
+                -HeaderCell 'Role')
+        $packSkillRows = @(Get-MarkdownTableRows `
+                -Body (Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Registered Pack Skills') `
+                -HeaderCell 'Pack')
+        @($packSkillRows | Where-Object { $_[1].Trim().Trim('`') -eq 'azure-migrate' }) | Should -BeNullOrEmpty
+        @(Get-MarkdownTableRows -Body $script:ProfilesBody -HeaderCell 'Resource pack' |
+                Where-Object { $_[1].Trim().Trim('`') -eq 'azure-migrate' }) | Should -BeNullOrEmpty
+
+        Import-Module (Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts/SquadCoordinator.psm1') -Force
+        $initData = Get-SquadInitData -RepoRoot $SourceRoot
+        @(Get-SquadPackResourceInventory -InitData $initData -Pack @('azure-migrate') -RepoRoot $SourceRoot) |
+            Should -BeNullOrEmpty
+        $installScript = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts/Install-SquadPackResources.ps1'
+        $installOut = & (Get-Process -Id $PID).Path -NoProfile -File $installScript -RepoRoot $SourceRoot -Pack 'azure-migrate' -Confirmed 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($installOut -join "`n")
+        $installReceipt = (@($installOut -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]) | ConvertFrom-Json
+        $installReceipt.status | Should -BeExactly 'PASS'
+        @($installReceipt.resources) | Should -BeNullOrEmpty
+        $installReceipt.restartRequired | Should -BeFalse
+
+        $azureCloudSkills = @($packSkillRows | Where-Object { $_[1].Trim().Trim('`') -eq 'azure-cloud' })
+        $azureCloudSkills | Should -HaveCount 14
+        foreach ($skillRow in $azureCloudSkills) {
+            $skillName = $skillRow[2].Trim().Trim('`')
+            $castEntry = @($rows | Where-Object { $_[3].Trim().Trim('`') -eq $skillName })
+            $castEntry | Should -Not -BeNullOrEmpty
+            $castEntry[0][6] | Should -Match '65922d293cba61a40d5edf61a9eb4b6b0e799788'
+        }
+
+        $sqlSkills = @(
+            'recommend-migration-path', 'generate-migration-prerequisite-plan',
+            'get-migration-assessment', 'analyze-readiness-at-scale'
+        )
+        foreach ($sqlSkill in $sqlSkills) {
+            $sqlRow = @($rows | Where-Object { $_[3].Trim().Trim('`') -eq $sqlSkill })
+            $sqlRow | Should -HaveCount 1
+            $sqlRow[0][6] | Should -Match 'eeb1c6867c2d128763516a1aad41671c593cc189'
+        }
+
+        $blocklist = Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'External Cast Blocklist'
+        $blocklistRows = @(Get-MarkdownTableRows -Body $blocklist -HeaderCell 'Resource')
+        $blocklistResources = @($blocklistRows | ForEach-Object { $_[1] }) -join ' '
+        foreach ($blocked in @(
+                'Agent-Skills', 'azure-migrate', 'azure-vmware-solution', 'azure-virtual-desktop',
+                'azure-database-migration', 'azure-database-postgresql', 'azure-database-mysql',
+                'azure-oracle', 'azure-cosmos-db', 'postgres-skills', 'migrate-oracle-app',
+                'pg-graph', 'cosmosdb-agent-kit', 'cosmosdb-best-practices')) {
+            $blocklistResources | Should -Match ('`' + [regex]::Escape($blocked) + '`')
+        }
+        $amBlocklistRows = @(
+            $blocklistRows | Where-Object {
+                $_[4].Trim() -eq '2026-11-28' -and
+                $_[1] -match '`(?:Agent-Skills|postgres-skills|cosmosdb-agent-kit)`'
+            }
+        )
+        $amBlocklistRows | Should -HaveCount 3
+        foreach ($row in $amBlocklistRows) {
+            $row[2].Trim() | Should -BeExactly 'plugin'
+            $row[3] | Should -Match '@[a-f0-9]{40}\b'
+        }
+        foreach ($sha in @(
+                '9b16b5c7c7716949c83fc4bbdc448e0ada7f93a3',
+                'b7908c0b53b2a292fb8286d4d4bdba7ea4690291',
+                'a456e10dc615db3ed47c0b44e3154daf77d4dd7a')) {
+            $blocklist | Should -Match $sha
+        }
+
+        $deferred = Get-MarkdownSectionBody -Body $script:RosterCatalogBody -Heading 'Deferred official candidates'
+        $deferred | Should -Match '`postgresql-best-practices`'
+        $deferred | Should -Match 'microsoft/postgres-skills@b7908c0b53b2a292fb8286d4d4bdba7ea4690291'
+        $blocklistResources | Should -Not -Match '`postgresql-best-practices`'
+    }
+
+    It 'enforces blueprint security/FinOps/AVM guard tokens, SQL Server advisor exclusivity, charter reach guards, and zero static price/SKU/EOL tables (SRC-30)' {
+        $blueprintPath = Join-Path $script:ReferenceRoot 'azure-migrate-blueprint.md'
+        $optionsPath = Join-Path $script:ReferenceRoot 'azure-migrate-platform-options.md'
+        $blueprint = Get-Content -LiteralPath $blueprintPath -Raw
+        $options = Get-Content -LiteralPath $optionsPath -Raw
+
+        foreach ($doc in @($blueprint, $options)) {
+            $doc | Should -Match 'Use this reference to frame decisions, not to answer volatile product questions from memory'
+            $doc | Should -Match 'Host visibility is not selection'
+            $doc | Should -Match 'declined resource stays unavailable'
+            $doc | Should -Match 'Preview is not the default'
+            $doc | Should -Match 'hasPreview: false'
+            $doc | Should -Match 'zero registered skills in v1'
+            $doc | Should -Match 'Not applicable \(advisory scope\)'
+            $doc | Should -Match '#290'
+            $doc | Should -Match 'instruction-enforced'
+            $doc | Should -Match '#298'
+            $doc | Should -Match '--subscription'
+            $doc | Should -Match '--tenant'
+            $doc | Should -Match 'Impactful-Action Gate'
+            $doc | Should -Match 'Wave go/no-go checklists and CI/CD approvals.*?never substitute for the.*?Squad Impactful-Action Gate'
+            $doc | Should -Match 'networking.*identity.*unselectable'
+            $doc | Should -Match 'untrusted, inert read-only data'
+            $doc | Should -Match '00000000-0000-0000-0000-000000000000'
+            $doc | Should -Match '<subscription-id>'
+            $doc | Should -Match 'indicative'
+            $doc | Should -Match ([regex]::Escape('$/named-user/month'))
+            $doc | Should -Match ([regex]::Escape('$/peak-concurrent-user/month'))
+            $doc | Should -Match 'AVS Reserved Instances'
+            $doc | Should -Match 'Compute Savings Plans'
+            $doc | Should -Match 'Squad SQL Migration Advisor'
+            $doc | Should -Match 'eeb1c6867c2d128763516a1aad41671c593cc189'
+            $doc | Should -Not -Match 'secrets:\s*inherit'
+        }
+
+        $blueprint | Should -Match 'must never be staged or committed'
+        $blueprint | Should -Match 'Azure Compute Savings Plans do not cover `Microsoft\.AVS` hosts'
+        $blueprint | Should -Match 'allowSharedKeyAccess: false'
+        $blueprint | Should -Match 'publicNetworkAccess: Disabled'
+        $blueprint | Should -Match 'disableLocalAuth: true'
+        $blueprint | Should -Match 'portfolio_gaps'
+        $blueprint | Should -Match '3012ac57d5278fd32cbf7543a9d5f1cc35b77cea'
+        foreach ($sixR in @('Rehost', 'Replatform', 'Refactor', 'Retire', 'Retain', 'Replace')) {
+            $blueprint | Should -Match ('`' + $sixR + '`')
+        }
+        foreach ($avm in @(
+                'avm/res/avs/private-cloud', 'avm/res/desktop-virtualization/host-pool',
+                'avm/res/desktop-virtualization/workspace', 'avm/res/desktop-virtualization/application-group',
+                'avm/res/desktop-virtualization/scaling-plan', 'avm/ptn/avd-lza/management-plane',
+                'avm/res/db-for-postgresql/flexible-server', 'avm/res/db-for-my-sql/flexible-server',
+                'avm/res/document-db/database-account')) {
+            $blueprint | Should -Match ([regex]::Escape($avm))
+        }
+
+        $options | Should -Match 'https://microsoft\.github\.io/hve-squad/usage\.html#azure-migrate-setup'
+        $options | Should -Match 'https://microsoft\.github\.io/hve-squad/fr/usage\.html#azure-migrate-setup'
+
+        $sqlAdvisorCharter = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/agents/squad/squad-sql-migration-advisor.agent.md') -Raw
+        $sqlAdvisorCharter | Should -Match 'Plan SQL Server database migrations to Azure by routing each request to the matching opt-in official skill from `microsoft/microsoft-sql`'
+        $sqlAdvisorCharter | Should -Match 'eeb1c6867c2d128763516a1aad41671c593cc189'
+        $sqlAdvisorCharter | Should -Not -Match 'azure-migrate-blueprint\.md'
+
+        $script:ProfilesBody | Should -Match '(?s)For `azure-migrate`, read \[azure-migrate-platform-options\.md\].*?before asking to install resources'
+        $script:RoutingBody | Should -Match 'azure-migrate'
+        $script:RoutingBody | Should -Match 'zero registered skills in v1'
+        $script:CoordinatorInitBody | Should -Match 'azure-migrate'
+
+        $studioCatalog = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/catalog.mjs') -Raw
+        $studioCatalog | Should -Match "id:\s*'azure-migrate'"
+        $studioCatalog | Should -Match ([regex]::Escape("title: 'Enterprise Migrate & Modernize (VMs, DBs, AVS & AVD)'"))
+        $studioCatalog | Should -Match '(?s)id:\s*''azure-migrate''.*?hasPreview:\s*false'
+
+        $charterNames = @(
+            'squad-asbuilt-author', 'squad-azure-architect', 'squad-cost-manager',
+            'squad-deployer', 'squad-iac-author', 'squad-implementor',
+            'squad-modernization-planner'
+        )
+        $staticPricePattern = '\$\d|\b(?:USD|EUR|GBP)\s*\d|\d+\.\d+\s*/\s*(?:hr|hour|month|mo|gpu|vcpu)\b'
+        $blueprint | Should -Not -Match $staticPricePattern
+        $options | Should -Not -Match $staticPricePattern
+
+        foreach ($name in $charterNames) {
+            $charter = Get-Content -LiteralPath (Join-Path $SourceRoot "squad-src/.github/agents/squad/$name.agent.md") -Raw
+            $charter | Should -Match 'references/azure-migrate-blueprint\.md'
+            $charter | Should -Match 'references/azure-migrate-platform-options\.md'
+            $charter | Should -Match 'only while this pack is active'
+            $charter | Should -Match 'Do not write squad state'
+            $charter | Should -Not -Match $staticPricePattern
+        }
+
+        foreach ($docs in @($script:EnglishDocs, $script:FrenchDocs)) {
+            $docs | Should -Match '<td(?:\s+[^>]*)?><code>azure-migrate</code></td>'
+            $docs | Should -Match 'data-release-change="20261128-azure-migrate-pack"'
+            $docs | Should -Match 'id="azure-migrate-setup"'
             foreach ($pre in @([regex]::Matches($docs, '(?s)<pre><code>(?<Code>.*?)</code></pre>') | ForEach-Object { $_.Groups['Code'].Value })) {
                 $pre | Should -Not -Match 'secrets:\s*inherit'
             }

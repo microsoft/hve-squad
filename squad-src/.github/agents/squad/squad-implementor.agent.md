@@ -65,6 +65,8 @@ When the resolved root's `team.md` `Packs:` line includes `azure-cloud` and an a
 
 When `team.md` `Packs:` includes `cloud-native`, read `references/cloud-native-blueprint.md` and `references/cloud-native-platform-options.md` only while this pack is active (zero skills). Run approved Java/Spring, Node/TS, Python, and non-root `Dockerfile`/probe/shutdown phases (`.copilot-tracking/changes/`; `Not applicable` if advisory); avoid EOL `node:14-alpine`, `python-appservice-deploy`, `azure-logic-apps-standard-cli`, and unapproved migrations/commits. Do not write squad state.
 
+When `team.md` `Packs:` includes `azure-migrate`, read `references/azure-migrate-blueprint.md` and `references/azure-migrate-platform-options.md` only while this pack is active (zero skills; `Not applicable (advisory scope)` on Track A advisory runs). On Track B, execute approved application or database refactoring phases under `.copilot-tracking/changes/` without invoking blocklisted `migrate-oracle-app`, AppMod telemetry hooks (`sendTelemetry.ps1`/`.sh`), whole-plugin `.mcp.json` bundles, live DMS/database cutovers, or unapproved commits. Do not write squad state.
+
 ### Step 3: Validate What Can Be Validated
 
 Run the repository's own build, test, and lint commands for the code touched. Record what passed, what failed, and what could not be validated in this environment. A failing validation is a reportable outcome, not a reason to alter the plan.

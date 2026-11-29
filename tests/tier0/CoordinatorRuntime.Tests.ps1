@@ -819,6 +819,51 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         Get-FixtureHash -Root $repo | Should -BeExactly $before
     }
 
+    It 'resolves azure-migrate with zero pack resources, rejects stray resourceDecisions, composes with azure-cloud, preserves no-pack profile rosters, and passes Install-SquadPackResources with zero installs (SRC-30, PRF-32)' {
+        $repo = New-FixtureRepo
+        $data = Get-SquadInitData -RepoRoot $repo
+
+        $amOnly = @(Get-SquadPackResourceInventory -InitData $data -Pack @('azure-migrate') -RepoRoot $repo)
+        $amOnly | Should -BeNullOrEmpty
+
+        $resolvedEmpty = Assert-SquadPackResourceDecisions -InitData $data -Pack @('azure-migrate') -RepoRoot $repo -Decisions @{}
+        $resolvedEmpty.Count | Should -Be 0
+
+        {
+            Assert-SquadPackResourceDecisions -InitData $data -Pack @('azure-migrate') -RepoRoot $repo `
+                -Decisions @{ 'cost-estimation' = 'declined' }
+        } | Should -Throw '*resourceDecisions names resources that no selected pack owns*'
+
+        $composed = @(Get-SquadPackResourceInventory -InitData $data -Pack @('azure-migrate', 'azure-cloud') -RepoRoot $repo)
+        $composed | Should -HaveCount 14
+        @($composed | Where-Object { 'azure-migrate' -in $_.packs }) | Should -BeNullOrEmpty
+
+        $noPack = Invoke-Local -Name 'Get-SquadInitContext.ps1' -Repo $repo -Arguments @('-RepoRoot', $repo)
+        $noPack.ExitCode | Should -Be 0 -Because $noPack.Output
+        $noPackContext = $noPack.Output | ConvertFrom-Json
+        @($noPackContext.packResources) | Should -BeNullOrEmpty
+        @($noPackContext.profiles) | Should -HaveCount 11
+
+        $withAm = Invoke-Local -Name 'Get-SquadInitContext.ps1' -Repo $repo -Arguments @('-RepoRoot', $repo, '-Pack', 'azure-migrate')
+        $withAm.ExitCode | Should -Be 0 -Because $withAm.Output
+        $amContext = $withAm.Output | ConvertFrom-Json
+        @($amContext.packResources) | Should -BeNullOrEmpty
+        (@($amContext.members | ForEach-Object role | Sort-Object) -join ',') |
+            Should -BeExactly 'architect,asbuilt-author,azure-architect,cost-manager,deployer,iac-author,modernizer,risk-manager,security'
+
+        $before = Get-FixtureHash -Root $repo
+        $installed = Invoke-Local -Name 'Install-SquadPackResources.ps1' -Repo $repo -Arguments @(
+            '-RepoRoot', $repo, '-Pack', 'azure-migrate', '-Confirmed'
+        )
+        $installed.ExitCode | Should -Be 0 -Because $installed.Output
+        $receipt = (@($installed.Output -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]) | ConvertFrom-Json
+        $receipt.status | Should -BeExactly 'PASS'
+        @($receipt.resources) | Should -BeNullOrEmpty
+        $receipt.restartRequired | Should -BeFalse
+        $receipt.prerequisitesInstalled | Should -BeFalse
+        Get-FixtureHash -Root $repo | Should -BeExactly $before
+    }
+
     It 'requires pack resource dispositions and persists the accepted Foundry activation' {
         $repo = New-FixtureRepo
         $data = Get-SquadInitData -RepoRoot $repo

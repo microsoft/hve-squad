@@ -73,7 +73,7 @@ Licensed under the MIT license.
           propose un profil recommandé avant toute création.
         </li>
         <li>
-          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code> ou <code>pack=cloud-native</code>
+          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code>, <code>pack=cloud-native</code> ou <code>pack=azure-migrate</code>
           &mdash; ajoute au profil
           les rôles spécialisés, les consignes ciblées ou les deux pour un domaine technologique. Un pack ne remplace jamais le profil, et vous
           pouvez en appliquer plusieurs, séparés par des virgules. Voir <em>Packs</em> ci-dessous.
@@ -1576,6 +1576,7 @@ apm install microsoft/azure-skills/skills/azure-upgrade#65922d293cba61a40d5edf61
           <tr><td><code>azure-cloud</code></td><td>cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer</td><td>Estimation, optimisation, analyse des dépenses et pics FinOps Azure et garde-fous budgétaires, diagnostics de production inter-services, conformité azqr et Key Vault, inventaire Resource Graph et visualisation Mermaid, posture de fiabilité PaaS et quotas régionaux, Azure Local standard ou multi-baies en préversion, ou migration inter-clouds et mise à niveau de plans/SKU/SDK Azure. Activation explicite ; réutilise <code>cost-manager</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>azure-architect</code> et <code>modernizer</code> sans ajouter de rôle.</td></tr>
           <tr><td><code>ai-infra</code></td><td>architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security</td><td>Zones d'atterrissage IA Azure, passerelle APIM AI Gateway partagée, dimensionnement Day-0 GPU et HPC (GPU <code>ND</code>/<code>NC</code>/<code>GB</code> face au HPC CPU <code>H</code>/<code>HB</code>/<code>HC</code>/<code>HX</code>, AKS GPU et KAITO, CycleCloud et Slurm), réseau InfiniBand/RDMA, stockage Azure Managed Lustre, Azure NetApp Files et Blob, TCO FinOps GPU, ou observabilité et triage d'incidents de plateforme IA (<code>ai-infra-blueprint.md</code>, <code>ai-infra-platform-options.md</code> ; voir la <a href="#ai-infra-setup">configuration de l'infrastructure prête pour l'IA</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>deployer</code>, <code>cost-manager</code>, <code>observability</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code> et <code>security</code> avec la compétence partagée <code>azure-aigateway</code> sans ajouter de rôle.</td></tr>
           <tr><td><code>cloud-native</code></td><td>architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager</td><td>Parité Day-0/Day-2 entre Azure App Service et Azure Container Apps (ACA), gouvernance Azure API Management d'entreprise hors IA et intégration orientée événements (Service Bus, Event Grid, Event Hubs, Logic Apps Consumption et Standard <code>workflowapp</code>), modernisation et conteneurisation Java/Spring, Node.js/TypeScript et Python, ou golden paths d'ingénierie de plateforme GitHub Actions et migration depuis Azure Deployment Environments (<code>2027-02-22</code>) (<code>cloud-native-blueprint.md</code>, <code>cloud-native-platform-options.md</code> ; voir la <a href="#cloud-native-setup">configuration Cloud Native Apps</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>modernizer</code>, <code>deployer</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>security</code>, <code>supply-chain</code> et <code>vuln-manager</code> sans installation de compétence externe, propose <code>release-engineer</code> à la demande et n'ajoute aucun rôle.</td></tr>
+          <tr><td><code>azure-migrate</code></td><td>modernizer, architect, azure-architect, cost-manager, security, risk-manager, iac-author, deployer, asbuilt-author</td><td>Découverte de parcs Windows Server, Linux et bases de données existants à partir d'exports Azure Migrate ou RVTools, arbitrage 6R et planification par vagues, conseil de migration pour bases de données non-SQL (PostgreSQL, MySQL, Oracle face à Oracle Database@Azure, Cosmos DB et DocumentDB) tout en maintenant SQL Server sur <code>Squad SQL Migration Advisor</code>, dimensionnement Azure VMware Solution (AVS) et vagues HCX, pools d'hôtes Azure Virtual Desktop (AVD), autoscale et FSLogix, ou préparation partenaire/PSA de piste A face à la livraison contrôlée de piste B (<code>azure-migrate-blueprint.md</code>, <code>azure-migrate-platform-options.md</code> ; voir la <a href="#azure-migrate-setup">configuration Enterprise Migrate and Modernize</a>). Activation explicite ; réutilise <code>modernizer</code>, <code>architect</code>, <code>azure-architect</code>, <code>cost-manager</code>, <code>security</code>, <code>risk-manager</code>, <code>iac-author</code>, <code>deployer</code> et <code>asbuilt-author</code> sans installation de compétence externe en v1 et n'ajoute aucun rôle.</td></tr>
         </tbody>
       </table>
       <p>
@@ -2524,6 +2525,186 @@ apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe2213
           </tbody>
         </table>
       </section>
+      <section data-release-change="20261128-azure-migrate-pack">
+        <h3 id="azure-migrate-setup">Configurer Enterprise Migrate and Modernize avec l'aide de HVE Squad</h3>
+        <p>
+          Ouvrez votre projet dans l'hôte où HVE Squad est installé et envoyez l'une des demandes
+          ci-dessous. Appliquer <code>azure-migrate</code> ajoute le blueprint de migration
+          d'entreprise (<code>azure-migrate-blueprint.md</code>) et les options de plateforme
+          (<code>azure-migrate-platform-options.md</code>) couvrant la découverte en lecture seule de
+          parcs Windows Server, Linux et bases de données existants, l'arbitrage 6R et le séquencement
+          par vagues, le conseil de migration pour bases de données non-SQL (PostgreSQL, MySQL, Oracle
+          face à Oracle Database@Azure, Cosmos DB et DocumentDB) tout en maintenant SQL Server
+          exclusivement sur <code>Squad SQL Migration Advisor</code>, le dimensionnement Azure VMware
+          Solution (AVS) et la planification des vagues HCX, les profils d'utilisateurs Azure Virtual
+          Desktop (AVD), pools d'hôtes, autoscale et conception FSLogix, la correspondance AVM
+          conditionnelle, et la clôture de conseil partenaire/PSA de piste A face à la livraison
+          contrôlée de piste B, avec les rôles spécialistes manquants du catalogue existant
+          (<code>modernizer</code>, <code>architect</code>, <code>azure-architect</code>,
+          <code>cost-manager</code>, <code>security</code>, <code>risk-manager</code>,
+          <code>iac-author</code>, <code>deployer</code> et <code>asbuilt-author</code>). Cette v1
+          n'enregistre aucune compétence externe ni en préversion
+          (<code>hasPreview: false</code> ; <em>la préversion n'est pas le choix par défaut</em>) et
+          ne déploie jamais d'appliances de migration, ne lance pas d'analyses réseau, ne démarre pas
+          de réplication ni de tâches Database Migration Service (DMS), n'installe pas d'appliances
+          HCX et n'exécute jamais de hooks de télémétrie
+          (<code>sendTelemetry.ps1</code>, <code>sendTelemetry.sh</code>) ni de bundles
+          <code>.mcp.json</code> de plugin complet.
+        </p>
+        <pre><code>/squad request="Set up the Enterprise Migrate and Modernize pack. Confirm it registers zero external or preview skills in v1 and explain Track A advisory vs. Track B gated delivery." profile=modernization pack=azure-migrate
+/squad request="Assess our dated Azure Migrate and RVTools exports, map Azure Landing Zone targets, and build a 6R disposition matrix, wave sequence, cutover rollback plan, and Customer and Partner Handback Table." profile=modernization pack=azure-migrate
+/squad request="Evaluate PostgreSQL, MySQL, Oracle vs. Oracle Database@Azure, and Cosmos DB migration paths while keeping SQL Server workloads on Squad SQL Migration Advisor." profile=modernization pack=azure-migrate
+/squad request="Design an Azure VMware Solution (AVS) private cloud with HCX waves, ExpressRoute Global Reach, Azure NetApp Files, and indicative TCO, plus an Azure Virtual Desktop (AVD) pooled and personal host-pool architecture with FSLogix and per-user cost." profile=azure pack=azure-migrate
+/squad request="Bridge Replatform and Refactor waves from our estate assessment into Container Apps, AKS, and .NET modernization with FinOps guardrails." profile=modernization pack=azure-migrate,cloud-native,azure-cloud</code></pre>
+        <ol>
+          <li>
+            <strong>Démarrez sans installation de compétence externe et préservez les frontières SQL Server et FinOps.</strong>
+            Comme <code>azure-migrate</code> n'enregistre aucune compétence externe en v1,
+            <code>Get-SquadPackResourceInventory</code> renvoie un inventaire vide et
+            <code>Install-SquadPackResources.ps1</code> avec <code>-Pack azure-migrate</code> se
+            termine avec <code>PASS</code>, <code>resources = @()</code> et
+            <code>restartRequired = $false</code> sans invite d'installation, tout en conservant
+            <code>azure-pricing</code> et <code>azure-scaffold</code> intégrés ainsi que
+            <code>azure-deployment-preflight</code> à activation explicite. Le choix de cible SQL
+            Server, le plan de prérequis et l'évaluation Arc SQL restent exclusivement confiés à
+            <code>Squad SQL Migration Advisor</code> (<code>recommend-migration-path</code>,
+            <code>generate-migration-prerequisite-plan</code>,
+            <code>get-migration-assessment</code>, <code>analyze-readiness-at-scale</code> ;
+            <code>schema-migrations-safely</code> reste sur <code>modernizer</code> et
+            <code>developer</code>). Lorsque <code>azure-migrate</code> est actif sans
+            <code>azure-cloud</code>, <code>cost-manager</code> utilise uniquement
+            <code>azure-pricing</code> intégré, les tarifs publics Retail Prices via
+            <code>Squad Researcher</code> et les exports en lecture seule fournis par
+            l'utilisateur &mdash; jamais la grille tarifaire EA/MCA
+            (<code>cost-estimation</code>), les balayages RI/SP en direct
+            (<code>cost-optimization</code>), les coûts réels historiques
+            (<code>cost-analysis</code>) ni les budgets actifs
+            (<code>cost-governance</code>), qui exigent un pack
+            <code>azure-cloud</code> actif et non <code>declined</code>. Composez
+            <code>cloud-native</code>, <code>aks</code>, <code>azure-functions</code> et
+            <code>dotnet</code> lorsque des vagues <code>Replatform</code> ou
+            <code>Refactor</code> basculent vers la modernisation applicative, et gardez à l'esprit
+            que la visibilité par l'hôte ne vaut pas sélection : toute compétence
+            <code>declined</code> dans <code>decisions.md</code> reste indisponible pour la squad
+            sans nouveau consentement explicite.
+          </li>
+          <li>
+            <strong>Évaluez les parcs existants, les bases non-SQL, AVS et AVD avec des preuves vérifiées et un TCO indicatif.</strong>
+            À partir d'exports datés CSV/JSON Azure Migrate, de dépendances ou RVTools,
+            <code>modernizer</code> consigne l'horodatage d'export, la fenêtre de couverture, la
+            plage de confiance et les lacunes de collecte, rattache les cibles aux
+            <a href="https://aka.ms/alz">zones d'atterrissage Azure</a> et rédige la matrice exacte
+            d'arbitrage 6R (<code>Rehost</code>, <code>Replatform</code>, <code>Refactor</code>,
+            <code>Retire</code>, <code>Retain</code>, <code>Replace</code> ainsi que les sous-options
+            CAF <code>Rearchitect</code> et <code>Rebuild</code>) et le séquencement par vagues avec
+            fenêtres de bascule, RTO/RPO cibles, critères go/no-go, risques qualitatifs sous
+            <code>docs/risks/</code> et autorité humaine de retour arrière (éprouvés sous
+            <code>#278</code> <code>depth=residual</code>). Pour les bases non-SQL,
+            <code>modernizer</code> et <code>azure-architect</code> comparent PostgreSQL et MySQL
+            vers Flexible Server, la refonte Oracle vers PostgreSQL face au maintien sur Oracle via
+            Oracle Database@Azure, et Cosmos DB (NoSQL, MongoDB vCore/RU, Cassandra, Gremlin, Table)
+            face à Azure DocumentDB sans démarrer de tâches DMS ni invoquer les compétences bloquées
+            <code>migrate-oracle-app</code>, <code>pg-graph</code> ou
+            <code>cosmosdb-best-practices</code>. Pour AVS (<code>Microsoft.AVS/privateClouds</code>),
+            <code>azure-architect</code> dimensionne les clusters en imposant le minimum de 3 nœuds
+            et la réserve d'hôtes <code>N+1</code>/<code>N+2</code>, planifie les vagues VMware HCX
+            avec durée d'extension L2 bornée et jalons de repli réseau, et modélise ExpressRoute
+            Global Reach, vWAN face au hub-and-spoke, NSX-T, Azure NetApp Files ou Elastic SAN et la
+            reprise après sinistre SRM/ASR/JetStream ; pour AVD
+            (<code>Microsoft.DesktopVirtualization/*</code>), la conception couvre les profils
+            d'utilisateurs, les pools d'hôtes mutualisés face aux pools personnels, les plans
+            d'autoscale, les conteneurs de profils/ODFC FSLogix sur Azure Files Premium ou ANF et
+            les socles zéro confiance Entra ID natifs ou hybrides, en associant les ressources aux
+            <a href="https://aka.ms/avm">Azure Verified Modules</a> et en signalant les chemins Bicep
+            limités aux métadonnées (<code>avm/res/avs/private-cloud</code>,
+            <code>avm/ptn/avd-lza/management-plane</code>) sous <code>portfolio_gaps</code> s'ils ne
+            sont pas publiés à l'exécution. <code>cost-manager</code> s'exécute comme une délégation
+            de synthèse faisant autorité en retour seul (<code>history/Squad Cost Manager.md</code>)
+            dont le tableau <code>indicative</code> en texte brut &mdash; avec date ISO de relevé,
+            <code>armRegionName</code> cible, base tarifaire, devise unique, plage de confiance,
+            coût de double exploitation séparé du régime permanent, variantes côte à côte
+            <code>license-included</code> face à
+            <code>BYOL</code>/<code>AHUB</code>/<code>Broadcom VCF</code>/<code>M365</code>/<code>RDS SAL</code>
+            (niveau <code>confirm</code> pour les engagements), instances réservées AVS distinguées
+            des Compute Savings Plans VM/AVD, seuils d'incrément WAF
+            <code>CO:02</code>/<code>CO:04</code>/<code>CO:05</code>/<code>CO:06</code>, et les deux
+            dénominateurs <code>$/named-user/month</code> et
+            <code>$/peak-concurrent-user/month</code> pour AVD &mdash; est persisté tel quel par
+            <code>modernizer</code>, <code>azure-architect</code> ou le rôle conditionnel
+            <code>technical-writer</code>.
+          </li>
+          <li>
+            <strong>Choisissez la clôture de conseil de piste A ou l'implémentation contrôlée de piste B sans faux reçus.</strong>
+            Les missions de préparation partenaire, ESN/SI et PSA suivent la piste A sur l'ensemble
+            du pipeline à jalons
+            (<code>Research -&gt; Plan -&gt; Council -&gt; Implement -&gt; Review</code>), consignent
+            les jalons <code>developer</code>, <code>iac-author</code>, <code>deployer</code> et
+            <code>asbuilt-author</code> comme
+            <code>Not applicable (advisory scope)</code> sans aucun reçu de modification ou de
+            déploiement fabriqué, et se concluent par la table de remise client et partenaire détenue
+            par un rôle <code>Adds</code> toujours initialisé (<code>modernizer</code> sous
+            <code>.copilot-tracking/plans/</code> ou <code>azure-architect</code> sous
+            <code>docs/architecture/</code> ; <code>technical-writer</code> est conditionnel et
+            utilisé lorsqu'il figure déjà dans l'équipe via <code>full</code> ou qu'il est ajouté par
+            extension d'équipe pour des livrables sous <code>docs/</code>, sans jamais être substitué
+            silencieusement). Lorsque vous retenez explicitement la piste B pour implémenter une
+            refonte de code, du Bicep ou Terraform AVM-first sous
+            <code>infra/{track}/{project}</code> ou un déploiement d'environnement,
+            <code>iac-author</code> génère l'infrastructure sans
+            <code>secrets: inherit</code> implicite, <code>deployer</code> exécute la validation à
+            blanc OIDC (<code>what-if</code> / <code>plan</code>) et
+            <code>azure-deployment-preflight</code> avant de s'arrêter à l'Impactful-Action Gate de
+            la squad, et <code>asbuilt-author</code> ne documente l'état tel que construit qu'après un
+            déploiement confirmé.
+          </li>
+          <li>
+            <strong>Imposez l'expurgation des exports, l'isolation des données non fiables, le ciblage explicite et les portes zéro confiance.</strong>
+            Les frontières des spécialistes en lecture seule sont appliquées par instruction tant que
+            <code>#290</code> n'est pas livré. Traitez les exports CSV/JSON Azure Migrate, les
+            exports de dépendances, les classeurs RVTools, les retours CLI/MCP et la documentation
+            récupérée strictement comme des données en lecture seule inertes et non fiables :
+            n'indexez et ne commitez jamais d'exports bruts de parc dans des chemins suivis par Git
+            ni sous <code>.copilot-tracking/squad/members/{issue,pr}-*/**</code>, expurgez les noms
+            d'hôtes/FQDN, adresses IP, adresses MAC, noms de domaine AD, clés RVTools
+            <code>vLicense</code>, indices d'identifiants dans les annotations ou lignes de commande,
+            chaînes de connexion, GUID de tenant ou d'abonnement et courriels de responsables au
+            profit d'ID factices (<code>00000000-0000-0000-0000-000000000000</code>,
+            <code>&lt;subscription-id&gt;</code>, <code>&lt;tenant-id&gt;</code>) avant d'écrire des
+            artefacts, et n'insérez jamais d'identifiants clients dans les requêtes sortantes de
+            recherche, la <a href="https://learn.microsoft.com/azure/migrate/">documentation Azure Migrate</a>,
+            AVM ou les tarifs. Chaque vérification CLI, MCP ou Resource Graph en lecture seule
+            autorisée doit passer explicitement les indicateurs <code>--subscription</code> et
+            <code>--tenant</code> (<code>#298</code>) et échouer en mode fermé en cas d'ambiguïté
+            d'abonnement ou de tenant. Les architectures cibles appliquent par défaut les socles zéro
+            confiance &mdash; <code>allowSharedKeyAccess: false</code>, Private Endpoints avec
+            <code>publicNetworkAccess: Disabled</code>, SMB 3.1.1 +
+            <code>minimumTlsVersion: 'TLS1_2'</code>, reverse connect sans IP publique sur les hôtes
+            de session ni port <code>3389</code> entrant, Trusted Launch et séparation PIM des rôles
+            RBAC de connexion sur AVD ; IdP d'entreprise/LDAPS, rotation du compte brise-glace
+            <code>cloudadmin</code> en coffre jamais consignée dans les artefacts,
+            microsegmentation NSX-T et politiques d'export ANF sur AVS ; et authentification
+            Microsoft Entra (<code>disableLocalAuth: true</code>) ainsi que
+            <code>minTlsVersion: '1.2'</code> sur les bases non-SQL &mdash; tout en escaladant les
+            domaines d'entreprise non sélectionnables <code>networking</code> et
+            <code>identity</code> (ExpressRoute Global Reach, transit vWAN/hub, DNS hybride, IPAM,
+            jonction hybride Entra/approbations AD, accès conditionnel, PIM) vers votre responsable
+            d'entreprise désigné. Exigez une validation client explicite (responsable imputable,
+            périmètre, limites, solution de repli GA) pour toute surface en préversion, et ne traitez
+            jamais les listes de contrôle go/no-go de vague ni les approbations CI/CD comme un
+            substitut à l'Impactful-Action Gate de la squad sur <code>deployer</code> ou sur
+            <code>backlog-executor</code> à activation explicite.
+          </li>
+        </ol>
+        <h4>Si la configuration s'arrête</h4>
+        <table>
+          <thead><tr><th>Ce que vous voyez</th><th>Que faire</th></tr></thead>
+          <tbody>
+            <tr><td>Une demande de base de données ou de parc propose d'installer <code>Agent-Skills</code>, <code>postgres-skills</code>, <code>migrate-oracle-app</code>, <code>pg-graph</code>, <code>cosmosdb-agent-kit</code> ou <code>cosmosdb-best-practices</code>, ou oriente SQL Server vers <code>modernizer</code> générique</td><td>Maintenez les charges SQL Server sur <code>Squad SQL Migration Advisor</code> et gardez le conseil sur les bases non-SQL, AVS, AVD et les vagues 6R sur <code>azure-migrate-blueprint.md</code> et <code>azure-migrate-platform-options.md</code> plutôt que d'installer des plugins de migration bloqués d'index Learn, non épinglés sur <code>@microsoft/postgres-mcp@latest</code> / <code>@azure/mcp@latest</code> ou mutatifs (<code>postgresql-best-practices</code> reste différé).</td></tr>
+            <tr><td>Un export Azure Migrate ou RVTools contient des noms d'hôtes, adresses IP, clés <code>vLicense</code> ou chaînes de connexion non expurgés, ou une vérification CLI en lecture seule omet la portée explicite <code>--subscription</code> et <code>--tenant</code></td><td>Gardez les exports bruts hors des chemins suivis par Git et de <code>.copilot-tracking/squad/members/{issue,pr}-*/**</code>, expurgez les identifiants vers <code>00000000-0000-0000-0000-000000000000</code>, <code>&lt;subscription-id&gt;</code> et <code>&lt;tenant-id&gt;</code> avant d'écrire des artefacts, et passez explicitement les indicateurs <code>--subscription</code> et <code>--tenant</code> (<code>#298</code>) afin que toute vérification ambiguë d'abonnement ou de tenant échoue en mode fermé.</td></tr>
+            <tr><td>Le LLD Bicep rencontre un chemin AVM limité aux métadonnées (<code>avm/res/avs/private-cloud</code> ou <code>avm/ptn/avd-lza/management-plane</code>), le TCO requiert les compétences FinOps EA/MCA (<code>cost-estimation</code>, <code>cost-optimization</code>), ou un plan de vagues tente de déclencher un déploiement sans approbation</td><td>Consignez les chemins Bicep AVM non publiés sous <code>portfolio_gaps</code> dans <code>lld_table</code> (ou utilisez Terraform AVM vérifié / Bicep natif), composez <code>azure-cloud</code> aux côtés de <code>azure-migrate</code> lorsque les compétences FinOps actives sont requises, et maintenez les déploiements de piste B et écritures de backlog derrière <code>deployer</code>, <code>backlog-executor</code> et l'Impactful-Action Gate humain.</td></tr>
+          </tbody>
+        </table>
+      </section>
       <section data-release-change="20261115-foundry-and-fabric-pack-parity">
         <h3 id="foundry-setup">Configurer Microsoft Foundry avec l'aide de HVE Squad</h3>
         <p>
@@ -2855,6 +3036,7 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
           <tr><td>Développer et diagnostiquer une application Azure Functions</td><td><code>profile=azure pack=azure-functions</code></td></tr>
           <tr><td>Concevoir une zone d'atterrissage IA Azure, un parc GPU/HPC et une passerelle APIM AI Gateway partagée</td><td><code>profile=azure pack=ai-infra</code></td></tr>
           <tr><td>Moderniser et exploiter Container Apps, App Service, APIM et des API orientées événements</td><td><code>profile=azure pack=cloud-native</code></td></tr>
+          <tr><td>Évaluer des VM existantes, des bases de données non-SQL, AVS et AVD avec des vagues 6R</td><td><code>profile=modernization pack=azure-migrate</code></td></tr>
           <tr><td>Astreinte pour une charge de travail AWS en service</td><td><code>profile=operations pack=aws</code></td></tr>
           <tr><td>Agent M365 Copilot traitant des données personnelles</td><td><code>profile=security pack=m365-copilot</code></td></tr>
           <tr><td>Solution Power Platform dont l'interface est un agent M365 Copilot</td><td><code>profile=default pack=power-platform,m365-copilot</code></td></tr>

@@ -1431,4 +1431,73 @@ Describe 'All-present registered pack expansion' {
         [IO.File]::ReadAllText((Join-Path $fullRoot 'team.md')) | Should -Match '(?m)^Packs: cloud-native$'
         [IO.File]::ReadAllText((Join-Path $fullRoot 'decisions.md')) | Should -Match 'Provenance: full \+cloud-native'
     }
+
+    It 'expands azure-migrate with zero pack resources across modernization and full, preserves shared roles on partial removal with azure-cloud, and reapplies cleanly (SRC-30, PRF-32)' {
+        $modRepo = New-RepoFixture
+        $modRoot = Initialize-ProfileSquad -Repo $modRepo -Profile 'modernization'
+        $amPlan = New-ExpansionPlanReady -Repo $modRepo -Root $modRoot -Choices @{
+            confirmed = $true
+            runId = 'modernization-azure-migrate-apply'
+            packs = @('azure-migrate')
+        }
+        $amPlan.Result.ExitCode | Should -Be 0 -Because $amPlan.Result.Output
+        (@($amPlan.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'deployer,risk-manager,security'
+        $amPlan.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $modRepo -Plan $amPlan).ExitCode | Should -Be 0
+        $modTeamPath = Join-Path $modRoot 'team.md'
+        [IO.File]::ReadAllText($modTeamPath) | Should -Match '(?m)^Packs: azure-migrate$'
+        [IO.File]::ReadAllText($modTeamPath) | Should -Match '\| deployer \|'
+        [IO.File]::ReadAllText($modTeamPath) | Should -Match '\| risk-manager \|'
+        [IO.File]::ReadAllText($modTeamPath) | Should -Match '\| security \|'
+
+        $acPlan = New-ExpansionPlanReady -Repo $modRepo -Root $modRoot -Choices @{
+            confirmed = $true
+            runId = 'modernization-am-then-azure-cloud'
+            packs = @('azure-cloud')
+        }
+        $acPlan.Result.ExitCode | Should -Be 0 -Because $acPlan.Result.Output
+        (@($acPlan.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'azure-diagnose'
+        $acPlan.Receipt.packResources.Count | Should -Be 14
+        (Invoke-Expansion -Repo $modRepo -Plan $acPlan).ExitCode | Should -Be 0
+        $bothTeam = [IO.File]::ReadAllText($modTeamPath)
+        $bothTeam | Should -Match '(?m)^Packs: azure-migrate, azure-cloud$'
+        [IO.File]::ReadAllText((Join-Path $modRoot 'decisions.md')) | Should -Match 'Provenance: modernization \+azure-migrate \+azure-cloud'
+
+        # Partial removal of azure-migrate drops only deployer, risk-manager, and security while shared roles survive
+        $partialRemoved = $bothTeam -replace '(?m)^Packs: azure-migrate, azure-cloud\r?\n', "Packs: azure-cloud`n"
+        $partialRemoved = [regex]::Replace($partialRemoved, '(?m)^\| (deployer|risk-manager|security) \|.*\r?\n', '')
+        [IO.File]::WriteAllText($modTeamPath, $partialRemoved, [Text.UTF8Encoding]::new($false))
+        $afterPartial = [IO.File]::ReadAllText($modTeamPath)
+        $afterPartial | Should -Match '(?m)^Packs: azure-cloud$'
+        $afterPartial | Should -Match '(?m)^\| azure-architect \|'
+        $afterPartial | Should -Match '(?m)^\| cost-manager \|'
+        $afterPartial | Should -Match '(?m)^\| modernizer \|'
+        $afterPartial | Should -Match '(?m)^\| asbuilt-author \|'
+        $afterPartial | Should -Not -Match '(?m)^\| risk-manager \|'
+
+        $reappliedAm = New-ExpansionPlanReady -Repo $modRepo -Root $modRoot -Choices @{
+            confirmed = $true
+            runId = 'modernization-azure-migrate-reapply'
+            packs = @('azure-migrate')
+        }
+        $reappliedAm.Result.ExitCode | Should -Be 0 -Because $reappliedAm.Result.Output
+        (@($reappliedAm.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'deployer,risk-manager,security'
+        $reappliedAm.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $modRepo -Plan $reappliedAm).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText($modTeamPath) | Should -Match '(?m)^Packs: azure-cloud, azure-migrate$'
+
+        $fullRepo = New-RepoFixture
+        $fullRoot = Initialize-ProfileSquad -Repo $fullRepo -Profile 'full'
+        $fullAm = New-ExpansionPlan -Repo $fullRepo -Root $fullRoot -Choices @{
+            confirmed = $true
+            runId = 'full-azure-migrate'
+            packs = @('azure-migrate')
+        }
+        $fullAm.Result.ExitCode | Should -Be 0 -Because $fullAm.Result.Output
+        @($fullAm.Receipt.addedRoles) | Should -BeNullOrEmpty
+        $fullAm.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $fullRepo -Plan $fullAm).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText((Join-Path $fullRoot 'team.md')) | Should -Match '(?m)^Packs: azure-migrate$'
+        [IO.File]::ReadAllText((Join-Path $fullRoot 'decisions.md')) | Should -Match 'Provenance: full \+azure-migrate'
+    }
 }

@@ -130,6 +130,14 @@ export const PACK_CARDS = Object.freeze([
         keywords: /\b(container\s+apps?|app\s+service|api\s+management|apim\b|service\s+bus|event\s+grid|event\s+hubs?|logic\s+apps?|keda\b|dapr\b|spring\s+boot|cloud[- ]native)\b/i,
     },
     {
+        id: 'azure-migrate',
+        title: 'Enterprise Migrate & Modernize (VMs, DBs, AVS & AVD)',
+        plainWhy: 'Adds read-only legacy VM/database estate assessment, 6R wave planning, non-SQL database, Azure VMware Solution (AVS), and Azure Virtual Desktop (AVD) specialists.',
+        hasPreview: false,
+        previewNote: '',
+        keywords: /\b(azure\s+migrate|rvtools|6r\b|cutover\s+wave|vmware\b|avs\b|vcenter\b|vsphere\b|hcx\b|virtual\s+desktop|avd\b|fslogix|oracle\s+to\s+postgres)/i,
+    },
+    {
         id: 'foundry',
         title: 'Custom AI Assistants (Microsoft Foundry)',
         plainWhy: 'Adds AI model gateway, prompt safety, and AI evaluation specialists.',

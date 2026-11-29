@@ -325,7 +325,7 @@ Describe 'Confirmed federation Init planning' {
         Get-TreeHash -Root $root | Should -BeExactly $before
 
         foreach ($agent in @(
-                'Squad Modernization Planner', 'SSSC Planner', 'Squad Vulnerability Manager')) {
+                'Squad Modernization Planner', 'SSSC Planner', 'Squad Vulnerability Manager', 'Squad Risk Manager')) {
             $file = ($agent.ToLowerInvariant() -replace '[^a-z0-9]+', '-') + '.agent.md'
             [IO.File]::WriteAllText(
                 (Join-Path -Path $repo -ChildPath ".github/agents/$file"),
@@ -348,6 +348,22 @@ Describe 'Confirmed federation Init planning' {
         $cnPayload = Get-Content -LiteralPath $cnPayloadPath -Raw | ConvertFrom-Json -AsHashtable
         @($cnPayload.members[0].initPayload.packs) | Should -Be @('cloud-native')
         $cnPayload.members[0].initPayload.ContainsKey('packResources') | Should -BeFalse
+        Get-TreeHash -Root $root | Should -BeExactly $before
+
+        $amChoices = Get-ExpansionChoice -Name 'estate-migration' -Pattern 'azure migrate, 6r waves, avs, avd'
+        $amMember = $amChoices.subSquads[0]
+        $amMember.profile = 'modernization'
+        $amMember.packs = @('azure-migrate')
+        $amChoicesPath = Join-Path -Path $repo -ChildPath 'azure-migrate-expansion.json'
+        $amPayloadPath = Join-Path -Path $repo -ChildPath 'azure-migrate-expansion-payload.json'
+        Write-Json -Path $amChoicesPath -Value $amChoices
+        $amPrepared = Invoke-Local -Script $script:Plan -Repo $repo -Arguments @(
+            '-RepoRoot', $repo, '-ChoicesPath', $amChoicesPath, '-PayloadPath', $amPayloadPath
+        )
+        $amPrepared.ExitCode | Should -Be 0 -Because $amPrepared.Output
+        $amPayload = Get-Content -LiteralPath $amPayloadPath -Raw | ConvertFrom-Json -AsHashtable
+        @($amPayload.members[0].initPayload.packs) | Should -Be @('azure-migrate')
+        $amPayload.members[0].initPayload.ContainsKey('packResources') | Should -BeFalse
         Get-TreeHash -Root $root | Should -BeExactly $before
     }
 
