@@ -594,21 +594,24 @@ function Get-BindingPendingConnectionRefsLocal {
     $manifestPath = ([string]$Binding.ManifestPath).Trim()
     $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
     $candidates = [System.Collections.Generic.List[string]]::new()
-    if ($manifestPath -and $manifestPath -match '\.json$') {
+    $rootFull = if ($projectRoot) { [IO.Path]::GetFullPath($projectRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) } else { '' }
+    if ($rootFull -and $manifestPath -and $manifestPath -match '\.json$') {
         $sidecarRel = [regex]::Replace($manifestPath, '\.json$', '.ownership.json')
-        if ([System.IO.Path]::IsPathRooted($sidecarRel)) {
-            $candidates.Add($sidecarRel)
+        $sidecarFull = if ([IO.Path]::IsPathRooted($sidecarRel)) {
+            [IO.Path]::GetFullPath($sidecarRel)
         }
         else {
-            if ($projectRoot) { $candidates.Add((Join-Path $projectRoot $sidecarRel)) }
-            $candidates.Add($sidecarRel)
+            [IO.Path]::GetFullPath($sidecarRel, $rootFull)
+        }
+        $rootPrefix = $rootFull + [IO.Path]::DirectorySeparatorChar
+        if ($sidecarFull.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $candidates.Add($sidecarFull)
         }
     }
-    if ($projectRoot) {
-        $candidates.Add((Join-Path $projectRoot "connectors/$connectorId.ownership.json"))
-        $candidates.Add((Join-Path $projectRoot ".copilot-tracking/squad/connectors/$connectorId.ownership.json"))
+    if ($rootFull) {
+        $candidates.Add([IO.Path]::GetFullPath("connectors/$connectorId.ownership.json", $rootFull))
+        $candidates.Add([IO.Path]::GetFullPath(".copilot-tracking/squad/connectors/$connectorId.ownership.json", $rootFull))
     }
-    $candidates.Add("connectors/$connectorId.ownership.json")
     foreach ($candidate in $candidates) {
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
         try {

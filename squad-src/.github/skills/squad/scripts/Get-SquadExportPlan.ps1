@@ -94,6 +94,8 @@ function Add-PortableFile {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot
+    $MemberNames = @($MemberNames | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $ConnectorIds = @($ConnectorIds | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if ((Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md') -PathType Leaf) -and $Scope -eq 'squad') {
         throw 'A federation requires scope members, federation, or connector.'
     }
@@ -103,7 +105,12 @@ try {
     if ($Scope -eq 'members' -and @($MemberNames).Count -eq 0) { throw 'Members export requires MemberNames.' }
     if ($ConnectorPolicy -eq 'selected' -and @($ConnectorIds).Count -eq 0) { throw 'Selected connector policy requires ConnectorIds.' }
     if ($ConnectorPolicy -ne 'selected' -and @($ConnectorIds).Count) { throw 'ConnectorIds require ConnectorPolicy selected.' }
-    if ($StatePolicy -eq 'audit-history') { throw 'Audit-history export is review-only and is not enabled by the configuration bundle command.' }
+    if ($StatePolicy -in @('examples', 'migrations', 'audit-history')) {
+        throw "StatePolicy '$StatePolicy' is not supported by the portable bundle export command."
+    }
+    if ($DependencyPolicy -eq 'vendor-eligible') {
+        throw "DependencyPolicy '$DependencyPolicy' is not supported by the portable bundle export command."
+    }
 
     $roots = [Collections.Generic.List[object]]::new()
     $selectedNames = [Collections.Generic.List[string]]::new()

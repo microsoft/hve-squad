@@ -144,6 +144,24 @@ Describe 'Portable Squad bundle contract' {
         $duplicateResult = Invoke-PortableCli -Name 'Test-SquadPortableBundle.ps1' -Arguments @('-BundlePath', $duplicate)
         $duplicateResult.ExitCode | Should -Be 1
         $duplicateResult.Output | Should -Match 'duplicate-json-property'
+
+        $fifo = Join-Path $script:TempRoot 'fifo.zip'
+        $stream = [IO.FileStream]::new($fifo, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false)
+            try {
+                $entry = $archive.CreateEntry('docs/fifo.txt')
+                $entry.ExternalAttributes = 0x10000000
+                $writer = $entry.Open()
+                try { $bytes = [Text.Encoding]::UTF8.GetBytes('fifo'); $writer.Write($bytes, 0, $bytes.Length) }
+                finally { $writer.Dispose() }
+            }
+            finally { $archive.Dispose() }
+        }
+        finally { $stream.Dispose() }
+        $fifoResult = Invoke-PortableCli -Name 'Test-SquadPortableBundle.ps1' -Arguments @('-BundlePath', $fifo)
+        $fifoResult.ExitCode | Should -Be 1
+        $fifoResult.Output | Should -Match 'unsupported type'
     }
 
     It 'rejects stale hashes and probable secret material' {
@@ -179,6 +197,11 @@ Describe 'Portable Squad bundle contract' {
         $secretResult = Invoke-PortableCli -Name 'Test-SquadPortableBundle.ps1' -Arguments @('-BundlePath', $secret)
         $secretResult.ExitCode | Should -Be 1
         $secretResult.Output | Should -Match 'probable secret material'
+
+        Import-Module (Join-Path $script:Scripts 'SquadPortability.psm1') -Force
+        $lineTwoUnc = [Text.Encoding]::UTF8.GetBytes(("header`n" + '\\server\share\folder\file.txt'))
+        @(Test-SquadPortableSecretContent -Bytes $lineTwoUnc -Path 'docs/line-two.txt') |
+            Should -Contain 'docs/line-two.txt:unc-user-path'
     }
 
     It 'rejects unsupported versions and case-colliding or reserved names' {
@@ -282,6 +305,89 @@ Describe 'Portable Squad bundle contract' {
         $paths | Should -Not -Contain 'scripts/Run-unrelated-Connector.ps1'
     }
 
+    It 'normalizes comma-separated member and connector selections under pwsh File' {
+        $workspace = Join-Path $script:TempRoot 'multi-select-export'
+        $federationRoot = Join-Path $workspace '.copilot-tracking/squad'
+        [IO.Directory]::CreateDirectory($federationRoot) | Out-Null
+        foreach ($id in @('conn-a', 'conn-b', 'conn-c')) {
+            $connectorRoot = Join-Path $workspace 'connectors'
+            [IO.Directory]::CreateDirectory($connectorRoot) | Out-Null
+            @{
+                schemaVersion = '1.1'
+                connectorId = $id
+                endpointKind = 'agent'
+            } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $connectorRoot "$id.json") -Encoding utf8NoBOM
+        }
+        @(
+            '# Squad Federation', '',
+            '| Sub-squad | Profile | Kind | Location | Owner | Description |',
+            '| --- | --- | --- | --- | --- | --- |',
+            '| alpha | default | member | members/alpha | test | Alpha |',
+            '| beta | default | member | members/beta | test | Beta |',
+            '| gamma | default | member | members/gamma | test | Gamma |'
+        ) -join "`n" | Set-Content -LiteralPath (Join-Path $federationRoot 'federation.md') -Encoding utf8NoBOM
+        @(
+            '# Meta Routing', '',
+            '| Pattern / Domain | Sub-squad | Parallel-Eligible |',
+            '| --- | --- | --- |',
+            '| alpha | alpha | yes |',
+            '| beta | beta | yes |',
+            '| gamma | gamma | yes |'
+        ) -join "`n" | Set-Content -LiteralPath (Join-Path $federationRoot 'meta-routing.md') -Encoding utf8NoBOM
+        foreach ($name in @('alpha', 'beta', 'gamma')) {
+            $memberRoot = Join-Path $federationRoot "members/$name"
+            [IO.Directory]::CreateDirectory($memberRoot) | Out-Null
+            @(
+                '# Squad Roster', '', 'Model routing: ranked', '',
+                '| Role | Member Name | Agent Name (Primary) | Alternate Agents | Selection Cue | Invocation | Model Tier | Model | Deliverable Root |',
+                '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+                '| researcher |  | Squad Researcher |  | Research | task | default |  | .copilot-tracking/research/ |',
+                '', '## Connector Bindings', '',
+                '| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |',
+                '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+                '| conn-a | conn-a | connectors/conn-a.json | agent | replace | role | role:researcher | Acme A |  | researcher | original |',
+                '| conn-b | conn-b | connectors/conn-b.json | agent | replace | role | role:researcher | Acme B |  | researcher | original |',
+                '| conn-c | conn-c | connectors/conn-c.json | agent | replace | role | role:researcher | Acme C |  | researcher | original |'
+            ) -join "`n" | Set-Content -LiteralPath (Join-Path $memberRoot 'team.md') -Encoding utf8NoBOM
+            @(
+                '# Squad Routing', '',
+                '| Pattern / Keyword | Role(s) | Autonomy Tier | Parallel-Eligible |',
+                '| --- | --- | --- | --- |',
+                '| research | researcher | auto | yes |'
+            ) -join "`n" | Set-Content -LiteralPath (Join-Path $memberRoot 'routing.md') -Encoding utf8NoBOM
+        }
+
+        $plan = Invoke-PortableCli -Name 'Get-SquadExportPlan.ps1' -Arguments @(
+            '-RepoRoot', $workspace, '-SquadRoot', '.copilot-tracking/squad',
+            '-Scope', 'members', '-MemberNames', 'alpha,beta',
+            '-ConnectorPolicy', 'selected', '-ConnectorIds', 'conn-a,conn-b',
+            '-ExportedAtUtc', '2026-11-30T12:00:00Z'
+        )
+        $plan.ExitCode | Should -Be 0 -Because $plan.Output
+        $manifest = ($plan.Output | ConvertFrom-Json).manifest
+        @($manifest.selectedMembers) | Should -Be @('alpha', 'beta')
+        @($manifest.connectors.connectorId | Sort-Object) | Should -Be @('conn-a', 'conn-b')
+        @($manifest.connectors.connectorId) | Should -Not -Contain 'conn-c'
+        @($manifest.inventory.path) | Should -Not -Contain 'connectors/conn-c.json'
+    }
+
+    It 'fails closed on export policies that have no portable implementation' {
+        $source = Initialize-TestSquadRepository -Name 'unsupported-policy-source'
+        foreach ($policy in @(
+                @{ Name = 'StatePolicy'; Value = 'examples' },
+                @{ Name = 'StatePolicy'; Value = 'migrations' },
+                @{ Name = 'DependencyPolicy'; Value = 'vendor-eligible' }
+            )) {
+            $arguments = @(
+                '-RepoRoot', $source, '-SquadRoot', '.copilot-tracking/squad',
+                '-Scope', 'squad', "-$($policy.Name)", $policy.Value
+            )
+            $result = Invoke-PortableCli -Name 'Get-SquadExportPlan.ps1' -Arguments $arguments
+            $result.ExitCode | Should -Be 1
+            $result.Output | Should -Match 'is not supported'
+        }
+    }
+
     It 'imports a selected connector through the registration transaction' {
         $source = Initialize-TestSquadRepository -Name 'connector-import-source'
         $target = Initialize-TestSquadRepository -Name 'connector-import-target'
@@ -367,6 +473,76 @@ Describe 'Portable Squad import transaction' {
         )
         $repeatApply.ExitCode | Should -Be 0
         ($repeatApply.Output | ConvertFrom-Json).status | Should -Be 'no-op'
+
+        $unsupported = Join-Path $script:TempRoot 'round-trip-unsupported-migration.zip'
+        Copy-Item -LiteralPath $valid.Bundle -Destination $unsupported
+        $archive = [IO.Compression.ZipFile]::OpenRead($unsupported)
+        try {
+            $reader = $archive.GetEntry('squad-bundle.json').Open()
+            try {
+                $memory = [IO.MemoryStream]::new()
+                try {
+                    $reader.CopyTo($memory)
+                    $manifest = [Text.Encoding]::UTF8.GetString($memory.ToArray()) | ConvertFrom-Json -AsHashtable -Depth 100
+                }
+                finally { $memory.Dispose() }
+            }
+            finally { $reader.Dispose() }
+        }
+        finally { $archive.Dispose() }
+        $manifest.schemaVersions.squad = '9.9'
+        $unsupportedDescriptor = [ordered]@{
+            formatVersion = $manifest.formatVersion
+            product = $manifest.product
+            productVersion = $manifest.productVersion
+            schemaVersions = $manifest.schemaVersions
+            kind = $manifest.kind
+            selectedMembers = $manifest.selectedMembers
+            inventory = $manifest.inventory
+            roster = $manifest.roster
+            federation = $manifest.federation
+            connectors = $manifest.connectors
+            dependencies = $manifest.dependencies
+            pathMappings = $manifest.pathMappings
+            runtime = $manifest.runtime
+            compatibility = $manifest.compatibility
+            policies = $manifest.policies
+            provenance = $manifest.provenance
+        }
+        Import-Module (Join-Path $script:Scripts 'SquadPortability.psm1') -Force
+        $manifest.exportId = 'sha256:' + (Get-SquadPortableSha256 -Bytes (
+                ConvertTo-SquadPortableJsonByteArray -Value $unsupportedDescriptor
+            ))
+        Copy-ZipEntry -ArchivePath $unsupported -EntryPath 'squad-bundle.json' -Bytes (
+            [Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 100))
+        )
+        $receiptIdentity = [ordered]@{
+            exportId = $manifest.exportId
+            kind = $manifest.kind
+            topology = 'standalone'
+            targetRoot = '.copilot-tracking/squad'
+            memberName = ''
+        }
+        $newPlanIdentity = 'sha256:' + (Get-SquadPortableSha256 -Bytes (
+                ConvertTo-SquadPortableJsonByteArray -Value $receiptIdentity
+            ))
+        $oldToken = $valid.Receipt.exportId.Substring(7, 24)
+        $newToken = $manifest.exportId.Substring(7, 24)
+        $receipt = Get-Content -LiteralPath (Join-Path $target ".copilot-tracking/squad/imports/$oldToken.json") -Raw |
+            ConvertFrom-Json -AsHashtable -Depth 50
+        $receipt.planIdentity = $newPlanIdentity
+        $receipt.exportId = $manifest.exportId
+        $receipt.bundleSha256 = (Get-FileHash -LiteralPath $unsupported -Algorithm SHA256).Hash.ToLowerInvariant()
+        $receipt | ConvertTo-Json -Depth 50 |
+            Set-Content -LiteralPath (Join-Path $target ".copilot-tracking/squad/imports/$newToken.json") -Encoding utf8NoBOM
+        $unsupportedPlanPath = Join-Path $script:TempRoot 'round-trip-unsupported-migration-plan.json'
+        $unsupportedPreview = Invoke-PortableCli -Name 'Get-SquadImportPlan.ps1' -Arguments @(
+            '-RepoRoot', $target, '-BundlePath', $unsupported, '-PlanPath', $unsupportedPlanPath
+        )
+        $unsupportedPreview.ExitCode | Should -Be 0 -Because $unsupportedPreview.Output
+        $unsupportedReceipt = $unsupportedPreview.Output | ConvertFrom-Json
+        $unsupportedReceipt.status | Should -Be 'blocked'
+        @($unsupportedReceipt.conflicts | Where-Object kind -eq 'migration').Count | Should -Be 1
     }
 
     It 'inspects a bundle through Squad Doctor without squad state' {
@@ -448,6 +624,55 @@ Describe 'Portable Squad import transaction' {
             }
         )
         { Assert-SquadPortableManifest -Manifest $oversizeInv } | Should -Throw '*exceeds 512*'
+
+        $nested = Join-Path $script:TempRoot 'nested-agent-identity.zip'
+        Copy-Item -LiteralPath $valid.Bundle -Destination $nested
+        $nestedManifest = $baseJson | ConvertFrom-Json -AsHashtable -Depth 100
+        $agentOne = [Text.Encoding]::UTF8.GetBytes("---`nname: Duplicate Custom`n---`n")
+        $agentTwo = [Text.Encoding]::UTF8.GetBytes("---`nname: Duplicate Custom`n---`n")
+        foreach ($agent in @(
+                @{ path = '.github/agents/custom/one.agent.md'; bytes = $agentOne },
+                @{ path = '.github/agents/custom/two.agent.md'; bytes = $agentTwo }
+            )) {
+            Copy-ZipEntry -ArchivePath $nested -EntryPath $agent.path -Bytes $agent.bytes
+            $nestedManifest.inventory = @($nestedManifest.inventory) + @(
+                @{
+                    path = $agent.path
+                    bytes = $agent.bytes.LongLength
+                    sha256 = Get-SquadPortableSha256 -Bytes $agent.bytes
+                    classification = 'agent'
+                    destinationRole = 'squad-agent'
+                    inclusionReason = 'test'
+                }
+            )
+        }
+        $descriptor = [ordered]@{
+            formatVersion = $nestedManifest.formatVersion
+            product = $nestedManifest.product
+            productVersion = $nestedManifest.productVersion
+            schemaVersions = $nestedManifest.schemaVersions
+            kind = $nestedManifest.kind
+            selectedMembers = $nestedManifest.selectedMembers
+            inventory = $nestedManifest.inventory
+            roster = $nestedManifest.roster
+            federation = $nestedManifest.federation
+            connectors = $nestedManifest.connectors
+            dependencies = $nestedManifest.dependencies
+            pathMappings = $nestedManifest.pathMappings
+            runtime = $nestedManifest.runtime
+            compatibility = $nestedManifest.compatibility
+            policies = $nestedManifest.policies
+            provenance = $nestedManifest.provenance
+        }
+        $nestedManifest.exportId = 'sha256:' + (Get-SquadPortableSha256 -Bytes (
+                ConvertTo-SquadPortableJsonByteArray -Value $descriptor
+            ))
+        Copy-ZipEntry -ArchivePath $nested -EntryPath 'squad-bundle.json' -Bytes (
+            [Text.Encoding]::UTF8.GetBytes(($nestedManifest | ConvertTo-Json -Depth 100))
+        )
+        $nestedResult = Invoke-PortableCli -Name 'Test-SquadPortableBundle.ps1' -Arguments @('-BundlePath', $nested)
+        $nestedResult.ExitCode | Should -Be 1
+        $nestedResult.Output | Should -Match 'duplicate agent identity'
     }
 
     It 'removes excluded connector bindings and additive connector rows during export and blocks pending #298 refs at dispatch' {
@@ -488,6 +713,18 @@ Describe 'Portable Squad import transaction' {
         $resolution = Resolve-SquadConnectorExecution -TeamPath (Join-Path $source '.copilot-tracking/squad/team.md') -Role 'external-specialist'
         $resolution.Status | Should -Be 'error'
         $resolution.Reason | Should -Be 'pending-connection-binding-298'
+
+        Remove-Item -LiteralPath $ownershipPath -Force
+        $cwdDecoy = Join-Path $script:TempRoot 'cwd-decoy'
+        [IO.Directory]::CreateDirectory((Join-Path $cwdDecoy 'connectors')) | Out-Null
+        $ownershipObj | ConvertTo-Json -Depth 50 |
+            Set-Content -LiteralPath (Join-Path $cwdDecoy 'connectors/acme-add.ownership.json') -Encoding utf8NoBOM
+        Push-Location $cwdDecoy
+        try {
+            $cwdResolution = Resolve-SquadConnectorExecution -TeamPath (Join-Path $source '.copilot-tracking/squad/team.md') -Role 'external-specialist'
+        }
+        finally { Pop-Location }
+        $cwdResolution.Status | Should -Be 'ok'
     }
 
     It 'previews and applies allowlisted 1.0 connector schema migrations through Doctor and Import' {
@@ -500,8 +737,10 @@ Describe 'Portable Squad import transaction' {
         )
         $built.ExitCode | Should -Be 0
         $connManifestPath = Join-Path $source 'connectors/acme-v10.json'
-        $rawV10 = (Get-Content -LiteralPath $connManifestPath -Raw).Replace('"schemaVersion": "1.1"', '"schemaVersion": "1.0"')
-        Set-Content -LiteralPath $connManifestPath -Value $rawV10 -Encoding utf8NoBOM
+        $v10 = Get-Content -LiteralPath $connManifestPath -Raw | ConvertFrom-Json -AsHashtable -Depth 30
+        $v10['schemaVersion'] = '1.0'
+        $v10.Remove('endpointKind')
+        $v10 | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $connManifestPath -Encoding utf8NoBOM
 
         $previewDoc = Invoke-PortableCli -Name 'Invoke-SquadDoctor.ps1' -Arguments @(
             '-RepoRoot', $source, '-InventoryPath', 'inventory.json', '-PreviewMigration', '-Scope', 'project-planning'
@@ -524,7 +763,15 @@ Describe 'Portable Squad import transaction' {
         $repairDoc.ExitCode | Should -Be 0 -Because $repairDoc.Output
         $repairDocObj = $repairDoc.Output | ConvertFrom-Json
         @($repairDocObj.repairs | Where-Object status -eq 'repaired').Count | Should -Be 1
-        (Get-Content -LiteralPath $connManifestPath -Raw | ConvertFrom-Json).schemaVersion | Should -Be '1.1'
+        $repairedManifest = Get-Content -LiteralPath $connManifestPath -Raw | ConvertFrom-Json -AsHashtable -Depth 30
+        $repairedManifest.schemaVersion | Should -Be '1.1'
+        $repairedManifest.endpointKind | Should -Be 'agent'
+        $repairedManifest.Keys | Should -Not -Contain 'connectionBindingRefs'
+        $manifestValidation = Invoke-PortableCli -Name 'Test-SquadConnectorManifest.ps1' -Arguments @(
+            '-ManifestPath', $connManifestPath
+        )
+        $manifestValidation.ExitCode | Should -Be 0 -Because $manifestValidation.Output
+        ($manifestValidation.Output | ConvertFrom-Json).status | Should -Be 'ok'
         Remove-Item -LiteralPath "$connManifestPath.bak" -Force -ErrorAction SilentlyContinue
     }
 }

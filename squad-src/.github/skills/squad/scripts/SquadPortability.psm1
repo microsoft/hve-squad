@@ -227,7 +227,7 @@ function Test-SquadPortableSecretContent {
         'signed-url' = '(?i)[?&](?:sig|X-Amz-Signature|se|sp)=[A-Za-z0-9%._~+/=-]{8,}'
         'provider-token' = '(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AZURE_CLIENT_SECRET[=:]\s*\S+|(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*["'']?[A-Za-z0-9._~+/=-]{20,})'
         'windows-user-path' = '(?i)\b[A-Z]:\\Users\\[^\\\s]+\\'
-        'unc-user-path' = '(?i)^\\\\[^\\\s]+\\[^\\\s]+\\'
+        'unc-user-path' = '(?im)(?:^|[\s"''])\\\\[^\\\s"'']+\\[^\\\s"'']+\\'
         'unix-home-path' = '(?m)(?:^|[\s"''])(?:/Users/|/home/)[^/\s"'']+/'
     }
     foreach ($kind in $patterns.Keys) {
@@ -630,7 +630,7 @@ function Read-SquadPortableBundle {
             if ($pathIssue) { throw "Unsafe portable archive entry '$($entry.FullName)': $pathIssue" }
             if (-not $folded.Add($entry.FullName)) { throw "Portable archive contains duplicate/case-colliding entry: $($entry.FullName)" }
             $mode = ($entry.ExternalAttributes -shr 16) -band 0xF000
-            if ($mode -eq 0xA000 -or $mode -eq 0x4000) {
+            if ($mode -ne 0 -and $mode -ne 0x8000) {
                 throw "Portable archive contains a link or unsupported type: $($entry.FullName)"
             }
             if ($entry.Length -gt $script:PortableMaxFileBytes) { throw "Portable archive entry exceeds size limit: $($entry.FullName)" }
@@ -696,7 +696,7 @@ function Read-SquadPortableBundle {
             if (-not $front.Success) { throw "Bundled prompt/skill has no trusted frontmatter boundary: $path" }
             $nameMatch = [regex]::Match($front.Groups['body'].Value, '(?m)^name:\s*(?<name>[^\r\n#]+)')
             $declaredName = if ($nameMatch.Success) { $nameMatch.Groups['name'].Value.Trim().Trim('"', "'") } else { '' }
-            if ($path -match '(?i)^(?:\.github|\.agents)/agents/(?<slug>[^/]+)\.agent\.md$') {
+            if ($path -match '(?i)^(?:\.github|\.agents)/agents/(?:.*/)?(?<slug>[^/]+)\.agent\.md$') {
                 $slug = $Matches.slug
                 if ($protectedIdentities.AgentNames.Contains($slug)) {
                     throw "Portable bundle shadows a protected or shipped agent identity: $slug"

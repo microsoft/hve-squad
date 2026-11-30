@@ -200,22 +200,38 @@ function Invoke-DoctorTemplateMigration {
                 Add-DoctorFinding 'template-migration' $findingStatus $connFile.FullName 'Preview: connector manifest schemaVersion 1.0 can be migrated to 1.1.' 'template-migration'
             }
             else {
-                $hash = (Get-FileHash -LiteralPath $connFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                $backup = "$($connFile.FullName).doctor-$hash.bak"
-                if (-not (Test-Path -LiteralPath $backup)) {
-                    [IO.File]::Copy($connFile.FullName, $backup, $false)
+                $lockKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                        [Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant()))).Substring(0, 16)
+                $lockPath = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-handoff-$lockKey.lock"
+                $lock = $null
+                try {
+                    try {
+                        $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+                    }
+                    catch [IO.IOException] {
+                        Add-DoctorFinding 'template-migration' 'fail' $connFile.FullName "Writer lock unavailable; stop writers and retry: $($_.Exception.Message)" 'template-migration'
+                        continue
+                    }
+                    $hash = (Get-FileHash -LiteralPath $connFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $backup = "$($connFile.FullName).doctor-$hash.bak"
+                    if (-not (Test-Path -LiteralPath $backup)) {
+                        [IO.File]::Copy($connFile.FullName, $backup, $false)
+                    }
+                    $connObj['schemaVersion'] = '1.1'
+                    if (-not $connObj.Contains('endpointKind') -or [string]::IsNullOrWhiteSpace([string]$connObj['endpointKind'])) {
+                        $connObj['endpointKind'] = 'agent'
+                    }
+                    [IO.File]::WriteAllText($connFile.FullName, (($connObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                    $repairs.Add([ordered]@{
+                            id     = 'template-migration'
+                            path   = $connFile.FullName
+                            backup = $backup
+                            status = 'repaired'
+                            detail = 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+                        })
+                    Add-DoctorFinding 'template-migration' 'pass' $connFile.FullName 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
                 }
-                $connObj['schemaVersion'] = '1.1'
-                if (-not $connObj.Contains('connectionBindingRefs')) { $connObj['connectionBindingRefs'] = @() }
-                [IO.File]::WriteAllText($connFile.FullName, (($connObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
-                $repairs.Add([ordered]@{
-                        id     = 'template-migration'
-                        path   = $connFile.FullName
-                        backup = $backup
-                        status = 'repaired'
-                        detail = 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
-                    })
-                Add-DoctorFinding 'template-migration' 'pass' $connFile.FullName 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+                finally { if ($lock) { $lock.Dispose() } }
             }
         }
     }

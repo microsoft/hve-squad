@@ -65,3 +65,27 @@ Each entry records a request this agent handled, the findings or outcome it retu
 * **Effective model** — gemini-4-argon
 * **Observed model** — Claude Opus 4.6 (copilot)
 * **Route rationale** — Ranked remediation route requested gemini-4-argon; the isolated worker reported Claude Opus 4.6 (copilot), which outranks the route identity for consumption attribution.
+
+### 2026-11-30T21:13:27Z Remediate every high, medium, and hygiene finding from the PR #345 review verdic
+
+* Turn: 12
+* Request: Remediate every high, medium, and hygiene finding from the PR #345 review verdict and add focused regressions.
+* Deliverable: `.copilot-tracking/squad/members/issue-299/changes/issue-299-review-remediation.md`
+* Outcome: Implemented all verdict remediations; focused portable bundle suite passes 13 of 13.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 35,
+  "input_tokens": 1134000,
+  "cached_tokens": 4536000,
+  "cache_write_tokens": 0,
+  "output_tokens": 70000,
+  "basis": "estimated"
+}
+```

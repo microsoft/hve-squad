@@ -147,6 +147,19 @@ runs repository-only cases before tagging and installed-package cases after
 tagging; `Scope=Package` keeps the published-ref pin assertion. Older hotfix
 runners retain their full-suite fallback.
 
+### Portable Squad bundles
+
+| ID | Assertion | Source |
+|---|---|---|
+| PORT-01 | Portable export remains deterministic and closed-schema across connector, squad, selected-member, and federation scopes; comma-separated selections supplied through `pwsh -File` normalize to multiple values | `Get-SquadExportPlan.ps1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-02 | Unsupported state and dependency policies fail explicitly instead of being stamped into a bundle without changing selection | `Get-SquadExportPlan.ps1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-03 | Doctor upgrades v1.0 connector manifests to the closed v1.1 shape with `endpointKind: agent` when absent, keeps `connectionBindingRefs` ownership-only, and serializes connector writes under the canonical root lock | `Invoke-SquadDoctor.ps1`; `references/doctor.md`; `PortableSquadBundle.Tests.ps1` |
+| PORT-04 | Portable archive inspection rejects non-regular POSIX entry types and catches local user paths, including UNC paths after the first line | `SquadPortability.psm1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-05 | Connector ownership sidecars resolve only beneath the repository root, never from the caller's current directory | `Resolve-SquadConnectorDispatch.ps1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-06 | Archive identity tracking covers repo-owned agents in nested directories with the same protection as the manifest validator | `SquadPortability.psm1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-07 | An incompatible migration clears receipt-derived no-op classification and produces a blocked import plan | `Get-SquadImportPlan.ps1`; `PortableSquadBundle.Tests.ps1` |
+| PORT-08 | Portable bundle behavior remains non-executing through export inspection and import planning, with Doctor/registration validation proving migrated connector manifests are consumable | `Test-SquadPortableBundle.ps1`; `Invoke-SquadDoctor.ps1`; `Test-SquadConnectorManifest.ps1`; `PortableSquadBundle.Tests.ps1` |
+
 ### Documentation release availability
 
 These repository-site cases run with `npm run docs:test`, not the installed-package Pester suite.

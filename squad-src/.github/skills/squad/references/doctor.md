@@ -43,7 +43,7 @@ Keep stdout as one JSON receipt; do not treat exit `2` as success.
 | ID | Trigger | Writer and scope |
 |---|---|---|
 | `rates` | Missing or invalid `consumption-rates.md` in an existing squad or federation | `Initialize-SquadConsumptionRates.ps1`, at each affected registered root |
-| `template-migration` | Allowlisted prior schema version in `team.md`/`routing.md` (`1.0`..`1.3`), `federation.md`/`meta-routing.md` (`1.0`..`1.2`), or connector manifest (`1.0`) | Staged header/manifest upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
+| `template-migration` | Allowlisted prior schema version in `state.json` (`squad` `1.0`..`1.3`, federation `1.0`..`1.2`) or a connector manifest (`1.0`) | Staged state/manifest upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
 
 Use `-Repair rates -Confirmed` or `-Repair template-migration -Confirmed` only
 after user approval naming this scope.
@@ -52,6 +52,9 @@ handoff lock rejects concurrent writers. Each existing rate file is backed up
 by content hash before the seeder runs; linked paths and repository escapes
 are rejected. Seeder rules preserve valid custom model rows and compatible
 calibration, refuse malformed custom rows, and disclose calibration resets.
+Connector manifest repair writes only the closed `1.1` schema, adds the default
+`endpointKind: agent` when absent, and never stores connection binding references
+in the manifest; ownership remains in the sibling `.ownership.json` sidecar.
 Doctor does not force reseed a valid table or drop malformed operator data.
 Repairs are idempotent and rechecked; a backup alone is not a successful repair.
 Repairs across federation members are per-root, not one atomic transaction;

@@ -275,6 +275,7 @@ try {
                         resolution = "unsupported-$($migration.from)-to-$($migration.to)"
                     })
                 $blocked = $true
+                $noOp = $false
             }
             else {
                 $migrations.Add([ordered]@{
