@@ -83,9 +83,6 @@ Forward `profile`, `pack`, `discovery`, `tier`, `owner`, `execution`, `mode`,
 `cost-ceiling`, `routing`, `depth`; explicit depth carries
 `depthSource: federation`, omission means `standard`. Connectors are member-local;
 routing and depth only narrow.
-`## Identity Bindings` are member-local in `members/<name>/team.md` (never
-inherited across members or copied to root on promotion/expansion);
-`requestedIdentityMode` is a floor (`strict` cannot downgrade).
 Ordinary/targeted runs use independent member ceilings. Ask qualifying discovery
 once, never unattended. Expand a confirmed member roster before its new role.
 
