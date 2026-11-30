@@ -49,7 +49,10 @@ $resolverInputPath = $InputPath
 $resolverInputJson = $InputJson
 
 if (-not (Get-Command Resolve-SquadIdentityBinding -ErrorAction SilentlyContinue)) {
-    . (Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1')
+    $identityScriptPath = Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1'
+    if (Test-Path -LiteralPath $identityScriptPath -PathType Leaf) {
+        . $identityScriptPath
+    }
 }
 
 Set-StrictMode -Version Latest
@@ -194,7 +197,10 @@ function Test-ConnectorSecretLocal {
     # Scribe credential indicators, including quoted JSON/YAML keys; never echo a match.
     $pattern = '(?i)\b(password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|bearer|connection[_-]?string|accountkey|sharedaccesskey|sharedaccesssignature|private[_-]?key)\s*["'']?\s*[=:]|\bauthorization\s*["'']?\s*:|\bbearer\s+[A-Za-z0-9._~+/=-]{16,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{8,}|\bsig=|\bsv=\d{4}-|-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|DefaultEndpointsProtocol=|AccountKey='
     if ([regex]::IsMatch($Text, $pattern)) { return $true }
-    return (Test-WorkerIdentitySecretLocal -Text $Text)
+    if (Get-Command Test-WorkerIdentitySecretLocal -ErrorAction SilentlyContinue) {
+        return (Test-WorkerIdentitySecretLocal -Text $Text)
+    }
+    return $false
 }
 
 function Get-ConnectorDocumentIssuesLocal {
@@ -644,6 +650,21 @@ function Complete-ConnectorExecutionIdentityLocal {
     if (-not (Test-Path -LiteralPath $TeamPath -PathType Leaf)) {
         return $Selection
     }
+    if (-not (Get-Command Read-SquadIdentityBindings -ErrorAction SilentlyContinue)) {
+        $rawTeam = [IO.File]::ReadAllText($TeamPath)
+        if ((-not [string]::IsNullOrWhiteSpace($RequestedIdentityMode) -and $RequestedIdentityMode.Trim().ToLowerInvariant() -cne 'off') -or
+            $rawTeam -match '(?im)^Identity mode:[ \t]*`?(?!off\b)\S+' -or
+            ([regex]::Matches($rawTeam, '(?im)^Identity mode:')).Count -gt 1 -or
+            $rawTeam -match '(?im)^## Identity Bindings\b') {
+            return [pscustomobject]@{
+                Status     = 'error'
+                Reason     = 'worker-identity-resolver-missing'
+                Role       = $Selection.Role
+                MemberName = $Selection.MemberName
+            }
+        }
+        return $Selection
+    }
 
     $idData = Read-SquadIdentityBindings -TeamPath $TeamPath -RequestedIdentityMode $RequestedIdentityMode
     $mode = [string]$idData.identityMode
@@ -711,7 +732,7 @@ function Complete-ConnectorExecutionIdentityLocal {
                 }
             }
             foreach ($leg in @($primaryId, $connectorId)) {
-                if ($leg.status -ceq 'blocked' -and ($HasHostCapabilities -or $leg.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+                if ($leg.status -ceq 'blocked') {
                     return [pscustomobject]@{
                         Status                   = 'error'
                         Reason                   = [string]$leg.reasonCode
@@ -744,8 +765,7 @@ function Complete-ConnectorExecutionIdentityLocal {
             -HostCapabilities $HostCapabilities `
             -RequestedIdentityMode ([string]$RequestedIdentityMode) `
             -IdentityData $idData
-        if ($mode -ceq 'strict' -and $connId.status -ceq 'blocked' -and
-            ($HasHostCapabilities -or $connId.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+        if ($mode -ceq 'strict' -and $connId.status -ceq 'blocked') {
             return [pscustomobject]@{
                 Status          = 'error'
                 Reason          = [string]$connId.reasonCode
@@ -771,8 +791,7 @@ function Complete-ConnectorExecutionIdentityLocal {
         -HostCapabilities $HostCapabilities `
         -RequestedIdentityMode ([string]$RequestedIdentityMode) `
         -IdentityData $idData
-    if ($mode -ceq 'strict' -and $origId.status -ceq 'blocked' -and
-        ($HasHostCapabilities -or $origId.reasonCode -cnotin @('unsupported-host-worker-identity', 'tenant-or-cloud-mismatch', 'host-adapter-mismatch'))) {
+    if ($mode -ceq 'strict' -and $origId.status -ceq 'blocked') {
         return [pscustomobject]@{
             Status          = 'error'
             Reason          = [string]$origId.reasonCode

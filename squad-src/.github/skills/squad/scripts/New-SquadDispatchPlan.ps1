@@ -281,17 +281,26 @@ try {
     $recordedIdentityMode = if ($federation) { 'off' } else { [string]$identityData.recordedMode }
     $identityMode = if ($federation) { 'off' } else { [string]$identityData.identityMode }
     $identityDiagnostics = [Collections.Generic.List[object]]::new()
+    $fatalDiagnosticCodes = @(
+        'secret-material-rejected',
+        'invalid-identity-mode',
+        'duplicate-identity-mode-header',
+        'invalid-requested-identity-mode',
+        'identity-mode-downgrade-denied',
+        'federation-identity-mode-downgrade-denied'
+    )
     if (-not $federation -and $identityData.errors.Count -gt 0) {
         foreach ($idErr in $identityData.errors) {
+            $isFatalDiag = ($identityMode -ceq 'strict' -or $idErr.reasonCode -cin $fatalDiagnosticCodes)
             $identityDiagnostics.Add([ordered]@{
                     unitId          = ''
                     role            = [string]$idErr.role
                     memberName      = $(if ($idErr.PSObject.Properties['memberName']) { [string]$idErr.memberName } else { '' })
                     endpointScope   = ''
-                    status          = $(if ($identityMode -ceq 'strict') { 'blocked' } else { 'advisory' })
+                    status          = $(if ($isFatalDiag) { 'blocked' } else { 'advisory' })
                     reasonCode      = [string]$idErr.reasonCode
                     reason          = [string]$idErr.message
-                    fallbackAllowed = ($identityMode -cne 'strict')
+                    fallbackAllowed = (-not $isFatalDiag)
                 })
         }
     }
@@ -660,10 +669,15 @@ try {
                                 message    = "Role '$($unit.role)' in 'both' mode shares Agent Object ID '$($primaryId.agentObjectId)' across primary and connector endpoints."
                             })
                     }
+                    $blockedBothLeg = if ($primaryId.status -ceq 'blocked') { $primaryId } elseif ($connectorId.status -ceq 'blocked') { $connectorId } else { $null }
+                    $bothStatus = if ($null -ne $blockedBothLeg) { 'blocked' } elseif ($primaryId.status -ceq 'bound' -or $connectorId.status -ceq 'bound') { 'bound' } else { $primaryId.status }
+                    $bothAdmitted = ($null -eq $blockedBothLeg)
+                    $bothReasonCode = if ($null -ne $blockedBothLeg) { $blockedBothLeg.reasonCode } elseif ($primaryId.reasonCode -cne 'worker-identity-resolved') { $primaryId.reasonCode } elseif ($connectorId.reasonCode -cne 'worker-identity-resolved') { $connectorId.reasonCode } else { $primaryId.reasonCode }
+                    $bothReason = if ($null -ne $blockedBothLeg) { $blockedBothLeg.reason } elseif ($primaryId.reasonCode -cne 'worker-identity-resolved') { $primaryId.reason } elseif ($connectorId.reasonCode -cne 'worker-identity-resolved') { $connectorId.reason } else { $primaryId.reason }
                     $idRes = [pscustomobject][ordered]@{
-                        status                 = $primaryId.status
-                        admitted               = $primaryId.admitted
-                        enforcementStatus      = $primaryId.enforcementStatus
+                        status                 = $bothStatus
+                        admitted               = $bothAdmitted
+                        enforcementStatus      = $(if ($null -ne $blockedBothLeg) { 'blocked' } else { $primaryId.enforcementStatus })
                         attestationSource      = $primaryId.attestationSource
                         identityMode           = $primaryId.identityMode
                         role                   = $primaryId.role
@@ -688,10 +702,10 @@ try {
                         primaryBinding         = $primaryId
                         connectorBinding       = $connectorId
                         binding                = $primaryId.binding
-                        fallbackAllowed        = $primaryId.fallbackAllowed
+                        fallbackAllowed        = ($null -eq $blockedBothLeg)
                         warnings               = @($combinedWarnings)
-                        reasonCode             = $primaryId.reasonCode
-                        reason                 = $primaryId.reason
+                        reasonCode             = $bothReasonCode
+                        reason                 = $bothReason
                     }
                 }
             }
@@ -1208,6 +1222,9 @@ try {
         $result['fallbackAllowed'] = $false
         $result['autopilotAction'] = 'halt-and-escalate'
         $result['haltReason'] = (@($blockedNodes | ForEach-Object { "$($_.id): $($_.endpoint.reasonCode)" }) -join '; ')
+    }
+    elseif ($identityMode -cne 'off') {
+        $result['fallbackAllowed'] = $true
     }
     if ($ApplyModelRouting -and -not $federation -and $routingRefresh.required -and $blockedNodes.Count -eq 0) {
         $transport = Write-SquadTransportJson -SquadRoot $root -Value $result -Path (Join-Path ([IO.Path]::GetTempPath()) "hve-squad-model-plan-$([guid]::NewGuid().ToString('N')).json")

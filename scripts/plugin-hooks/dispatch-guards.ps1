@@ -54,12 +54,13 @@ try {
         Deny-Dispatch 'dispatch-guards: SquadCoordinator.psm1 not found; run squad-init-hooks to refresh runtime scripts.'
     }
     $scriptRoot = Split-Path -Parent $module
-    foreach ($dep in @('Resolve-SquadConnectorDispatch.ps1', 'Resolve-SquadIdentityBinding.ps1', 'SquadAgentDiscovery.ps1')) {
+    foreach ($dep in @('Resolve-SquadConnectorDispatch.ps1', 'SquadAgentDiscovery.ps1')) {
         if (-not (Test-Path -LiteralPath (Join-Path $scriptRoot $dep) -PathType Leaf)) {
             Deny-Dispatch "dispatch-guards: required runtime script '$dep' not found next to SquadCoordinator.psm1; run squad-init-hooks to refresh runtime scripts."
         }
     }
     Import-Module $module -Force
+    $hasIdentityResolver = [bool](Get-Command Read-SquadIdentityBindings -ErrorAction SilentlyContinue)
     $agents = Get-SquadAgentIndex $repo
 
     foreach ($call in $calls) {
@@ -156,24 +157,52 @@ try {
             [string]$hook['requestedIdentityMode']
         }
         else { '' }
-        if ([string]::IsNullOrWhiteSpace($requestedIdentityMode) -and $root -ne $squadBase) {
+        $parentTeamText = ''
+        if ($root -ne $squadBase) {
             $parentTeamPath = Join-Path $squadBase 'team.md'
             if (Test-Path -LiteralPath $parentTeamPath -PathType Leaf) {
-                $parentModeInfo = Get-SquadIdentityMode -TeamPath $parentTeamPath
-                if ($parentModeInfo.effectiveMode -in @('advisory', 'strict')) {
-                    $requestedIdentityMode = $parentModeInfo.effectiveMode
+                $parentTeamText = [IO.File]::ReadAllText($parentTeamPath)
+                if ([string]::IsNullOrWhiteSpace($requestedIdentityMode) -and $hasIdentityResolver) {
+                    $parentModeInfo = Get-SquadIdentityMode -TeamPath $parentTeamPath -TeamMarkdown $parentTeamText
+                    if ($parentModeInfo.effectiveMode -in @('advisory', 'strict')) {
+                        $requestedIdentityMode = $parentModeInfo.effectiveMode
+                    }
                 }
             }
         }
-        $identityData = $null
-        try {
-            $identityData = Read-SquadIdentityBindings -TeamPath $teamPath -TeamMarkdown $team -RequestedIdentityMode $requestedIdentityMode
+        $teamHasNonOffIdentity = (
+            $team -match '(?im)^Identity mode:[ \t]*`?(?!off\b)\S+' -or
+            ([regex]::Matches($team, '(?im)^Identity mode:')).Count -gt 1 -or
+            $team -match '(?im)^## Identity Bindings\b' -or
+            $parentTeamText -match '(?im)^Identity mode:[ \t]*`?(?!off\b)\S+' -or
+            ([regex]::Matches($parentTeamText, '(?im)^Identity mode:')).Count -gt 1 -or
+            (-not [string]::IsNullOrWhiteSpace($requestedIdentityMode) -and $requestedIdentityMode.Trim().ToLowerInvariant() -cne 'off')
+        )
+        if ($teamHasNonOffIdentity -and -not $hasIdentityResolver) {
+            Deny-Dispatch "dispatch-guards: required runtime script 'Resolve-SquadIdentityBinding.ps1' not found next to SquadCoordinator.psm1; run squad-init-hooks to refresh runtime scripts."
         }
-        catch {
-            if ($team -match '(?im)^Identity mode:\s*`?strict`?' -or $requestedIdentityMode -ceq 'strict') {
-                Deny-Dispatch "Worker identity guard (#290): failed to parse team.md in strict identity mode: $($_.Exception.Message)"
+        $identityData = $null
+        if ($hasIdentityResolver) {
+            try {
+                $identityData = Read-SquadIdentityBindings -TeamPath $teamPath -TeamMarkdown $team -RequestedIdentityMode $requestedIdentityMode
             }
-            throw
+            catch {
+                if ($team -match '(?im)^Identity mode:\s*`?strict`?' -or $requestedIdentityMode -ceq 'strict') {
+                    Deny-Dispatch "Worker identity guard (#290): failed to parse team.md in strict identity mode: $($_.Exception.Message)"
+                }
+                throw
+            }
+        }
+        else {
+            $identityData = [pscustomobject]@{
+                identityMode     = 'off'
+                declaredMode     = 'off'
+                recordedMode     = 'off'
+                hasBindingsTable = $false
+                valid            = $true
+                errors           = @()
+                bindings         = @()
+            }
         }
         $fatalIdentityErrs = @($identityData.errors | Where-Object {
                 $_.reasonCode -cin @(
@@ -262,19 +291,24 @@ try {
             }
             $protectedRoles = @(Get-SquadProtectedIdentityRoles)
             $identityCandidates = [Collections.Generic.List[hashtable]]::new()
-            if ($agentName -ceq 'Squad Connector' -or $agentType -match '(?:^|:)squad-connector$') {
+            $isConnectorDispatch = ($agentName -ceq 'Squad Connector' -or $agentType -match '(?:^|:)squad-connector$')
+            if ($isConnectorDispatch) {
                 $cbTables = @(Read-SquadTables $teamPath | Where-Object { 'Binding ID' -in $_.Header -and 'Role Mode' -in $_.Header })
+                $allConnectorCandidates = [Collections.Generic.List[hashtable]]::new()
                 foreach ($cbTable in $cbTables) {
                     foreach ($cbRow in $cbTable.Rows) {
                         $cbId = ([string]$cbRow['Binding ID']).Trim()
                         if (-not $cbId -or $cbId -in @('-', [string][char]0x2014)) { continue }
+                        $cbConnectorId = if ($cbRow.ContainsKey('Connector ID')) { ([string]$cbRow['Connector ID']).Trim() } else { '' }
                         $cbMode = ([string]$cbRow['Role Mode']).Trim().ToLowerInvariant()
                         $cbTarget = ([string]$cbRow['Target']).Trim()
                         $cbRole = if ($cbMode -ceq 'add') { ([string]$cbRow['Added Role']).Trim().ToLowerInvariant() }
                         elseif ($cbTarget -match '^(?i)role:([^/\s]+)') { $Matches[1].ToLowerInvariant() }
                         else { $cbTarget.ToLowerInvariant() }
                         $cbMember = ([string]$cbRow['Member Name']).Trim()
-                        $identityCandidates.Add(@{
+                        $allConnectorCandidates.Add(@{
+                                BindingId            = $cbId
+                                ConnectorId          = $cbConnectorId
                                 Role                 = $cbRole
                                 MemberName           = $cbMember
                                 EndpointScope        = "connector:$cbId"
@@ -283,8 +317,57 @@ try {
                             })
                     }
                 }
-                if ($identityCandidates.Count -eq 0) {
+                if ($allConnectorCandidates.Count -eq 0) {
                     Deny-Dispatch 'Worker identity guard (#290): missing-connector-identity-binding — Squad Connector dispatch in strict mode requires a matching Connector Bindings and Identity Bindings entry in team.md.'
+                }
+                $explicitTargetIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($fieldKey in @('bindingId', 'connectorBindingId', 'execution', 'endpointScope')) {
+                    if ($dispatch.ContainsKey($fieldKey) -and $null -ne $dispatch[$fieldKey]) {
+                        $fVal = ([string]$dispatch[$fieldKey]).Trim()
+                        if ($fVal -match '^(?i)connector:([a-z0-9][a-z0-9._-]{0,63})$') {
+                            [void]$explicitTargetIds.Add($Matches[1])
+                        }
+                        elseif ($fieldKey -in @('bindingId', 'connectorBindingId') -and $fVal -match '^[a-z0-9][a-z0-9._-]{0,63}$') {
+                            [void]$explicitTargetIds.Add($fVal)
+                        }
+                    }
+                }
+                $searchSurface = @(
+                    [string]$dispatch['prompt'],
+                    [string]$dispatch['name'],
+                    [string]$dispatch['description']
+                ) -join "`n"
+                foreach ($m in [regex]::Matches($searchSurface, '(?i)\b(?:connector:([a-z0-9][a-z0-9._-]{0,63})|binding(?:[ \t_-]*id)?[ \t]*[:=][ \t]*`?([a-z0-9][a-z0-9._-]{0,63})`?)')) {
+                    $val = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+                    if (-not [string]::IsNullOrWhiteSpace($val)) {
+                        [void]$explicitTargetIds.Add($val)
+                    }
+                }
+                if ($explicitTargetIds.Count -gt 0) {
+                    foreach ($targetId in $explicitTargetIds) {
+                        $matchedCands = @($allConnectorCandidates | Where-Object { $_.BindingId -ceq $targetId })
+                        if ($matchedCands.Count -eq 0) {
+                            Deny-Dispatch "Worker identity guard (#290): missing-connector-identity-binding — Squad Connector target '$targetId' is not declared in ## Connector Bindings in team.md."
+                        }
+                        foreach ($mc in $matchedCands) { $identityCandidates.Add($mc) }
+                    }
+                }
+                else {
+                    $namedMatches = @(
+                        foreach ($cand in $allConnectorCandidates) {
+                            $idPattern = "(?<![A-Za-z0-9._-])$([regex]::Escape($cand.BindingId))(?![A-Za-z0-9._-])"
+                            $connPattern = if (-not [string]::IsNullOrWhiteSpace($cand.ConnectorId)) { "(?<![A-Za-z0-9._-])$([regex]::Escape($cand.ConnectorId))(?![A-Za-z0-9._-])" } else { '' }
+                            if ($searchSurface -match $idPattern -or ($connPattern -and $searchSurface -match $connPattern)) {
+                                $cand
+                            }
+                        }
+                    )
+                    if ($namedMatches.Count -eq 1) {
+                        $identityCandidates.Add($namedMatches[0])
+                    }
+                    else {
+                        foreach ($cand in $allConnectorCandidates) { $identityCandidates.Add($cand) }
+                    }
                 }
             }
             elseif ($rows.Count -gt 0) {
@@ -349,7 +432,13 @@ try {
                         $blockedCandidates.Add($res)
                     }
                 }
-                if ($admittedCandidates.Count -eq 0 -and $blockedCandidates.Count -gt 0) {
+                if ($isConnectorDispatch) {
+                    if ($blockedCandidates.Count -gt 0) {
+                        $firstBlocked = $blockedCandidates[0]
+                        Deny-Dispatch "Worker identity guard (#290): $($firstBlocked.reasonCode) — $($firstBlocked.reason)"
+                    }
+                }
+                elseif ($admittedCandidates.Count -eq 0 -and $blockedCandidates.Count -gt 0) {
                     $firstBlocked = $blockedCandidates[0]
                     Deny-Dispatch "Worker identity guard (#290): $($firstBlocked.reasonCode) — $($firstBlocked.reason)"
                 }

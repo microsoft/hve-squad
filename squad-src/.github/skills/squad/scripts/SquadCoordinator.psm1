@@ -7,7 +7,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:SkillRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Resolve-SquadConnectorDispatch.ps1')
-. (Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1')
+$identityScriptPath = Join-Path $PSScriptRoot 'Resolve-SquadIdentityBinding.ps1'
+if (Test-Path -LiteralPath $identityScriptPath -PathType Leaf) {
+    . $identityScriptPath
+}
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
 
 function Read-SquadTables {

@@ -1539,7 +1539,22 @@ foreach ($binding in @($allConnectorBindings)) {
 
 $derivationSession = $preState.SessionModel
 if ((Get-Kind $payload['stateAdvance']) -eq 'Object' -and (Get-Kind $payload['stateAdvance']['sessionModel']) -eq 'String') { $derivationSession = Get-NodeString $payload['stateAdvance']['sessionModel'] }
-$teamIdentityData = Read-SquadIdentityBindings -TeamPath $teamPath
+$requestedParentIdentityMode = ''
+if ($membersDir -and (Split-Path -Leaf $membersDir) -eq 'members') {
+    $parentTeamPath = Join-Path (Split-Path -Parent $membersDir) 'team.md'
+    if (Test-Path -LiteralPath $parentTeamPath -PathType Leaf) {
+        $parentModeInfo = Get-SquadIdentityMode -TeamPath $parentTeamPath
+        if ($parentModeInfo.declaredMode -cne 'off') {
+            $requestedParentIdentityMode = [string]$parentModeInfo.declaredMode
+        }
+    }
+}
+$teamIdentityData = Read-SquadIdentityBindings -TeamPath $teamPath -RequestedIdentityMode $requestedParentIdentityMode
+if ($teamIdentityData.identityMode -ceq 'strict' -and -not $teamIdentityData.valid -and $teamIdentityData.errors.Count -gt 0) {
+    foreach ($idErr in $teamIdentityData.errors) {
+        $problems.Add("team.md identity validation failed ($($idErr.reasonCode)): $($idErr.message)")
+    }
+}
 $records = [System.Collections.Generic.List[hashtable]]::new()
 $recordNodes = $payload['historyRecords']
 if ((Get-Kind $recordNodes) -ne 'Array') { $problems.Add('payload.historyRecords must be an array (empty when no dispatch was recorded).') }
@@ -1625,8 +1640,8 @@ else {
                 if ($ia['hostAdapter'] -and $ia['hostAdapter'] -cnotin @('maf-broker', 'foundry-agent-id', 'custom-adapter', 'none')) {
                     $problems.Add("$where.identityAttribution.hostAdapter '$($ia['hostAdapter'])' must be one of: maf-broker, foundry-agent-id, custom-adapter, none.")
                 }
-                if ($ia['enforcementStatus'] -and $ia['enforcementStatus'] -cnotin @('declared-only', 'caller-attested', 'host-attested')) {
-                    $problems.Add("$where.identityAttribution.enforcementStatus '$($ia['enforcementStatus'])' must be one of: declared-only, caller-attested, host-attested.")
+                if ($ia['enforcementStatus'] -and $ia['enforcementStatus'] -cnotin @('declared-only', 'caller-attested', 'host-attested', 'external-unverified')) {
+                    $problems.Add("$where.identityAttribution.enforcementStatus '$($ia['enforcementStatus'])' must be one of: declared-only, caller-attested, host-attested, external-unverified.")
                 }
                 foreach ($val in $ia.Values) {
                     if ($val -and (Test-WorkerIdentitySecretLocal -Text ([string]$val))) {
@@ -1636,6 +1651,9 @@ else {
                 }
                 $identityAttribution = $ia
             }
+        }
+        elseif ($teamIdentityData.identityMode -ceq 'strict') {
+            $problems.Add("$where.identityAttribution is required when effective Identity mode is 'strict'.")
         }
         if (($null -eq $ref) -ne ($null -eq $slot)) { $problems.Add("$where must supply costPreflightRef and costPreflightSlot together.") }
         if ($null -eq $agent -or $null -eq $request -or $null -eq $deliverable -or $null -eq $outcome -or ($null -ne $node['consumption'] -and $null -eq $consumption)) { continue }

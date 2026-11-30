@@ -31,7 +31,7 @@ checks that are not performed by the stateless envelope validator alone.
 Model-routing preparation applies the existing hash-bound writer transaction;
 native dispatch still depends on host capabilities and coordinator compliance.
 Plugin guards compare active cells and enforce `Identity mode: strict` against
-non-prompt-editable host capability inputs (`COPILOT_WORKER_IDENTITY_ATTESTATIONS_JSON`),
+top-level hook capability inputs (`$hook['hostCapabilities']` / `hostCapabilities.workerIdentity`),
 but cannot enforce an unpersisted routing intent or provision cloud identities.
 Curated benchmark verification metadata is also an operator-controlled,
 unsigned record, not authenticated proof of a measurement or future task quality.

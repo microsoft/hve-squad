@@ -65,3 +65,32 @@ Each entry records a request this agent handled, the findings or outcome it retu
 * **Effective model** — gemini-4-argon
 * **Observed model** — unreported
 * **Route rationale** — Ranked: selected gemini-4-argon for the bounded repeat review using the persisted ranked cell; the worker runtime did not expose observed-model telemetry.
+
+### 2026-11-30T11:25:15Z Review PR #341 remediation
+
+* Turn: 13
+* Request: Independently review the final working-tree remediation for RV-341-01 through RV-341-07 against implementation proof, code, tests, docs, and live PR metadata.
+* Deliverable: `.copilot-tracking/squad/members/issue-290/reviews/2026-11-29-pr-341-review-remediation-review.md`
+* Outcome: Pass: no material findings. All seven remediation criteria are satisfied; focused suites, hot-file checks, docs tests, and diff hygiene pass, with compatibility boundaries preserved.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 18,
+  "input_tokens": 302400,
+  "cached_tokens": 1209600,
+  "cache_write_tokens": 0,
+  "output_tokens": 27000,
+  "basis": "estimated"
+}
+```
+
+* **Requested model** — gemini-4-argon
+* **Effective model** — gemini-4-argon
+* **Observed model** — unreported
+* **Route rationale** — Ranked dispatch selected gemini-4-argon by declared-fit review policy fallback; the worker runtime did not expose observed-model telemetry.

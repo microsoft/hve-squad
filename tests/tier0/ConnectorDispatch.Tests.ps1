@@ -778,4 +778,23 @@ Identity mode: strict
         $resumed.status | Should -Be 'failed'
         $resumed.reasons | Should -Contain 'self-asserted-identity-field-refused'
     }
+
+    It 'fails closed in strict mode when HostCapabilities is omitted (#290 RV-341-04)' {
+        $Fixture = New-DispatchFixture -Version '1.1'
+        $teamPath = Join-Path $Fixture.Root 'team.md'
+        $strictWithConn = (Get-Content -LiteralPath $teamPath -Raw) + @"
+
+Identity mode: strict
+
+## Identity Bindings
+| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| id-research-conn | researcher | Partner | connector:research-org | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000013 | 00000000-0000-4000-8000-000000000012 | 00000000-0000-4000-8000-000000000011 | AzureCloud | custom-adapter | connector:research-org | none | none |
+"@
+        $strictWithConn | Set-Content -LiteralPath $teamPath -Encoding utf8NoBOM
+        $Fixture.Input.Remove('hostCapabilities') | Out-Null
+        $missingHost = Invoke-TestDispatch $Fixture
+        $missingHost.status | Should -Be 'failed'
+        $missingHost.reasons | Should -Contain 'unsupported-host-worker-identity'
+    }
 }

@@ -2465,7 +2465,7 @@ Describe 'Write-SquadHandoff.ps1 Route markers (H6) and consent warning (H7)' {
             ''
             '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
             '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
-            '| researcher-primary | researcher | Alpha | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000011 | 00000000-0000-4000-8000-000000000021 | bp-res | AzureCloud | maf-broker | local-workspace | workspace:repo | Reader |'
+            '| researcher-primary | researcher | Alpha | primary | 00000000-0000-4000-8000-000000000001 | 00000000-0000-4000-8000-000000000011 | 00000000-0000-4000-8000-000000000021 | 00000000-0000-4000-8000-000000000031 | AzureCloud | maf-broker | local-only | none | none |'
         ) -join "`n"
         Set-Content -LiteralPath $teamPath -Value ($teamContent.TrimEnd() + "`n" + $identitySection + "`n") -Encoding utf8NoBOM
 
@@ -2500,6 +2500,32 @@ Describe 'Write-SquadHandoff.ps1 Route markers (H6) and consent warning (H7)' {
         $badResult = Invoke-Writer -Root $root -Payload $badPayload
         $badResult.ExitCode | Should -Be 1 -Because $badResult.Output
         $badResult.Output | Should -Match 'does not match team\.md binding'
+
+        # Strict mode requires identityAttribution on historyRecords and accepts external-unverified (#290 RV-341-06)
+        $strictRoot = New-Root
+        $strictTeamPath = Join-Path $strictRoot 'team.md'
+        $strictTeamContent = (Get-Content -LiteralPath $strictTeamPath -Raw).TrimEnd() + "`n`nIdentity mode: strict`n" + $identitySection + "`n"
+        Set-Content -LiteralPath $strictTeamPath -Value $strictTeamContent -Encoding utf8NoBOM
+
+        $missingAttrPayload = New-Payload
+        $missingAttrResult = Invoke-Writer -Root $strictRoot -Payload $missingAttrPayload
+        $missingAttrResult.ExitCode | Should -Be 1 -Because $missingAttrResult.Output
+        $missingAttrResult.Output | Should -Match "identityAttribution is required when effective Identity mode is 'strict'"
+
+        $extPayload = New-Payload
+        $extPayload.historyRecords[0].identityAttribution = [ordered]@{
+            bindingId         = 'researcher-primary'
+            tenantId          = '00000000-0000-4000-8000-000000000001'
+            agentObjectId     = '00000000-0000-4000-8000-000000000011'
+            agentClientId     = '00000000-0000-4000-8000-000000000021'
+            endpointScope     = 'primary'
+            hostAdapter       = 'maf-broker'
+            enforcementStatus = 'external-unverified'
+        }
+        $extResult = Invoke-Writer -Root $strictRoot -Payload $extPayload
+        $extResult.ExitCode | Should -Be 0 -Because $extResult.Output
+        $extHistory = Get-Content -LiteralPath (Join-Path $strictRoot 'history/Squad Researcher.md') -Raw
+        $extHistory | Should -Match 'enforcement=external-unverified \(caller-supplied adapter metadata; unverified offline\)'
     }
 }
 

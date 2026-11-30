@@ -787,10 +787,17 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             ($output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Routed-model guard'
 
             Remove-Item -LiteralPath (Join-Path $runtime 'Resolve-SquadIdentityBinding.ps1') -Force
-            $missingIdentityRuntime = $inputData | & pwsh -NoProfile -File (Join-Path $drop 'dispatch-guards.ps1') 2>&1 | Out-String
-            $LASTEXITCODE | Should -Be 0 -Because $missingIdentityRuntime
-            ($missingIdentityRuntime | ConvertFrom-Json).permissionDecision | Should -Be 'deny'
-            ($missingIdentityRuntime | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Resolve-SquadIdentityBinding\.ps1'
+            $missingIdentityLegacy = $inputData | & pwsh -NoProfile -File (Join-Path $drop 'dispatch-guards.ps1') 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $missingIdentityLegacy
+            ($missingIdentityLegacy | ConvertFrom-Json).permissionDecision | Should -Be 'deny'
+            ($missingIdentityLegacy | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Routed-model guard'
+
+            $strictTeam = @('# Team', 'Model routing: ranked', 'Identity mode: strict', '', '| Role | Agent Name (Primary) | Alternate Agents | Model |', '| ---- | -------------------- | ---------------- | ----- |', '| lead | Squad Lead | - | gpt-5.6-sol |') -join "`n"
+            [IO.File]::WriteAllText((Join-Path $squad 'team.md'), $strictTeam)
+            $missingIdentityStrict = $inputData | & pwsh -NoProfile -File (Join-Path $drop 'dispatch-guards.ps1') 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $missingIdentityStrict
+            ($missingIdentityStrict | ConvertFrom-Json).permissionDecision | Should -Be 'deny'
+            ($missingIdentityStrict | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Resolve-SquadIdentityBinding\.ps1'
         }
 
         It 'enforces Identity mode: strict when Model routing is off, blocks forged prompt markers, and blocks Researcher cloud fallback (#290)' {
@@ -884,10 +891,56 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $LASTEXITCODE | Should -Be 0 -Because $deniedConnOut
             ($deniedConnOut | ConvertFrom-Json).permissionDecision | Should -BeExactly 'deny'
             ($deniedConnOut | ConvertFrom-Json).permissionDecisionReason | Should -Match 'capability-not-allowed-for-worker'
+
+            # Multiple connector bindings: a valid connector candidate must not authorize an unbound/denied candidate (#290 RV-341-03)
+            $multiConnTeam = @(
+                '# Squad Roster'
+                'Identity mode: strict'
+                ''
+                '## Members'
+                ''
+                '| Role | Member Name | Agent Name (Primary) | Alternate Agents | Model |'
+                '| ---- | ----------- | -------------------- | ---------------- | ----- |'
+                '| researcher | Rho | Squad Researcher | - | - |'
+                '| security-architect | Sigma | Security Reviewer | - | - |'
+                '| developer | Delta | Squad Implementor | - | - |'
+                ''
+                '## Connector Bindings'
+                ''
+                '| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |'
+                '| ---------- | ------------ | -------- | ------------- | --------- | ----------- | ------ | ----------- | ---------- | ------------ | ----------------- |'
+                '| sec-bind | sec-conn | .copilot-tracking/squad-drop/connector.manifest.json | agent | replace | role | role:security-architect | External Sec | | | connector |'
+                '| dev-unbound | dev-conn | .copilot-tracking/squad-drop/dev-connector.manifest.json | agent | replace | role | role:developer | External Dev | | | connector |'
+                ''
+                '## Identity Bindings'
+                ''
+                '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+                '| ---------- | ---- | ----------- | -------------- | --------- | --------------- | --------------- | ------------ | ----- | ------------ | -------------------- | ------------- | ------------------ |'
+                '| id-sec-conn | security-architect | External Sec | connector:sec-bind | 11111111-1111-4111-8111-111111111111 | 22222222-2222-4222-8222-222222222222 | 33333333-3333-4333-8333-333333333332 | 44444444-4444-4444-8444-444444444444 | AzureCloud | custom-adapter | connector:sec-bind | workspace:.copilot-tracking/squad-drop | none |'
+            ) -join "`n"
+            [IO.File]::WriteAllText((Join-Path $squad 'team.md'), $multiConnTeam)
+
+            $ambiguousConn = @{ cwd = $repo; toolName = 'task'; hostCapabilities = $hostCaps; toolArgs = @{ agent_type = 'hve-squad:squad-connector'; prompt = 'Dispatch connector work' } } | ConvertTo-Json -Depth 6 -Compress
+            $ambiguousConnOut = $ambiguousConn | & pwsh -NoProfile -File (Join-Path $script:OutputRoot 'hooks/scripts/dispatch-guards.ps1') 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $ambiguousConnOut
+            ($ambiguousConnOut | ConvertFrom-Json).permissionDecision | Should -BeExactly 'deny'
+            ($ambiguousConnOut | ConvertFrom-Json).permissionDecisionReason | Should -Match 'missing-connector-identity-binding'
+
+            $targetedUnboundConn = @{ cwd = $repo; toolName = 'task'; hostCapabilities = $hostCaps; toolArgs = @{ agent_type = 'hve-squad:squad-connector'; prompt = 'Dispatch connector dev-unbound' } } | ConvertTo-Json -Depth 6 -Compress
+            $targetedUnboundOut = $targetedUnboundConn | & pwsh -NoProfile -File (Join-Path $script:OutputRoot 'hooks/scripts/dispatch-guards.ps1') 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $targetedUnboundOut
+            ($targetedUnboundOut | ConvertFrom-Json).permissionDecision | Should -BeExactly 'deny'
+            ($targetedUnboundOut | ConvertFrom-Json).permissionDecisionReason | Should -Match 'missing-connector-identity-binding'
+
+            $targetedValidConnOut = $allowedConn | & pwsh -NoProfile -File (Join-Path $script:OutputRoot 'hooks/scripts/dispatch-guards.ps1') 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $targetedValidConnOut
+            ($targetedValidConnOut | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
         }
 
-        It 'prompts on multi-token Azure, Terraform, and GitHub CLI mutations while allowing what-if and plan (#290)' {
+        It 'prompts on multi-token Azure, Terraform, and destructive GitHub CLI mutations while allowing routine GitHub ops, what-if, and plan (#290)' {
             $gateScript = Join-Path $script:OutputRoot 'hooks/scripts/impactful-action-gate.ps1'
+            $bashGateScript = Join-Path $script:OutputRoot 'hooks/scripts/impactful-action-gate.sh'
+            [IO.File]::ReadAllText($bashGateScript) | Should -Not -Match '\\b'
             foreach ($cmd in @(
                     'az role assignment create --assignee 00000000-0000-4000-8000-000000000011 --role Reader',
                     'az ad app credential reset --id 00000000-0000-4000-8000-000000000012',
@@ -895,8 +948,11 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                     'az sql db delete --name db1 --resource-group rg1 --server srv1',
                     'az aks command invoke --resource-group rg1 --name aks1 --command "kubectl get pods"',
                     'terraform destroy -auto-approve',
-                    'gh issue edit 290 --title "updated"',
-                    'gh api repos/owner/repo/issues -X POST'
+                    'gh pr merge 341 --squash',
+                    'gh issue delete 290 --yes',
+                    'gh repo delete owner/repo --yes',
+                    'gh release delete v1.0.0 --yes',
+                    'gh api repos/owner/repo/releases/1 -X DELETE'
                 )) {
                 $payload = @{ toolName = 'powershell'; toolArgs = @{ command = $cmd } } | ConvertTo-Json -Depth 5 -Compress
                 $out = $payload | & pwsh -NoProfile -File $gateScript 2>&1 | Out-String
@@ -905,7 +961,15 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             }
             foreach ($readOnlyCmd in @(
                     'az deployment group what-if --resource-group rg1 --template-file main.bicep',
-                    'terraform plan -out tfplan'
+                    'terraform plan -out tfplan',
+                    'gh issue create --title "new issue" --body "text"',
+                    'gh issue edit 290 --title "updated"',
+                    'gh issue close 290',
+                    'gh issue reopen 290',
+                    'gh pr create --title "new pr" --body "text"',
+                    'gh pr edit 341 --body "Refs #290"',
+                    'gh api repos/owner/repo/issues -X POST',
+                    'gh api repos/owner/repo/pulls/341 -X PATCH'
                 )) {
                 $payload = @{ toolName = 'powershell'; toolArgs = @{ command = $readOnlyCmd } } | ConvertTo-Json -Depth 5 -Compress
                 $out = $payload | & pwsh -NoProfile -File $gateScript 2>&1 | Out-String

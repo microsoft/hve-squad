@@ -22,32 +22,32 @@ description: "Squad consumption ledger: members, models, estimated tokens, cost,
 | ---- | ----- | --------- | ------ | -------- | ---------- | ---------------- | ------------ | ----- |
 | researcher | 58 | 1,583,571 | 1,442,624 | 138,926 | 17,058 | 7.5733 | 757.33 | estimated |
 | lead | 72 | 2,028,800 | 8,115,200 | 0 | 144,000 | 6.3091 | 630.91 | estimated |
-| developer | 70 | 2,268,000 | 9,072,000 | 0 | 140,000 | 6.8432 | 684.32 | estimated |
-| tester | 108 | 3,420,800 | 13,683,200 | 0 | 162,000 | 9.8299 | 982.99 | estimated |
+| developer | 105 | 3,402,000 | 13,608,000 | 0 | 210,000 | 10.2648 | 1,026.48 | estimated |
+| tester | 126 | 3,723,200 | 14,892,800 | 0 | 189,000 | 10.8257 | 1,082.57 | estimated |
 | security | 35 | 826,000 | 3,304,000 | 0 | 52,500 | 2.5074 | 250.74 | estimated |
 | rai | 15 | 234,000 | 936,000 | 0 | 22,500 | 0.7866 | 78.66 | estimated |
-| orchestration | 40 | 156,000 | 624,000 | 240,000 | 32,000 | 2.0352 | 203.52 | tier-default |
-| **Total** | **398** | **10,517,171** | **37,177,024** | **378,926** | **570,058** | **35.8847** | **3,588.47** | |
+| orchestration | 48 | 187,200 | 748,800 | 288,000 | 38,400 | 2.4422 | 244.22 | tier-default |
+| **Total** | **459** | **11,984,771** | **43,047,424** | **426,926** | **673,458** | **40.7091** | **4,070.91** | |
 
 ### Derivation
 
 ```text
-autopilot-run-issue-290-autopilot-025a9708.md — 0 block(s) — identities: 25dd8f9c
+autopilot-run-issue-290-autopilot-025a9708.md — 0 block(s) — identities: 25dd8f9c,6dbac575,6c7586df
 RAI Planner.md — 1 block(s) — identities: 0bf17cdb
 Security Planner.md — 1 block(s) — identities: d08c305e
-Squad Implementor.md — 2 block(s) — identities: b97ab3da,2d8483a6
+Squad Implementor.md — 3 block(s) — identities: b97ab3da,2d8483a6,2fb12b99
 Squad Lead.md — 2 block(s) — identities: 37e116ad,57af2795
 Squad Researcher.md — 1 block(s) — identities: a12e508c
-Squad Reviewer.md — 2 block(s) — identities: 9d235154,e75616f9
-Squad Scribe.md — 10 block(s) — identities: 8057d4f5,12957640,5b27475c,87c8ec51,f343273f,17a1f45c,de0456cc,08acb24a,2261473d,0678e34e
+Squad Reviewer.md — 3 block(s) — identities: 9d235154,e75616f9,4da8b114
+Squad Scribe.md — 12 block(s) — identities: 8057d4f5,12957640,5b27475c,87c8ec51,f343273f,17a1f45c,de0456cc,08acb24a,2261473d,0678e34e,0ca4b775,652100e1
 researcher     turns 58           1583571 × 4.00 + 1442624 × 0.20 + 138926 × 5.00 + 17058 × 15.00 = 7573308.8 / 1e6 = 7.5733
 lead           turns 50+22=72     2028800 × 2.00 + 8115200 × 0.10 + 0 × 0.00 + 144000 × 10.00 = 6309120 / 1e6 = 6.3091
-developer      turns 35+35=70     2268000 × 2.00 + 9072000 × 0.10 + 0 × 0.00 + 140000 × 10.00 = 6843200 / 1e6 = 6.8432
-tester         turns 46+62=108    3420800 × 2.00 + 13683200 × 0.10 + 0 × 0.00 + 162000 × 10.00 = 9829920 / 1e6 = 9.8299
+developer      turns 35+35+35=105 3402000 × 2.00 + 13608000 × 0.10 + 0 × 0.00 + 210000 × 10.00 = 10264800 / 1e6 = 10.2648
+tester         turns 46+62+18=126 3723200 × 2.00 + 14892800 × 0.10 + 0 × 0.00 + 189000 × 10.00 = 10825680 / 1e6 = 10.8257
 security       turns 35           826000 × 2.00 + 3304000 × 0.10 + 0 × 0.00 + 52500 × 10.00 = 2507400 / 1e6 = 2.5074
 rai            turns 15           234000 × 2.00 + 936000 × 0.10 + 0 × 0.00 + 22500 × 10.00 = 786600 / 1e6 = 0.7866
-orchestration  turns 4+4+4+4+4+4+4+4+4+4=40 156000 × 3.00 + 624000 × 0.30 + 240000 × 3.75 + 32000 × 15.00 = 2035200 / 1e6 = 2.0352
-                                                                                        total = 35.8847
+orchestration  turns 4+4+4+4+4+4+4+4+4+4+4+4=48 187200 × 3.00 + 748800 × 0.30 + 288000 × 3.75 + 38400 × 15.00 = 2442240 / 1e6 = 2.4422
+                                                                                        total = 40.7091
 ```
 
 > This is the initialization and fallback shape. Exact mode replaces `Turns` with
@@ -64,19 +64,19 @@ orchestration  turns 4+4+4+4+4+4+4+4+4+4=40 156000 × 3.00 + 624000 × 0.30 + 24
 
 | Measure | Value | Label |
 | ------- | ----- | ----- |
-| Deliverables produced | 5 | derived |
+| Deliverables produced | 6 | derived |
 | Accepted by an independent review | 0 | derived |
 | Rejected | 0 | derived |
-| Unreviewed | 5 | derived |
-| Dispatches (excluding Scribe) | 10 | derived |
+| Unreviewed | 6 | derived |
+| Dispatches (excluding Scribe) | 14 | derived |
 | Rework dispatches | 3 | derived |
 | First-pass yield | n/a | derived |
 | Est. credits per accepted deliverable | n/a | estimated |
-| Rework share of est. credits | 30.6% | estimated |
-| Orchestration share of est. credits | 5.7% | estimated |
+| Rework share of est. credits | 27.0% | estimated |
+| Orchestration share of est. credits | 6.0% | estimated |
 
 Value is counted only for deliverables an independent review-class verdict accepted; a produced but unaccepted deliverable adds cost and no value. A review that names deliverables covers only those it names. Rework counts a repeat of the same agent and deliverable path only: a fix by a different agent, to a different file, or with no deliverable path is not counted, so the rework figures are a floor. Compare runs only for like work, using medians of several runs. Source: FinOps Foundation unit-economics KPIs (cost per unit of value, error and retry waste).
 
 ## Cost Comparison (illustrative)
 
-This run consumed an estimated **$35.8847 (~3588.47 AI credits)** across 6 specialized agent(s) (squad figure only; native per-role attribution unavailable; manual baseline and saving unavailable).
+This run consumed an estimated **$40.7091 (~4070.91 AI credits)** across 6 specialized agent(s) (squad figure only; native per-role attribution unavailable; manual baseline and saving unavailable).

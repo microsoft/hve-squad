@@ -178,6 +178,34 @@ Updated `SquadPromotion.psm1`, `Get-SquadPromotionPlan.ps1`, `Get-SquadFederatio
   * `scripts/Test-SourceHeaders.ps1`: Passed (`Eligible=435 Headed=435 Excluded=190`, exit code `0`).
   * `git --no-pager diff --check`: Passed (exit code `0`, zero whitespace/EOF warnings).
 
+### PR #341 Review Remediation (`RV-341-01` through `RV-341-07`)
+
+* **Findings addressed**: `RV-341-01`, `RV-341-02`, `RV-341-03`, `RV-341-04`, `RV-341-05`, `RV-341-06`, `RV-341-07`
+* **Summary**:
+  * **`RV-341-01` — Impactful-Action Gate GitHub CLI Scope & POSIX ERE**: Reverted GitHub CLI matching in `scripts/plugin-hooks/impactful-action-gate.ps1` and `scripts/plugin-hooks/impactful-action-gate.sh` to destructive/irreversible operations only (`gh pr merge`, `gh (issue|repo|release) delete`, `gh api ... -X/--method DELETE`), allowing routine `gh issue/pr create|close|reopen|edit` and non-`DELETE` `gh api` calls, and removed POSIX-incompatible `\b` from ERE in `.sh`.
+  * **`RV-341-02` — True Non-Blocking Advisory Mode**: Updated `Resolve-SquadIdentityBinding.ps1` and `New-SquadDispatchPlan.ps1` so `advisory` mode admits with `admitted = $true`, `fallbackAllowed = $true`, and structured `warnings` across missing primary/alternate/connector bindings, capability/scope mismatches, and non-fatal structural/row/shared-principal/host-attestation gaps, while keeping fatal security/mode errors (`secret-material-rejected`, invalid/duplicate mode headers, `invalid-requested-identity-mode`, `identity-mode-downgrade-denied`, `federation-identity-mode-downgrade-denied`) and retry pinning (`identity-rebind-on-retry-denied`) as hard blocks.
+  * **`RV-341-03` — Strict Squad Connector Target Candidate Pinning**: Updated `scripts/plugin-hooks/dispatch-guards.ps1` so strict `Squad Connector` dispatches resolve the uniquely targeted connector binding when `bindingId`, `connectorId`, `manifestPath`, or `dropPath` is present in the dispatch payload, and require all candidate connector bindings for the role to be admitted when the target is ambiguous, preventing a valid connector binding from authorizing a sibling unbound/denied connector binding.
+  * **`RV-341-04` — Fail-Closed Connector Strict Identity When `HostCapabilities` Is Omitted**: Removed the `$HasHostCapabilities` bypass in `Complete-ConnectorExecutionIdentityLocal` (`Resolve-SquadConnectorDispatch.ps1`) so `Identity mode: strict` fails closed (`Status = 'error'`, `Reason = 'unsupported-host-worker-identity'`) when `HostCapabilities` is omitted.
+  * **`RV-341-05` — Zero-Overhead Legacy/Off Behavior When Identity Resolver Is Absent**: Guarded dot-sourcing `Resolve-SquadIdentityBinding.ps1` in `dispatch-guards.ps1`, `SquadCoordinator.psm1`, and `Resolve-SquadConnectorDispatch.ps1` so missing `Resolve-SquadIdentityBinding.ps1` only hard-denies when `team.md` declares a non-`off` `Identity mode` or a non-`off` `requestedIdentityMode` is active, preserving legacy `off`/no-mode drop behavior.
+  * **`RV-341-06` — Docs, Duplicate `## Identity Bindings` Section Detection, and `Write-SquadHandoff.ps1` Alignment**: Replaced fictional `COPILOT_WORKER_IDENTITY_ATTESTATIONS_JSON` in `docs/security/security-model.md` with `$hook['hostCapabilities']` / `hostCapabilities.workerIdentity`; updated `Read-SquadIdentityBindings` to detect duplicate `## Identity Bindings` sections via `[regex]::Matches` and emit `multiple-identity-bindings-tables`; and updated `Write-SquadHandoff.ps1` and `worker-identity-contract.md` to accept `external-unverified` in `enforcementStatus` and require `identityAttribution` when effective `Identity mode` is `strict` while keeping it optional in `off`/`advisory`.
+  * **`RV-341-07` — PR #341 Issue Linkage**: Updated `.copilot-tracking/pr/pr.md` and live PR #341 body from `Closes #290` to `Refs #290`.
+* **Affected files**:
+  * [scripts/plugin-hooks/impactful-action-gate.ps1](../../../../../scripts/plugin-hooks/impactful-action-gate.ps1)
+  * [scripts/plugin-hooks/impactful-action-gate.sh](../../../../../scripts/plugin-hooks/impactful-action-gate.sh)
+  * [scripts/plugin-hooks/dispatch-guards.ps1](../../../../../scripts/plugin-hooks/dispatch-guards.ps1)
+  * [squad-src/.github/skills/squad/scripts/SquadCoordinator.psm1](../../../../../squad-src/.github/skills/squad/scripts/SquadCoordinator.psm1)
+  * [squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1](../../../../../squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1)
+  * [squad-src/.github/skills/squad/scripts/New-SquadDispatchPlan.ps1](../../../../../squad-src/.github/skills/squad/scripts/New-SquadDispatchPlan.ps1)
+  * [squad-src/.github/skills/squad/scripts/Resolve-SquadConnectorDispatch.ps1](../../../../../squad-src/.github/skills/squad/scripts/Resolve-SquadConnectorDispatch.ps1)
+  * [squad-src/.github/skills/squad/scripts/Write-SquadHandoff.ps1](../../../../../squad-src/.github/skills/squad/scripts/Write-SquadHandoff.ps1)
+  * [squad-src/.github/skills/squad/references/worker-identity-contract.md](../../../../../squad-src/.github/skills/squad/references/worker-identity-contract.md)
+  * [docs/security/security-model.md](../../../../../docs/security/security-model.md)
+  * [tests/tier0/Build-SquadPlugin.Tests.ps1](../../../../../tests/tier0/Build-SquadPlugin.Tests.ps1)
+  * [tests/tier0/CoordinatorRuntime.Tests.ps1](../../../../../tests/tier0/CoordinatorRuntime.Tests.ps1)
+  * [tests/tier0/ConnectorContract.Tests.ps1](../../../../../tests/tier0/ConnectorContract.Tests.ps1)
+  * [tests/tier0/ConnectorDispatch.Tests.ps1](../../../../../tests/tier0/ConnectorDispatch.Tests.ps1)
+  * [tests/tier0/WriteSquadHandoff.Tests.ps1](../../../../../tests/tier0/WriteSquadHandoff.Tests.ps1)
+
 ## Review Findings Disposition (`RV-001` through `RV-006`, `OPT-001` through `OPT-004`)
 
 | Finding | Severity | Status | Resolution Summary |
@@ -197,7 +225,7 @@ Updated `SquadPromotion.psm1`, `Get-SquadPromotionPlan.ps1`, `Get-SquadFederatio
 
 | Condition | Status | Implementation Evidence |
 |---|---|---|
-| `COND-SEC-01` — Reject forged/model-authored identity markers; strict checks use non-prompt-editable host capability inputs and run even when model routing is `off` | Fulfilled | `scripts/plugin-hooks/dispatch-guards.ps1` (`Test-ForgedIdentityMarker`, `COPILOT_WORKER_IDENTITY_ATTESTATIONS_JSON`, `Identity mode: strict` branch independent of `Model routing:`), `squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1`, `tests/tier0/Build-SquadPlugin.Tests.ps1` |
+| `COND-SEC-01` — Reject forged/model-authored identity markers; strict checks use non-prompt-editable host capability inputs and run even when model routing is `off` | Fulfilled | `scripts/plugin-hooks/dispatch-guards.ps1` (`Test-ForgedIdentityMarker`, `$hook['hostCapabilities']` / `hostCapabilities.workerIdentity`, `Identity mode: strict` branch independent of `Model routing:`), `squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1`, `tests/tier0/Build-SquadPlugin.Tests.ps1` |
 | `COND-SEC-02` — Package `Resolve-SquadIdentityBinding.ps1` into plugin runtime and fail closed if resolver or `team.md` parse fails | Fulfilled | `scripts/Build-SquadPlugin.ps1` (`$runtimeScripts`), `scripts/plugin-hooks/dispatch-guards.ps1` (`worker-identity-resolver-missing`), `tests/tier0/Build-SquadPlugin.Tests.ps1` |
 | `COND-SEC-03` — Reconcile and test impactful-action matcher coverage across PowerShell and shell hooks; preserve `what-if`/`plan` distinctions and human gates | Fulfilled | `scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/impactful-action-gate.sh`, `tests/tier0/Build-SquadPlugin.Tests.ps1` |
 | `COND-SEC-04` — Close indirect Researcher/CLI/SQL/tracker fallbacks in `strict` mode, including fast-allow and Alternate/Connector paths | Fulfilled | `scripts/plugin-hooks/dispatch-guards.ps1`, `squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md`, `squad-src/.github/skills/squad/scripts/Resolve-SquadIdentityBinding.ps1`, specialist charters (`squad-azure-architect.agent.md`, `squad-azure-diagnose.agent.md`, `squad-asbuilt-author.agent.md`, `squad-deployer.agent.md`, `squad-cost-manager.agent.md`, `squad-backlog-executor.agent.md`, `squad-sql-migration-advisor.agent.md`) |
@@ -211,17 +239,19 @@ Updated `SquadPromotion.psm1`, `Get-SquadPromotionPlan.ps1`, `Get-SquadFederatio
 
 ## Validation Summary
 
-* **Source Headers (`scripts/Test-SourceHeaders.ps1`)**: Passed (`Eligible=435 Headed=435 Excluded=190`, exit code `0`).
+* **Source Headers (`scripts/Test-SourceHeaders.ps1`)**: Passed (`Eligible=437 Headed=437 Excluded=190`, exit code `0`).
 * **Git Diff Check (`git --no-pager diff --check`)**: Passed (exit code `0`).
-* **Documentation Checks (`npm run docs:check` & `npm run docs:test` / `node --test`)**: Original `P01`–`P04` run passed (`docs:check` exit code `0`; `docs:test` `195/195` tests passed across `7` suites). In `P05` (no changes to `docs/usage.html` or `docs/fr/usage.html`), `node --test tests/docs/doc-consistency.test.mjs tests/docs/custom-instructions.test.mjs` passed (`12/12`; `cheerio`/`jsdom` suites skipped when worktree-local `node_modules` is absent).
+* **Documentation Checks (`npm run docs:check` & `npm run docs:test`)**: Passed (`docs:check` exit code `0`; `docs:test` `195/195` tests passed across `7` suites).
 * **Tier 0 Suites**:
-  * `tests/tier0/Invoke-Tier0Tests.ps1 -SourceRoot . -Scope Repository -Output Normal`: Passed (`953` passed, `0` failed, `5` skipped across `17` files: `PackRegistry.Tests.ps1` `31/31`, `Manifest.Tests.ps1` `28/28`, `PrValidation.Tests.ps1` `26/26`, `Tier0Runner.Tests.ps1` `9/9`, `Build-SquadPlugin.Tests.ps1` `89/89`, `ResponsibleUse.Tests.ps1` `39/39`, `Performance.Tests.ps1` `47/47`, `Packaging.Tests.ps1` `63/63`, `WatchMode.Tests.ps1` `19/19`, `HotFileBudget.Tests.ps1` `38/38`, `ConnectorContract.Tests.ps1` `100/100`, `SquadBuilder.Tests.ps1` `91/91`, `SquadStudioCanvas.Tests.ps1` `48/48`, `SquadInstall.Tests.ps1` `32/32`, `CoordinatorRuntime.Tests.ps1` `96/96`, `QuickDepth.Tests.ps1`, `AgentDiscovery.Tests.ps1`).
-  * `tests/tier0/CoordinatorRuntime.Tests.ps1`: Passed (`96/96`, up from `93/93` after adding `RV-002`, `RV-003`, `RV-004` regressions and extending `RV-006`).
-  * `tests/tier0/Build-SquadPlugin.Tests.ps1`: Passed (`89/89`, including `RV-005` allow/deny regressions).
+  * `tests/tier0/Invoke-Tier0Tests.ps1 -SourceRoot . -Scope Repository -Output Normal`: Passed (`953` passed, `0` failed, `5` skipped across `17` files).
+  * `tests/tier0/CoordinatorRuntime.Tests.ps1`: Passed (`96/96`, including `RV-341-02` advisory and `RV-341-06` duplicate-table tests).
+  * `tests/tier0/Build-SquadPlugin.Tests.ps1`: Passed (`91/91`, including `RV-341-01` GitHub CLI gate, `RV-341-03` multi-connector candidate pinning, and `RV-341-05` legacy/off missing-resolver tests).
+  * `tests/tier0/ConnectorContract.Tests.ps1`: Passed (`100/100`).
   * `tests/tier0/GetSquadDispatchBrief.Tests.ps1`: Passed (`33/33`).
   * `tests/tier0/PromoteSquadFederation.Tests.ps1`: Passed (`13/13`).
-  * `tests/tier0/WriteSquadHandoff.Tests.ps1`: Passed (`140/140`, up from `139/139` after adding `RV-001` regression).
-  * `tests/tier0/ConnectorDispatch.Tests.ps1`: Passed (`69/69`).
+  * `tests/tier0/WriteSquadHandoff.Tests.ps1`: Passed (`140/140`, including `RV-341-06` `external-unverified` and strict missing-`identityAttribution` tests).
+  * `tests/tier0/ConnectorDispatch.Tests.ps1`: Passed (`102/102`, including `RV-341-04` missing-`HostCapabilities` fail-closed test).
+  * `tests/tier0/HotFileBudget.Tests.ps1`: Passed (`38/38`).
   * `tests/tier1/ConnectorRoleModes.Tests.ps1`: Passed (`18/18`).
   * `tests/tier0/Invoke-SquadPowerShellProbe.Tests.ps1`: Passed (`6/6`).
 * **Tier 1 Self-Check (`tests/tier1/Invoke-Tier1Tests.ps1 -SelfCheck -Parallel 4`)**:

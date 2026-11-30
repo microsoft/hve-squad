@@ -2319,6 +2319,87 @@ Describe 'Pack Alternate resolution uses the dispatch plan' {
         $placeholderRes.status | Should -Be 'blocked'
         $placeholderRes.reasonCode | Should -Be 'placeholder-uuid-forbidden-in-strict-mode'
 
+        # Advisory mode is non-blocking for non-fatal cases (missing primary/alternate/connector, capability/scope mismatch, shared principal, duplicate/invalid table) (#290 RV-341-02, RV-341-06)
+        $advisoryTable = @(
+            ''
+            'Identity mode: advisory'
+            ''
+            '## Identity Bindings'
+            ''
+            '| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |'
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+            '| id-researcher-1 | researcher | Researcher | primary | 11111111-1111-1111-1111-111111111111 | 33333333-3333-3333-3333-333333333333 | 44444444-4444-4444-4444-444444444444 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | local-only | none | none |'
+            '| id-deployer-1 | deployer | Deployer | primary | 11111111-1111-1111-1111-111111111111 | 55555555-5555-5555-5555-555555555555 | 66666666-6666-6666-6666-666666666666 | 22222222-2222-2222-2222-222222222222 | AzureCloud | maf-broker | azure-resource:read; azure-deployment:what-if | /subscriptions/aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e | Reader; Contributor |'
+        ) -join "`n"
+        Write-FixtureText $teamPath ($baseTeam.TrimEnd() + "`n" + $advisoryTable + "`n")
+
+        $advMissingPrimary = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'tester' -MemberName 'Tester'
+        $advMissingPrimary.admitted | Should -BeTrue
+        $advMissingPrimary.fallbackAllowed | Should -BeTrue
+        $advMissingPrimary.status | Should -Be 'unbound'
+        $advMissingPrimary.reasonCode | Should -Be 'missing-identity-binding-advisory'
+        $advMissingPrimary.warnings.Count | Should -BeGreaterThan 0
+
+        $advMissingAlt = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' -EndpointScope 'alternate:Subagent Researcher'
+        $advMissingAlt.admitted | Should -BeTrue
+        $advMissingAlt.fallbackAllowed | Should -BeTrue
+        $advMissingAlt.status | Should -Be 'unbound'
+        $advMissingAlt.reasonCode | Should -Be 'missing-alternate-identity-binding'
+        $advMissingAlt.warnings.Count | Should -BeGreaterThan 0
+
+        $advMissingConn = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' -EndpointScope 'connector:unbound-conn'
+        $advMissingConn.admitted | Should -BeTrue
+        $advMissingConn.fallbackAllowed | Should -BeTrue
+        $advMissingConn.status | Should -Be 'unbound'
+        $advMissingConn.reasonCode | Should -Be 'missing-connector-identity-binding'
+        $advMissingConn.warnings.Count | Should -BeGreaterThan 0
+
+        $advCapMismatch = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -RequiredCapabilities @('azure-deployment:apply') -TargetScope 'none' -HostCapabilities $validHost
+        $advCapMismatch.admitted | Should -BeTrue
+        $advCapMismatch.fallbackAllowed | Should -BeTrue
+        $advCapMismatch.status | Should -Be 'bound'
+        $advCapMismatch.reasonCode | Should -Be 'capability-not-allowed-for-worker'
+        $advCapMismatch.warnings.Count | Should -BeGreaterThan 0
+
+        $advScopeMismatch = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'deployer' -MemberName 'Deployer' `
+            -RequiredCapabilities @('azure-deployment:what-if') -TargetScope '/subscriptions/bbbb0b0b-cc1c-dd2d-ee3e-ffffff4f4f4f/resourceGroups/prod' -HostCapabilities $validHost
+        $advScopeMismatch.admitted | Should -BeTrue
+        $advScopeMismatch.fallbackAllowed | Should -BeTrue
+        $advScopeMismatch.status | Should -Be 'bound'
+        $advScopeMismatch.reasonCode | Should -Be 'scope-not-allowed-for-worker'
+        $advScopeMismatch.warnings.Count | Should -BeGreaterThan 0
+
+        # Fatal checks in advisory mode still hard-block: retry pinning and mode downgrade
+        $advRetryBlock = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -HostCapabilities $validHost -PreviousIdentityBindingId 'id-other-binding'
+        $advRetryBlock.admitted | Should -BeFalse
+        $advRetryBlock.status | Should -Be 'blocked'
+        $advRetryBlock.reasonCode | Should -Be 'identity-rebind-on-retry-denied'
+
+        $advDowngradeBlock = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' `
+            -RequestedIdentityMode 'off'
+        $advDowngradeBlock.admitted | Should -BeFalse
+        $advDowngradeBlock.status | Should -Be 'blocked'
+        $advDowngradeBlock.reasonCode | Should -Be 'identity-mode-downgrade-denied'
+
+        # Duplicate ## Identity Bindings section detection (#290 RV-341-06)
+        $dupTableTeam = $baseTeam.TrimEnd() + "`n" + $advisoryTable + "`n`n## Identity Bindings`n`n| Binding ID | Role | Member Name | Endpoint Scope | Tenant ID | Agent Object ID | Agent Client ID | Blueprint ID | Cloud | Host Adapter | Allowed Capabilities | Target Scopes | Desired RBAC Roles |`n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`n"
+        Write-FixtureText $teamPath $dupTableTeam
+        $dupRead = Read-SquadIdentityBindings -SquadRoot $fixture.Root -TeamPath $teamPath
+        $dupRead.valid | Should -BeFalse
+        @($dupRead.errors | ForEach-Object { $_.reasonCode }) | Should -Contain 'multiple-identity-bindings-tables'
+
+        $dupAdvRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher'
+        $dupAdvRes.admitted | Should -BeTrue
+        $dupAdvRes.fallbackAllowed | Should -BeTrue
+        $dupAdvRes.reasonCode | Should -Be 'multiple-identity-bindings-tables'
+
+        $dupStrictRes = Resolve-SquadIdentityBinding -SquadRoot $fixture.Root -Role 'researcher' -MemberName 'Researcher' -RequestedIdentityMode 'strict'
+        $dupStrictRes.admitted | Should -BeFalse
+        $dupStrictRes.status | Should -Be 'blocked'
+        $dupStrictRes.reasonCode | Should -Be 'multiple-identity-bindings-tables'
+
         # Secret rejection
         (Test-WorkerIdentitySecretLocal -Text 'Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c') | Should -BeTrue
     }
@@ -2611,6 +2692,33 @@ Describe 'Pack Alternate resolution uses the dispatch plan' {
         $advPlan.units[0].endpoint.identityBinding.status | Should -Be 'bound'
         $advPlan.units[0].endpoint.identityBinding.connectorBindingId | Should -Be 'id-res-conn'
         $advPlan.units[0].endpoint.identityBinding.connectorAgentObjectId | Should -Be '33333333-3333-4333-8333-333333333332'
+
+        # Advisory non-blocking dispatch plan for missing binding, capability mismatch, and scope mismatch (#290 RV-341-02)
+        $advNonBlockingPath = Join-Path $repo 'adv-nonblocking-plan.json'
+        Write-FixtureJson $advNonBlockingPath @{
+            squadRoot         = $squadRoot
+            admissionApproved = $true
+            units             = @(
+                @{ id = 'u-unbound'; role = 'developer' }
+                @{ id = 'u-cap-mismatch'; role = 'researcher'; execution = 'original'; readOnly = $true; requiredCapabilities = @('azure-resource:read'); targetScope = '/subscriptions/11111111-1111-4111-8111-111111111111' }
+            )
+        }
+        $advNonBlockingRes = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $advNonBlockingPath)
+        $advNonBlockingRes.ExitCode | Should -Be 0 -Because $advNonBlockingRes.Output
+        $advNonBlockingPlan = $advNonBlockingRes.Output | ConvertFrom-Json
+        $advNonBlockingPlan.status | Should -Be 'ok'
+        $advNonBlockingPlan.blockedUnits.Count | Should -Be 0
+        $advNonBlockingPlan.fallbackAllowed | Should -BeTrue
+        $advNonBlockingPlan.identityDiagnostics.Count | Should -Be 4
+        $advNonBlockingPlan.identityDiagnostics[0].status | Should -Be 'advisory'
+        $advNonBlockingPlan.identityDiagnostics[0].fallbackAllowed | Should -BeTrue
+        $advNonBlockingPlan.identityDiagnostics[0].reasonCode | Should -Be 'missing-identity-binding-advisory'
+        $advNonBlockingPlan.identityDiagnostics[1].status | Should -Be 'advisory'
+        $advNonBlockingPlan.identityDiagnostics[1].fallbackAllowed | Should -BeTrue
+        $advNonBlockingPlan.identityDiagnostics[1].reasonCode | Should -Be 'capability-not-allowed-for-worker'
+        $advNonBlockingPlan.identityDiagnostics[2].status | Should -Be 'advisory'
+        $advNonBlockingPlan.identityDiagnostics[2].fallbackAllowed | Should -BeTrue
+        $advNonBlockingPlan.identityDiagnostics[2].reasonCode | Should -Be 'scope-not-allowed-for-worker'
 
         # Strict blocked dependency propagation across PSCustomObject and dictionary identityBinding objects
         $strictDepPath = Join-Path $repo 'strict-dep-plan.json'

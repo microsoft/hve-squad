@@ -1961,7 +1961,20 @@ Identity mode: strict
             $sameRes.Status | Should -Be 'error'
             $sameRes.Reason | Should -Be 'distinct-both-identities-required'
 
-            $distinctRes = Resolve-SquadConnectorExecution -TeamPath $distinctOidTeam -Role 'developer' -MemberName 'Gamma' -Execution 'both' -ParallelEligible $true -AdmissionApproved $true -AllowedOutputs $outputs
+            $missingHostRes = Resolve-SquadConnectorExecution -TeamPath $distinctOidTeam -Role 'developer' -MemberName 'Gamma' -Execution 'both' -ParallelEligible $true -AdmissionApproved $true -AllowedOutputs $outputs
+            $missingHostRes.Status | Should -Be 'error'
+            $missingHostRes.Reason | Should -Be 'unsupported-host-worker-identity'
+
+            $hostCaps = @{
+                workerIdentity = @{
+                    supported         = $true
+                    enforcement       = 'host-attested'
+                    tenantId          = '00000000-0000-4000-8000-000000000001'
+                    cloud             = 'AzureCloud'
+                    supportedAdapters = @('maf-broker', 'custom-adapter')
+                }
+            }
+            $distinctRes = Resolve-SquadConnectorExecution -TeamPath $distinctOidTeam -Role 'developer' -MemberName 'Gamma' -Execution 'both' -ParallelEligible $true -AdmissionApproved $true -AllowedOutputs $outputs -HostCapabilities $hostCaps
             $distinctRes.Status | Should -Be 'ok'
             $distinctRes.Choice | Should -Be 'both'
             $distinctRes.PrimaryIdentityBinding.agentObjectId | Should -Be '00000000-0000-4000-8000-000000000013'

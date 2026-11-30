@@ -406,7 +406,7 @@ function Read-SquadIdentityBindings {
     $content = Get-WorkerIdentityTeamContentLocal -SquadRoot $SquadRoot -TeamPath $TeamPath -TeamMarkdown $TeamMarkdown
     $modeInfo = Get-SquadIdentityMode -SquadRoot $SquadRoot -TeamPath $TeamPath -TeamMarkdown $content -RequestedIdentityMode $RequestedIdentityMode
     $errors = [System.Collections.Generic.List[object]]::new()
-    if (-not $modeInfo.valid) {
+    if (-not $modeInfo.valid -or $modeInfo.downgradeDenied) {
         $errors.Add([pscustomobject][ordered]@{
                 reasonCode = $modeInfo.reasonCode
                 message    = $modeInfo.reason
@@ -416,8 +416,8 @@ function Read-SquadIdentityBindings {
     }
 
     $normalized = $content -replace "`r`n", "`n"
-    $sectionMatch = [regex]::Match($normalized, '(?ms)^## Identity Bindings[ \t]*\n(?<body>.*?)(?=^## |\z)')
-    if (-not $sectionMatch.Success) {
+    $sectionMatches = [regex]::Matches($normalized, '(?ms)^## Identity Bindings[ \t]*\n(?<body>.*?)(?=^## |\z)')
+    if ($sectionMatches.Count -eq 0) {
         if ($modeInfo.effectiveMode -ceq 'strict') {
             $errors.Add([pscustomobject][ordered]@{
                     reasonCode = 'missing-identity-bindings-table'
@@ -432,13 +432,45 @@ function Read-SquadIdentityBindings {
             recordedMode     = $modeInfo.declaredMode
             modeInfo         = $modeInfo
             hasBindingsTable = $false
+            tableCount       = 0
             valid            = ($errors.Count -eq 0)
             errors           = $errors.ToArray()
             bindings         = @()
         }
     }
 
-    $sectionBody = $sectionMatch.Groups['body'].Value
+    if ($sectionMatches.Count -gt 1) {
+        foreach ($m in $sectionMatches) {
+            if (Test-WorkerIdentitySecretLocal -Text $m.Groups['body'].Value) {
+                $errors.Add([pscustomobject][ordered]@{
+                        reasonCode = 'secret-material-rejected'
+                        message    = '## Identity Bindings contains forbidden secret, token, JWT, private key, or credential URL material.'
+                        bindingId  = $null
+                        role       = $null
+                    })
+                break
+            }
+        }
+        $errors.Add([pscustomobject][ordered]@{
+                reasonCode = 'multiple-identity-bindings-tables'
+                message    = 'team.md contains multiple ## Identity Bindings sections; at most one section is permitted.'
+                bindingId  = $null
+                role       = $null
+            })
+        return [pscustomobject][ordered]@{
+            identityMode     = $modeInfo.effectiveMode
+            declaredMode     = $modeInfo.declaredMode
+            recordedMode     = $modeInfo.declaredMode
+            modeInfo         = $modeInfo
+            hasBindingsTable = $true
+            tableCount       = $sectionMatches.Count
+            valid            = $false
+            errors           = $errors.ToArray()
+            bindings         = @()
+        }
+    }
+
+    $sectionBody = $sectionMatches[0].Groups['body'].Value
     if (Test-WorkerIdentitySecretLocal -Text $sectionBody) {
         $errors.Add([pscustomobject][ordered]@{
                 reasonCode = 'secret-material-rejected'
@@ -450,9 +482,11 @@ function Read-SquadIdentityBindings {
 
     $tables = @(Get-WorkerIdentityTablesFromContentLocal -Content $sectionBody)
     if ($tables.Count -ne 1) {
+        $tblReasonCode = if ($tables.Count -gt 1) { 'multiple-identity-bindings-tables' } else { 'invalid-identity-table-header' }
+        $tblMessage = if ($tables.Count -gt 1) { '## Identity Bindings contains multiple Markdown tables; at most one table is permitted.' } else { '## Identity Bindings must contain exactly one Markdown table.' }
         $errors.Add([pscustomobject][ordered]@{
-                reasonCode = 'invalid-identity-table-header'
-                message    = '## Identity Bindings must contain exactly one Markdown table.'
+                reasonCode = $tblReasonCode
+                message    = $tblMessage
                 bindingId  = $null
                 role       = $null
             })
@@ -462,6 +496,7 @@ function Read-SquadIdentityBindings {
             recordedMode     = $modeInfo.declaredMode
             modeInfo         = $modeInfo
             hasBindingsTable = $true
+            tableCount       = $tables.Count
             valid            = $false
             errors           = $errors.ToArray()
             bindings         = @()
@@ -886,6 +921,76 @@ function Resolve-SquadIdentityBinding {
         })
     if ($structuralErrors.Count -gt 0) {
         $first = $structuralErrors[0]
+        if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityBindingId) -or -not [string]::IsNullOrWhiteSpace($PreviousIdentityHash)) {
+            return [pscustomobject][ordered]@{
+                identityMode         = $mode
+                status               = 'blocked'
+                admitted             = $false
+                enforcementStatus    = 'blocked'
+                attestationSource    = 'none'
+                bindingId            = $null
+                role                 = $Role
+                memberName           = $MemberName
+                endpointScope        = $EndpointScope
+                tenantId             = $null
+                agentObjectId        = $null
+                agentClientId        = $null
+                blueprintId          = $null
+                cloud                = $null
+                hostAdapter          = 'none'
+                allowedCapabilities  = @()
+                targetScopes         = @()
+                desiredRbacRoles     = @()
+                requiredCapabilities = $reqCaps
+                targetScope          = $TargetScope
+                identityHash         = $null
+                isolationKey         = $null
+                binding              = $null
+                fallbackAllowed      = $false
+                warnings             = @()
+                reasonCode           = 'identity-rebind-on-retry-denied'
+                reason               = "Retry/replan for role '$Role' cannot verify pinned worker identity because ## Identity Bindings is invalid ($($first.reasonCode))."
+            }
+        }
+        if ($mode -ceq 'advisory') {
+            $structWarnings = @(
+                foreach ($sErr in $structuralErrors) {
+                    [pscustomobject][ordered]@{
+                        reasonCode = $sErr.reasonCode
+                        message    = $sErr.message
+                    }
+                }
+            )
+            return [pscustomobject][ordered]@{
+                identityMode         = 'advisory'
+                status               = 'unbound'
+                admitted             = $true
+                enforcementStatus    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only' })
+                attestationSource    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only (unverified offline)' })
+                bindingId            = $null
+                role                 = $Role
+                memberName           = $MemberName
+                endpointScope        = $EndpointScope
+                tenantId             = $null
+                agentObjectId        = $null
+                agentClientId        = $null
+                blueprintId          = $null
+                cloud                = $null
+                hostAdapter          = 'none'
+                allowedCapabilities  = @()
+                targetScopes         = @()
+                desiredRbacRoles     = @()
+                requiredCapabilities = $reqCaps
+                targetScope          = $TargetScope
+                identityHash         = $null
+                isolationKey         = $null
+                binding              = $null
+                fallbackAllowed      = $true
+                warnings             = $structWarnings
+                reasonCode           = $first.reasonCode
+                reason               = $first.message
+            }
+        }
         return [pscustomobject][ordered]@{
             identityMode         = $mode
             status               = 'blocked'
@@ -938,6 +1043,37 @@ function Resolve-SquadIdentityBinding {
     )
 
     if ($candidates.Count -eq 0) {
+        if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityBindingId) -or -not [string]::IsNullOrWhiteSpace($PreviousIdentityHash)) {
+            return [pscustomobject][ordered]@{
+                identityMode         = $mode
+                status               = 'blocked'
+                admitted             = $false
+                enforcementStatus    = 'blocked'
+                attestationSource    = 'none'
+                bindingId            = $null
+                role                 = $Role
+                memberName           = $MemberName
+                endpointScope        = $EndpointScope
+                tenantId             = $null
+                agentObjectId        = $null
+                agentClientId        = $null
+                blueprintId          = $null
+                cloud                = $null
+                hostAdapter          = 'none'
+                allowedCapabilities  = @()
+                targetScopes         = @()
+                desiredRbacRoles     = @()
+                requiredCapabilities = $reqCaps
+                targetScope          = $TargetScope
+                identityHash         = $null
+                isolationKey         = $null
+                binding              = $null
+                fallbackAllowed      = $false
+                warnings             = @()
+                reasonCode           = 'identity-rebind-on-retry-denied'
+                reason               = "Retry/replan for role '$Role' lost previously pinned worker identity binding '$PreviousIdentityBindingId'."
+            }
+        }
         $missingCode = if ($EndpointScope -clike 'alternate:*') {
             'missing-alternate-identity-binding'
         }
@@ -953,13 +1089,14 @@ function Resolve-SquadIdentityBinding {
             default { "No ## Identity Bindings row matches role '$Role' (member '$MemberName', endpoint '$EndpointScope')." }
         }
 
-        if ($mode -ceq 'advisory' -and $EndpointScope -ceq 'primary') {
+        if ($mode -ceq 'advisory') {
+            $advisoryReasonCode = if ($EndpointScope -ceq 'primary') { 'missing-identity-binding-advisory' } else { $missingCode }
             return [pscustomobject][ordered]@{
                 identityMode         = 'advisory'
                 status               = 'unbound'
                 admitted             = $true
-                enforcementStatus    = 'declared-only'
-                attestationSource    = 'declared-only (unverified offline)'
+                enforcementStatus    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only' })
+                attestationSource    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only (unverified offline)' })
                 bindingId            = $null
                 role                 = $Role
                 memberName           = $MemberName
@@ -979,8 +1116,8 @@ function Resolve-SquadIdentityBinding {
                 isolationKey         = $null
                 binding              = $null
                 fallbackAllowed      = $true
-                warnings             = @([pscustomobject][ordered]@{ reasonCode = 'missing-identity-binding-advisory'; message = $missingMsg })
-                reasonCode           = 'missing-identity-binding-advisory'
+                warnings             = @([pscustomobject][ordered]@{ reasonCode = $advisoryReasonCode; message = $missingMsg })
+                reasonCode           = $advisoryReasonCode
                 reason               = $missingMsg
             }
         }
@@ -1017,8 +1154,112 @@ function Resolve-SquadIdentityBinding {
     }
 
     $row = $candidates[0]
+
+    # Check retry/replan identity invariance first (FR-007)
+    if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityBindingId) -and $row.bindingId -cne $PreviousIdentityBindingId.Trim()) {
+        return [pscustomobject][ordered]@{
+            identityMode         = $mode
+            status               = 'blocked'
+            admitted             = $false
+            enforcementStatus    = 'blocked'
+            attestationSource    = 'none'
+            bindingId            = $row.bindingId
+            role                 = $row.role
+            memberName           = $row.memberName
+            endpointScope        = $row.endpointScope
+            tenantId             = $row.tenantId
+            agentObjectId        = $row.agentObjectId
+            agentClientId        = $row.agentClientId
+            blueprintId          = $row.blueprintId
+            cloud                = $row.cloud
+            hostAdapter          = $row.hostAdapter
+            allowedCapabilities  = $row.allowedCapabilities
+            targetScopes         = $row.targetScopes
+            desiredRbacRoles     = $row.desiredRbacRoles
+            requiredCapabilities = $reqCaps
+            targetScope          = $TargetScope
+            identityHash         = $row.identityHash
+            isolationKey         = $null
+            binding              = $null
+            fallbackAllowed      = $false
+            warnings             = @()
+            reasonCode           = 'identity-rebind-on-retry-denied'
+            reason               = "Retry/replan for role '$Role' attempted to switch worker identity binding from '$PreviousIdentityBindingId' to '$($row.bindingId)'."
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityHash) -and $row.identityHash -cne $PreviousIdentityHash.Trim().ToLowerInvariant()) {
+        return [pscustomobject][ordered]@{
+            identityMode         = $mode
+            status               = 'blocked'
+            admitted             = $false
+            enforcementStatus    = 'blocked'
+            attestationSource    = 'none'
+            bindingId            = $row.bindingId
+            role                 = $row.role
+            memberName           = $row.memberName
+            endpointScope        = $row.endpointScope
+            tenantId             = $row.tenantId
+            agentObjectId        = $row.agentObjectId
+            agentClientId        = $row.agentClientId
+            blueprintId          = $row.blueprintId
+            cloud                = $row.cloud
+            hostAdapter          = $row.hostAdapter
+            allowedCapabilities  = $row.allowedCapabilities
+            targetScopes         = $row.targetScopes
+            desiredRbacRoles     = $row.desiredRbacRoles
+            requiredCapabilities = $reqCaps
+            targetScope          = $TargetScope
+            identityHash         = $row.identityHash
+            isolationKey         = $null
+            binding              = $null
+            fallbackAllowed      = $false
+            warnings             = @()
+            reasonCode           = 'identity-rebind-on-retry-denied'
+            reason               = "Retry/replan for role '$Role' detected a modified identity hash for binding '$($row.bindingId)'."
+        }
+    }
+
     if (-not $row.rowValid) {
         $firstErr = $row.rowErrors[0]
+        if ($mode -ceq 'advisory') {
+            $rowWarnings = @(
+                foreach ($rErr in $row.rowErrors) {
+                    [pscustomobject][ordered]@{
+                        reasonCode = $rErr.reasonCode
+                        message    = $rErr.message
+                    }
+                }
+            )
+            return [pscustomobject][ordered]@{
+                identityMode         = 'advisory'
+                status               = 'unbound'
+                admitted             = $true
+                enforcementStatus    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only' })
+                attestationSource    = $(if ($EndpointScope -clike 'connector:*') { 'external-unverified' } else { 'declared-only (unverified offline)' })
+                bindingId            = $row.bindingId
+                role                 = $row.role
+                memberName           = $row.memberName
+                endpointScope        = $row.endpointScope
+                tenantId             = $row.tenantId
+                agentObjectId        = $row.agentObjectId
+                agentClientId        = $row.agentClientId
+                blueprintId          = $row.blueprintId
+                cloud                = $row.cloud
+                hostAdapter          = $row.hostAdapter
+                allowedCapabilities  = $row.allowedCapabilities
+                targetScopes         = $row.targetScopes
+                desiredRbacRoles     = $row.desiredRbacRoles
+                requiredCapabilities = $reqCaps
+                targetScope          = $TargetScope
+                identityHash         = $null
+                isolationKey         = $null
+                binding              = $null
+                fallbackAllowed      = $true
+                warnings             = $rowWarnings
+                reasonCode           = $firstErr.reasonCode
+                reason               = $firstErr.message
+            }
+        }
         return [pscustomobject][ordered]@{
             identityMode         = $mode
             status               = 'blocked'
@@ -1083,116 +1324,17 @@ function Resolve-SquadIdentityBinding {
         }
     }
 
+    $advisoryWarnings = [System.Collections.Generic.List[object]]::new()
+
     # Check shared principal violation (FR-005)
     if ($row.sharedPrincipalViolation) {
-        return [pscustomobject][ordered]@{
-            identityMode         = $mode
-            status               = 'blocked'
-            admitted             = $false
-            enforcementStatus    = 'blocked'
-            attestationSource    = 'none'
-            bindingId            = $row.bindingId
-            role                 = $row.role
-            memberName           = $row.memberName
-            endpointScope        = $row.endpointScope
-            tenantId             = $row.tenantId
-            agentObjectId        = $row.agentObjectId
-            agentClientId        = $row.agentClientId
-            blueprintId          = $row.blueprintId
-            cloud                = $row.cloud
-            hostAdapter          = $row.hostAdapter
-            allowedCapabilities  = $row.allowedCapabilities
-            targetScopes         = $row.targetScopes
-            desiredRbacRoles     = $row.desiredRbacRoles
-            requiredCapabilities = $reqCaps
-            targetScope          = $TargetScope
-            identityHash         = $row.identityHash
-            isolationKey         = $null
-            binding              = $null
-            fallbackAllowed      = $false
-            warnings             = @()
-            reasonCode           = $row.sharedPrincipalReasonCode
-            reason               = $row.sharedPrincipalMessage
+        if ($mode -ceq 'advisory') {
+            $advisoryWarnings.Add([pscustomobject][ordered]@{
+                    reasonCode = $row.sharedPrincipalReasonCode
+                    message    = $row.sharedPrincipalMessage
+                })
         }
-    }
-
-    # Check retry/replan identity invariance (FR-007)
-    if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityBindingId) -and $row.bindingId -cne $PreviousIdentityBindingId.Trim()) {
-        return [pscustomobject][ordered]@{
-            identityMode         = $mode
-            status               = 'blocked'
-            admitted             = $false
-            enforcementStatus    = 'blocked'
-            attestationSource    = 'none'
-            bindingId            = $row.bindingId
-            role                 = $row.role
-            memberName           = $row.memberName
-            endpointScope        = $row.endpointScope
-            tenantId             = $row.tenantId
-            agentObjectId        = $row.agentObjectId
-            agentClientId        = $row.agentClientId
-            blueprintId          = $row.blueprintId
-            cloud                = $row.cloud
-            hostAdapter          = $row.hostAdapter
-            allowedCapabilities  = $row.allowedCapabilities
-            targetScopes         = $row.targetScopes
-            desiredRbacRoles     = $row.desiredRbacRoles
-            requiredCapabilities = $reqCaps
-            targetScope          = $TargetScope
-            identityHash         = $row.identityHash
-            isolationKey         = $null
-            binding              = $null
-            fallbackAllowed      = $false
-            warnings             = @()
-            reasonCode           = 'identity-rebind-on-retry-denied'
-            reason               = "Retry/replan for role '$Role' attempted to switch worker identity binding from '$PreviousIdentityBindingId' to '$($row.bindingId)'."
-        }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($PreviousIdentityHash) -and $row.identityHash -cne $PreviousIdentityHash.Trim().ToLowerInvariant()) {
-        return [pscustomobject][ordered]@{
-            identityMode         = $mode
-            status               = 'blocked'
-            admitted             = $false
-            enforcementStatus    = 'blocked'
-            attestationSource    = 'none'
-            bindingId            = $row.bindingId
-            role                 = $row.role
-            memberName           = $row.memberName
-            endpointScope        = $row.endpointScope
-            tenantId             = $row.tenantId
-            agentObjectId        = $row.agentObjectId
-            agentClientId        = $row.agentClientId
-            blueprintId          = $row.blueprintId
-            cloud                = $row.cloud
-            hostAdapter          = $row.hostAdapter
-            allowedCapabilities  = $row.allowedCapabilities
-            targetScopes         = $row.targetScopes
-            desiredRbacRoles     = $row.desiredRbacRoles
-            requiredCapabilities = $reqCaps
-            targetScope          = $TargetScope
-            identityHash         = $row.identityHash
-            isolationKey         = $null
-            binding              = $null
-            fallbackAllowed      = $false
-            warnings             = @()
-            reasonCode           = 'identity-rebind-on-retry-denied'
-            reason               = "Retry/replan for role '$Role' detected a modified identity hash for binding '$($row.bindingId)'."
-        }
-    }
-
-    # Check required capabilities against row's Allowed Capabilities (FR-002)
-    foreach ($reqCap in $reqCaps) {
-        if ($reqCap -cin @('none', 'local-only')) { continue }
-        $capSatisfied = ($reqCap -cin $row.allowedCapabilities)
-        if (-not $capSatisfied -and $row.endpointScope -clike 'connector:*') {
-            if ($reqCap -ceq 'connector:invoke' -and $row.endpointScope -cin $row.allowedCapabilities) {
-                $capSatisfied = $true
-            }
-            elseif ($reqCap -ceq $row.endpointScope -and 'connector:invoke' -cin $row.allowedCapabilities) {
-                $capSatisfied = $true
-            }
-        }
-        if (-not $capSatisfied) {
+        else {
             return [pscustomobject][ordered]@{
                 identityMode         = $mode
                 status               = 'blocked'
@@ -1219,42 +1361,105 @@ function Resolve-SquadIdentityBinding {
                 binding              = $null
                 fallbackAllowed      = $false
                 warnings             = @()
-                reasonCode           = 'capability-not-allowed-for-worker'
-                reason               = "Required capability '$reqCap' is not granted in Allowed Capabilities ($($row.allowedCapabilities -join ', ')) for binding '$($row.bindingId)'."
+                reasonCode           = $row.sharedPrincipalReasonCode
+                reason               = $row.sharedPrincipalMessage
+            }
+        }
+    }
+
+    # Check required capabilities against row's Allowed Capabilities (FR-002)
+    foreach ($reqCap in $reqCaps) {
+        if ($reqCap -cin @('none', 'local-only')) { continue }
+        $capSatisfied = ($reqCap -cin $row.allowedCapabilities)
+        if (-not $capSatisfied -and $row.endpointScope -clike 'connector:*') {
+            if ($reqCap -ceq 'connector:invoke' -and $row.endpointScope -cin $row.allowedCapabilities) {
+                $capSatisfied = $true
+            }
+            elseif ($reqCap -ceq $row.endpointScope -and 'connector:invoke' -cin $row.allowedCapabilities) {
+                $capSatisfied = $true
+            }
+        }
+        if (-not $capSatisfied) {
+            $capMsg = "Required capability '$reqCap' is not granted in Allowed Capabilities ($($row.allowedCapabilities -join ', ')) for binding '$($row.bindingId)'."
+            if ($mode -ceq 'advisory') {
+                $advisoryWarnings.Add([pscustomobject][ordered]@{
+                        reasonCode = 'capability-not-allowed-for-worker'
+                        message    = $capMsg
+                    })
+            }
+            else {
+                return [pscustomobject][ordered]@{
+                    identityMode         = $mode
+                    status               = 'blocked'
+                    admitted             = $false
+                    enforcementStatus    = 'blocked'
+                    attestationSource    = 'none'
+                    bindingId            = $row.bindingId
+                    role                 = $row.role
+                    memberName           = $row.memberName
+                    endpointScope        = $row.endpointScope
+                    tenantId             = $row.tenantId
+                    agentObjectId        = $row.agentObjectId
+                    agentClientId        = $row.agentClientId
+                    blueprintId          = $row.blueprintId
+                    cloud                = $row.cloud
+                    hostAdapter          = $row.hostAdapter
+                    allowedCapabilities  = $row.allowedCapabilities
+                    targetScopes         = $row.targetScopes
+                    desiredRbacRoles     = $row.desiredRbacRoles
+                    requiredCapabilities = $reqCaps
+                    targetScope          = $TargetScope
+                    identityHash         = $row.identityHash
+                    isolationKey         = $null
+                    binding              = $null
+                    fallbackAllowed      = $false
+                    warnings             = @()
+                    reasonCode           = 'capability-not-allowed-for-worker'
+                    reason               = $capMsg
+                }
             }
         }
     }
 
     # Check TargetScope prefix containment when TargetScope is specified
     if ($needsExternalScope -and -not (Test-WorkerIdentityScopeCoveredLocal -RequestedScope $TargetScope -AllowedScopes $row.targetScopes)) {
-        return [pscustomobject][ordered]@{
-            identityMode         = $mode
-            status               = 'blocked'
-            admitted             = $false
-            enforcementStatus    = 'blocked'
-            attestationSource    = 'none'
-            bindingId            = $row.bindingId
-            role                 = $row.role
-            memberName           = $row.memberName
-            endpointScope        = $row.endpointScope
-            tenantId             = $row.tenantId
-            agentObjectId        = $row.agentObjectId
-            agentClientId        = $row.agentClientId
-            blueprintId          = $row.blueprintId
-            cloud                = $row.cloud
-            hostAdapter          = $row.hostAdapter
-            allowedCapabilities  = $row.allowedCapabilities
-            targetScopes         = $row.targetScopes
-            desiredRbacRoles     = $row.desiredRbacRoles
-            requiredCapabilities = $reqCaps
-            targetScope          = $TargetScope
-            identityHash         = $row.identityHash
-            isolationKey         = $null
-            binding              = $null
-            fallbackAllowed      = $false
-            warnings             = @()
-            reasonCode           = 'scope-not-allowed-for-worker'
-            reason               = "Requested target scope '$TargetScope' is outside Target Scopes ($($row.targetScopes -join '; ')) for binding '$($row.bindingId)'."
+        $scopeMsg = "Requested target scope '$TargetScope' is outside Target Scopes ($($row.targetScopes -join '; ')) for binding '$($row.bindingId)'."
+        if ($mode -ceq 'advisory') {
+            $advisoryWarnings.Add([pscustomobject][ordered]@{
+                    reasonCode = 'scope-not-allowed-for-worker'
+                    message    = $scopeMsg
+                })
+        }
+        else {
+            return [pscustomobject][ordered]@{
+                identityMode         = $mode
+                status               = 'blocked'
+                admitted             = $false
+                enforcementStatus    = 'blocked'
+                attestationSource    = 'none'
+                bindingId            = $row.bindingId
+                role                 = $row.role
+                memberName           = $row.memberName
+                endpointScope        = $row.endpointScope
+                tenantId             = $row.tenantId
+                agentObjectId        = $row.agentObjectId
+                agentClientId        = $row.agentClientId
+                blueprintId          = $row.blueprintId
+                cloud                = $row.cloud
+                hostAdapter          = $row.hostAdapter
+                allowedCapabilities  = $row.allowedCapabilities
+                targetScopes         = $row.targetScopes
+                desiredRbacRoles     = $row.desiredRbacRoles
+                requiredCapabilities = $reqCaps
+                targetScope          = $TargetScope
+                identityHash         = $row.identityHash
+                isolationKey         = $null
+                binding              = $null
+                fallbackAllowed      = $false
+                warnings             = @()
+                reasonCode           = 'scope-not-allowed-for-worker'
+                reason               = $scopeMsg
+            }
         }
     }
 
@@ -1452,15 +1657,33 @@ function Resolve-SquadIdentityBinding {
         $hostSupported -and
         $hostEnforcement -ceq 'host-attested' -and
         ($row.hostAdapter -cne 'none' -or -not $requiresBrokerAttestation) -and
-        ($hostAdapters.Count -eq 0 -or $row.hostAdapter -cin $hostAdapters)
+        ($hostAdapters.Count -eq 0 -or $row.hostAdapter -cin $hostAdapters) -and
+        ([string]::IsNullOrWhiteSpace($hostTenantId) -or $row.tenantId.Equals($hostTenantId, [StringComparison]::OrdinalIgnoreCase)) -and
+        ([string]::IsNullOrWhiteSpace($hostCloud) -or $row.cloud -ceq $hostCloud)
     )
 
-    $enforcementStatus = if ($mode -ceq 'advisory') {
-        if ($isHostAttested) { 'host-attested' } else { 'declared-only' }
+    if ($mode -ceq 'advisory') {
+        if (-not [string]::IsNullOrWhiteSpace($hostTenantId) -and -not $row.tenantId.Equals($hostTenantId, [StringComparison]::OrdinalIgnoreCase)) {
+            $advisoryWarnings.Add([pscustomobject][ordered]@{
+                    reasonCode = 'tenant-or-cloud-mismatch'
+                    message    = "Binding '$($row.bindingId)' Tenant ID '$($row.tenantId)' does not match host tenant '$hostTenantId'."
+                })
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($hostCloud) -and $row.cloud -cne $hostCloud) {
+            $advisoryWarnings.Add([pscustomobject][ordered]@{
+                    reasonCode = 'tenant-or-cloud-mismatch'
+                    message    = "Binding '$($row.bindingId)' Cloud '$($row.cloud)' does not match host cloud '$hostCloud'."
+                })
+        }
+        if (-not $isHostAttested) {
+            $advisoryWarnings.Add([pscustomobject][ordered]@{
+                    reasonCode = 'advisory-unattested-host'
+                    message    = "Binding '$($row.bindingId)' is active in advisory mode without host-attested worker identity isolation."
+                })
+        }
     }
-    else {
-        if ($isHostAttested) { 'host-attested' } else { 'declared-only' }
-    }
+
+    $enforcementStatus = if ($isHostAttested) { 'host-attested' } else { 'declared-only' }
 
     $attestationSource = if ($EndpointScope -clike 'connector:*') {
         'external-unverified'
@@ -1471,6 +1694,10 @@ function Resolve-SquadIdentityBinding {
     else {
         'declared-only (unverified offline)'
     }
+
+    $nonAttestationWarnings = @($advisoryWarnings | Where-Object { $_.reasonCode -cne 'advisory-unattested-host' })
+    $resolvedReasonCode = if ($nonAttestationWarnings.Count -gt 0) { [string]$nonAttestationWarnings[0].reasonCode } else { 'worker-identity-resolved' }
+    $resolvedReason = if ($nonAttestationWarnings.Count -gt 0) { [string]$nonAttestationWarnings[0].message } else { "Resolved worker identity binding '$($row.bindingId)' ($enforcementStatus)." }
 
     [pscustomobject][ordered]@{
         identityMode         = $mode
@@ -1496,7 +1723,7 @@ function Resolve-SquadIdentityBinding {
         identityHash         = $row.identityHash
         isolationKey         = $isolationKey
         fallbackAllowed      = ($mode -cne 'strict')
-        warnings             = @(if ($mode -ceq 'advisory' -and -not $isHostAttested) { [pscustomobject][ordered]@{ reasonCode = 'advisory-unattested-host'; message = "Binding '$($row.bindingId)' is active in advisory mode without host-attested worker identity isolation." } })
+        warnings             = @($advisoryWarnings)
         binding              = [pscustomobject][ordered]@{
             bindingId           = $row.bindingId
             role                = $row.role
@@ -1514,8 +1741,8 @@ function Resolve-SquadIdentityBinding {
             identityHash        = $row.identityHash
             isolationKey        = $isolationKey
         }
-        reasonCode           = 'worker-identity-resolved'
-        reason               = "Resolved worker identity binding '$($row.bindingId)' ($enforcementStatus)."
+        reasonCode           = $resolvedReasonCode
+        reason               = $resolvedReason
     }
 }
 
