@@ -101,7 +101,8 @@ try {
         foreach ($stale in @(Get-ChildItem -LiteralPath $scanRoot -Directory -Force | Where-Object {
                     $_.Name -like '.squad-promotion-*' -or $_.Name -like '.squad-import-*'
                 })) {
-            throw "Stale import or promotion staging directory requires cleanup before planning: $($stale.Name)"
+            $kind = if ($stale.Name -like '.squad-promotion-*') { 'promotion' } else { 'import' }
+            throw "Stale $kind transaction directory requires cleanup before planning: $($stale.Name)"
         }
     }
     $candidateNames = [string[]]@(Get-ChildItem -LiteralPath $trackingRoot -Directory -Force | Where-Object Name -cne 'squad' | ForEach-Object Name)
