@@ -102,7 +102,13 @@ try {
                     $_.Name -like '.squad-promotion-*' -or $_.Name -like '.squad-import-*'
                 })) {
             $kind = if ($stale.Name -like '.squad-promotion-*') { 'promotion' } else { 'import' }
-            throw "Stale $kind transaction directory requires cleanup before planning: $($stale.Name)"
+            $message = if ($kind -eq 'promotion') {
+                "Stale promotion transaction directory requires cleanup before planning"
+            }
+            else {
+                "Stale import or promotion staging directory requires cleanup before planning"
+            }
+            throw "$message`: $($stale.Name)"
         }
     }
     $candidateNames = [string[]]@(Get-ChildItem -LiteralPath $trackingRoot -Directory -Force | Where-Object Name -cne 'squad' | ForEach-Object Name)
