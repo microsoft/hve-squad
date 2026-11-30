@@ -96,6 +96,14 @@ try {
     }
     $requiredDirectories = Get-SquadPromotionRequiredDirectoryMap -TeamPath (Join-Path $root 'team.md') -HistoryRoot (Join-Path $root 'history')
     $trackingRoot = Split-Path -Parent $root
+    foreach ($scanRoot in @($trackingRoot, $root)) {
+        if (-not (Test-Path -LiteralPath $scanRoot -PathType Container)) { continue }
+        foreach ($stale in @(Get-ChildItem -LiteralPath $scanRoot -Directory -Force | Where-Object {
+                    $_.Name -like '.squad-promotion-*' -or $_.Name -like '.squad-import-*'
+                })) {
+            throw "Stale import or promotion staging directory requires cleanup before planning: $($stale.Name)"
+        }
+    }
     $candidateNames = [string[]]@(Get-ChildItem -LiteralPath $trackingRoot -Directory -Force | Where-Object Name -cne 'squad' | ForEach-Object Name)
     [Array]::Sort($candidateNames, [StringComparer]::Ordinal)
     $candidates = @(
@@ -107,7 +115,7 @@ try {
             if ($directory.Name -in @('.', '..') -or $directory.Name -match '[/\\|\r\n\t\x00]') {
                 throw "Unsafe promotion candidate name: $($directory.Name)"
             }
-            if ($directory.Name -like '.squad-promotion-*') {
+            if ($directory.Name -like '.squad-promotion-*' -or $directory.Name -like '.squad-import-*') {
                 throw "Stale promotion transaction directory requires cleanup before planning: $($directory.Name)"
             }
             $snapshot = Get-SquadPromotionTreeSnapshot $directory.FullName

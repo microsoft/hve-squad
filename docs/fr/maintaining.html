@@ -403,6 +403,51 @@ flowchart TD
         <li><code>squad-src/.github/skills/squad/</code></li>
       </ul>
 
+      <h3>Modèles portables de squad, fédération et connecteur</h3>
+      <p>
+        Un bundle portable est une projection de configuration examinée, pas une copie de l’état
+        Squad actif. Exportez avec <code>Get-SquadExportPlan.ps1</code>, sélectionnez un
+        connecteur, une squad, un sous-ensemble de membres ou une fédération complète, puis
+        examinez chaque chemin inclus, omission, dépendance de pack, liaison de connecteur et
+        correspondance cible. Une profondeur de connecteur supérieure au manifeste exige un
+        graphe déclaré dans <code>connectors/&lt;id&gt;.ownership.json</code> (ou
+        <code>.copilot-tracking/squad/connectors/&lt;id&gt;.ownership.json</code>) ; ni les noms
+        de fichiers ni le parcours d’une boîte aux lettres ne prouvent la propriété.
+      </p>
+      <p>
+        <code>Export-SquadBundle.ps1</code> refuse les plans modifiés, chemins absolus ou
+        dangereux, liens et points d’analyse, contenus surdimensionnés, hachages obsolètes,
+        entrées en collision malgré la casse et informations d’identification probables. Par
+        défaut, il exclut requêtes, résultats, instantanés, état privé des connecteurs,
+        consommation, historique, secrets et caches de l’hôte. Le bundle peut être inspecté
+        avec <code>Test-SquadPortableBundle.ps1</code> ou
+        <code>Invoke-SquadDoctor.ps1 -BundlePath &lt;bundle&gt;</code> sans extraction ni
+        exécution de script, et <code>Invoke-SquadDoctor.ps1 -PreviewMigration</code> /
+        <code>-Repair template-migration -Confirmed</code> prévisualise ou applique les mises à
+        niveau de schéma autorisées.
+      </p>
+      <p>
+        Dans un nouveau projet, exécutez <code>Get-SquadInitContext.ps1 -BundlePath &lt;bundle&gt;</code>
+        ou <code>Get-SquadImportPlan.ps1</code> pour prévisualiser la cible, puis résolvez tous
+        les conflits et toutes les déclarations de dépendances avant d’appeler
+        <code>Import-SquadBundle.ps1 -Confirmed</code> avec le hachage exact du plan. Les
+        nouvelles squads et fédérations passent par leurs initialiseurs scellés ; un import
+        limité à un connecteur passe par la transaction d’enregistrement du connecteur. Les
+        racines personnalisées existantes ne sont pas remplacées. Les écritures internes en
+        échec sont annulées, et une répétition exacte retourne <code>no-op</code>.
+      </p>
+      <p>
+        La provenance du bundle et ses SHA-256 n’authentifient pas son éditeur. Traitez les
+        agents, skills, scripts, JSON et Markdown importés comme non fiables tant qu’ils n’ont
+        pas été examinés. L’installation externe de packs, les écritures MCP et les
+        rechargements de l’hôte nécessitent des approbations séparées et ne sont jamais exécutés
+        par l’import. Les références de liaison sont portables uniquement comme identités sans
+        secret ; #298 doit fournir l’isolation par session et espace de travail avant l’activation
+        d’une liaison fournisseur active. Consultez
+        <code>references/portable-bundle-contract.md</code> pour le schéma fermé et la politique
+        de compatibilité.
+      </p>
+
       <h3>Contrat de plafond de coût et tests</h3>
       <p>
         Le contrôle d’admission fondé sur le coût couvre plusieurs types d’artefacts, mais chaque aspect a un responsable principal. Gardez

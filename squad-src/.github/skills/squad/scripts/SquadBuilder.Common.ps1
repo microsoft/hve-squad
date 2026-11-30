@@ -242,6 +242,63 @@ function New-SquadConnectorResultExample {
     $result
 }
 
+function New-SquadConnectorOwnershipEntry {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    param(
+        [Parameter(Mandatory)][string]$ConnectorId,
+        [Parameter(Mandatory)][object[]]$Plan,
+        [string]$Path = "connectors/$ConnectorId.ownership.json"
+    )
+
+    $dependencies = @(
+        foreach ($entry in @($Plan | Where-Object { $_.Path -ne $Path })) {
+            $candidate = [string]$entry.Path
+            $minimumDepth = 'all'
+            $classification = 'configuration'
+            if ($candidate -ceq "connectors/$ConnectorId.json") {
+                $minimumDepth = 'manifest'
+                $classification = 'connector'
+            }
+            elseif ($candidate -match '^\.connector-drops/|/examples/') {
+                $minimumDepth = 'scaffold'
+                $classification = if ($candidate -match '/examples/') { 'example' } else { 'connector' }
+            }
+            elseif ($candidate -match '^scripts/Run-.*-Connector\.ps1$') {
+                $minimumDepth = 'runner'
+                $classification = 'script'
+            }
+            elseif ($candidate -match '^docs/.*-runbook\.md$') {
+                $minimumDepth = 'runner'
+                $classification = 'runbook'
+            }
+            elseif ($candidate -match '^\.github/agents/') {
+                $minimumDepth = 'implementation'
+                $classification = 'agent'
+            }
+            elseif ($candidate -match '^\.github/skills/') {
+                $minimumDepth = 'implementation'
+                $classification = 'skill'
+            }
+            [ordered]@{
+                path = $candidate
+                minimumDepth = $minimumDepth
+                classification = $classification
+                required = $true
+                owner = "connector:$ConnectorId"
+                inclusionReason = 'builder-plan'
+            }
+        }
+    )
+    $ownership = [ordered]@{
+        schemaVersion = '1.0'
+        connectorId = $ConnectorId
+        dependencies = $dependencies
+        externalDependencies = @()
+        connectionBindingRefs = @()
+    }
+    New-SquadBuilderPlanEntry -Path $Path -Content (ConvertTo-SquadBuilderJson $ownership)
+}
+
 function Get-SquadConnectorScaffoldPlan {
     [CmdletBinding()]
     param(
@@ -302,7 +359,7 @@ function Get-SquadConnectorScaffoldPlan {
         -EndpointKind $EndpointKind `
         -Role $roleValues[0]
 
-    @(
+    $entries = @(
         New-SquadBuilderPlanEntry -Path $manifestPath -Content (ConvertTo-SquadBuilderJson $manifest)
         New-SquadBuilderPlanEntry -Path '.connector-drops/README.md' -Content (
             Get-SquadBuilderTemplate -Name 'connector-drop-root.template.md'
@@ -334,6 +391,11 @@ function Get-SquadConnectorScaffoldPlan {
             }
         )
     )
+    if (-not $EditableTemplate) {
+        $ownershipPath = "connectors/$ConnectorId.ownership.json"
+        $entries += @(New-SquadConnectorOwnershipEntry -ConnectorId $ConnectorId -Plan $entries -Path $ownershipPath)
+    }
+    $entries
 }
 
 function Get-SquadExternalEndpointScaffoldPlan {
@@ -377,6 +439,8 @@ function Get-SquadExternalEndpointScaffoldPlan {
             -RetryCap $RetryCap)) {
         $plan.Add($entry)
     }
+    $ownershipPath = "connectors/$ConnectorId.ownership.json"
+    foreach ($entry in @($plan | Where-Object Path -eq $ownershipPath)) { [void]$plan.Remove($entry) }
 
     $runnerPath = "scripts/Run-$ConnectorId-Connector.ps1"
     $manifestPath = "connectors/$ConnectorId.json"
@@ -414,6 +478,7 @@ function Get-SquadExternalEndpointScaffoldPlan {
             $content += "`n## Skill requirements to map`n`n$(ConvertTo-SquadBuilderBulletList -Values $SkillRequirements)`n"
         }
         $plan.Add((New-SquadBuilderPlanEntry -Path "docs/$ConnectorId-adaptation-runbook.md" -Content $content))
+        $plan.Add((New-SquadConnectorOwnershipEntry -ConnectorId $ConnectorId -Plan $plan.ToArray() -Path $ownershipPath))
         return $plan.ToArray()
     }
 
@@ -486,6 +551,7 @@ function Get-SquadExternalEndpointScaffoldPlan {
         ENDPOINT_PATH = $endpointPath
     }
     $plan.Add((New-SquadBuilderPlanEntry -Path "docs/$ConnectorId-external-endpoint-runbook.md" -Content $createRunbook))
+    $plan.Add((New-SquadConnectorOwnershipEntry -ConnectorId $ConnectorId -Plan $plan.ToArray() -Path $ownershipPath))
     $plan.ToArray()
 }
 

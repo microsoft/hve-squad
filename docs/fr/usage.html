@@ -50,6 +50,9 @@ Licensed under the MIT license.
 
   <main class="content">
     <div class="container">
+      <h2>Réutiliser une configuration Squad exportée</h2>
+      <p>Lorsqu’une équipe approuvée exporte une squad, des membres de fédération sélectionnés ou des ressources de connecteur, utilisez <code>Get-SquadInitContext.ps1 -BundlePath &lt;bundle&gt;</code> pour prévisualiser le mappage cible et les dépendances. N’appliquez qu’un plan <code>Get-SquadImportPlan.ps1</code> examiné avec le hachage exact et <code>Import-SquadBundle.ps1 -Confirmed</code> ; l’historique actif, les secrets et les échanges privés du connecteur ne font pas partie du bundle de configuration.</p>
+
       <h2>Appeler le coordinateur</h2>
       <p>Adressez vos demandes dans la conversation de l'agent HVE Squad correspondant, et non dans le terminal de votre système. Dans Copilot Harness pour VS Code, choisissez l'agent dans le sélecteur d'agents ; la CLI et l'application utilisent aussi l'agent correspondant. Consultez <a href="getting-started.html">Bien démarrer</a> pour l'installation et votre première conversation.</p>
       <p>Pas encore d'initialisation, ou vous hésitez sur la marche à suivre ? Sélectionnez l'agent de conseil <strong>Squad Coach</strong> dans VS Code, la CLI ou l'application. Il lit le code et la documentation actuels et fournit un parcours détaillé prêt à copier sans modifier l'état. Consultez <a href="getting-started.html#chat-with-the-squad-coach">le guide du Coach</a>.</p>

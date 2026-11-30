@@ -95,6 +95,7 @@ function Get-Tier0TestPlan {
                 'ConnectorContract.Tests.ps1'
                 'SquadBuilder.Tests.ps1'
                 'SquadStudioCanvas.Tests.ps1'
+                'PortableSquadBundle.Tests.ps1'
             )
         }
         @{

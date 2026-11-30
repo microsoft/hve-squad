@@ -50,6 +50,9 @@ Licensed under the MIT license.
 
   <main class="content">
     <div class="container">
+      <h2>Reuse an exported Squad configuration</h2>
+      <p>When a trusted team exports a squad, selected federation members, or connector assets, use <code>Get-SquadInitContext.ps1 -BundlePath &lt;bundle&gt;</code> to preview the target mapping and dependencies. Apply only a reviewed <code>Get-SquadImportPlan.ps1</code> with the exact hash and <code>Import-SquadBundle.ps1 -Confirmed</code>; live history, credentials, and private connector exchanges are not part of the configuration bundle.</p>
+
       <h2>Invoke the coordinator</h2>
       <p>Use the matching HVE Squad agent's conversation for requests, not your system shell. In VS Code Copilot Harness, choose the agent from the agents dropdown; CLI and App also use the corresponding agent. See <a href="getting-started.html">Getting Started</a> for installation and your first conversation.</p>
       <p>Not initialized yet, or unsure how to reach your goal? Select the advisory <strong>Squad Coach</strong> agent in VS Code, CLI, or App. It reads current code and documentation and provides a detailed, copy-ready runbook without changing state. See <a href="getting-started.html#chat-with-the-squad-coach">the Coach guide</a>.</p>

@@ -112,7 +112,7 @@ consumption entry. Rebind/removal/identity refresh, repeated-role custom
 members, recasting, existing-root edits, and unavailable runtime keep their
 cold procedure. Supported Federation Expansion
 uses the same sealed Init transaction as a fresh federation; supported promotion
-uses the federation runtime's sealed-plan transaction.
+uses the federation runtime's sealed-plan transaction. Portable bundle export/import uses [portable-bundle-contract.md](portable-bundle-contract.md).
 Read `connector-role-modes.md` when applicable, then the relevant roster/cast
 sections. Preserve existing bindings, model choices and edited output roots on
 refresh. Never drop unsupported fields to force the fast path.

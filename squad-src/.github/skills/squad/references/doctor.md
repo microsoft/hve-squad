@@ -23,11 +23,16 @@ means `unverified`, not present or absent. `-Scope` narrows only domain checks;
 its default `all` checks all six domains. No network or AI call is made.
 
 The script checks its required runtime files, domain representatives, existing
-squad/federation structure, rate-table shape, and the existing read-only
-dispatch brief with ledger checks. A federation checks only registered members;
-an explicit member root stays scoped. Unsupported faults remain findings with
-no automatic fix. Receipts include schema version, scope, findings, repairs,
-and `status`: `healthy`, `repaired`, `attention`, or `error`.
+squad/federation structure, stale `.squad-import-*`/`.squad-promotion-*`
+staging directories, rate-table shape, and the existing read-only dispatch brief
+with ledger checks. Pass `-BundlePath <bundle.zip>` to validate a portable bundle
+and its schema compatibility without requiring a squad root, or
+`-PreviewMigration` to inspect allowlisted schema upgrades (`squad` `1.0`..`1.3`
+-> `1.4`, `federation` `1.0`..`1.2` -> `1.3`, `connector` `1.0` -> `1.1`) before
+repair. A federation checks only registered members; an explicit member root
+stays scoped. Unsupported faults remain findings with no automatic fix. Receipts
+include schema version, scope, findings, repairs, and `status`: `healthy`,
+`repaired`, `attention`, or `error`.
 
 Exit `0` means all implemented checks passed; `2` means unresolved or unverified
 findings, including after a partial repair; `1` means execution/validation failed.
@@ -38,8 +43,10 @@ Keep stdout as one JSON receipt; do not treat exit `2` as success.
 | ID | Trigger | Writer and scope |
 |---|---|---|
 | `rates` | Missing or invalid `consumption-rates.md` in an existing squad or federation | `Initialize-SquadConsumptionRates.ps1`, at each affected registered root |
+| `template-migration` | Allowlisted prior schema version in `team.md`/`routing.md` (`1.0`..`1.3`), `federation.md`/`meta-routing.md` (`1.0`..`1.2`), or connector manifest (`1.0`) | Staged header/manifest upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
 
-Use `-Repair rates -Confirmed` only after user approval naming this scope.
+Use `-Repair rates -Confirmed` or `-Repair template-migration -Confirmed` only
+after user approval naming this scope.
 Without `-Confirmed`, repair is rejected before writes. The shared per-root
 handoff lock rejects concurrent writers. Each existing rate file is backed up
 by content hash before the seeder runs; linked paths and repository escapes

@@ -419,6 +419,47 @@ flowchart TD
         <li><code>squad-src/.github/skills/squad/</code></li>
       </ul>
 
+      <h3>Portable squad, federation, and connector templates</h3>
+      <p>
+        A portable bundle is a reviewed configuration projection, not a copy of live Squad
+        state. Export through <code>Get-SquadExportPlan.ps1</code>, select a connector, squad,
+        member slice, or complete federation, and review every included path, omission, pack
+        dependency, connector binding, and target mapping. Connector depth beyond the manifest
+        requires a declared <code>connectors/&lt;id&gt;.ownership.json</code> (or
+        <code>.copilot-tracking/squad/connectors/&lt;id&gt;.ownership.json</code>) graph;
+        filename guessing and mailbox traversal are not ownership discovery.
+      </p>
+      <p>
+        <code>Export-SquadBundle.ps1</code> refuses changed plans, absolute or unsafe paths,
+        links and reparse points, oversize content, stale hashes, case-colliding entries, and
+        probable credentials. It excludes requests, results, snapshots, private connector state,
+        consumption, history, credentials, and host caches by default. The bundle can be
+        inspected with <code>Test-SquadPortableBundle.ps1</code> or
+        <code>Invoke-SquadDoctor.ps1 -BundlePath &lt;bundle&gt;</code> without extraction or
+        script execution, and <code>Invoke-SquadDoctor.ps1 -PreviewMigration</code> /
+        <code>-Repair template-migration -Confirmed</code> previews or applies allowlisted
+        schema upgrades.
+      </p>
+      <p>
+        In a new project, run <code>Get-SquadInitContext.ps1 -BundlePath &lt;bundle&gt;</code>
+        or <code>Get-SquadImportPlan.ps1</code> to preview the target, then resolve every
+        conflict and dependency disclosure before using
+        <code>Import-SquadBundle.ps1 -Confirmed</code> with the exact plan hash. Fresh squads
+        and federations use their sealed initializers; connector-only import uses the connector
+        registration transaction. Existing customized roots are not replaced. Failed owned
+        writes roll back, and exact repeat imports return <code>no-op</code>.
+      </p>
+      <p>
+        Bundle provenance and SHA-256 values do not authenticate a publisher. Treat imported
+        agents, skills, scripts, JSON, and Markdown as untrusted until reviewed. External pack
+        installation, MCP writes, and host reloads are separate approvals and are never
+        performed by import. Connection-binding references are portable only as secret-free
+        identities; #298 must supply session and workspace isolation before live provider
+        bindings are activated. See
+        <code>references/portable-bundle-contract.md</code> for the closed schema and
+        compatibility policy.
+      </p>
+
       <h3>Cost-ceiling contract and tests</h3>
       <p>
         Cost admission spans several artifact types, but each concern has one primary owner. Keep the

@@ -15,14 +15,18 @@
     content-addressed backup. No network, installation, or arbitrary commands.
 #>
 [CmdletBinding()]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PreviewMigration',
+    Justification = 'Read inside Invoke-DoctorTemplateMigration helper.')]
 param(
     [string]$RepoRoot = (Get-Location).Path,
     [string]$SquadRoot = '.copilot-tracking/squad',
     [string]$InventoryPath,
+    [string]$BundlePath,
     [ValidateSet('all', 'security', 'rai', 'privacy', 'accessibility', 'project-planning', 'design-thinking')]
     [string]$Scope = 'all',
-    [ValidateSet('rates')]
+    [ValidateSet('rates', 'template-migration')]
     [string[]]$Repair = @(),
+    [switch]$PreviewMigration,
     [switch]$Confirmed
 )
 
@@ -30,9 +34,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $findings = [Collections.Generic.List[object]]::new()
 $repairs = [Collections.Generic.List[object]]::new()
+$migrations = [Collections.Generic.List[object]]::new()
 $receipt = [ordered]@{
     schemaVersion = 1; status = 'error'; repoRoot = $RepoRoot
-    squadRoot = $SquadRoot; scope = $Scope; findings = $findings; repairs = $repairs
+    squadRoot = $SquadRoot; scope = $Scope; findings = $findings; repairs = $repairs; migrations = $migrations
 }
 
 function Add-DoctorFinding {
@@ -104,6 +109,118 @@ function Invoke-DoctorRateRepair {
     finally { if ($lock) { $lock.Dispose() } }
 }
 
+function Invoke-DoctorTemplateMigration {
+    param([string]$Root, [bool]$IsFederation)
+    $statePath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'state.json') -AllowMissing
+    if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+        $stateObj = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($statePath)) -AsHashtable
+        $schema = [string]$stateObj['schemaVersion']
+        $targetSchema = if ($IsFederation) { '1.3' } else { '1.4' }
+        $supportedLegacy = if ($IsFederation) { @('1.0', '1.1', '1.2') } else { @('1.0', '1.1', '1.2', '1.3') }
+        $surfaceName = if ($IsFederation) { 'federation-state' } else { 'squad-state' }
+        if ($schema -ceq $targetSchema) {
+            if ($PreviewMigration) {
+                Add-DoctorFinding 'template-migration' 'pass' $statePath "state.json schemaVersion $schema is already current."
+            }
+        }
+        elseif ($schema -notin $supportedLegacy) {
+            Add-DoctorFinding 'template-migration' 'fail' $statePath "Unsupported state.json schemaVersion '$schema' for target $targetSchema."
+        }
+        else {
+            $migrations.Add([ordered]@{
+                    migrationId   = "$surfaceName-$schema-to-$targetSchema"
+                    surface       = $surfaceName
+                    path          = $statePath
+                    fromVersion   = $schema
+                    toVersion     = $targetSchema
+                    status        = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+                })
+            if ('template-migration' -notin $Repair) {
+                $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
+                Add-DoctorFinding 'template-migration' $findingStatus $statePath "Preview: state.json schemaVersion $schema can be migrated to $targetSchema." 'template-migration'
+            }
+            else {
+                $lockKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                        [Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant()))).Substring(0, 16)
+                $lockPath = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-handoff-$lockKey.lock"
+                $lock = $null
+                try {
+                    try {
+                        $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+                    }
+                    catch [IO.IOException] {
+                        Add-DoctorFinding 'template-migration' 'fail' $statePath "Writer lock unavailable; stop writers and retry: $($_.Exception.Message)" 'template-migration'
+                        return
+                    }
+                    $hash = (Get-FileHash -LiteralPath $statePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $backup = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root "state.doctor-$hash.bak") -AllowMissing
+                    if (-not (Test-Path -LiteralPath $backup)) {
+                        [IO.File]::Copy($statePath, $backup, $false)
+                    }
+                    $stateObj['schemaVersion'] = $targetSchema
+                    [IO.File]::WriteAllText($statePath, (($stateObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                    $repairs.Add([ordered]@{
+                            id     = 'template-migration'
+                            path   = $statePath
+                            backup = $backup
+                            status = 'repaired'
+                            detail = "Upgraded state.json schemaVersion from $schema to $targetSchema."
+                        })
+                    Add-DoctorFinding 'template-migration' 'pass' $statePath "Upgraded state.json schemaVersion from $schema to $targetSchema."
+                }
+                finally { if ($lock) { $lock.Dispose() } }
+            }
+        }
+    }
+
+    foreach ($connRoot in @(
+            (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path 'connectors' -AllowMissing),
+            (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connectors') -AllowMissing)
+        )) {
+        if (-not (Test-Path -LiteralPath $connRoot -PathType Container)) { continue }
+        foreach ($connFile in @(Get-ChildItem -LiteralPath $connRoot -Filter '*.json' -File -Force | Where-Object { $_.Name -notlike '*.ownership.json' })) {
+            $connObj = try { ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($connFile.FullName)) -AsHashtable } catch { $null }
+            if ($null -eq $connObj -or -not $connObj.Contains('connectorId')) { continue }
+            $connSchema = [string]$connObj['schemaVersion']
+            if ($connSchema -ceq '1.1') { continue }
+            if ($connSchema -cne '1.0') {
+                Add-DoctorFinding 'template-migration' 'fail' $connFile.FullName "Unsupported connector schemaVersion '$connSchema'."
+                continue
+            }
+            $migrations.Add([ordered]@{
+                    migrationId = 'connector-manifest-1.0-to-1.1'
+                    surface     = 'connector-manifest'
+                    path        = $connFile.FullName
+                    fromVersion = '1.0'
+                    toVersion   = '1.1'
+                    status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+                })
+            if ('template-migration' -notin $Repair) {
+                $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
+                Add-DoctorFinding 'template-migration' $findingStatus $connFile.FullName 'Preview: connector manifest schemaVersion 1.0 can be migrated to 1.1.' 'template-migration'
+            }
+            else {
+                $hash = (Get-FileHash -LiteralPath $connFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                $backup = "$($connFile.FullName).doctor-$hash.bak"
+                if (-not (Test-Path -LiteralPath $backup)) {
+                    [IO.File]::Copy($connFile.FullName, $backup, $false)
+                }
+                $connObj['schemaVersion'] = '1.1'
+                if (-not $connObj.Contains('connectionBindingRefs')) { $connObj['connectionBindingRefs'] = @() }
+                [IO.File]::WriteAllText($connFile.FullName, (($connObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                $repairs.Add([ordered]@{
+                        id     = 'template-migration'
+                        path   = $connFile.FullName
+                        backup = $backup
+                        status = 'repaired'
+                        detail = 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+                    })
+                Add-DoctorFinding 'template-migration' 'pass' $connFile.FullName 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+            }
+        }
+    }
+}
+
 function Test-DoctorRoot {
     param([string]$Root)
     $Root = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $Root -AllowMissing
@@ -117,7 +234,7 @@ function Test-DoctorRoot {
         else { Add-DoctorFinding 'state' 'fail' $Root 'Partial root without team.md or federation.md; explicit recovery required.' }
         return
     }
-    $required = if ($isFederation) { @('meta-routing.md', 'state.json', 'decisions.md', 'consumption.md') }
+    $required = if ($isFederation) { @('meta-routing.md', 'state.json', 'decisions.md') }
     else { @('routing.md', 'state.json', 'decisions.md', 'consumption.md', 'history') }
     $complete = $true
     foreach ($name in $required) {
@@ -128,6 +245,7 @@ function Test-DoctorRoot {
             $complete = $false
         }
     }
+    Invoke-DoctorTemplateMigration -Root $Root -IsFederation $isFederation
     Invoke-DoctorRateRepair $Root
     if ($complete) {
         $brief = Invoke-SquadLocalScript -Name 'Get-SquadDispatchBrief.ps1' -Arguments @(
@@ -166,11 +284,54 @@ try {
     if ($Repair.Count -gt 0 -and -not $Confirmed) { throw 'Repair requires explicit -Confirmed approval; check mode writes nothing.' }
     Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force -DisableNameChecking
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+    if ($BundlePath) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force -DisableNameChecking
+        $bundle = Read-SquadPortableBundle -BundlePath ([IO.Path]::GetFullPath($BundlePath)
+        )
+        $receipt.repoRoot = $RepoRoot
+        $receipt.squadRoot = ''
+        Add-DoctorFinding 'portable-bundle' 'pass' $bundle.bundlePath (
+            "Valid $($bundle.manifest.formatVersion) $($bundle.manifest.kind) bundle $($bundle.manifest.exportId) with $($bundle.inventoryCount) inventory entries."
+        )
+        $sourceSchemas = [Collections.Generic.List[object]]::new()
+        $sourceSchemas.Add([pscustomobject]@{ Surface = 'squad'; Version = [string]$bundle.manifest.schemaVersions.squad; Current = '1.4'; Supported = @('1.0', '1.1', '1.2', '1.3', '1.4') })
+        $sourceSchemas.Add([pscustomobject]@{ Surface = 'federation'; Version = [string]$bundle.manifest.schemaVersions.federation; Current = '1.3'; Supported = @('1.0', '1.1', '1.2', '1.3') })
+        if ($bundle.manifest.schemaVersions.Contains('connector') -and [string]$bundle.manifest.schemaVersions.connector) {
+            $sourceSchemas.Add([pscustomobject]@{ Surface = 'connector'; Version = [string]$bundle.manifest.schemaVersions.connector; Current = '1.1'; Supported = @('1.0', '1.1') })
+        }
+        foreach ($connItem in @($bundle.manifest.connectors)) {
+            $connVer = [string]$connItem.manifestSchemaVersion
+            if ($connVer -and -not @($sourceSchemas | Where-Object { $_.Surface -eq 'connector' -and $_.Version -eq $connVer }).Count) {
+                $sourceSchemas.Add([pscustomobject]@{ Surface = 'connector'; Version = $connVer; Current = '1.1'; Supported = @('1.0', '1.1') })
+            }
+        }
+        $unsupported = @($sourceSchemas | Where-Object { $_.Version -notin $_.Supported })
+        if ($unsupported.Count) {
+            Add-DoctorFinding 'portable-bundle-migration' 'fail' $bundle.bundlePath (
+                "Unsupported source schema(s): $($unsupported | ForEach-Object { "$($_.Surface)=$($_.Version)" } | Join-String -Separator ', ')."
+            )
+            $receipt.status = 'attention'
+            $receipt | ConvertTo-Json -Depth 12 -Compress
+            exit 2
+        }
+        $needed = @($sourceSchemas | Where-Object { $_.Version -ne $_.Current })
+        Add-DoctorFinding 'portable-bundle-migration' 'pass' $bundle.bundlePath $(
+            if ($needed.Count) {
+                "Supported staged projection migration(s): $($needed | ForEach-Object { "$($_.Surface) $($_.Version)->$($_.Current)" } | Join-String -Separator ', ')."
+            }
+            else { 'No schema migration required; current projection.' }
+        )
+        $receipt.status = 'healthy'
+        $receipt | ConvertTo-Json -Depth 12 -Compress
+        exit 0
+    }
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot -AllowMissing
     $receipt.repoRoot = $RepoRoot
     $receipt.squadRoot = $SquadRoot
     foreach ($name in @('Get-SquadDispatchBrief.ps1', 'Initialize-SquadConsumptionRates.ps1', 'Measure-SquadLedger.ps1',
-            'New-SquadDispatchPlan.ps1', 'Write-SquadHandoff.ps1', 'Test-SquadTurnCompletion.ps1')) {
+            'New-SquadDispatchPlan.ps1', 'Write-SquadHandoff.ps1', 'Test-SquadTurnCompletion.ps1',
+            'SquadPortability.psm1', 'Get-SquadExportPlan.ps1', 'Export-SquadBundle.ps1',
+            'Get-SquadImportPlan.ps1', 'Import-SquadBundle.ps1', 'Test-SquadPortableBundle.ps1')) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
             throw "Installed runtime file missing: $name. Update/reinstall this distribution and start a fresh session."
         }
@@ -207,6 +368,15 @@ try {
             } | Sort-Object -Unique)
         if ($resolved.Count) { Add-DoctorFinding "domain:$domain" 'pass' '' ($resolved -join ', ') }
         else { Add-DoctorFinding "domain:$domain" 'fail' '' 'Missing host agent: update/reinstall hve-squad in this client, then start a fresh session; APM consumers rerun their pinned install. Do not install a second HVE Core plugin.' }
+    }
+    $trackingDir = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking' -AllowMissing
+    foreach ($scanRoot in @($trackingDir, $SquadRoot)) {
+        if (-not (Test-Path -LiteralPath $scanRoot -PathType Container)) { continue }
+        foreach ($staleDir in @(Get-ChildItem -LiteralPath $scanRoot -Directory -Force | Where-Object {
+                    $_.Name -like '.squad-import-*' -or $_.Name -like '.squad-promotion-*'
+                })) {
+            Add-DoctorFinding 'stale-transaction' 'fail' $staleDir.FullName "Stale transaction staging directory requires cleanup: $($staleDir.Name)"
+        }
     }
     Test-DoctorRoot $SquadRoot
     $unresolved = @($findings | Where-Object { $_.status -ne 'pass' })

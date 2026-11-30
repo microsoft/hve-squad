@@ -553,11 +553,12 @@ function Test-ApplicableBindingsLocal {
     )
 
     $manifestCache = @{}
+    $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
     $issues = [System.Collections.Generic.List[string]]::new()
     foreach ($binding in @($Bindings)) {
         $bindingId = ([string]$binding.BindingId).Trim()
         $bindingLabel = if ($bindingId) { $bindingId } else { '<missing-binding-id>' }
-        foreach ($issue in @(Get-ConnectorBindingIssuesLocal -Binding $binding -Members $Members -TeamPath $TeamPath -ManifestCache $manifestCache)) {
+        foreach ($issue in @(Get-ConnectorBindingIssuesLocal -Binding $binding -Members $Members -TeamPath $TeamPath -ManifestCache $manifestCache -ProjectRoot $projectRoot)) {
             $issues.Add(("{0}:{1}" -f $bindingLabel, $issue))
         }
     }
@@ -566,6 +567,61 @@ function Test-ApplicableBindingsLocal {
         Status = if ($issues.Count -eq 0) { 'ok' } else { 'error' }
         Issues = $issues.ToArray()
     }
+}
+
+function Resolve-ConnectorProjectRootLocal {
+    param([Parameter(Mandatory)][string]$TeamPath)
+    $cursor = Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath))
+    while ($cursor) {
+        $leaf = Split-Path -Leaf $cursor
+        $parent = Split-Path -Parent $cursor
+        if ($leaf -ieq '.copilot-tracking' -and $parent) {
+            return $parent
+        }
+        if (-not $parent -or $parent -ceq $cursor) { break }
+        $cursor = $parent
+    }
+    return (Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath)))
+}
+
+function Get-BindingPendingConnectionRefsLocal {
+    param(
+        [Parameter(Mandatory)]$Binding,
+        [Parameter(Mandatory)][string]$TeamPath
+    )
+    $connectorId = ([string]$Binding.ConnectorId).Trim()
+    if (-not $connectorId) { return @() }
+    $manifestPath = ([string]$Binding.ManifestPath).Trim()
+    $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if ($manifestPath -and $manifestPath -match '\.json$') {
+        $sidecarRel = [regex]::Replace($manifestPath, '\.json$', '.ownership.json')
+        if ([System.IO.Path]::IsPathRooted($sidecarRel)) {
+            $candidates.Add($sidecarRel)
+        }
+        else {
+            if ($projectRoot) { $candidates.Add((Join-Path $projectRoot $sidecarRel)) }
+            $candidates.Add($sidecarRel)
+        }
+    }
+    if ($projectRoot) {
+        $candidates.Add((Join-Path $projectRoot "connectors/$connectorId.ownership.json"))
+        $candidates.Add((Join-Path $projectRoot ".copilot-tracking/squad/connectors/$connectorId.ownership.json"))
+    }
+    $candidates.Add("connectors/$connectorId.ownership.json")
+    foreach ($candidate in $candidates) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        try {
+            $ownership = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+            if ($ownership -is [System.Collections.IDictionary] -and $ownership.Contains('connectionBindingRefs')) {
+                return @($ownership['connectionBindingRefs'] | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+            }
+        }
+        catch {
+            return @('invalid-ownership-sidecar')
+        }
+    }
+    return @()
 }
 
 function Test-BothOutputIndependenceLocal {
@@ -719,11 +775,40 @@ function Resolve-SquadConnectorExecution {
         }
     }
 
+    if (-not $originalRow) {
+        foreach ($candidateBinding in @($applicable)) {
+            $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $candidateBinding -TeamPath $TeamPath)
+            if ($pendingRefs.Count -gt 0) {
+                return [pscustomobject]@{
+                    Status                = 'error'
+                    Reason                = 'pending-connection-binding-298'
+                    Role                  = $roleKey
+                    MemberName            = $row.MemberName
+                    BindingId             = $candidateBinding.BindingId
+                    ConnectorId           = $candidateBinding.ConnectorId
+                    ConnectionBindingRefs = $pendingRefs
+                }
+            }
+        }
+    }
+
     $validateBoth = {
         param($Binding)
         if ($CouncilDispatch) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-refused-council' } }
         if (-not $ParallelEligible) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-not-parallel-eligible' } }
         if (-not $AdmissionApproved) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-admission-refused' } }
+        $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $Binding -TeamPath $TeamPath)
+        if ($pendingRefs.Count -gt 0) {
+            return [pscustomobject]@{
+                Status                = 'error'
+                Reason                = 'pending-connection-binding-298'
+                Role                  = $roleKey
+                MemberName            = $row.MemberName
+                BindingId             = $Binding.BindingId
+                ConnectorId           = $Binding.ConnectorId
+                ConnectionBindingRefs = $pendingRefs
+            }
+        }
         return (Test-BothOutputIndependenceLocal -AllowedOutputs $AllowedOutputs)
     }
 
@@ -786,6 +871,18 @@ function Resolve-SquadConnectorExecution {
             $bindingId = ([string]$Execution).Substring('connector:'.Length).Trim()
             $match = @($applicable | Where-Object BindingId -eq $bindingId)
             if ($match.Count -ne 1) { return [pscustomobject]@{ Status = 'error'; Reason = 'unknown-connector-binding'; BindingId = $bindingId } }
+            $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $match[0] -TeamPath $TeamPath)
+            if ($pendingRefs.Count -gt 0) {
+                return [pscustomobject]@{
+                    Status                = 'error'
+                    Reason                = 'pending-connection-binding-298'
+                    Role                  = $roleKey
+                    MemberName            = $match[0].MemberName
+                    BindingId             = $match[0].BindingId
+                    ConnectorId           = $match[0].ConnectorId
+                    ConnectionBindingRefs = $pendingRefs
+                }
+            }
             return [pscustomobject]@{
                 # NR-001: a connector dispatch exposes its own distinct connector identity
                 # (`Agent='Squad Connector'`, the binding's own `MemberName`) rather than
@@ -846,6 +943,18 @@ function Resolve-SquadConnectorExecution {
     if ($defaults.Count -eq 1) {
         $default = [string]$defaults[0].DefaultExecution
         if ($default -eq 'connector') {
+            $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $defaults[0] -TeamPath $TeamPath)
+            if ($pendingRefs.Count -gt 0) {
+                return [pscustomobject]@{
+                    Status                = 'error'
+                    Reason                = 'pending-connection-binding-298'
+                    Role                  = $roleKey
+                    MemberName            = $defaults[0].MemberName
+                    BindingId             = $defaults[0].BindingId
+                    ConnectorId           = $defaults[0].ConnectorId
+                    ConnectionBindingRefs = $pendingRefs
+                }
+            }
             # NR-001: expose the connector's own identity, not the internal role-row
             # identity it is replacing/defaulting to (CouncilDispatch is already handled
             # and returned above, so this branch is only reached for non-council routes).

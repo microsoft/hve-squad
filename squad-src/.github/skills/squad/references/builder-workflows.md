@@ -118,11 +118,15 @@ keeps the Scribe-owned retirement-evidence path in `connector-role-modes.md`.
 
 A configured run creates:
 
-* `connectors/<id>.json`;
+* `connectors/<id>.json` and `connectors/<id>.ownership.json`;
 * `.connector-drops/README.md` and an endpoint mailbox;
 * request/result examples under `connectors/examples/`;
 * `scripts/Run-<id>-Connector.ps1`;
 * `docs/<id>-connector-runbook.md`.
+
+The `.ownership.json` sidecar records explicit connector-owned files, external
+dependencies, and non-secret `connectionBindingRefs` for portable bundle export
+([portable-bundle-contract.md](portable-bundle-contract.md)).
 
 The runner is executable with PowerShell 7.4 and needs no credential. It polls
 only requests, ignores snapshots/private state, writes new example artifacts
