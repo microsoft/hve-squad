@@ -40,6 +40,7 @@ Read these on first use of a turn and honor them throughout.
 * `target_scope`: the subscription or resource group to inventory, with the resource group named when the scope is resource-group-scoped.
 * `deploy_outputs`: the `Squad Deployer`'s deployment outputs and resource IDs from the successful apply.
 * `project`: the `infra/{track}/{project}` that was deployed, so the as-built artifacts map back to their source.
+* (Optional) `connectionSnapshot`: the coordinator's resolved immutable connection binding snapshot (`connectionId`, `provider`, `scope`, `target`, `fingerprint`, `transportMode`, `mcpServerAlias`, `capabilityLevel`) from `references/connection-binding-contract.md`. When supplied, inventory and policy reads must stay within the bound `tenantId`/`subscriptionId`/`resourceGroup` in `connectionSnapshot.target`.
 * (Optional) `compliance_regime`: the policy or regulatory baseline (for example, a landing-zone policy set) the compliance matrix should report against.
 
 ## Required Steps

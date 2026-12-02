@@ -29,6 +29,82 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+$connectionBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (Test-Path -LiteralPath $connectionBindingModulePath -PathType Leaf) {
+    Import-Module $connectionBindingModulePath -Force
+}
+
+function Assert-ConnectionSnapshotMatch {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Snapshot,
+        [Parameter(Mandatory)][string]$EntryBody,
+        [Parameter(Mandatory)][string]$ContextLabel
+    )
+    if (Get-Command -Name Test-SquadConnectionSecretContent -ErrorAction SilentlyContinue) {
+        $secretScan = Test-SquadConnectionSecretContent -InputObject $Snapshot -FieldPath "$ContextLabel.connectionSnapshot"
+        if (-not $secretScan.isClean) {
+            throw "$ContextLabel carries secret-like content in connectionSnapshot ($($secretScan.findings -join '; '))."
+        }
+    }
+    foreach ($req in @('bindingId', 'provider', 'scope', 'targetFingerprint')) {
+        if (-not $Snapshot.Contains($req) -or [string]::IsNullOrWhiteSpace([string]$Snapshot[$req])) {
+            throw "$ContextLabel connectionSnapshot is missing required field '$req'."
+        }
+    }
+    $connField = Get-EntryField $EntryBody 'Connection'
+    if ([string]::IsNullOrWhiteSpace($connField)) {
+        throw "$ContextLabel is missing '* Connection:' in history for binding '$($Snapshot.bindingId)'."
+    }
+    if (Get-Command -Name Test-SquadConnectionSecretContent -ErrorAction SilentlyContinue) {
+        $lineScan = Test-SquadConnectionSecretContent -InputObject $connField -FieldPath "$ContextLabel.Connection"
+        if (-not $lineScan.isClean) {
+            throw "$ContextLabel history '* Connection:' contains secret-like content ($($lineScan.findings -join '; '))."
+        }
+    }
+    $expectedIsolation = if ($Snapshot.Contains('isolationStatus') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.isolationStatus)) {
+        [string]$Snapshot.isolationStatus
+    }
+    elseif ($Snapshot.Contains('isolationMode') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.isolationMode)) {
+        [string]$Snapshot.isolationMode
+    }
+    elseif ($Snapshot.Contains('status') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.status)) {
+        [string]$Snapshot.status
+    }
+    else {
+        'strict'
+    }
+    if (-not $connField.StartsWith("$($Snapshot.bindingId) (", [StringComparison]::Ordinal)) {
+        throw "$ContextLabel '* Connection:' bindingId mismatch (expected '$($Snapshot.bindingId)', found '$connField')."
+    }
+    foreach ($expectedToken in @(
+            "$($Snapshot.provider)",
+            "target=$($Snapshot.targetFingerprint)",
+            "scope=$($Snapshot.scope)",
+            "isolation=$expectedIsolation"
+        )) {
+        if (-not $connField.Contains($expectedToken, [StringComparison]::Ordinal)) {
+            throw "$ContextLabel '* Connection:' is missing expected token '$expectedToken' in '$connField'."
+        }
+    }
+    if ($Snapshot.Contains('snapshotHash') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.snapshotHash)) {
+        $snapToken = "snapshot=$($Snapshot.snapshotHash)"
+        if (-not $connField.Contains($snapToken, [StringComparison]::Ordinal)) {
+            throw "$ContextLabel '* Connection:' is missing expected snapshot hash '$snapToken' in '$connField'."
+        }
+    }
+    if ($Snapshot.Contains('dispatchIdentityDigest') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.dispatchIdentityDigest)) {
+        $dispToken = "dispatch=$($Snapshot.dispatchIdentityDigest)"
+        if (-not $connField.Contains($dispToken, [StringComparison]::Ordinal)) {
+            throw "$ContextLabel '* Connection:' is missing expected dispatch identity digest '$dispToken' in '$connField'."
+        }
+    }
+    if ($Snapshot.Contains('namespaceKey') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.namespaceKey)) {
+        $nsToken = "namespace=$($Snapshot.namespaceKey)"
+        if (-not $connField.Contains($nsToken, [StringComparison]::Ordinal)) {
+            throw "$ContextLabel '* Connection:' is missing expected namespace key '$nsToken' in '$connField'."
+        }
+    }
+}
 
 function Get-Entry {
     param([string]$Text)
@@ -113,6 +189,11 @@ try {
             foreach ($reference in $member.decisionRefs) {
                 $null = Get-Decision -Root $memberRoot -Reference $reference
                 if (-not $entries[0].Groups['body'].Value.Contains($reference)) { throw "Federation history omitted inner decision '$reference'." }
+            }
+            $memberConn = if ($member.Contains('connectionSnapshot') -and $null -ne $member.connectionSnapshot) { $member.connectionSnapshot } elseif ($member.Contains('connectionProvenance') -and $null -ne $member.connectionProvenance) { $member.connectionProvenance } else { $null }
+            if ($null -ne $memberConn) {
+                if ($memberConn -isnot [Collections.IDictionary]) { throw "Federation sub-squad '$($member.name)' connectionSnapshot must be a JSON object." }
+                Assert-ConnectionSnapshotMatch -Snapshot $memberConn -EntryBody $entries[0].Groups['body'].Value -ContextLabel "subSquad '$($member.name)'"
             }
             foreach ($warning in $inner.warnings) { $warnings.Add("$($member.name): $warning") }
             $verified.Add([ordered]@{ squad = $member.name; turn = $member.turn; history = $historyPath; dispatchEntries = $inner.dispatchEntries })
@@ -237,6 +318,11 @@ try {
                     $_.Groups['body'].Value.Contains($reference)
                 })
             if ($occurrences.Count -ne 1) { throw 'Admission slot was recorded more than once.' }
+        }
+        $recordConn = if ($record.Contains('connectionSnapshot') -and $null -ne $record.connectionSnapshot) { $record.connectionSnapshot } elseif ($record.Contains('connectionProvenance') -and $null -ne $record.connectionProvenance) { $record.connectionProvenance } else { $null }
+        if ($null -ne $recordConn) {
+            if ($recordConn -isnot [Collections.IDictionary]) { throw "Dispatch '$($record.agent)' connectionSnapshot must be a JSON object." }
+            Assert-ConnectionSnapshotMatch -Snapshot $recordConn -EntryBody $body -ContextLabel "dispatch '$($record.agent)'"
         }
         $verified.Add([ordered]@{ agent = $record.agent; turn = $turn; artifact = $artifact; history = $historyPath; heading = $entry.Groups['heading'].Value })
     }

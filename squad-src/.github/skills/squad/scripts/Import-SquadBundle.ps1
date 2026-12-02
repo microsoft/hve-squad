@@ -21,6 +21,7 @@ param(
     [string]$RepoRoot = (Get-Location).ProviderPath,
     [ValidateSet('off', 'ranked', 'manual')]
     [string]$TargetModelRouting,
+    [hashtable]$ConnectionBindingMap = @{},
     [switch]$AllowPendingConnectionRefs,
     [switch]$Confirmed
 )
@@ -29,6 +30,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
 $script:portableLocks = [Collections.Generic.List[IO.FileStream]]::new()
 
@@ -92,7 +94,7 @@ function Get-PortableTargetStateHashTable {
         if ($mr -and $mr -notin $rootsToHash) { $rootsToHash.Add($mr) }
     }
     foreach ($dir in $rootsToHash) {
-        foreach ($stateFile in @('team.md', 'routing.md', 'federation.md', 'meta-routing.md', 'decisions.md', 'state.json')) {
+        foreach ($stateFile in @('team.md', 'routing.md', 'federation.md', 'meta-routing.md', 'decisions.md', 'state.json', 'connections.json')) {
             $candidate = Join-Path $dir $stateFile
             if (Test-Path -LiteralPath $candidate -PathType Leaf) {
                 $rel = ([IO.Path]::GetRelativePath($BaseRepoRoot, $candidate) -replace '\\', '/')
@@ -309,14 +311,148 @@ function ConvertTo-PortableImportedRoster {
     )
 }
 
+function New-PortableStubTargetForProvider {
+    param(
+        [Parameter(Mandatory)][string]$Provider,
+        [string[]]$RequiredTargetKeys = @()
+    )
+    $target = [ordered]@{}
+    foreach ($key in @($RequiredTargetKeys)) {
+        if (-not [string]::IsNullOrWhiteSpace($key)) {
+            $target[$key] = if ($key -ceq 'purpose') {
+                if ($Provider -ceq 'webhook') { 'notify' } else { 'work' }
+            }
+            else { 'pending-connection-binding-298' }
+        }
+    }
+    switch ($Provider) {
+        'azure-devops' {
+            if (-not $target.Contains('organization')) { $target['organization'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('project')) { $target['project'] = 'pending-connection-binding-298' }
+        }
+        'github' {
+            if (-not $target.Contains('host')) { $target['host'] = 'github.com' }
+            if (-not $target.Contains('account')) { $target['account'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('repository')) { $target['repository'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('purpose')) { $target['purpose'] = 'work' }
+        }
+        'jira' {
+            if (-not $target.Contains('site')) { $target['site'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('projectKey')) { $target['projectKey'] = 'pending-connection-binding-298' }
+        }
+        'azure' {
+            if (-not $target.Contains('tenantId')) { $target['tenantId'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('subscriptionId')) { $target['subscriptionId'] = 'pending-connection-binding-298' }
+        }
+        'webhook' {
+            if (-not $target.Contains('endpointHost')) { $target['endpointHost'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('channelId')) { $target['channelId'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('purpose')) { $target['purpose'] = 'notify' }
+        }
+        'custom-connector' {
+            if (-not $target.Contains('connectorId')) { $target['connectorId'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('endpointNamespace')) { $target['endpointNamespace'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('targetId')) { $target['targetId'] = 'pending-connection-binding-298' }
+        }
+        'reference-mock' {
+            if (-not $target.Contains('namespace')) { $target['namespace'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('targetId')) { $target['targetId'] = 'pending-connection-binding-298' }
+        }
+        default {
+            if (-not $target.Contains('serverName')) { $target['serverName'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('endpointNamespace')) { $target['endpointNamespace'] = 'pending-connection-binding-298' }
+            if (-not $target.Contains('targetScope')) { $target['targetScope'] = 'pending-connection-binding-298' }
+        }
+    }
+    $target
+}
+
+function ConvertTo-PortableConnectionsDocument {
+    param(
+        [Parameter(Mandatory)]$Projection,
+        [Parameter(Mandatory)]$Manifest,
+        [Parameter(Mandatory)][string]$Scope,
+        [Parameter(Mandatory)][Collections.IDictionary]$EffectiveBindingMap
+    )
+    $refsById = [ordered]@{}
+    if ($Projection.Contains('connectionBindingRefs')) {
+        foreach ($refObj in @($Projection.connectionBindingRefs)) {
+            $refsById[[string]$refObj.bindingId] = $refObj
+        }
+    }
+    $projectionConnectorIds = @($Projection.bindingRows | ForEach-Object { [string]$_['Connector ID'] } | Where-Object { $_ } | Sort-Object -Unique)
+    foreach ($conn in @($Manifest.connectors)) {
+        if ($projectionConnectorIds.Count -gt 0 -and [string]$conn.connectorId -notin $projectionConnectorIds) { continue }
+        foreach ($refName in @($conn.connectionBindingRefs)) {
+            $refId = [string]$refName
+            if (-not $refsById.Contains($refId)) {
+                $refsById[$refId] = [ordered]@{
+                    bindingId          = $refId
+                    provider           = 'generic-mcp'
+                    serverId           = $refId
+                    requiredTargetKeys = @('serverName', 'endpointNamespace', 'targetScope')
+                    allowedRoles       = @('researcher')
+                    allowedOperations  = @('read')
+                    isolationMode      = 'strict'
+                    allowedConnectors  = @([string]$conn.connectorId)
+                }
+            }
+        }
+    }
+    if ($refsById.Count -eq 0) { return $null }
+    $bindings = [Collections.Generic.List[object]]::new()
+    foreach ($refId in @($refsById.Keys)) {
+        $refObj = $refsById[$refId]
+        if ($EffectiveBindingMap.Contains($refId)) {
+            $mapped = [ordered]@{}
+            foreach ($k in $EffectiveBindingMap[$refId].Keys) { $mapped[[string]$k] = $EffectiveBindingMap[$refId][$k] }
+            $mapped['bindingId'] = $refId
+            if (-not $mapped.Contains('status') -or [string]::IsNullOrWhiteSpace([string]$mapped['status'])) {
+                $mapped['status'] = 'active'
+            }
+            $bindings.Add($mapped)
+        }
+        else {
+            $prov = if ($refObj.Contains('provider') -and [string]$refObj.provider) { [string]$refObj.provider } else { 'generic-mcp' }
+            $reqKeys = [string[]]@(if ($refObj.Contains('requiredTargetKeys')) { @($refObj.requiredTargetKeys) } else { @() })
+            $stub = [ordered]@{
+                bindingId         = $refId
+                provider          = $prov
+                serverId          = if ($refObj.Contains('serverId') -and [string]$refObj.serverId) { [string]$refObj.serverId } else { $refId }
+                target            = New-PortableStubTargetForProvider -Provider $prov -RequiredTargetKeys $reqKeys
+                authRef           = 'env:PENDING_CONNECTION_BINDING_298'
+                allowedRoles      = [string[]]@(if ($refObj.Contains('allowedRoles') -and @($refObj.allowedRoles).Count -gt 0) { @($refObj.allowedRoles) } else { @('researcher') })
+                allowedOperations = [string[]]@(if ($refObj.Contains('allowedOperations') -and @($refObj.allowedOperations).Count -gt 0) { @($refObj.allowedOperations) } else { @('read') })
+                isolationMode     = if ($refObj.Contains('isolationMode') -and [string]$refObj.isolationMode) { [string]$refObj.isolationMode } else { 'strict' }
+                status            = 'pending-connection-binding-298'
+            }
+            if ($refObj.Contains('allowedConnectors') -and @($refObj.allowedConnectors).Count -gt 0) {
+                $stub['allowedConnectors'] = [string[]]@($refObj.allowedConnectors)
+            }
+            $bindings.Add($stub)
+        }
+    }
+    $doc = [ordered]@{
+        schemaVersion = '1.0'
+        scope         = $Scope
+        bindings      = [object[]]$bindings.ToArray()
+    }
+    $check = Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope $Scope
+    if ($check.status -cne 'ok') {
+        throw "Constructed portable target connections.json failed schema validation ($($check.reasonCode)): $($check.errors -join '; ')"
+    }
+    $check.document
+}
+
 function Get-PortableInitPayload {
     param(
         [Parameter(Mandatory)]$Projection,
         [Parameter(Mandatory)][string]$SquadRoot,
         [Parameter(Mandatory)][string]$EffectiveRouting,
-        [Parameter(Mandatory)][string]$PlanIdentity
+        [Parameter(Mandatory)][string]$PlanIdentity,
+        $Connections = $null
     )
-    [ordered]@{
+    $payload = [ordered]@{
         squadRoot = $SquadRoot
         runId = 'portable-import-' + $PlanIdentity.Substring(7, 16)
         roster = @(ConvertTo-PortableImportedRoster -Projection $Projection -TargetRoot $SquadRoot -EffectiveRouting $EffectiveRouting)
@@ -327,6 +463,10 @@ function Get-PortableInitPayload {
         usage = @([ordered]@{ actor = 'coordinator'; consumption = Get-PortableZeroUsage })
         mode = 'interactive'
     }
+    if ($null -ne $Connections) {
+        $payload['connections'] = $Connections
+    }
+    $payload
 }
 
 function Assert-PortableDoctorResult {
@@ -336,7 +476,9 @@ function Assert-PortableDoctorResult {
     }
     $receipt = ($Result.output -join "`n") | ConvertFrom-Json
     $blocking = @($receipt.findings | Where-Object {
-            $_.status -ne 'pass' -and -not ($_.status -ceq 'unverified' -and [string]$_.id -like 'domain:*')
+            $_.status -ne 'pass' -and
+            -not ($_.status -ceq 'unverified' -and [string]$_.id -like 'domain:*') -and
+            -not ($AllowPendingConnectionRefs -and [string]$_.id -ceq 'connections' -and [string]$_.detail -like '*pending-connection-binding-298*')
         })
     if ($blocking.Count) {
         throw "Imported Squad Doctor found blocking structural findings: $($blocking | ConvertTo-Json -Compress)"
@@ -408,8 +550,33 @@ try {
         'schemaVersion', 'status', 'planIdentity', 'bundlePath', 'bundleSha256', 'exportId',
         'kind', 'topology', 'targetRoot', 'targetMemberName', 'manifest', 'files',
         'conflicts', 'unresolvedTargetInputs', 'dependencyDisclosures', 'migrations', 'receiptPath'
-    )
+    ) -Optional @('connectionBindingMap')
     if ([int]$plan.schemaVersion -ne 1) { throw 'Import plan schema is unsupported.' }
+    $effectiveBindingMap = [ordered]@{}
+    if ($plan.Contains('connectionBindingMap') -and $plan.connectionBindingMap -is [Collections.IDictionary]) {
+        foreach ($k in $plan.connectionBindingMap.Keys) {
+            $effectiveBindingMap[[string]$k] = $plan.connectionBindingMap[$k]
+        }
+    }
+    foreach ($k in @($ConnectionBindingMap.Keys | Sort-Object)) {
+        $candidateBinding = $ConnectionBindingMap[$k]
+        if ($candidateBinding -isnot [Collections.IDictionary]) {
+            throw "ConnectionBindingMap['$k'] must be a binding object."
+        }
+        $expectedScope = if ([string]$plan.topology -eq 'member' -or [string]$plan.topology -eq 'federation') { 'member' } else { 'squad' }
+        $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope         = $expectedScope
+                bindings      = @($candidateBinding)
+            }) -ExpectedScope $expectedScope
+        if ($syntheticCheck.status -cne 'ok') {
+            throw "ConnectionBindingMap['$k'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
+        }
+        $effectiveBindingMap[[string]$k] = $syntheticCheck.document['bindings'][0]
+    }
+    $remainingUnresolved = @($plan.unresolvedTargetInputs | Where-Object {
+            -not $effectiveBindingMap.Contains([string]$_.bindingReference)
+        })
     $targetRoot = [IO.Path]::GetFullPath([string]$plan.targetRoot, $RepoRoot)
     $targetRelative = ([IO.Path]::GetRelativePath($RepoRoot, $targetRoot) -replace '\\', '/')
     $lockTargets = if ([string]$plan.topology -eq 'member') {
@@ -491,7 +658,7 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $targetRoot 'team.md') -PathType Leaf)) {
             throw 'Connector-only import requires an initialized target Squad.'
         }
-        if (@($plan.unresolvedTargetInputs).Count -and -not $AllowPendingConnectionRefs) {
+        if ($remainingUnresolved.Count -gt 0 -and -not $AllowPendingConnectionRefs) {
             throw 'Connector bundle has unresolved target connection references; import explicitly with AllowPendingConnectionRefs to bind it inactive.'
         }
         $stageParent = Join-Path $RepoRoot '.copilot-tracking'
@@ -548,7 +715,7 @@ try {
                     targetMember = $targetMember
                     memberName = [string]$binding['Member Name']
                     alignedRole = [string]$binding['Aligned Role']
-                    defaultExecution = if ($AllowPendingConnectionRefs) {
+                    defaultExecution = if ($remainingUnresolved.Count -gt 0) {
                         if ([string]$binding['Role Mode'] -eq 'add') { 'ask' } else { 'original' }
                     }
                     else { [string]$binding['Default Execution'] }
@@ -597,6 +764,30 @@ try {
                     throw "Connector registration failed: $($registered.output -join "`n")"
                 }
             }
+            $connectorScope = if ([string]$plan.topology -eq 'member') { 'member' } else { 'squad' }
+            $connectorConnDoc = ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope $connectorScope -EffectiveBindingMap $effectiveBindingMap
+            if ($null -ne $connectorConnDoc) {
+                $targetConnPath = Join-Path $targetRoot 'connections.json'
+                if (Test-Path -LiteralPath $targetConnPath -PathType Leaf) {
+                    $existingConnCheck = Test-SquadConnectionBindingSchema -Path $targetConnPath -RepoRoot $RepoRoot
+                    if ($existingConnCheck.status -cne 'ok') {
+                        throw "Existing target connections.json is invalid: $($existingConnCheck.errors -join '; ')"
+                    }
+                    $mergedBindings = [Collections.Generic.List[object]]::new()
+                    $seenBindIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                    foreach ($eb in @($existingConnCheck.document['bindings'])) {
+                        [void]$seenBindIds.Add([string]$eb['bindingId'])
+                        $mergedBindings.Add($eb)
+                    }
+                    foreach ($nb in @($connectorConnDoc['bindings'])) {
+                        if ($seenBindIds.Add([string]$nb['bindingId'])) {
+                            $mergedBindings.Add($nb)
+                        }
+                    }
+                    $connectorConnDoc['bindings'] = [object[]]$mergedBindings.ToArray()
+                }
+                [IO.File]::WriteAllText($targetConnPath, (($connectorConnDoc | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+            }
             $ledger = Invoke-PortableHelper -Name 'Measure-SquadLedger.ps1' -Arguments @(
                 '-SquadRoot', $targetRoot, '-Check'
             )
@@ -634,8 +825,8 @@ try {
                 migratedFileHashes = $migratedFileHashes
                 targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot
                 dependencyDisclosures = @($plan.dependencyDisclosures)
-                pendingConnectionRefs = @($plan.unresolvedTargetInputs)
-                connectionRefsActivated = $false
+                pendingConnectionRefs = @($remainingUnresolved)
+                connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
                 validations = [ordered]@{
                     ledger = 'PASS'
                     doctor = if ($doctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
@@ -674,7 +865,7 @@ try {
             throw 'Member topology requires an existing initialized federation.'
         }
         if (Test-Path -LiteralPath $targetRoot) { throw 'Target federation member already exists.' }
-        if (@($plan.unresolvedTargetInputs).Count -and -not $AllowPendingConnectionRefs) {
+        if ($remainingUnresolved.Count -gt 0 -and -not $AllowPendingConnectionRefs) {
             throw 'Imported member has unresolved connection references; supply AllowPendingConnectionRefs to stage them inactive.'
         }
         $projection = $plan.manifest.roster[0]
@@ -756,7 +947,8 @@ try {
                         initPayload = Get-PortableInitPayload -Projection $projection `
                             -SquadRoot ([string]$plan.targetRoot) `
                             -EffectiveRouting $effectiveRouting `
-                            -PlanIdentity ([string]$plan.planIdentity)
+                            -PlanIdentity ([string]$plan.planIdentity) `
+                            -Connections (ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope 'member' -EffectiveBindingMap $effectiveBindingMap)
                     })
                 generatedAt = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
                 orchestration = Get-PortableZeroUsage
@@ -781,7 +973,7 @@ try {
             $publishedMemberRoot = $true
             $stageTeam = Join-Path $targetRoot 'team.md'
             Write-PortablePackProjectionAndDecision -RepoRoot $RepoRoot -MemberRoot $targetRoot -Projection $projection
-            Add-PortableConnectorBindingTable -TeamPath $stageTeam -Roster $projection -ForceOriginal:$AllowPendingConnectionRefs
+            Add-PortableConnectorBindingTable -TeamPath $stageTeam -Roster $projection -ForceOriginal:($remainingUnresolved.Count -gt 0)
             [IO.File]::WriteAllText((Join-Path $targetRoot 'routing.md'),
                 (ConvertTo-PortableTeamRouteText -Roster $projection), [Text.UTF8Encoding]::new($false))
             $memberBrief = Invoke-PortableHelper -Name 'Get-SquadDispatchBrief.ps1' -Arguments @(
@@ -820,8 +1012,8 @@ try {
                 migratedFileHashes = $migratedFileHashes
                 targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot -MemberRoots @($federationRoot)
                 dependencyDisclosures = @($plan.dependencyDisclosures)
-                pendingConnectionRefs = @($plan.unresolvedTargetInputs)
-                connectionRefsActivated = $false
+                pendingConnectionRefs = @($remainingUnresolved)
+                connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
                 modelRouting = $effectiveRouting
                 validations = [ordered]@{
                     ledger = 'PASS'
@@ -854,7 +1046,7 @@ try {
         }
     }
     Test-PortableRootEmpty -Path $targetRoot
-    if (@($plan.unresolvedTargetInputs).Count -and -not $AllowPendingConnectionRefs) {
+    if ($remainingUnresolved.Count -gt 0 -and -not $AllowPendingConnectionRefs) {
         throw 'Bundle has unresolved target connection references; supply AllowPendingConnectionRefs to import them inactive.'
     }
     $federationImport = [string]$plan.topology -eq 'federation'
@@ -928,8 +1120,8 @@ try {
                     description = if ($registry.Count) { [string]$registry[0].Description } else { "Portable member $memberName" }
                     routes = $memberRoutes
                     initPayload = Get-PortableInitPayload -Projection $projection -SquadRoot $memberRoot `
-                        -EffectiveRouting $memberRouting -PlanIdentity ([string]$plan.planIdentity
-                    )
+                        -EffectiveRouting $memberRouting -PlanIdentity ([string]$plan.planIdentity) `
+                        -Connections (ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope 'member' -EffectiveBindingMap $effectiveBindingMap)
                 })
             $memberProjections.Add([ordered]@{ projection = $projection; root = $memberRoot; routing = $memberRouting })
         }
@@ -963,7 +1155,8 @@ try {
         elseif ($sourceRouting -in @('off', 'ranked', 'manual')) { $sourceRouting }
         else { 'off' }
         $initPayload = Get-PortableInitPayload -Projection $projection -SquadRoot ([string]$plan.targetRoot) `
-            -EffectiveRouting $effectiveRouting -PlanIdentity ([string]$plan.planIdentity)
+            -EffectiveRouting $effectiveRouting -PlanIdentity ([string]$plan.planIdentity) `
+            -Connections (ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope 'squad' -EffectiveBindingMap $effectiveBindingMap)
         $initPath = Join-Path $stageRoot 'init.json'
         [IO.File]::WriteAllText($initPath, ($initPayload | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
         $initResult = Invoke-PortableHelper -Name 'Initialize-Squad.ps1' -Arguments @(
@@ -979,7 +1172,7 @@ try {
         $memberRoot = Join-Path $stageRepo ([string]$memberProjection.root)
         $stageTeam = Join-Path $memberRoot 'team.md'
         Write-PortablePackProjectionAndDecision -RepoRoot $RepoRoot -MemberRoot $memberRoot -Projection $projection
-        Add-PortableConnectorBindingTable -TeamPath $stageTeam -Roster $projection -ForceOriginal:$AllowPendingConnectionRefs
+        Add-PortableConnectorBindingTable -TeamPath $stageTeam -Roster $projection -ForceOriginal:($remainingUnresolved.Count -gt 0)
         [IO.File]::WriteAllText((Join-Path $memberRoot 'routing.md'),
             (ConvertTo-PortableTeamRouteText -Roster $projection), [Text.UTF8Encoding]::new($false))
     }
@@ -1031,8 +1224,8 @@ try {
         migratedFileHashes = $migratedFileHashes
         targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $stageRepo -RootPath $stageSquadRoot -MemberRoots $stagedMemberRootPaths
         dependencyDisclosures = @($plan.dependencyDisclosures)
-        pendingConnectionRefs = @($plan.unresolvedTargetInputs)
-        connectionRefsActivated = $false
+        pendingConnectionRefs = @($remainingUnresolved)
+        connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
         modelRouting = $effectiveRouting
         validations = [ordered]@{
             ledger = 'PASS'
@@ -1114,7 +1307,7 @@ try {
         receiptPath = [string]$plan.receiptPath
         importedFileCount = @($plan.files | Where-Object status -eq 'create').Count
         reusedFileCount = @($plan.files | Where-Object status -eq 'exact-match-reuse').Count
-        pendingConnectionRefs = @($plan.unresolvedTargetInputs).Count
+        pendingConnectionRefs = $remainingUnresolved.Count
         ledgerCheck = 'PASS'
         dispatchBrief = 'PASS'
     } | ConvertTo-Json -Depth 8 -Compress

@@ -46,6 +46,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$connBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (-not (Get-Module -Name 'SquadConnectionBinding') -and (Test-Path -LiteralPath $connBindingModulePath -PathType Leaf)) {
+    Import-Module $connBindingModulePath -Global -Force
+}
+
 function Get-ConnectorBoolLocal {
     param(
         [AllowNull()]$Value,
@@ -584,6 +589,86 @@ function Resolve-ConnectorProjectRootLocal {
     return (Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath)))
 }
 
+function Get-ActiveConnectionsIndexLocal {
+    param(
+        [Parameter(Mandatory)][string]$TeamPath,
+        [AllowEmptyString()][string]$ProjectRoot = ''
+    )
+
+    $activeBindings = @{}
+    $pendingBindings = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $connectorDefaultRefs = @{}
+    $teamDir = Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath))
+    $candidatePaths = [System.Collections.Generic.List[string]]::new()
+    if ($teamDir) {
+        $candidatePaths.Add((Join-Path $teamDir 'connections.json'))
+    }
+    if ($ProjectRoot) {
+        $rootFull = [System.IO.Path]::GetFullPath($ProjectRoot)
+        $squadConn = Join-Path $rootFull '.copilot-tracking/squad/connections.json'
+        if (-not $candidatePaths.Contains($squadConn)) { $candidatePaths.Add($squadConn) }
+        $wsConn = Join-Path $rootFull '.copilot-tracking/squad/workspace-connections.json'
+        if (-not $candidatePaths.Contains($wsConn)) { $candidatePaths.Add($wsConn) }
+        $legacyWsConn = Join-Path $rootFull '.copilot-tracking/connections.json'
+        if (-not (Test-Path -LiteralPath $wsConn -PathType Leaf) -and -not $candidatePaths.Contains($legacyWsConn)) {
+            $candidatePaths.Add($legacyWsConn)
+        }
+    }
+
+    foreach ($connPath in $candidatePaths) {
+        if (-not (Test-Path -LiteralPath $connPath -PathType Leaf)) { continue }
+        try {
+            $parsed = Get-Content -LiteralPath $connPath -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+            if ($parsed -isnot [System.Collections.IDictionary]) { continue }
+            if ($parsed.Contains('defaultBindings') -and $parsed['defaultBindings'] -is [System.Collections.IDictionary]) {
+                $db = $parsed['defaultBindings']
+                if ($db.Contains('connectors') -and $db['connectors'] -is [System.Collections.IDictionary]) {
+                    foreach ($cKey in $db['connectors'].Keys) {
+                        if (-not $connectorDefaultRefs.ContainsKey([string]$cKey)) {
+                            $connectorDefaultRefs[[string]$cKey] = [string]$db['connectors'][$cKey]
+                        }
+                    }
+                }
+            }
+            if ($parsed.Contains('bindings') -and $parsed['bindings'] -is [System.Collections.IEnumerable]) {
+                foreach ($entry in @($parsed['bindings'])) {
+                    if ($entry -isnot [System.Collections.IDictionary] -or -not $entry.Contains('bindingId')) { continue }
+                    $bId = ([string]$entry['bindingId']).Trim()
+                    if (-not $bId) { continue }
+                    $statusVal = if ($entry.Contains('status') -and $null -ne $entry['status']) { ([string]$entry['status']).Trim() } else { 'active' }
+                    $authRefVal = if ($entry.Contains('authRef') -and $null -ne $entry['authRef']) { ([string]$entry['authRef']).Trim() } else { '' }
+                    $hasPendingTarget = $false
+                    if ($entry.Contains('target') -and $entry['target'] -is [System.Collections.IDictionary]) {
+                        foreach ($tVal in $entry['target'].Values) {
+                            if ([string]$tVal -ceq 'PENDING_298') { $hasPendingTarget = $true; break }
+                        }
+                    }
+                    if ($statusVal -in @('pending-connection-binding-298', 'target-specific-pending-298', 'disabled') -or
+                        $authRefVal -ceq 'env:PENDING_CONNECTION_BINDING_298' -or $hasPendingTarget) {
+                        if (-not $activeBindings.ContainsKey($bId)) {
+                            [void]$pendingBindings.Add($bId)
+                        }
+                    }
+                    elseif ($statusVal -eq 'active' -or [string]::IsNullOrWhiteSpace($statusVal)) {
+                        if (-not $activeBindings.ContainsKey($bId) -and -not $pendingBindings.Contains($bId)) {
+                            $activeBindings[$bId] = $entry
+                        }
+                    }
+                }
+            }
+        }
+        catch {
+            continue
+        }
+    }
+
+    [pscustomobject]@{
+        ActiveBindings       = $activeBindings
+        PendingBindings      = @($pendingBindings)
+        ConnectorDefaultRefs = $connectorDefaultRefs
+    }
+}
+
 function Get-BindingPendingConnectionRefsLocal {
     param(
         [Parameter(Mandatory)]$Binding,
@@ -591,8 +676,21 @@ function Get-BindingPendingConnectionRefsLocal {
     )
     $connectorId = ([string]$Binding.ConnectorId).Trim()
     if (-not $connectorId) { return @() }
+    $bindingId = ([string]$Binding.BindingId).Trim()
     $manifestPath = ([string]$Binding.ManifestPath).Trim()
     $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
+    $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath $TeamPath -ProjectRoot $projectRoot
+    $pending = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($key in @($bindingId, $connectorId)) {
+        if ($key -and $connIndex.ConnectorDefaultRefs.ContainsKey($key)) {
+            $mappedRef = ([string]$connIndex.ConnectorDefaultRefs[$key]).Trim()
+            if ($mappedRef -and ($connIndex.PendingBindings -contains $mappedRef -or -not $connIndex.ActiveBindings.ContainsKey($mappedRef))) {
+                if (-not $pending.Contains($mappedRef)) { $pending.Add($mappedRef) }
+            }
+        }
+    }
+
     $candidates = [System.Collections.Generic.List[string]]::new()
     $rootFull = if ($projectRoot) { [IO.Path]::GetFullPath($projectRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) } else { '' }
     if ($rootFull -and $manifestPath -and $manifestPath -match '\.json$') {
@@ -617,14 +715,214 @@ function Get-BindingPendingConnectionRefsLocal {
         try {
             $ownership = Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json -AsHashtable -Depth 32
             if ($ownership -is [System.Collections.IDictionary] -and $ownership.Contains('connectionBindingRefs')) {
-                return @($ownership['connectionBindingRefs'] | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+                $refs = @($ownership['connectionBindingRefs'] | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() })
+                foreach ($refId in $refs) {
+                    if (-not $connIndex.ActiveBindings.ContainsKey($refId)) {
+                        if (-not $pending.Contains($refId)) { $pending.Add($refId) }
+                    }
+                }
+                break
             }
         }
         catch {
             return @('invalid-ownership-sidecar')
         }
     }
-    return @()
+    return @($pending)
+}
+
+function Resolve-ConnectorBoundConnectionLocal {
+    param(
+        [Parameter(Mandatory)]$Binding,
+        [Parameter(Mandatory)][string]$TeamPath,
+        [Parameter(Mandatory)][string]$Role,
+        [AllowNull()][string]$ConnectionBinding = '',
+        [AllowNull()][string]$SessionId = '',
+        [string]$OverrideSource = 'interactive',
+        [bool]$Unattended = $false
+    )
+
+    $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
+    if (-not $projectRoot) { return $null }
+    $teamDir = Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath))
+    $squadRootRel = '.copilot-tracking/squad'
+    $memberScope = ''
+    try {
+        $rel = [System.IO.Path]::GetRelativePath($projectRoot, $teamDir).Replace('\', '/').TrimEnd('/')
+        if ($rel -and -not $rel.StartsWith('..')) {
+            $squadRootRel = $rel
+            if ($rel -match '^\.copilot-tracking/squad/members/(?<m>[^/]+)$') {
+                $memberScope = $Matches['m']
+            }
+        }
+    }
+    catch {
+        $squadRootRel = '.copilot-tracking/squad'
+    }
+
+    $requiresConn = $false
+    $supportedProviders = @()
+    $supportsSnapshotPin = $true
+    $manifestPath = ([string]$Binding.ManifestPath).Trim()
+    $resolvedManifestPath = $manifestPath
+    if ($manifestPath -and -not [System.IO.Path]::IsPathRooted($manifestPath)) {
+        if ($projectRoot -and (Test-Path -LiteralPath (Join-Path $projectRoot $manifestPath) -PathType Leaf)) {
+            $resolvedManifestPath = Join-Path $projectRoot $manifestPath
+        }
+        elseif (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+            $resolvedManifestPath = (Resolve-Path -LiteralPath $manifestPath).Path
+        }
+        else {
+            $resolvedManifestPath = Join-Path -Path (Split-Path -Parent $TeamPath) -ChildPath $manifestPath
+        }
+    }
+    if ($resolvedManifestPath -and (Test-Path -LiteralPath $resolvedManifestPath -PathType Leaf)) {
+        try {
+            $manifestObj = Get-Content -LiteralPath $resolvedManifestPath -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+            if ($manifestObj -is [System.Collections.IDictionary] -and
+                $manifestObj.Contains('connectionCapabilities') -and
+                $manifestObj['connectionCapabilities'] -is [System.Collections.IDictionary]) {
+                $caps = $manifestObj['connectionCapabilities']
+                if ($caps.Contains('requiresConnectionBinding') -and $null -ne $caps['requiresConnectionBinding']) {
+                    $requiresConn = [bool]$caps['requiresConnectionBinding']
+                }
+                if ($caps.Contains('supportedProviders') -and $null -ne $caps['supportedProviders']) {
+                    $supportedProviders = @($caps['supportedProviders'] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+                }
+                if ($caps.Contains('supportsSnapshotPin') -and $null -ne $caps['supportsSnapshotPin']) {
+                    $supportsSnapshotPin = [bool]$caps['supportsSnapshotPin']
+                }
+            }
+        }
+        catch {
+            Write-Verbose "Failed to read connectionCapabilities from '$resolvedManifestPath': $($_.Exception.Message)"
+        }
+    }
+
+    $effectiveRequested = ([string]$ConnectionBinding).Trim()
+    $effectiveOverrideSource = if ($Unattended -and $OverrideSource -ceq 'interactive') { 'unattended-data' } else { $OverrideSource }
+    if (-not $effectiveRequested) {
+        $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath $TeamPath -ProjectRoot $projectRoot
+        if ($Binding.BindingId -and $connIndex.ConnectorDefaultRefs.ContainsKey($Binding.BindingId)) {
+            $effectiveRequested = [string]$connIndex.ConnectorDefaultRefs[$Binding.BindingId]
+            $effectiveOverrideSource = 'workflow'
+        }
+        elseif ($Binding.ConnectorId -and $connIndex.ConnectorDefaultRefs.ContainsKey($Binding.ConnectorId)) {
+            $effectiveRequested = [string]$connIndex.ConnectorDefaultRefs[$Binding.ConnectorId]
+            $effectiveOverrideSource = 'workflow'
+        }
+        else {
+            $ownershipSidecar = [System.IO.Path]::GetFullPath("connectors/$($Binding.ConnectorId).ownership.json", $projectRoot)
+            if (Test-Path -LiteralPath $ownershipSidecar -PathType Leaf) {
+                try {
+                    $own = Get-Content -LiteralPath $ownershipSidecar -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+                    if ($own -is [System.Collections.IDictionary] -and $own.Contains('connectionBindingRefs')) {
+                        $activeRefs = @($own['connectionBindingRefs'] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $connIndex.ActiveBindings.ContainsKey($_) })
+                        if ($activeRefs.Count -eq 1) {
+                            $effectiveRequested = $activeRefs[0]
+                            $effectiveOverrideSource = 'workflow'
+                        }
+                    }
+                }
+                catch {
+                    Write-Verbose "Failed to inspect ownership sidecar '$ownershipSidecar'."
+                }
+            }
+        }
+    }
+
+    $connRes = Resolve-SquadConnectionBindingInternal `
+        -RepoRoot $projectRoot `
+        -SquadRoot $squadRootRel `
+        -MemberName $memberScope `
+        -Role $Role `
+        -ConnectorId ([string]$Binding.ConnectorId) `
+        -RequestedConnectionBinding $effectiveRequested `
+        -SessionId ([string]$SessionId) `
+        -OverrideSource $effectiveOverrideSource
+
+    if (($connRes.status -eq 'unbound') -or ($connRes.status -eq 'blocked' -and $connRes.reasonCode -eq 'connection-binding-not-found')) {
+        if (-not $requiresConn -and [string]::IsNullOrWhiteSpace($effectiveRequested)) {
+            return $null
+        }
+        $errReason = if (-not [string]::IsNullOrWhiteSpace($effectiveRequested)) { 'connection-binding-not-found' } else { 'connection-binding-missing' }
+        return [pscustomobject]@{
+            Status               = 'error'
+            Reason               = $errReason
+            Role                 = $Role
+            MemberName           = $Binding.MemberName
+            BindingId            = $Binding.BindingId
+            ConnectorId          = $Binding.ConnectorId
+            ConnectionResolution = $connRes
+        }
+    }
+
+    if ($connRes.status -eq 'blocked') {
+        return [pscustomobject]@{
+            Status               = 'error'
+            Reason               = $connRes.reasonCode
+            Role                 = $Role
+            MemberName           = $Binding.MemberName
+            BindingId            = $Binding.BindingId
+            ConnectorId          = $Binding.ConnectorId
+            ConnectionResolution = $connRes
+        }
+    }
+    if ($connRes.status -eq 'resolved') {
+        $resolvedProvider = if ($null -ne $connRes.binding -and $connRes.binding.PSObject.Properties['provider']) { [string]$connRes.binding.provider } elseif ($null -ne $connRes.snapshot -and $connRes.snapshot.PSObject.Properties['provider']) { [string]$connRes.snapshot.provider } else { '' }
+        $resolvedIsolationMode = if ($null -ne $connRes.binding -and $connRes.binding.PSObject.Properties['isolationMode']) { [string]$connRes.binding.isolationMode } elseif ($null -ne $connRes.snapshot -and $connRes.snapshot.PSObject.Properties['isolationMode']) { [string]$connRes.snapshot.isolationMode } else { 'strict' }
+        if ($supportedProviders.Count -gt 0 -and $resolvedProvider -notin $supportedProviders) {
+            return [pscustomobject]@{
+                Status               = 'error'
+                Reason               = 'connection-target-verification-failed'
+                Role                 = $Role
+                MemberName           = $Binding.MemberName
+                BindingId            = $Binding.BindingId
+                ConnectorId          = $Binding.ConnectorId
+                ConnectionResolution = $connRes
+            }
+        }
+        if ($resolvedIsolationMode -eq 'strict' -and (-not $supportsSnapshotPin)) {
+            return [pscustomobject]@{
+                Status               = 'error'
+                Reason               = 'connection-isolation-unavailable'
+                Role                 = $Role
+                MemberName           = $Binding.MemberName
+                BindingId            = $Binding.BindingId
+                ConnectorId          = $Binding.ConnectorId
+                ConnectionResolution = $connRes
+            }
+        }
+        $resolvedSourceScope = [string](Get-ConnectorInputValueLocal -Object $connRes.snapshot -Name 'sourceScope' -Default '')
+        if ([string]::IsNullOrWhiteSpace($resolvedSourceScope)) {
+            $resolvedSourceScope = [string](Get-ConnectorInputValueLocal -Object $connRes -Name 'sourceScope' -Default '')
+        }
+        if ([string]::IsNullOrWhiteSpace($resolvedSourceScope)) {
+            $resolvedSourceScope = [string]$connRes.snapshot.scope
+        }
+        $snapDict = [ordered]@{
+            connectionBindingId    = [string]$connRes.snapshot.bindingId
+            bindingId              = [string]$connRes.snapshot.bindingId
+            provider               = [string]$connRes.snapshot.provider
+            scope                  = [string]$connRes.snapshot.scope
+            sourceScope            = $resolvedSourceScope
+            isolationMode          = [string]$connRes.snapshot.isolationMode
+            targetFingerprint      = [string]$connRes.snapshot.targetFingerprint
+            authRefDigest          = [string]$connRes.snapshot.authRefDigest
+            snapshotHash           = [string]$connRes.snapshot.snapshotHash
+            dispatchIdentityDigest = [string]$connRes.snapshot.dispatchIdentityDigest
+            namespaceKey           = [string]$connRes.snapshot.namespaceKey
+        }
+        return [pscustomobject]@{
+            Status                 = 'ok'
+            ConnectionBindingId    = [string]$connRes.snapshot.bindingId
+            ConnectionSnapshot     = $snapDict
+            ConnectionSnapshotHash = [string]$connRes.snapshot.snapshotHash
+            DispatchIdentityDigest = [string]$connRes.snapshot.dispatchIdentityDigest
+            ConnectionResolution   = $connRes
+        }
+    }
+    return $null
 }
 
 function Test-BothOutputIndependenceLocal {
@@ -695,7 +993,10 @@ function Resolve-SquadConnectorExecution {
         [bool]$Unattended = $false,
         [bool]$ParallelEligible = $false,
         [bool]$CouncilDispatch = $false,
-        [bool]$AdmissionApproved = $false
+        [bool]$AdmissionApproved = $false,
+        [AllowNull()][string]$ConnectionBinding = '',
+        [AllowNull()][string]$SessionId = '',
+        [ValidateSet('interactive', 'workflow', 'unattended-data')][string]$OverrideSource = 'interactive'
     )
 
     $roster = Get-SquadConnectorRosterState -TeamPath $TeamPath
@@ -798,8 +1099,6 @@ function Resolve-SquadConnectorExecution {
     $validateBoth = {
         param($Binding)
         if ($CouncilDispatch) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-refused-council' } }
-        if (-not $ParallelEligible) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-not-parallel-eligible' } }
-        if (-not $AdmissionApproved) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-admission-refused' } }
         $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $Binding -TeamPath $TeamPath)
         if ($pendingRefs.Count -gt 0) {
             return [pscustomobject]@{
@@ -812,6 +1111,8 @@ function Resolve-SquadConnectorExecution {
                 ConnectionBindingRefs = $pendingRefs
             }
         }
+        if (-not $ParallelEligible) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-not-parallel-eligible' } }
+        if (-not $AdmissionApproved) { return [pscustomobject]@{ Status = 'error'; Reason = 'both-admission-refused' } }
         return (Test-BothOutputIndependenceLocal -AllowedOutputs $AllowedOutputs)
     }
 
@@ -852,7 +1153,10 @@ function Resolve-SquadConnectorExecution {
             }
             $both = & $validateBoth $connectorBinding
             if ($both.Status -ne 'ok') { return $both }
-            return [pscustomobject]@{
+            $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $connectorBinding -TeamPath $TeamPath -Role $roleKey `
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
+            $resObj = [pscustomobject]@{
                 Status             = 'ok'
                 Reason             = 'explicit-both'
                 Choice             = 'both'
@@ -868,6 +1172,13 @@ function Resolve-SquadConnectorExecution {
                 ConnectorAgent     = 'Squad Connector'
                 ConnectorMemberName = if ($connectorBinding) { $connectorBinding.MemberName } else { '' }
             }
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'ok') {
+                $resObj | Add-Member -NotePropertyName ConnectionBindingId -NotePropertyValue $connCheck.ConnectionBindingId
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshot -NotePropertyValue $connCheck.ConnectionSnapshot
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshotHash -NotePropertyValue $connCheck.ConnectionSnapshotHash
+                $resObj | Add-Member -NotePropertyName DispatchIdentityDigest -NotePropertyValue $connCheck.DispatchIdentityDigest
+            }
+            return $resObj
         }
         if ($Execution -like 'connector:*') {
             if ($CouncilDispatch) { return [pscustomobject]@{ Status = 'error'; Reason = 'connector-refused-council' } }
@@ -886,7 +1197,10 @@ function Resolve-SquadConnectorExecution {
                     ConnectionBindingRefs = $pendingRefs
                 }
             }
-            return [pscustomobject]@{
+            $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $match[0] -TeamPath $TeamPath -Role $roleKey `
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
+            $resObj = [pscustomobject]@{
                 # NR-001: a connector dispatch exposes its own distinct connector identity
                 # (`Agent='Squad Connector'`, the binding's own `MemberName`) rather than
                 # reusing the internal role-row identity it is replacing/defaulting to. This
@@ -906,6 +1220,13 @@ function Resolve-SquadConnectorExecution {
                 RoleMode         = $match[0].RoleMode
                 TargetKind       = $match[0].TargetKind
             }
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'ok') {
+                $resObj | Add-Member -NotePropertyName ConnectionBindingId -NotePropertyValue $connCheck.ConnectionBindingId
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshot -NotePropertyValue $connCheck.ConnectionSnapshot
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshotHash -NotePropertyValue $connCheck.ConnectionSnapshotHash
+                $resObj | Add-Member -NotePropertyName DispatchIdentityDigest -NotePropertyValue $connCheck.DispatchIdentityDigest
+            }
+            return $resObj
         }
         return [pscustomobject]@{ Status = 'error'; Reason = 'invalid-execution-choice'; Choice = $Execution }
     }
@@ -961,7 +1282,10 @@ function Resolve-SquadConnectorExecution {
             # NR-001: expose the connector's own identity, not the internal role-row
             # identity it is replacing/defaulting to (CouncilDispatch is already handled
             # and returned above, so this branch is only reached for non-council routes).
-            return [pscustomobject]@{
+            $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $defaults[0] -TeamPath $TeamPath -Role $roleKey `
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
+            $resObj = [pscustomobject]@{
                 Status           = 'ok'
                 Reason           = 'binding-default-connector'
                 Choice           = "connector:$($defaults[0].BindingId)"
@@ -976,6 +1300,13 @@ function Resolve-SquadConnectorExecution {
                 RoleMode         = $defaults[0].RoleMode
                 TargetKind       = $defaults[0].TargetKind
             }
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'ok') {
+                $resObj | Add-Member -NotePropertyName ConnectionBindingId -NotePropertyValue $connCheck.ConnectionBindingId
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshot -NotePropertyValue $connCheck.ConnectionSnapshot
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshotHash -NotePropertyValue $connCheck.ConnectionSnapshotHash
+                $resObj | Add-Member -NotePropertyName DispatchIdentityDigest -NotePropertyValue $connCheck.DispatchIdentityDigest
+            }
+            return $resObj
         }
         if ($default -eq 'both') {
             if (-not $originalRow) {
@@ -983,7 +1314,10 @@ function Resolve-SquadConnectorExecution {
             }
             $both = & $validateBoth $defaults[0]
             if ($both.Status -ne 'ok') { return $both }
-            return [pscustomobject]@{
+            $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $defaults[0] -TeamPath $TeamPath -Role $roleKey `
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
+            $resObj = [pscustomobject]@{
                 Status              = 'ok'
                 Reason              = 'binding-default-both'
                 Choice              = 'both'
@@ -999,6 +1333,13 @@ function Resolve-SquadConnectorExecution {
                 ConnectorAgent      = 'Squad Connector'
                 ConnectorMemberName = $defaults[0].MemberName
             }
+            if ($null -ne $connCheck -and $connCheck.Status -eq 'ok') {
+                $resObj | Add-Member -NotePropertyName ConnectionBindingId -NotePropertyValue $connCheck.ConnectionBindingId
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshot -NotePropertyValue $connCheck.ConnectionSnapshot
+                $resObj | Add-Member -NotePropertyName ConnectionSnapshotHash -NotePropertyValue $connCheck.ConnectionSnapshotHash
+                $resObj | Add-Member -NotePropertyName DispatchIdentityDigest -NotePropertyValue $connCheck.DispatchIdentityDigest
+            }
+            return $resObj
         }
         if ($default -eq 'original' -and -not $originalRow) {
             return [pscustomobject]@{ Status = 'error'; Reason = 'original-missing-internal-member'; Role = $roleKey; MemberName = $row.MemberName }
@@ -1010,6 +1351,21 @@ function Resolve-SquadConnectorExecution {
             Role       = $roleKey
             MemberName = if ($originalRow) { $originalRow.MemberName } else { $row.MemberName }
             Agent      = if ($originalRow) { $originalRow.Agent } else { $row.Agent }
+        }
+    }
+
+    foreach ($candidateBinding in @($applicable)) {
+        $pendingRefs = @(Get-BindingPendingConnectionRefsLocal -Binding $candidateBinding -TeamPath $TeamPath)
+        if ($pendingRefs.Count -gt 0) {
+            return [pscustomobject]@{
+                Status                = 'error'
+                Reason                = 'pending-connection-binding-298'
+                Role                  = $roleKey
+                MemberName            = $candidateBinding.MemberName
+                BindingId             = $candidateBinding.BindingId
+                ConnectorId           = $candidateBinding.ConnectorId
+                ConnectionBindingRefs = $pendingRefs
+            }
         }
     }
 
@@ -1032,8 +1388,8 @@ function Resolve-SquadConnectorExecution {
 function Get-ClosedSchemaIssuesLocal {
     param(
         [Parameter(Mandatory)][AllowNull()]$Object,
-        [Parameter(Mandatory)][string[]]$Required,
-        [string[]]$Optional = @(),
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Required,
+        [AllowEmptyCollection()][string[]]$Optional = @(),
         [string]$Prefix = ''
     )
 
@@ -1111,11 +1467,44 @@ function Test-SquadConnectorManifestShape {
     if ($version -eq '1.0') {
         foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Manifest -Required $base)) { $issues.Add($issue) }
         if ((Get-ConnectorObjectPropertyNamesLocal -Object $Manifest) -contains 'endpointKind') { $issues.Add('v11-field-under-v10:endpointKind') }
+        if ((Get-ConnectorObjectPropertyNamesLocal -Object $Manifest) -contains 'connectionCapabilities') { $issues.Add('v11-field-under-v10:connectionCapabilities') }
     }
     elseif ($version -eq '1.1') {
-        foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Manifest -Required @($base + 'endpointKind'))) { $issues.Add($issue) }
+        foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Manifest -Required @($base + 'endpointKind') -Optional @('connectionCapabilities'))) { $issues.Add($issue) }
         $endpointKind = ([string](Get-ConnectorInputValueLocal -Object $Manifest -Name 'endpointKind' -Default '')).Trim().ToLowerInvariant()
         if ($endpointKind -notin @('agent', 'orchestrator')) { $issues.Add('invalid:endpointKind') }
+        if ((Get-ConnectorObjectPropertyNamesLocal -Object $Manifest) -contains 'connectionCapabilities') {
+            $caps = Get-ConnectorInputValueLocal -Object $Manifest -Name 'connectionCapabilities'
+            if ($null -eq $caps -or ($caps -is [string]) -or ($caps -is [ValueType])) {
+                $issues.Add('invalid:connectionCapabilities')
+            }
+            else {
+                foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $caps -Required @() -Optional @('requiresConnectionBinding', 'supportedProviders', 'supportsSnapshotPin') -Prefix 'connectionCapabilities.')) {
+                    $issues.Add($issue)
+                }
+                $capProps = @(Get-ConnectorObjectPropertyNamesLocal -Object $caps)
+                if ($capProps -contains 'requiresConnectionBinding' -and (Get-ConnectorInputValueLocal -Object $caps -Name 'requiresConnectionBinding') -isnot [bool]) {
+                    $issues.Add('invalid:connectionCapabilities.requiresConnectionBinding')
+                }
+                if ($capProps -contains 'supportsSnapshotPin' -and (Get-ConnectorInputValueLocal -Object $caps -Name 'supportsSnapshotPin') -isnot [bool]) {
+                    $issues.Add('invalid:connectionCapabilities.supportsSnapshotPin')
+                }
+                if ($capProps -contains 'supportedProviders') {
+                    $sp = Get-ConnectorInputValueLocal -Object $caps -Name 'supportedProviders'
+                    if (-not (Test-ConnectorArrayLikeLocal -Value $sp)) {
+                        $issues.Add('invalid:connectionCapabilities.supportedProviders')
+                    }
+                    else {
+                        $validProviders = @('azure-devops', 'github', 'jira', 'azure', 'webhook', 'custom-connector', 'generic-mcp', 'reference-mock')
+                        foreach ($prov in @($sp)) {
+                            if ($prov -isnot [string] -or ([string]$prov).Trim() -notin $validProviders) {
+                                $issues.Add("invalid:connectionCapabilities.supportedProvider:$prov")
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     else {
         $issues.Add("unsupported-version:$version")
@@ -1164,12 +1553,29 @@ function Test-SquadConnectorRequestShape {
 
     if ($SchemaVersion -eq '1.0') {
         foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Request -Required $v10)) { $issues.Add($issue) }
-        foreach ($field in $v11) {
+        foreach ($field in @($v11 + 'connectionBinding')) {
             if ((Get-ConnectorObjectPropertyNamesLocal -Object $Request) -contains $field) { $issues.Add("v11-field-under-v10:$field") }
         }
     }
     else {
-        foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Request -Required @($v10 + $v11))) { $issues.Add($issue) }
+        foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $Request -Required @($v10 + $v11) -Optional @('connectionBinding'))) { $issues.Add($issue) }
+        if ((Get-ConnectorObjectPropertyNamesLocal -Object $Request) -contains 'connectionBinding') {
+            $cb = Get-ConnectorInputValueLocal -Object $Request -Name 'connectionBinding'
+            if ($null -eq $cb -or ($cb -is [string]) -or ($cb -is [ValueType])) {
+                $issues.Add('invalid:connectionBinding')
+            }
+            else {
+                foreach ($issue in (Get-ClosedSchemaIssuesLocal -Object $cb -Required @('connectionBindingId', 'provider', 'targetFingerprint', 'snapshotHash', 'dispatchIdentityDigest') -Optional @('scope', 'isolationMode', 'namespaceKey') -Prefix 'connectionBinding.')) {
+                    $issues.Add($issue)
+                }
+                foreach ($reqKey in @('connectionBindingId', 'provider', 'targetFingerprint', 'snapshotHash', 'dispatchIdentityDigest')) {
+                    $val = Get-ConnectorInputValueLocal -Object $cb -Name $reqKey
+                    if ($val -isnot [string] -or [string]::IsNullOrWhiteSpace($val)) {
+                        $issues.Add("invalid:connectionBinding.$reqKey")
+                    }
+                }
+            }
+        }
         if ((Get-ConnectorObjectPropertyNamesLocal -Object $Request) -contains 'targetKind') {
             $targetKind = ([string]$Request.targetKind).Trim().ToLowerInvariant()
             if ($targetKind -ne 'role') { $issues.Add('invalid:targetKind') }
@@ -1588,6 +1994,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         $input = $json | ConvertFrom-Json -AsHashtable -Depth 64
         $result = switch ($Operation) {
             'resolve-execution' {
+                $overrideSourceInput = [string](Get-ConnectorInputValueLocal -Object $input -Name 'overrideSource' -Default 'interactive')
+                if ($overrideSourceInput -notin @('interactive', 'workflow', 'unattended-data')) { $overrideSourceInput = 'interactive' }
                 Resolve-SquadConnectorExecution `
                     -TeamPath ([string](Get-ConnectorInputValueLocal -Object $input -Name 'teamPath' -Default '')) `
                     -Role ([string](Get-ConnectorInputValueLocal -Object $input -Name 'role' -Default '')) `
@@ -1598,7 +2006,10 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
                     -Unattended (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'unattended')) `
                     -ParallelEligible (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'parallelEligible')) `
                     -CouncilDispatch (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'councilDispatch')) `
-                    -AdmissionApproved (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'admissionApproved'))
+                    -AdmissionApproved (Get-ConnectorBoolLocal -Value (Get-ConnectorInputValueLocal -Object $input -Name 'admissionApproved')) `
+                    -ConnectionBinding ([string](Get-ConnectorInputValueLocal -Object $input -Name 'connectionBinding' -Default '')) `
+                    -SessionId ([string](Get-ConnectorInputValueLocal -Object $input -Name 'sessionId' -Default '')) `
+                    -OverrideSource $overrideSourceInput
             }
             'validate-manifest' {
                 Test-SquadConnectorManifestShape -Manifest (Get-ConnectorInputValueLocal -Object $input -Name 'manifest' -Default $null)

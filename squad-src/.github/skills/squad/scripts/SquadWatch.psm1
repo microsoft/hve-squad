@@ -741,7 +741,7 @@ function Get-SquadWatchLatestHistoryEntry {
 
     $body = $raw.Substring($headings[-1].Index)
     $fields = @{}
-    foreach ($match in [regex]::Matches($body, '(?m)^\s*\*\s*(?<key>Turn|Request|Deliverable|Outcome):\s*(?<value>.+)$')) {
+    foreach ($match in [regex]::Matches($body, '(?m)^\s*\*\s*(?<key>Turn|Request|Deliverable|Outcome|Connection):\s*(?<value>.+)$')) {
         $fields[$match.Groups['key'].Value] = $match.Groups['value'].Value.Trim()
     }
 
@@ -767,6 +767,7 @@ function Get-SquadWatchLatestHistoryEntry {
         DeliverableText = [string]$fields['Deliverable']
         Deliverables    = @(Get-SquadWatchDeliverableToken -Value ([string]$fields['Deliverable']))
         Outcome         = [string]$fields['Outcome']
+        Connection      = [string]$fields['Connection']
         IsOrchestration = $consumptionMatch.Success -and [bool]$consumptionMatch.Groups['orchestration'].Success
         Consumption     = $consumption
     }
@@ -2131,4 +2132,5 @@ Export-ModuleMember -Function @(
     'Get-SquadWatchStagedQuestionsMarkdown'
     'Test-SquadWatchAppliedPublication'
     'Export-SquadWatchDispatchAudit'
+    'Test-SquadWatchConnectionTarget'
 )

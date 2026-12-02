@@ -64,6 +64,7 @@ jobs:
             function sanitizeNote(raw) {
               return String(raw || '')
                 .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+                .replace(/\bconnection\s*=\s*[^\s,;]+/gi, '')
                 .replace(/`/g, "'")
                 .replace(/[<>]/g, '')
                 .trim()
@@ -88,7 +89,25 @@ jobs:
             // 1) Authorization: registered approver or a write/admin collaborator.
             // The registered approver handle is read from the standalone issue body
             // marker line `Approver: @handle` that the squad writes into the issue.
+            // Optional `Target: owner/repo` and `Connection Purpose: approval` markers
+            // fail closed on target or purpose mismatch so a work connection never
+            // crosses into the approval channel.
             const body = issue.body || '';
+            const targetMatch = body.match(/^[-*\s]*Target:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s*$/m);
+            if (targetMatch) {
+              const expectedRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+              if (targetMatch[1].toLowerCase() !== expectedRepo) {
+                core.info(`Ignoring approval issue for mismatched target: ${targetMatch[1]}`);
+                core.setOutput('decision', 'ignored-target-mismatch');
+                return;
+              }
+            }
+            const purposeMatch = body.match(/^[-*\s]*Connection Purpose:\s*([A-Za-z0-9_-]+)\s*$/m);
+            if (purposeMatch && purposeMatch[1].toLowerCase() !== 'approval') {
+              core.info(`Ignoring approval issue with non-approval connection purpose: ${purposeMatch[1]}`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
             const approverMatch = body.match(/^[-*\s]*Approver:\s*@([A-Za-z0-9-]+)\s*$/m);
             const registered = approverMatch ? approverMatch[1].toLowerCase() : '';
 
@@ -172,7 +191,8 @@ jobs:
         if: >-
           steps.decide.outputs.decision != '' &&
           steps.decide.outputs.decision != 'none' &&
-          steps.decide.outputs.decision != 'ignored-unauthorized'
+          steps.decide.outputs.decision != 'ignored-unauthorized' &&
+          steps.decide.outputs.decision != 'ignored-target-mismatch'
         env:
           DECISION: ${{ steps.decide.outputs.decision }}
           ISSUE: ${{ steps.decide.outputs.issue }}

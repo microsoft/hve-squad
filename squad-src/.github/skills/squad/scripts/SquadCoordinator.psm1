@@ -6,6 +6,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:SkillRoot = Split-Path -Parent $PSScriptRoot
+$connBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (-not (Get-Module -Name 'SquadConnectionBinding') -and (Test-Path -LiteralPath $connBindingModulePath -PathType Leaf)) {
+    Import-Module $connBindingModulePath -Global -Force
+}
 . (Join-Path $PSScriptRoot 'Resolve-SquadConnectorDispatch.ps1')
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
 
@@ -305,7 +309,7 @@ function New-SquadInitPayload {
         [Parameter(Mandatory)][string]$RepoRoot
     )
     $required = @('confirmed', 'squadRoot', 'runId', 'profile', 'naming', 'notify')
-    $optional = @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage', 'resourceDecisions', 'availableSkills')
+    $optional = @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage', 'resourceDecisions', 'availableSkills', 'connections')
     foreach ($key in $required) {
         if (-not $Choices.Contains($key)) { throw "Missing confirmed Init choice: $key" }
     }
@@ -427,6 +431,16 @@ function New-SquadInitPayload {
     if ($availableSkills.Count) { $payload.availableSkills = $availableSkills }
     foreach ($key in @('mode', 'sessionModel', 'modelOverrides', 'usage')) {
         if ($Choices.Contains($key)) { $payload[$key] = $Choices[$key] }
+    }
+    if ($Choices.Contains('connections') -and $null -ne $Choices.connections) {
+        $expectedConnScope = if ($relative -match '^\.copilot-tracking/squad/members/') { 'member' } else { 'squad' }
+        $connNode = ConvertTo-SquadConnectionCanonicalNode -Value $Choices.connections
+        $connJson = ConvertTo-Json -InputObject $connNode -Depth 32
+        $connCheck = Test-SquadConnectionBindingSchema -JsonText $connJson -RepoRoot $RepoRoot -ExpectedScope $expectedConnScope -Path "$relative/connections.json"
+        if (-not $connCheck.valid) {
+            throw "Invalid Init connections ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+        $payload.connections = $connNode
     }
     $payload
 }
@@ -702,9 +716,12 @@ function Get-SquadDecision {
 
 function Get-SquadPendingConnectors {
     param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$SquadRoot)
+    $resolvedSquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot -AllowMissing
+    $callerSquadRel = ([IO.Path]::GetRelativePath($RepoRoot, $resolvedSquadRoot) -replace '\\', '/').Trim('/')
     $tables = @(Read-SquadTables (Join-Path $SquadRoot 'team.md') | Where-Object { 'Manifest' -in $_.Header -and 'Binding ID' -in $_.Header })
     $tasks = [Collections.Generic.List[object]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $seenTasks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($table in $tables) {
         foreach ($binding in $table.Rows) {
             $manifestPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $binding.Manifest
@@ -714,22 +731,63 @@ function Get-SquadPendingConnectors {
             $privateRoot = Join-Path $drop '.squad-connector'
             if (-not (Test-Path -LiteralPath $privateRoot -PathType Container)) { continue }
             $null = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $privateRoot
-            foreach ($file in Get-ChildItem -LiteralPath $privateRoot -File -Filter '*.state.json') {
+            $stateFiles = @(Get-ChildItem -LiteralPath $privateRoot -File -Filter '*.state.json' -Recurse | Sort-Object { $_.FullName.Length }, FullName)
+            foreach ($file in $stateFiles) {
                 $path = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $file.FullName
                 if (-not $seen.Add($path)) { continue }
                 $state = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
                 if (-not $state.Contains('consumed') -or $state.consumed -isnot [bool] -or -not $state.Contains('taskId')) { throw 'Malformed connector dispatch state; resolve its pending identity before new work.' }
-                if ($state.consumed) { continue }
                 $id = $state.taskId
                 if ($id -isnot [string] -or $id -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$') { throw 'Invalid pending connector task id.' }
-                $requestPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $drop "$id.request.json")
+                $taskDedupeKey = "$($manifest.connectorId):$id"
+                if ($seenTasks.Contains($taskDedupeKey)) { continue }
+                if ($state.consumed) {
+                    [void]$seenTasks.Add($taskDedupeKey)
+                    continue
+                }
+                if (($state.Contains('state') -and [string]$state['state'] -ceq 'quarantined-connection-drift') -or
+                    ($state.Contains('status') -and [string]$state['status'] -ceq 'quarantined')) {
+                    [void]$seenTasks.Add($taskDedupeKey)
+                    continue
+                }
+                if ($state.Contains('squadRoot') -and -not [string]::IsNullOrWhiteSpace([string]$state['squadRoot'])) {
+                    $stateSquadRel = ([string]$state['squadRoot'] -replace '\\', '/').Trim('/')
+                    if (-not [string]::IsNullOrWhiteSpace($callerSquadRel) -and $stateSquadRel -cne $callerSquadRel) {
+                        [void]$seenTasks.Add($taskDedupeKey)
+                        continue
+                    }
+                }
+                [void]$seenTasks.Add($taskDedupeKey)
+                $candidateDrop = if ($state.Contains('partitionDropPath') -and $state.partitionDropPath -is [string] -and -not [string]::IsNullOrWhiteSpace($state.partitionDropPath)) {
+                    Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $state.partitionDropPath -AllowMissing
+                }
+                else { $drop }
+                $requestPath = if (Test-Path -LiteralPath (Join-Path $candidateDrop "$id.request.json") -PathType Leaf) {
+                    Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $candidateDrop "$id.request.json")
+                }
+                else {
+                    Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $drop "$id.request.json")
+                }
                 $request = Get-Content -LiteralPath $requestPath -Raw | ConvertFrom-Json -AsHashtable
                 if ($request.taskId -cne $id -or $request.connectorId -cne $manifest.connectorId) { throw 'Pending connector request identity mismatch.' }
-                $tasks.Add([ordered]@{
-                        taskId = $id; connectorId = $request.connectorId; role = $request.role
-                        requestPath = $requestPath; statePath = $path; manifestPath = $manifestPath
-                        resultAvailable = Test-Path -LiteralPath (Join-Path $drop "$id.result.json") -PathType Leaf
-                    })
+                $resultCandidate = if (Test-Path -LiteralPath (Join-Path $candidateDrop "$id.result.json") -PathType Leaf) {
+                    Join-Path $candidateDrop "$id.result.json"
+                }
+                else {
+                    Join-Path $drop "$id.result.json"
+                }
+                $entryObj = [ordered]@{
+                    taskId = $id; connectorId = $request.connectorId; role = $request.role
+                    requestPath = $requestPath; statePath = $path; manifestPath = $manifestPath
+                    resultAvailable = Test-Path -LiteralPath $resultCandidate -PathType Leaf
+                }
+                if ($state.Contains('connectionSnapshotHash')) {
+                    $entryObj['connectionSnapshotHash'] = [string]$state.connectionSnapshotHash
+                }
+                if ($state.Contains('connectionSnapshot') -and $null -ne $state.connectionSnapshot -and $state.connectionSnapshot -is [Collections.IDictionary] -and $state.connectionSnapshot.Contains('bindingId')) {
+                    $entryObj['connectionBindingId'] = [string]$state.connectionSnapshot.bindingId
+                }
+                $tasks.Add($entryObj)
             }
         }
     }

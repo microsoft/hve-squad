@@ -22,6 +22,7 @@ param(
     [ValidateSet('auto', 'standalone', 'member', 'federation')]
     [string]$Topology = 'auto',
     [string]$MemberName,
+    [hashtable]$ConnectionBindingMap = @{},
     [string]$PlanPath
 )
 
@@ -29,6 +30,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
 function Get-ImportNoOpReceiptPath {
     param([string]$Root, [string]$ExportId)
@@ -184,11 +186,48 @@ try {
     }
 
     $unresolved = [Collections.Generic.List[object]]::new()
+    $validatedBindingMap = [ordered]@{}
+    foreach ($mapKey in @($ConnectionBindingMap.Keys | Sort-Object)) {
+        $candidateBinding = $ConnectionBindingMap[$mapKey]
+        if ($candidateBinding -isnot [Collections.IDictionary]) {
+            throw "ConnectionBindingMap['$mapKey'] must be a binding object."
+        }
+        $syntheticDoc = [ordered]@{
+            schemaVersion = '1.0'
+            scope         = if ($Topology -eq 'member') { 'member' } elseif ($Topology -eq 'federation') { 'squad' } else { 'squad' }
+            bindings      = @($candidateBinding)
+        }
+        $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject $syntheticDoc -ExpectedScope $syntheticDoc.scope
+        if ($syntheticCheck.status -cne 'ok') {
+            throw "ConnectionBindingMap['$mapKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
+        }
+        $validatedBindingMap[[string]$mapKey] = $syntheticCheck.document['bindings'][0]
+    }
     foreach ($connector in @($manifest.connectors)) {
         foreach ($reference in @($connector.connectionBindingRefs)) {
+            $refId = [string]$reference
+            if ($validatedBindingMap.Contains($refId)) { continue }
             $unresolved.Add([ordered]@{
                     connectorId = [string]$connector.connectorId
-                    bindingReference = [string]$reference
+                    bindingReference = $refId
+                    status = 'target-specific-pending-298'
+                })
+        }
+    }
+    foreach ($projection in @($manifest.roster)) {
+        if (-not $projection.Contains('connectionBindingRefs')) { continue }
+        foreach ($connRef in @($projection.connectionBindingRefs)) {
+            $refId = [string]$connRef.bindingId
+            if ($validatedBindingMap.Contains($refId)) {
+                $mapped = $validatedBindingMap[$refId]
+                if ([string]$mapped['provider'] -cne [string]$connRef.provider) {
+                    throw "ConnectionBindingMap['$refId'] provider '$($mapped['provider'])' does not match exported provider '$($connRef.provider)'."
+                }
+                continue
+            }
+            $unresolved.Add([ordered]@{
+                    connectorId = if ([string]$projection.member) { "member:$($projection.member)" } else { 'squad' }
+                    bindingReference = $refId
                     status = 'target-specific-pending-298'
                 })
         }
@@ -306,6 +345,9 @@ try {
         dependencyDisclosures = @($manifest.dependencies)
         migrations = @($migrations)
         receiptPath = ([IO.Path]::GetRelativePath($RepoRoot, $receiptPath) -replace '\\', '/')
+    }
+    if ($validatedBindingMap.Count -gt 0) {
+        $plan['connectionBindingMap'] = $validatedBindingMap
     }
     if ($PlanPath) {
         $stateRoot = Join-Path $RepoRoot '.copilot-tracking/squad'

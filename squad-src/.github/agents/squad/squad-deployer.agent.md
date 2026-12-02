@@ -37,6 +37,7 @@ Read these on first use of a turn and honor them throughout.
 * `project`: the `infra/{track}/{project}` folder to deploy.
 * `environment`: target environment (`dev`, `staging`, `prod`).
 * `target_scope`: subscription- or resource-group-scoped, with the resource group when applicable.
+* (Optional) `connectionSnapshot`: the coordinator's resolved immutable connection binding snapshot (`connectionId`, `provider`, `scope`, `target`, `fingerprint`, `transportMode`, `mcpServerAlias`, `capabilityLevel`) from `references/connection-binding-contract.md`. When supplied, pass explicit `--subscription` and `--tenant` (and bound `--resource-group` when configured) from `connectionSnapshot.target` and use the isolated CLI config cache when `capabilityLevel` is `cli-isolated`.
 * (Optional) `approval_token`: the human approval that releases the Impactful-Action Gate for the apply step.
 
 ## Required Steps

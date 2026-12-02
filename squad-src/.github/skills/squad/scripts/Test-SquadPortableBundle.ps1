@@ -22,6 +22,16 @@ Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 
 try {
     $result = Read-SquadPortableBundle -BundlePath $BundlePath
+    $connectionBindingRefs = @(
+        foreach ($proj in @($result.manifest.roster)) {
+            if ($proj.Contains('connectionBindingRefs')) {
+                foreach ($ref in @($proj.connectionBindingRefs)) { [string]$ref.bindingId }
+            }
+        }
+        foreach ($conn in @($result.manifest.connectors)) {
+            foreach ($ref in @($conn.connectionBindingRefs)) { [string]$ref }
+        }
+    ) | Sort-Object -Unique
     [ordered]@{
         status = 'valid'
         bundlePath = $result.bundlePath
@@ -29,6 +39,7 @@ try {
         kind = $result.manifest.kind
         selectedMembers = @($result.manifest.selectedMembers)
         connectors = @($result.manifest.connectors | ForEach-Object connectorId)
+        connectionBindingRefs = @($connectionBindingRefs)
         inventoryCount = $result.inventoryCount
         totalBytes = $result.totalBytes
         compatibility = $result.manifest.compatibility

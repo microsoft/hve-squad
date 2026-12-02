@@ -25,6 +25,7 @@ import {
     WORKING_STYLES,
 } from './catalog.mjs';
 import { buildPreviewSnapshot, PREVIEW_STAGES } from './scenarios.mjs';
+import { validateAndWriteStudioConnections } from './squad-initializer.mjs';
 import {
     readDeliverablePreview,
     readLiveWorkspaceSnapshot,
@@ -210,6 +211,7 @@ export async function createStudioServer(deps) {
             },
             agentStatus,
             chosenSquad: workspace.chosenSquad,
+            connections: workspace.connections,
             draft: sessionState.draft,
             intakeCheckup: workspace.intakeCheckup,
             councilCheckup: workspace.councilCheckup,
@@ -387,6 +389,29 @@ export async function createStudioServer(deps) {
                     return;
                 }
 
+                if (pathname === '/api/connections') {
+                    const validation = await validateAndWriteStudioConnections({
+                        repoRoot: deps.getRepoRoot(),
+                        squadRoot: body.squadRoot ?? '.copilot-tracking/squad',
+                        memberName: body.memberName ?? '',
+                        destinationPath: body.destinationPath ?? '',
+                        connections: body.connections,
+                        expectedScope: body.expectedScope ?? body.connections?.scope ?? 'squad',
+                        forceBindingChange: Boolean(body.forceBindingChange || body.force),
+                    });
+                    const state = await assembleFullViewModel();
+                    const httpStatus = validation.status === 'written' ? 200 : 400;
+                    sendJson(res, httpStatus, {
+                        validation,
+                        error: validation.status === 'written' ? undefined : (validation.errors?.[0] || validation.message || 'Connection validation failed.'),
+                        state,
+                    });
+                    if (validation.status === 'written') {
+                        await broadcastUpdate();
+                    }
+                    return;
+                }
+
                 if (pathname === '/api/launch') {
                     const current = await deps.store.loadSessionState(sessionKey);
                     const saved = await deps.store.saveSessionState(sessionKey, {
@@ -419,6 +444,8 @@ export async function createStudioServer(deps) {
                         requestCouncilCheckup: saved.draft.requestCouncilCheckup,
                         validateIntake: saved.draft.validateIntake,
                         uploadedFiles: saved.draft.uploadedFiles,
+                        connections: body.connections ?? null,
+                        memberName: body.memberName ?? '',
                     });
                     const state = await assembleFullViewModel();
                     sendJson(res, 200, { launched, state });

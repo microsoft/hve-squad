@@ -290,6 +290,53 @@ function Add-SquadPromotionEntry {
     finally { $stream.Dispose() }
 }
 
+function ConvertTo-SquadPromotionConnections {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$Name,
+        [string]$RepoRoot = ''
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if (-not (Get-Module -Name 'SquadConnectionBinding')) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Global -Force
+    }
+    $raw = [IO.File]::ReadAllText($Path)
+    $effectiveRepo = if ($RepoRoot) { $RepoRoot } else { Split-Path -Parent $Path }
+    $sourceCheck = Test-SquadConnectionBindingSchema -JsonText $raw -RepoRoot $effectiveRepo -ExpectedScope 'squad' -Path $Path
+    if (-not $sourceCheck.valid) {
+        throw "Promotion source connections.json is invalid ($($sourceCheck.reasonCode)): $($sourceCheck.errors -join ' ')"
+    }
+    $parsed = ConvertFrom-Json -InputObject $raw -AsHashtable -Depth 32
+    $parsed['scope'] = 'member'
+    foreach ($binding in @($parsed['bindings'])) {
+        if ($binding -isnot [Collections.IDictionary]) { continue }
+        if ($binding.Contains('target') -and $binding['target'] -is [Collections.IDictionary] -and $binding['target'].Contains('rootPath') -and $binding['target']['rootPath'] -is [string]) {
+            $rp = [string]$binding['target']['rootPath']
+            if ($rp -match '^\.copilot-tracking/(?!squad/members/)') {
+                $binding['target']['rootPath'] = [regex]::Replace($rp, '^\.copilot-tracking/', ".copilot-tracking/squad/members/$Name/")
+            }
+        }
+        if ($binding.Contains('mcp') -and $binding['mcp'] -is [Collections.IDictionary] -and $binding['mcp'].Contains('workspaceRoot') -and $binding['mcp']['workspaceRoot'] -is [string]) {
+            $wr = [string]$binding['mcp']['workspaceRoot']
+            if ($wr -match '^\.copilot-tracking/(?!squad/members/)') {
+                $binding['mcp']['workspaceRoot'] = [regex]::Replace($wr, '^\.copilot-tracking/', ".copilot-tracking/squad/members/$Name/")
+            }
+        }
+    }
+    $canonical = ConvertTo-SquadConnectionCanonicalNode -Value $parsed
+    $updatedJson = (ConvertTo-Json -InputObject $canonical -Depth 32) + "`n"
+    $memberCheck = Test-SquadConnectionBindingSchema -JsonText $updatedJson -RepoRoot $effectiveRepo -ExpectedScope 'member' -Path $Path
+    if (-not $memberCheck.valid) {
+        throw "Promoted member connections.json failed validation ($($memberCheck.reasonCode)): $($memberCheck.errors -join ' ')"
+    }
+    Write-SquadPromotionText -Path $Path -Text $updatedJson
+    [ordered]@{
+        rewritten = $true
+        scope = 'member'
+        bindingCount = @($parsed['bindings']).Count
+    }
+}
+
 function Write-SquadPromotionText {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -299,4 +346,4 @@ function Write-SquadPromotionText {
     [IO.File]::WriteAllText($Path, $Text, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Assert-SquadPromotionText, Get-SquadPromotionHash, Get-SquadPromotionTreeSnapshot, Assert-SquadPromotionSnapshot, Copy-SquadPromotionTree, Get-SquadPromotionRequiredDirectoryMap, Get-SquadPromotionProfile, ConvertTo-SquadPromotionTeam, Get-SquadPromotionDeliverableDirectory, Add-SquadPromotionEntry, Write-SquadPromotionText
+Export-ModuleMember -Function Assert-SquadPromotionText, Get-SquadPromotionHash, Get-SquadPromotionTreeSnapshot, Assert-SquadPromotionSnapshot, Copy-SquadPromotionTree, Get-SquadPromotionRequiredDirectoryMap, Get-SquadPromotionProfile, ConvertTo-SquadPromotionTeam, ConvertTo-SquadPromotionConnections, Get-SquadPromotionDeliverableDirectory, Add-SquadPromotionEntry, Write-SquadPromotionText

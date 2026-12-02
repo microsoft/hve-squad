@@ -27,12 +27,20 @@ const { createStudioStore } = await import(
     new URL(`file://${STUDIO_ROOT.replace(/\\/g, '/')}/lib/store.mjs`).href
 );
 const {
+    computeTargetFingerprint,
+    parseConnectionsJson,
     parseStructuredVerdicts,
     readLiveWorkspaceSnapshot,
     resolveSafeWorkspacePath,
     saveUploadedDocument,
 } = await import(
     new URL(`file://${STUDIO_ROOT.replace(/\\/g, '/')}/lib/state-reader.mjs`).href
+);
+const {
+    ensurePredefinedSquadInitialized,
+    validateAndWriteStudioConnections,
+} = await import(
+    new URL(`file://${STUDIO_ROOT.replace(/\\/g, '/')}/lib/squad-initializer.mjs`).href
 );
 const {
     classifyPendingQuestion,
@@ -337,6 +345,212 @@ test('predefined init, intake document upload, pack preview guardrails, and coun
         assert.equal(councilQ.kind, 'council');
         assert.equal(councilQ.skipChoice, 'Skip and waive council');
     } finally {
+        await fs.rm(tmpRepo, { recursive: true, force: true });
+    }
+});
+
+test('Studio connection validation, multi-scope snapshot reading, canonical targetFingerprint, and /api/connections endpoint work end-to-end', async () => {
+    const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'hve-squad-studio-conn-e2e-'));
+    let server = null;
+    try {
+        // 1. Canonical sha256:<64hex> fingerprint parity and secret redaction
+        const fp = computeTargetFingerprint('azure-devops', 'ado-mcp', {
+            organization: 'contoso',
+            project: 'alpha',
+        });
+        assert.match(fp, /^sha256:[a-f0-9]{64}$/);
+
+        const redactedParsed = parseConnectionsJson(
+            JSON.stringify({
+                schemaVersion: '1.0',
+                scope: 'squad',
+                bindings: [
+                    {
+                        bindingId: 'ado-secret-test',
+                        provider: 'azure-devops',
+                        serverId: 'ado-mcp',
+                        target: {
+                            organization: 'contoso',
+                            project: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc12345',
+                        },
+                    },
+                ],
+            }),
+            'squad',
+        );
+        assert.equal(redactedParsed.configured, true);
+        assert.match(redactedParsed.bindings[0].targetFingerprint, /^sha256:[a-f0-9]{64}$/);
+        assert.notEqual(redactedParsed.bindings[0].targetFingerprint, fp);
+
+        // 2. Write workspace, squad, and member scopes via canonical PowerShell validation
+        const wsValidation = await validateAndWriteStudioConnections({
+            repoRoot: tmpRepo,
+            expectedScope: 'workspace',
+            connections: {
+                schemaVersion: '1.0',
+                scope: 'workspace',
+                bindings: [
+                    {
+                        bindingId: 'ws-github-work',
+                        provider: 'github',
+                        serverId: 'github-mcp',
+                        target: {
+                            host: 'github.com',
+                            account: 'contoso',
+                            repository: 'platform',
+                            purpose: 'work',
+                        },
+                        authRef: 'gh-ws-ref',
+                        allowedRoles: ['*'],
+                        allowedOperations: ['read'],
+                        isolationMode: 'strict',
+                    },
+                ],
+            },
+        });
+        assert.equal(wsValidation.status, 'written');
+
+        const squadValidation = await validateAndWriteStudioConnections(
+            tmpRepo,
+            {
+                schemaVersion: '1.0',
+                scope: 'squad',
+                bindings: [
+                    {
+                        bindingId: 'squad-ado-alpha',
+                        provider: 'azure-devops',
+                        serverId: 'ado-mcp',
+                        target: {
+                            organization: 'contoso',
+                            project: 'alpha',
+                        },
+                        authRef: 'ado-squad-ref',
+                        allowedRoles: ['ado-backlog-executor'],
+                        allowedOperations: ['read', 'write'],
+                        isolationMode: 'strict',
+                    },
+                ],
+            },
+            { expectedScope: 'squad' },
+        );
+        assert.equal(squadValidation.status, 'written');
+        assert.equal(squadValidation.bindings[0].targetFingerprint, fp);
+
+        const memberValidation = await validateAndWriteStudioConnections({
+            repoRoot: tmpRepo,
+            memberName: 'team-alpha',
+            expectedScope: 'member',
+            connections: {
+                schemaVersion: '1.0',
+                scope: 'member',
+                bindings: [
+                    {
+                        bindingId: 'member-jira-alpha',
+                        provider: 'jira',
+                        serverId: 'jira-mcp',
+                        target: {
+                            site: 'contoso.atlassian.net',
+                            projectKey: 'ALPHA',
+                        },
+                        authRef: 'jira-member-ref',
+                        allowedRoles: ['jira-backlog-executor'],
+                        allowedOperations: ['read', 'write'],
+                        isolationMode: 'strict',
+                    },
+                ],
+            },
+        });
+        assert.equal(memberValidation.status, 'written');
+
+        // 3. Reject secret-bearing or schema-invalid payloads via canonical PowerShell contract
+        const secretRejected = await validateAndWriteStudioConnections({
+            repoRoot: tmpRepo,
+            expectedScope: 'squad',
+            connections: {
+                schemaVersion: '1.0',
+                scope: 'squad',
+                bindings: [
+                    {
+                        bindingId: 'bad-secret-binding',
+                        provider: 'github',
+                        serverId: 'github-mcp',
+                        target: {
+                            host: 'github.com',
+                            account: 'contoso',
+                            repository: 'platform',
+                            purpose: 'work',
+                        },
+                        authRef: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456',
+                        allowedRoles: ['*'],
+                        allowedOperations: ['read'],
+                        isolationMode: 'strict',
+                    },
+                ],
+            },
+        });
+        assert.equal(secretRejected.status, 'blocked');
+        assert.equal(secretRejected.reasonCode, 'connection-binding-secret-rejected');
+
+        // 4. Verify readLiveWorkspaceSnapshot aggregates workspace, squad, and member scopes
+        const liveSnap = await readLiveWorkspaceSnapshot(tmpRepo);
+        assert.equal(liveSnap.connections.configured, true);
+        assert.deepEqual(liveSnap.connections.scopesConfigured, ['member', 'squad', 'workspace']);
+        assert.equal(liveSnap.connections.bindings.length, 3);
+        const squadBound = liveSnap.connections.bindings.find((b) => b.bindingId === 'squad-ado-alpha');
+        assert.equal(squadBound?.targetFingerprint, fp);
+        assert.equal(squadBound?.sourcePath, '.copilot-tracking/squad/connections.json');
+        const wsBound = liveSnap.connections.bindings.find((b) => b.bindingId === 'ws-github-work');
+        assert.equal(wsBound?.sourcePath, '.copilot-tracking/squad/workspace-connections.json');
+        const memBound = liveSnap.connections.bindings.find((b) => b.bindingId === 'member-jira-alpha');
+        assert.equal(memBound?.memberName, 'team-alpha');
+        assert.equal(memBound?.sourcePath, '.copilot-tracking/squad/members/team-alpha/connections.json');
+
+        // 5. Verify createStudioServer exposes connections in /api/state and validates via POST /api/connections
+        const store = createStudioStore(path.join(tmpRepo, '.studio-store'));
+        await store.saveSessionState('sess-conn', { mode: 'live', activeTab: 'progress' });
+        const bridge = createSessionBridge({
+            getSession: () => null,
+            onStateChanged: () => {},
+            log: () => {},
+        });
+        server = await createStudioServer({
+            instanceId: 'studio-conn-test',
+            getSessionKey: () => 'sess-conn',
+            getRepoRoot: () => tmpRepo,
+            store,
+            bridge,
+        });
+
+        const htmlRes = await fetch(server.url);
+        const html = await htmlRes.text();
+        const token = html.match(/data-csrf-token="([^"]+)"/)?.[1] ?? '';
+        assert.ok(token.length >= 32);
+
+        const stateRes = await fetch(`${server.url}api/state`);
+        const stateJson = await stateRes.json();
+        assert.equal(stateJson.connections?.configured, true);
+        assert.equal(stateJson.connections?.bindings?.length, 3);
+
+        const badPostRes = await fetch(`${server.url}api/connections`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Studio-Token': token,
+            },
+            body: JSON.stringify({
+                expectedScope: 'squad',
+                connections: {
+                    schemaVersion: '1.0',
+                    scope: 'workspace',
+                    bindings: [],
+                },
+            }),
+        });
+        assert.equal(badPostRes.status, 400);
+        const badPostJson = await badPostRes.json();
+        assert.equal(badPostJson.validation.reasonCode, 'connection-binding-invalid-schema');
+    } finally {
+        if (server) await server.close();
         await fs.rm(tmpRepo, { recursive: true, force: true });
     }
 });

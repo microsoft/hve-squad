@@ -48,6 +48,9 @@ try {
         @(@{ args = $arguments })
     }
     $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
+    if (-not (Test-Path -LiteralPath $module)) {
+        $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'squad-src', '.github', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
+    }
     if (-not (Test-Path -LiteralPath $module)) { $module = Join-Path -Path $PSScriptRoot -ChildPath 'runtime' -AdditionalChildPath 'SquadCoordinator.psm1' }
     Import-Module $module -Force
     $agents = Get-SquadAgentIndex $repo
@@ -135,6 +138,90 @@ try {
                 Where-Object { $_.Value -notmatch "(?i)(\bnot|\bnever|\bwithout|n't)\s+(\w+\s+){0,2}$verb\b" })
         if ($writes.Count -and $agentName -notin @('Squad Scribe', 'Squad Backlog Executor')) {
             Deny-Dispatch 'Tracker-Write Gate: only Squad Backlog Executor may perform a tracker write, with recorded approval.'
+        }
+
+        $connFiles = @(
+            @(
+                (Join-Path $root 'connections.json')
+                (Join-Path $squadBase 'connections.json')
+                (Join-Path $squadBase 'workspace-connections.json')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -Unique
+        )
+        if ($connFiles.Count -gt 0 -and $agentName -ne 'Squad Scribe') {
+            $allBindings = [System.Collections.Generic.List[object]]::new()
+            foreach ($cf in $connFiles) {
+                $cfText = [IO.File]::ReadAllText($cf)
+                if ($cfText -match '(?i)"(pat|token|accessToken|refreshToken|password|clientSecret|connectionString|bearer|apiKey|webhookSecret)"\s*:' -or
+                    $cfText -match '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,})') {
+                    Deny-Dispatch "Connection-Isolation Gate: '$cf' contains prohibited raw secret material."
+                }
+                try {
+                    $cfDoc = $cfText | ConvertFrom-Json -AsHashtable
+                }
+                catch {
+                    Deny-Dispatch "Connection-Isolation Gate: '$cf' is not valid JSON."
+                }
+                if ($cfDoc -is [Collections.IDictionary] -and $cfDoc.ContainsKey('bindings')) {
+                    $docScope = if ($cfDoc.ContainsKey('scope') -and -not [string]::IsNullOrWhiteSpace([string]$cfDoc['scope'])) { [string]$cfDoc['scope'] } else { '' }
+                    foreach ($b in @($cfDoc['bindings'])) {
+                        if ($b -is [Collections.IDictionary]) {
+                            if (-not $b.ContainsKey('scope') -and -not [string]::IsNullOrWhiteSpace($docScope)) {
+                                $b['scope'] = $docScope
+                            }
+                            $allBindings.Add($b)
+                        }
+                    }
+                }
+            }
+            $promptText = [string]$dispatch['prompt']
+            $snapMatch = [regex]::Match($promptText, '(?im)\b(?:binding|connectionBinding|connectionBindingId)=(?<id>[a-z0-9]+(?:-[a-z0-9]+)*)\b')
+            $boundId = if ($dispatch.ContainsKey('connectionBindingId') -and -not [string]::IsNullOrWhiteSpace([string]$dispatch['connectionBindingId'])) {
+                [string]$dispatch['connectionBindingId']
+            }
+            elseif ($dispatch.ContainsKey('connectionBinding') -and -not [string]::IsNullOrWhiteSpace([string]$dispatch['connectionBinding'])) {
+                [string]$dispatch['connectionBinding']
+            }
+            elseif ($snapMatch.Success) {
+                $snapMatch.Groups['id'].Value
+            }
+            else {
+                ''
+            }
+            if (-not [string]::IsNullOrWhiteSpace($boundId)) {
+                $matchedBindings = @($allBindings | Where-Object {
+                    $candId = if ($_.ContainsKey('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$_['bindingId'])) {
+                        [string]$_['bindingId']
+                    }
+                    elseif ($_.ContainsKey('id')) {
+                        [string]$_['id']
+                    }
+                    else {
+                        ''
+                    }
+                    $candId -ceq $boundId
+                })
+                if ($matchedBindings.Count -eq 0) {
+                    Deny-Dispatch "Connection-Isolation Gate: dispatch connection binding '$boundId' does not exist in active connections.json."
+                }
+                $statusVal = if ($matchedBindings[0].ContainsKey('status') -and -not [string]::IsNullOrWhiteSpace([string]$matchedBindings[0]['status'])) { [string]$matchedBindings[0]['status'] } else { 'active' }
+                if ($statusVal -cne 'active') {
+                    Deny-Dispatch "Connection-Isolation Gate: dispatch connection binding '$boundId' has non-active status '$statusVal'."
+                }
+            }
+            $externalAgents = @('Squad Backlog Executor', 'ADO Backlog Executor', 'GitHub Backlog Executor', 'Jira Backlog Executor', 'Squad Deployer', 'Squad Azure Diagnose', 'Squad As-Built Author', 'Squad Connector')
+            if ($agentName -cin $externalAgents -or $writes.Count -gt 0) {
+                $activeBindings = @($allBindings | Where-Object { (-not $_.ContainsKey('status')) -or [string]$_['status'] -ceq 'active' })
+                $pendingBindings = @($allBindings | Where-Object { $_.ContainsKey('status') -and [string]$_['status'] -cin @('target-specific-pending-298', 'pending-connection-binding-298') })
+                if ($pendingBindings.Count -gt 0 -and $activeBindings.Count -eq 0) {
+                    Deny-Dispatch 'Connection-Isolation Gate: external connection binding is pending target remediation (pending-connection-binding-298).'
+                }
+                if ([string]::IsNullOrWhiteSpace($boundId) -and $activeBindings.Count -gt 1) {
+                    $dupProviders = @($activeBindings | Group-Object { "$($_['provider']):$($_['scope'])" } | Where-Object { $_.Count -gt 1 })
+                    if ($dupProviders.Count -gt 0) {
+                        Deny-Dispatch 'Connection-Isolation Gate: multiple active connection bindings exist for the same provider and scope; include an explicit binding=<id> snapshot from New-SquadDispatchPlan.ps1.'
+                    }
+                }
+            }
         }
 
         $teamPath = Join-Path $root 'team.md'

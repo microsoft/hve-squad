@@ -12,7 +12,7 @@ $input_raw = [Console]::In.ReadToEnd()
 $logDir = '.copilot-tracking/squad'
 $logFile = Join-Path $logDir 'hooks-audit.log'
 
-if ($input_raw -match '(?i)gh\s+issue|Invoke-RestMethod|curl\s+.*(webhook|hooks\.)') {
+if ($input_raw -match '(?i)gh\s+issue|az\s+boards|az\s+devops|jira\s+issue|Invoke-RestMethod|curl\s+.*(webhook|hooks\.)') {
     if (Test-Path -LiteralPath $logDir -PathType Container) {
         $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         Add-Content -LiteralPath $logFile -Value "$ts notification-shaped command observed (postToolUse backstop, not the enforcement path)"

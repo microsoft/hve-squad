@@ -110,6 +110,9 @@ param(
     [Parameter(ParameterSetName = 'Inline')]
     [string]$Rationale,
 
+    [Parameter(ParameterSetName = 'Inline')]
+    [string]$ConnectionBindingId,
+
     [switch]$Confirmed,
 
     [ValidateRange(1, 3600)]
@@ -280,6 +283,7 @@ function Get-RegistrationInput {
         if ($script:registrationBoundParameters.ContainsKey('Invocation')) { $value.invocation = $Invocation }
         if ($script:registrationBoundParameters.ContainsKey('ConfirmationRef')) { $value.confirmationRef = $ConfirmationRef }
         if ($script:registrationBoundParameters.ContainsKey('Rationale')) { $value.rationale = $Rationale }
+        if ($script:registrationBoundParameters.ContainsKey('ConnectionBindingId')) { $value.connectionBindingId = $ConnectionBindingId }
         if ($script:registrationBoundParameters.ContainsKey('RoutePattern')) {
             $value.route = [ordered]@{
                 pattern = $RoutePattern
@@ -300,17 +304,17 @@ function Get-RegistrationInput {
     ) -Optional @(
         'squadRoot', 'targetMember', 'alignedRole', 'selectionCue', 'modelTier',
         'model', 'deliverableRoot', 'alternateAgents', 'invocation', 'route',
-        'confirmationRef', 'rationale', 'confirmed'
+        'confirmationRef', 'rationale', 'connectionBindingId', 'confirmed'
     )
     foreach ($name in @('manifestPath', 'bindingId', 'roleMode', 'targetRole', 'memberName', 'defaultExecution', 'runId')) {
         Assert-RegistrationLine -Value $registration[$name] -Name $name
     }
-    foreach ($name in @('squadRoot', 'targetMember', 'alignedRole', 'selectionCue', 'modelTier', 'model', 'deliverableRoot', 'alternateAgents', 'invocation', 'confirmationRef', 'rationale')) {
+    foreach ($name in @('squadRoot', 'targetMember', 'alignedRole', 'selectionCue', 'modelTier', 'model', 'deliverableRoot', 'alternateAgents', 'invocation', 'confirmationRef', 'rationale', 'connectionBindingId')) {
         if ($registration.Contains($name)) {
             Assert-RegistrationLine -Value $registration[$name] -Name $name `
                 -AllowEmpty:($name -in @(
                     'targetMember', 'alignedRole', 'selectionCue', 'model',
-                    'deliverableRoot', 'alternateAgents', 'confirmationRef', 'rationale'
+                    'deliverableRoot', 'alternateAgents', 'confirmationRef', 'rationale', 'connectionBindingId'
                 ))
         }
     }
@@ -344,6 +348,10 @@ function Get-RegistrationInput {
     }
     if ($registration.bindingId -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
         throw 'bindingId must be lower-kebab-case.'
+    }
+    if ($registration.Contains('connectionBindingId') -and $registration.connectionBindingId -and
+        $registration.connectionBindingId -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+        throw 'connectionBindingId must be lower-kebab-case.'
     }
     if ($registration.memberName -in @('-', [string][char]0x2014)) {
         throw 'memberName must identify the connector-backed member, not a placeholder.'
@@ -602,6 +610,53 @@ function Get-RegistrationProjection {
         throw 'Manifest connectorId must be lower-kebab-case.'
     }
     $manifestRelative = ([IO.Path]::GetRelativePath($Repository, $manifestPath) -replace '\\', '/')
+
+    $requestedConnBindingId = if ($Registration.Contains('connectionBindingId') -and $Registration.connectionBindingId) {
+        [string]$Registration.connectionBindingId
+    }
+    else { '' }
+    $requiresConnBinding = $false
+    $supportedConnProviders = @()
+    if ($manifest.Contains('connectionCapabilities') -and $manifest['connectionCapabilities'] -is [Collections.IDictionary]) {
+        $caps = $manifest['connectionCapabilities']
+        if ($caps.Contains('requiresConnectionBinding') -and $null -ne $caps['requiresConnectionBinding']) {
+            $requiresConnBinding = [bool]$caps['requiresConnectionBinding']
+        }
+        if ($caps.Contains('supportedProviders') -and $null -ne $caps['supportedProviders']) {
+            $supportedConnProviders = @($caps['supportedProviders'] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+        }
+    }
+    $connectionsProjectionBytes = $null
+    if ($requestedConnBindingId -or $requiresConnBinding) {
+        $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath (Join-Path $Root 'team.md') -ProjectRoot $Repository
+        if ($requestedConnBindingId) {
+            if (-not $connIndex.ActiveBindings.ContainsKey($requestedConnBindingId)) {
+                throw "Connection binding '$requestedConnBindingId' was not found as an active binding in connections.json."
+            }
+            $boundEntry = $connIndex.ActiveBindings[$requestedConnBindingId]
+            if ($supportedConnProviders.Count -gt 0 -and ([string]$boundEntry['provider']) -notin $supportedConnProviders) {
+                throw "Connection binding '$requestedConnBindingId' provider '$($boundEntry['provider'])' is not in manifest supportedProviders ($($supportedConnProviders -join ', '))."
+            }
+            $rootConnPath = Join-Path $Root 'connections.json'
+            if (Test-Path -LiteralPath $rootConnPath -PathType Leaf) {
+                $connDoc = Get-Content -LiteralPath $rootConnPath -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+                if (-not $connDoc.Contains('defaultBindings') -or $connDoc['defaultBindings'] -isnot [Collections.IDictionary]) {
+                    $connDoc['defaultBindings'] = [ordered]@{}
+                }
+                if (-not $connDoc['defaultBindings'].Contains('connectors') -or $connDoc['defaultBindings']['connectors'] -isnot [Collections.IDictionary]) {
+                    $connDoc['defaultBindings']['connectors'] = [ordered]@{}
+                }
+                $connDoc['defaultBindings']['connectors'][[string]$Registration.bindingId] = $requestedConnBindingId
+                $connJsonText = ($connDoc | ConvertTo-Json -Depth 16) + "`n"
+                $connectionsProjectionBytes = [Text.UTF8Encoding]::new($false).GetBytes($connJsonText)
+            }
+        }
+        elseif ($requiresConnBinding) {
+            if ($connIndex.ActiveBindings.Count -eq 0) {
+                throw "Manifest '$($manifest.connectorId)' requires a connection binding (requiresConnectionBinding=true), but no active binding is configured."
+            }
+        }
+    }
 
     $agentIndex = Get-SquadAgentIndex $Repository
     if (-not $agentIndex.ContainsKey('Squad Connector') -or
@@ -1002,6 +1057,9 @@ function Get-RegistrationProjection {
     if ($Registration.Contains('rationale') -and $Registration.rationale) {
         $decision.Add("* Rationale: $($Registration.rationale)")
     }
+    if ($requestedConnBindingId) {
+        $decision.Add("* Connection Binding ID: $requestedConnBindingId")
+    }
     $decisionsBytes = [byte[]](Add-RegistrationDecision `
             -Before ([IO.File]::ReadAllBytes((Join-Path $Root 'decisions.md'))) `
             -Entry ($decision -join "`n"))
@@ -1010,6 +1068,7 @@ function Get-RegistrationProjection {
         status = 'planned'
         bindingId = $Registration.bindingId
         connectorId = $manifest.connectorId
+        connectionBindingId = $requestedConnBindingId
         roleMode = $Registration.roleMode
         target = $bindingTarget
         memberName = $memberName
@@ -1040,6 +1099,7 @@ function Get-RegistrationProjection {
         team = $teamBytes
         routing = $routingBytes
         decisions = $decisionsBytes
+        connections = $connectionsProjectionBytes
         aiCost = 'none'
         stateWritten = $false
     }
@@ -1047,7 +1107,7 @@ function Get-RegistrationProjection {
 
 function Restore-RegistrationOutput {
     $failures = [Collections.Generic.List[string]]::new()
-    foreach ($name in @('routing.md', 'team.md', 'decisions.md')) {
+    foreach ($name in @('routing.md', 'team.md', 'decisions.md', 'connections.json')) {
         if (-not $script:originals.Contains($name)) { continue }
         $path = Join-Path $script:root $name
         try {
@@ -1168,6 +1228,10 @@ try {
     foreach ($name in @('team.md', 'routing.md', 'decisions.md')) {
         $script:originals[$name] = [IO.File]::ReadAllBytes((Join-Path $script:root $name))
     }
+    if ($null -ne $projection.connections -and (Test-Path -LiteralPath (Join-Path $script:root 'connections.json') -PathType Leaf)) {
+        $script:originals['connections.json'] = [IO.File]::ReadAllBytes((Join-Path $script:root 'connections.json'))
+        $script:planned['connections.json'] = $projection.connections
+    }
     $script:planned['team.md'] = $projection.team
     $script:planned['routing.md'] = $projection.routing
     $script:planned['decisions.md'] = $projection.decisions
@@ -1179,7 +1243,13 @@ try {
             -Bytes $projection.team
         Write-RegistrationAtomicFile -Path (Join-Path $script:root 'routing.md') `
             -Bytes $projection.routing
-        foreach ($name in @('team.md', 'routing.md', 'decisions.md')) {
+        if ($script:planned.Contains('connections.json')) {
+            Write-RegistrationAtomicFile -Path (Join-Path $script:root 'connections.json') `
+                -Bytes $projection.connections
+        }
+        $verifyNames = @('team.md', 'routing.md', 'decisions.md')
+        if ($script:planned.Contains('connections.json')) { $verifyNames += 'connections.json' }
+        foreach ($name in $verifyNames) {
             $actual = [IO.File]::ReadAllBytes((Join-Path $script:root $name))
             if ((Get-RegistrationHash $actual) -cne (Get-RegistrationHash $script:planned[$name])) {
                 throw "Connector registration read-back failed for $name."

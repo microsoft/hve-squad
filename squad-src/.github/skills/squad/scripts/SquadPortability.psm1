@@ -345,7 +345,23 @@ function Assert-SquadPortableManifest {
     foreach ($projection in @($Manifest.roster)) {
         Assert-SquadPortableFieldSet -Object $projection -Required @(
             'member', 'profile', 'schemaVersion', 'packs', 'modelRouting', 'teamRows', 'routeRows', 'bindingRows', 'sourceRoot'
-        )
+        ) -Optional @('connectionBindingRefs')
+        if ($projection.Contains('connectionBindingRefs')) {
+            if ($projection.connectionBindingRefs -isnot [array]) {
+                throw 'Portable bundle roster connectionBindingRefs must be an array.'
+            }
+            foreach ($connRef in @($projection.connectionBindingRefs)) {
+                Assert-SquadPortableFieldSet -Object $connRef -Required @(
+                    'bindingId', 'provider', 'serverId', 'requiredTargetKeys', 'allowedRoles', 'allowedOperations', 'isolationMode'
+                ) -Optional @('allowedConnectors')
+                if ([string]$connRef.bindingId -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+                    throw "Portable bundle connectionBindingRef has invalid bindingId: $($connRef.bindingId)"
+                }
+                if ($connRef.requiredTargetKeys -isnot [array] -or $connRef.allowedRoles -isnot [array] -or $connRef.allowedOperations -isnot [array]) {
+                    throw "Portable bundle connectionBindingRef array fields must be arrays for '$($connRef.bindingId)'."
+                }
+            }
+        }
         foreach ($row in @($projection.teamRows)) {
             Assert-SquadPortableFieldSet -Object $row -Required @(
                 'Role', 'Member Name', 'Agent Name (Primary)', 'Alternate Agents',

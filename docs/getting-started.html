@@ -624,6 +624,21 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
       </ul>
       <p>See <a href="usage.html">Usage → Azure execution layer</a> for the full scaffolding flow.</p>
 
+      <h2 id="external-connection-isolation">Optional: isolate external connections with <code>connections.json</code></h2>
+      <p>
+        When multiple squads, federation members, or sessions share a workspace and connect to external
+        trackers or clouds (such as <code>azure-devops</code>, <code>github</code>, <code>jira</code>,
+        <code>azure</code>, <code>webhook</code>, <code>custom-connector</code>, or <code>generic-mcp</code>),
+        define a versioned <code>1.0</code> <code>connections.json</code> file at workspace
+        (<code>.copilot-tracking/squad/workspace-connections.json</code>), squad
+        (<code>.copilot-tracking/squad/connections.json</code>), or federation member
+        (<code>.copilot-tracking/squad/members/&lt;member&gt;/connections.json</code>) scope. Each
+        binding pairs a stable <code>bindingId</code> with a non-secret <code>authRef</code>
+        (for example <code>env:ADO_MCP_AUTH_TOKEN_ALPHA</code> or <code>secret:ado-alpha</code>) and an
+        explicit target definition so concurrent dispatches never share ambient organization, project, or
+        credential state. Never place raw tokens or secrets inside <code>connections.json</code>.
+      </p>
+
       <div class="pager">
         <a class="prev" href="concepts.html">
           <div class="dir">← Back</div>

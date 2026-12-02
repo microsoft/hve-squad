@@ -253,6 +253,10 @@ function Get-Baseline {
     if (Test-Path -LiteralPath $sessionCache -PathType Leaf) {
         $files['consumption-sessions.json'] = Get-FileSnapshot $sessionCache
     }
+    $connPath = Join-Path $Root 'connections.json'
+    if (Test-Path -LiteralPath $connPath -PathType Leaf) {
+        $files['connections.json'] = Get-FileSnapshot $connPath
+    }
     $history = Join-Path $Root 'history'
     if (-not (Test-Path -LiteralPath $history -PathType Container)) { throw 'Missing required squad state: history' }
     $baseline = [ordered]@{
@@ -314,7 +318,7 @@ function Assert-Baseline {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $choices = Get-Content -LiteralPath $ChoicesPath -Raw | ConvertFrom-Json -AsHashtable
-    Assert-FieldSet $choices @('confirmed', 'runId') @('packs', 'roles', 'names', 'models', 'rationale', 'resourceDecisions', 'availableSkills')
+    Assert-FieldSet $choices @('confirmed', 'runId') @('packs', 'roles', 'names', 'models', 'rationale', 'resourceDecisions', 'availableSkills', 'connections')
     if ($choices.confirmed -isnot [bool] -or -not $choices.confirmed) {
         throw 'Roster expansion requires explicit user confirmation.'
     }
@@ -402,7 +406,8 @@ try {
             $null = $requestedRoles.Add($role)
         }
     }
-    if (-not $requestedRoles.Count) { throw 'Roster expansion requires at least one confirmed pack or role.' }
+    $hasConnectionsChoice = $choices.Contains('connections') -and $null -ne $choices.connections
+    if (-not $requestedRoles.Count -and -not $hasConnectionsChoice) { throw 'Roster expansion requires at least one confirmed pack or role (or connections update).' }
 
     $catalogOrder = @($data.cast | ForEach-Object Role)
     $unknown = @($requestedRoles | Where-Object { $_ -notin $catalogOrder })
@@ -422,7 +427,7 @@ try {
     foreach ($packName in $requestedPacks) {
         if ($activePacks.Contains($packName)) { throw "Pack '$packName' is already active." }
     }
-    $metadataOnly = $requestedPacks.Count -gt 0 -and -not $addRoles.Count
+    $metadataOnly = ($requestedPacks.Count -gt 0 -or $hasConnectionsChoice) -and -not $addRoles.Count
     if (-not $addRoles.Count -and -not $metadataOnly) { throw 'Every confirmed role is already present; nothing to expand.' }
 
     foreach ($key in $names.Keys) {
@@ -541,8 +546,48 @@ try {
         '* Accounting: no model or Scribe dispatch; consumption.md, consumption-sessions.json when present, state.json, rates, notifications, and history are preserved byte-for-byte.'
     ) -join "`n"
     $finalDecisions = Add-DecisionEntry -Before ([IO.File]::ReadAllBytes($decisionsPath)) -Entry $entry
+    $finalConnections = $null
+    if ($hasConnectionsChoice) {
+        $expectedConnScope = if ($baseline.Contains('federation')) { 'member' } else { 'squad' }
+        $connNode = ConvertTo-SquadConnectionCanonicalNode -Value $choices.connections
+        $connJson = (ConvertTo-Json -InputObject $connNode -Depth 32) + "`n"
+        $connCheck = Test-SquadConnectionBindingSchema -JsonText $connJson -RepoRoot $RepoRoot -ExpectedScope $expectedConnScope -Path "$relativeRoot/connections.json"
+        if (-not $connCheck.valid) {
+            throw "Invalid roster expansion connections ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRoot $root -NewConnectionsObject $connNode)
+        if ($inFlight.Count -gt 0) {
+            $affectedIds = @($inFlight | ForEach-Object { [string]$_.taskId }) -join ', '
+            throw "Refusing connection binding change while in-flight connector task(s) would be invalidated: $affectedIds"
+        }
+        $finalConnections = [Text.UTF8Encoding]::new($false).GetBytes($connJson)
+    }
 
     Assert-Baseline -Expected $baseline -Root $root -Repository $RepoRoot -RelativeRoot $relativeRoot
+    $outputsObj = [ordered]@{
+        team = [ordered]@{
+            bytes = $finalTeam.Length
+            sha256 = Get-Hash $finalTeam
+            contentBase64 = [Convert]::ToBase64String($finalTeam)
+        }
+        routing = [ordered]@{
+            bytes = $finalRouting.Length
+            sha256 = Get-Hash $finalRouting
+            contentBase64 = [Convert]::ToBase64String($finalRouting)
+        }
+        decisions = [ordered]@{
+            bytes = $finalDecisions.Length
+            sha256 = Get-Hash $finalDecisions
+            contentBase64 = [Convert]::ToBase64String($finalDecisions)
+        }
+    }
+    if ($null -ne $finalConnections) {
+        $outputsObj['connections'] = [ordered]@{
+            bytes = $finalConnections.Length
+            sha256 = Get-Hash $finalConnections
+            contentBase64 = [Convert]::ToBase64String($finalConnections)
+        }
+    }
     $plan = [ordered]@{
         schemaVersion = 1
         squadRoot = $relativeRoot
@@ -556,23 +601,7 @@ try {
         addedRoles = $addRoles
         provenance = [ordered]@{ before = $provenance; after = $nextProvenance }
         baseline = $baseline
-        outputs = [ordered]@{
-            team = [ordered]@{
-                bytes = $finalTeam.Length
-                sha256 = Get-Hash $finalTeam
-                contentBase64 = [Convert]::ToBase64String($finalTeam)
-            }
-            routing = [ordered]@{
-                bytes = $finalRouting.Length
-                sha256 = Get-Hash $finalRouting
-                contentBase64 = [Convert]::ToBase64String($finalRouting)
-            }
-            decisions = [ordered]@{
-                bytes = $finalDecisions.Length
-                sha256 = Get-Hash $finalDecisions
-                contentBase64 = [Convert]::ToBase64String($finalDecisions)
-            }
-        }
+        outputs = $outputsObj
         routingRowsAdded = $routeLines.Count
     }
     $stateBoundary = [IO.Path]::GetFullPath((Join-Path $RepoRoot '.copilot-tracking' 'squad'))

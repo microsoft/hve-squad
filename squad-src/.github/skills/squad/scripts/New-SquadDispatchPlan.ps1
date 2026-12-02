@@ -59,6 +59,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadUsage.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadProviderAdapter.psm1') -Force
 
 function Get-SquadRegisteredAgentInstallCommand {
     param([Parameter(Mandatory)][string]$AgentName)
@@ -90,7 +92,7 @@ try {
         if (-not $inputData.Contains($key)) { throw "Missing dispatch-plan field: $key" }
     }
     foreach ($key in $inputData.Keys) {
-        if ($key -notin @('squadRoot', 'units', 'council', 'planPath', 'admissionApproved', 'agentTypes', 'availableModels', 'rejectedModels', 'sessionModel', 'asOf', 'requestedModelRouting', 'manualModels', 'economyConsent', 'requestedDepth', 'depthSource', 'depthEvidence', 'reasoningEfforts', 'cost')) { throw "Unsupported dispatch-plan field: $key" }
+        if ($key -notin @('squadRoot', 'units', 'council', 'planPath', 'admissionApproved', 'agentTypes', 'availableModels', 'rejectedModels', 'sessionModel', 'asOf', 'requestedModelRouting', 'manualModels', 'economyConsent', 'requestedDepth', 'depthSource', 'depthEvidence', 'reasoningEfforts', 'cost', 'requestedConnectionBinding', 'connectionOverrideSource', 'sessionId', 'hostIsolationCapabilities', 'activeTargetContext', 'ambientProviderTargets', 'expectedConnectionSnapshotHashes')) { throw "Unsupported dispatch-plan field: $key" }
     }
     if ($inputData.units -isnot [array] -or $inputData.units.Count -eq 0) { throw 'units must be a nonempty array.' }
     foreach ($key in @('council', 'admissionApproved')) {
@@ -137,6 +139,25 @@ try {
     if (-not $hasRequestedDepth -and $depthSource -cne 'default') { throw 'depthSource requires requestedDepth.' }
     if ($requestedDepth -ceq 'quick' -and $depthSource -cnotin @('input', 'federation', 'workflow')) {
         throw 'requestedDepth quick requires trusted depthSource input, federation, or workflow; omission is standard and quick is never inferred.'
+    }
+    $requestedConnectionBinding = if ($inputData.Contains('requestedConnectionBinding')) { $inputData.requestedConnectionBinding } else { $null }
+    if ($null -ne $requestedConnectionBinding -and $requestedConnectionBinding -isnot [string] -and $requestedConnectionBinding -isnot [Collections.IDictionary]) {
+        throw 'requestedConnectionBinding must be a bindingId string or unit/role-to-bindingId object.'
+    }
+    $connectionOverrideSource = if ($inputData.Contains('connectionOverrideSource')) { [string]$inputData.connectionOverrideSource } else { 'interactive' }
+    if ($connectionOverrideSource -cnotin @('interactive', 'workflow', 'unattended-data')) {
+        throw 'connectionOverrideSource must be interactive, workflow, or unattended-data.'
+    }
+    $sessionId = if ($inputData.Contains('sessionId')) { [string]$inputData.sessionId } else { '' }
+    $hostIsolationCapabilities = if ($inputData.Contains('hostIsolationCapabilities')) { $inputData.hostIsolationCapabilities } else { $null }
+    $activeTargetContext = if ($inputData.Contains('activeTargetContext')) { $inputData.activeTargetContext } else { $null }
+    if ($null -ne $activeTargetContext -and $activeTargetContext -isnot [Collections.IDictionary]) {
+        throw 'activeTargetContext must be an object.'
+    }
+    $ambientProviderTargets = @(if ($inputData.Contains('ambientProviderTargets') -and $null -ne $inputData.ambientProviderTargets) { $inputData.ambientProviderTargets })
+    $expectedConnectionSnapshotHashes = if ($inputData.Contains('expectedConnectionSnapshotHashes')) { $inputData.expectedConnectionSnapshotHashes } else { $null }
+    if ($null -ne $expectedConnectionSnapshotHashes -and $expectedConnectionSnapshotHashes -isnot [Collections.IDictionary]) {
+        throw 'expectedConnectionSnapshotHashes must be an object.'
     }
     $depthEvidence = if ($inputData.Contains('depthEvidence')) { $inputData.depthEvidence } else { [ordered]@{} }
     if ($depthEvidence -isnot [Collections.IDictionary]) { throw 'depthEvidence must be an object.' }
@@ -341,7 +362,7 @@ try {
     foreach ($unit in $inputData.units) {
         if ($unit -isnot [Collections.IDictionary]) { throw 'Each unit must be an object.' }
         foreach ($key in $unit.Keys) {
-            if ($key -notin @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs')) { throw "Unsupported dispatch unit field: $key" }
+            if ($key -notin @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs', 'capability', 'provider', 'connectionBindingId', 'operation', 'purpose', 'expectedConnectionSnapshotHash')) { throw "Unsupported dispatch unit field: $key" }
         }
         if (-not $unit.Contains('id') -or $unit.id -isnot [string] -or $unit.id -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or -not $seen.Add($unit.id)) {
             throw 'Each unit needs a unique lower-kebab-case id.'
@@ -400,7 +421,33 @@ try {
                 -Unattended:($state.mode -ne 'interactive') -CouncilDispatch:$council -ParallelEligible:$eligible `
                 -AllowedOutputs @(if ($unit.Contains('allowedOutputs')) { $unit.allowedOutputs }) `
                 -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved)
-            if ($selection.Status -ne 'ok') { throw "Endpoint resolution $($selection.Status): $($selection.Reason). Follow references/connector-role-modes.md; do not substitute." }
+            $nodeConnectionSelectionError = $null
+            if ($selection.Status -ne 'ok') {
+                if ($selection.Status -eq 'error' -and [string]$selection.Reason -match '^(connection-|pending-connection-binding-298$)') {
+                    $nodeConnectionSelectionError = $selection
+                    $fallbackRows = @($roster | Where-Object { $_.Role -ceq $unit.role -and (-not $owner -or $_['Member Name'] -ceq $owner) })
+                    if ($fallbackRows.Count -eq 0) {
+                        throw "Endpoint resolution $($selection.Status): $($selection.Reason). Follow references/connector-role-modes.md; do not substitute."
+                    }
+                    $fallbackRow = $fallbackRows[0]
+                    $fallbackChoice = if ($execution) { $execution } elseif ($selection.PSObject.Properties['BindingId'] -and $selection.BindingId) { "connector:$($selection.BindingId)" } else { 'original' }
+                    $selection = [pscustomobject]@{
+                        Status              = 'ok'
+                        Reason              = [string]$selection.Reason
+                        Choice              = $fallbackChoice
+                        Role                = [string]$unit.role
+                        MemberName          = [string]$fallbackRow['Member Name']
+                        RosterMemberName    = [string]$fallbackRow['Member Name']
+                        Agent               = [string]$fallbackRow['Agent Name (Primary)']
+                        BindingId           = if ($selection.PSObject.Properties['BindingId']) { [string]$selection.BindingId } else { '' }
+                        ConnectorId         = if ($selection.PSObject.Properties['ConnectorId']) { [string]$selection.ConnectorId } else { '' }
+                        ConnectorMemberName = if ($selection.PSObject.Properties['MemberName'] -and $selection.MemberName) { [string]$selection.MemberName } else { [string]$fallbackRow['Member Name'] }
+                    }
+                }
+                else {
+                    throw "Endpoint resolution $($selection.Status): $($selection.Reason). Follow references/connector-role-modes.md; do not substitute."
+                }
+            }
             # Replacement changes the dispatch identity, not the Members row that owns the model.
             $connectorDispatch = $selection.Choice -clike 'connector:*'
             $rosterMemberName = if ($connectorDispatch) { [string]$selection.RosterMemberName } else { [string]$selection.MemberName }
@@ -484,6 +531,7 @@ try {
                 role = $unit.role; memberName = $selection.MemberName; agent = $agent
                 rosterMemberName = $rosterMemberName
                 execution = $selection.Choice; connectorSelection = $selection
+                connectionSelectionError = $nodeConnectionSelectionError
                 squadRoot = $root; deliverableRoot = $row['Deliverable Root']
                 model = $model; persistedModel = $persistedModel; pricingModel = $pricingModel
                 modelRouting = $modelRouting; modelCellStatus = $cellStatus
@@ -498,11 +546,20 @@ try {
                 Id = $unit.id; Role = $roleId; Class = $assignmentClass; Stage = $depthStage
                 ReadOnly = $readOnly; WritePaths = $paths; Tier = $tier
             })
+        $unitConnectionRequest = [ordered]@{
+            capability                     = $(if ($unit.Contains('capability')) { ([string]$unit.capability).Trim() } else { '' })
+            provider                       = $(if ($unit.Contains('provider')) { ([string]$unit.provider).Trim() } else { '' })
+            connectionBindingId            = $(if ($unit.Contains('connectionBindingId')) { ([string]$unit.connectionBindingId).Trim() } else { '' })
+            operation                      = $(if ($unit.Contains('operation')) { ([string]$unit.operation).Trim().ToLowerInvariant() } else { '' })
+            purpose                        = $(if ($unit.Contains('purpose')) { ([string]$unit.purpose).Trim().ToLowerInvariant() } else { 'work' })
+            expectedConnectionSnapshotHash = $(if ($unit.Contains('expectedConnectionSnapshotHash')) { ([string]$unit.expectedConnectionSnapshotHash).Trim() } else { '' })
+        }
         $nodes.Add([pscustomobject]@{
                 id = $unit.id; dependsOn = $depends; wantsParallel = $wantsParallel
                 routeParallelEligible = $eligible; readOnly = $readOnly; tier = $tier
                 depthStage = $depthStage; writePaths = $paths; endpoint = $endpoint
                 routeKey = $routeKey; routingChange = $nodeRoutingChange
+                connectionRequest = $unitConnectionRequest
             })
     }
     foreach ($node in $nodes) {
@@ -610,18 +667,240 @@ try {
         economyConsent = $economyConsent
     }
 
+    $connectionBlockers = [Collections.Generic.List[object]]::new()
+    $connectionWarnings = [Collections.Generic.List[string]]::new()
+    if (-not $federation) {
+        $squadConnectionsPath = Join-Path $root 'connections.json'
+        $workspaceConnectionsPath = Join-Path $RepoRoot '.copilot-tracking/squad/workspace-connections.json'
+        $hasConnectionsFile = (Test-Path -LiteralPath $squadConnectionsPath -PathType Leaf) -or (Test-Path -LiteralPath $workspaceConnectionsPath -PathType Leaf)
+        $unattendedPlanRun = ($state.Contains('trigger') -and $state['trigger'] -is [Collections.IDictionary]) -or ([string]$state.mode -ne 'interactive')
+
+        function Resolve-PlanUnitConnectionLegLocal {
+            param(
+                [Parameter(Mandatory)]$Node,
+                [Parameter(Mandatory)][string]$LegRole,
+                [AllowEmptyString()][string]$LegMemberName = '',
+                [AllowEmptyString()][string]$LegConnectorId = '',
+                [Parameter(Mandatory)][string]$LegLabel
+            )
+            $req = $Node.connectionRequest
+            $unitBindingOverride = $req.connectionBindingId
+            if ([string]::IsNullOrWhiteSpace($unitBindingOverride) -and $null -ne $requestedConnectionBinding) {
+                if ($requestedConnectionBinding -is [string]) {
+                    $unitBindingOverride = ([string]$requestedConnectionBinding).Trim()
+                }
+                elseif ($requestedConnectionBinding -is [Collections.IDictionary]) {
+                    if ($requestedConnectionBinding.Contains($Node.id)) { $unitBindingOverride = ([string]$requestedConnectionBinding[$Node.id]).Trim() }
+                    elseif ($requestedConnectionBinding.Contains($LegRole)) { $unitBindingOverride = ([string]$requestedConnectionBinding[$LegRole]).Trim() }
+                }
+            }
+            $expectedHash = $req.expectedConnectionSnapshotHash
+            if ([string]::IsNullOrWhiteSpace($expectedHash) -and $null -ne $expectedConnectionSnapshotHashes) {
+                if ($expectedConnectionSnapshotHashes.Contains($Node.id)) { $expectedHash = ([string]$expectedConnectionSnapshotHashes[$Node.id]).Trim() }
+                elseif ($expectedConnectionSnapshotHashes.Contains($LegRole)) { $expectedHash = ([string]$expectedConnectionSnapshotHashes[$LegRole]).Trim() }
+            }
+            $explicitlyRequested = (-not [string]::IsNullOrWhiteSpace($req.capability)) -or
+                (-not [string]::IsNullOrWhiteSpace($req.provider)) -or
+                (-not [string]::IsNullOrWhiteSpace($unitBindingOverride)) -or
+                (-not [string]::IsNullOrWhiteSpace($expectedHash)) -or
+                ($ambientProviderTargets.Count -gt 0)
+            $isExternalRoleOrConnector = ($LegRole -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose')) -or
+                (-not [string]::IsNullOrWhiteSpace($LegConnectorId))
+            if (-not $explicitlyRequested -and -not $hasConnectionsFile) {
+                return $null
+            }
+            $effectiveOp = if (-not [string]::IsNullOrWhiteSpace($req.operation)) {
+                $req.operation
+            }
+            elseif ($req.capability -match '-(?:write|deploy)$') { 'write' }
+            elseif ($req.capability -match '-notify$' -or $req.purpose -ceq 'notify') { 'notify' }
+            elseif ($req.purpose -ceq 'approval') { 'approve' }
+            else { 'read' }
+
+            $effectiveOverrideSource = if ($unattendedPlanRun -and $connectionOverrideSource -cne 'workflow' -and -not [string]::IsNullOrWhiteSpace($unitBindingOverride)) {
+                'unattended-data'
+            }
+            else {
+                $connectionOverrideSource
+            }
+            $legacyStatus = if ($ambientProviderTargets.Count -gt 1) { 'ambiguous' } elseif ($ambientProviderTargets.Count -eq 1) { 'single-verified' } else { 'none' }
+            $legacyTargetHash = if ($ambientProviderTargets.Count -eq 1 -and $ambientProviderTargets[0] -is [Collections.IDictionary]) {
+                $ht = @{}
+                foreach ($k in $ambientProviderTargets[0].Keys) { $ht[[string]$k] = $ambientProviderTargets[0][$k] }
+                $ht
+            }
+            else { $null }
+
+            $resolvedLeg = Resolve-SquadConnectionBindingInternal `
+                -RepoRoot $RepoRoot `
+                -SquadRoot $root `
+                -MemberName $LegMemberName `
+                -Role $LegRole `
+                -ConnectorId $LegConnectorId `
+                -Provider $req.provider `
+                -Capability $req.capability `
+                -Operation $effectiveOp `
+                -Purpose $req.purpose `
+                -RequestedConnectionBinding $unitBindingOverride `
+                -OverrideSource $effectiveOverrideSource `
+                -SessionId $sessionId `
+                -LegacyTargetStatus $legacyStatus `
+                -LegacyTarget $legacyTargetHash
+
+            if ($resolvedLeg.status -ceq 'blocked') {
+                if ($resolvedLeg.reasonCode -cin @('connection-binding-not-found', 'connection-binding-missing') -and -not $explicitlyRequested -and -not $isExternalRoleOrConnector) {
+                    return $null
+                }
+                return [ordered]@{
+                    status      = 'blocked'
+                    leg         = $LegLabel
+                    reasonCode  = [string]$resolvedLeg.reasonCode
+                    remediation = (@($resolvedLeg.errors) -join ' ')
+                }
+            }
+            $snap = $resolvedLeg.snapshot
+            if ($null -eq $snap) { return $null }
+
+            $hostIsoProcess = $true
+            $hostIsoAuth = $true
+            if ($hostIsolationCapabilities -is [Collections.IDictionary]) {
+                if ($hostIsolationCapabilities.Contains('perNamespaceProcessLaunch')) { $hostIsoProcess = [bool]$hostIsolationCapabilities['perNamespaceProcessLaunch'] }
+                elseif ($hostIsolationCapabilities.Contains('isolatedProcess')) { $hostIsoProcess = [bool]$hostIsolationCapabilities['isolatedProcess'] }
+                if ($hostIsolationCapabilities.Contains('isolatedAuthRefResolution')) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuthRefResolution'] }
+                elseif ($hostIsolationCapabilities.Contains('isolatedAuth')) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuth'] }
+            }
+            $isoCheck = Assert-SquadConnectionIsolationCapability -Snapshot $snap -Operation $effectiveOp -HostSupportsIsolatedProcess:$hostIsoProcess -HostSupportsIsolatedAuth:$hostIsoAuth
+            if ($isoCheck.status -ceq 'blocked') {
+                return [ordered]@{
+                    status      = 'blocked'
+                    leg         = $LegLabel
+                    reasonCode  = [string]$isoCheck.reasonCode
+                    remediation = (@($isoCheck.errors) -join ' ')
+                }
+            }
+            if ($null -ne $activeTargetContext -and $activeTargetContext.Count -gt 0) {
+                $targetCheck = Test-SquadProviderTargetContext -Snapshot $snap -ProbedTarget $activeTargetContext
+                if ($targetCheck.status -ceq 'blocked') {
+                    return [ordered]@{
+                        status      = 'blocked'
+                        leg         = $LegLabel
+                        reasonCode  = [string]$targetCheck.reasonCode
+                        remediation = (@($targetCheck.errors) -join ' ')
+                    }
+                }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($expectedHash) -and [string]$snap.snapshotHash -cne $expectedHash) {
+                return [ordered]@{
+                    status      = 'blocked'
+                    leg         = $LegLabel
+                    reasonCode  = 'connection-identity-drift'
+                    remediation = "Connection snapshotHash '$($snap.snapshotHash)' drifted from expected '$expectedHash' across routing/fallback retry."
+                }
+            }
+            $digest = Get-SquadConnectionSha256 -Text "$($snap.snapshotHash)|$LegRole|$LegMemberName|$LegConnectorId|$($req.capability)"
+            if (-not [string]::IsNullOrWhiteSpace([string]$resolvedLeg.warningCode)) {
+                $connectionWarnings.Add([string]$resolvedLeg.warningCode)
+            }
+            return [ordered]@{
+                status                 = 'resolved'
+                leg                    = $LegLabel
+                connectionSnapshot     = $snap
+                dispatchIdentityDigest = $digest
+                expectedSnapshotHash   = $expectedHash
+            }
+        }
+
+        foreach ($node in $nodes) {
+            $ep = $node.endpoint
+            $sel = $ep.connectorSelection
+            $selErr = if ($ep.Contains('connectionSelectionError')) { $ep['connectionSelectionError'] } else { $null }
+            $execChoice = [string]$ep.execution
+            if ($null -ne $selErr) {
+                $connectionBlockers.Add([ordered]@{
+                    unitId      = $node.id
+                    role        = $ep.role
+                    leg         = $(if ($execChoice -ceq 'both') { 'connector' } else { $execChoice })
+                    status      = 'blocked'
+                    reasonCode  = [string]$selErr.Reason
+                    remediation = "Connector endpoint resolution blocked by connection binding status '$($selErr.Reason)'."
+                })
+                continue
+            }
+            if ($execChoice -ceq 'both') {
+                $primaryLeg = Resolve-PlanUnitConnectionLegLocal -Node $node -LegRole ([string]$ep.role) -LegMemberName ([string]$ep.memberName) -LegConnectorId '' -LegLabel 'original'
+                $connId = if ($null -ne $sel -and $sel.PSObject.Properties['ConnectorId'] -and $sel.ConnectorId) { [string]$sel.ConnectorId } elseif ($null -ne $sel -and $sel.PSObject.Properties['BindingId'] -and $sel.BindingId) { [string]$sel.BindingId } else { '' }
+                $connMember = if ($null -ne $sel -and $sel.PSObject.Properties['ConnectorMemberName'] -and $sel.ConnectorMemberName) { [string]$sel.ConnectorMemberName } else { [string]$ep.memberName }
+                $connectorLeg = Resolve-PlanUnitConnectionLegLocal -Node $node -LegRole ([string]$ep.role) -LegMemberName $connMember -LegConnectorId $connId -LegLabel 'connector'
+                $legBlocked = $false
+                foreach ($legRes in @($primaryLeg, $connectorLeg)) {
+                    if ($null -ne $legRes -and $legRes.status -ceq 'blocked') {
+                        $legBlocked = $true
+                        $connectionBlockers.Add([ordered]@{
+                            unitId      = $node.id
+                            role        = $ep.role
+                            leg         = $legRes.leg
+                            status      = 'blocked'
+                            reasonCode  = $legRes.reasonCode
+                            remediation = $legRes.remediation
+                        })
+                    }
+                }
+                if (-not $legBlocked) {
+                    if ($null -ne $primaryLeg -and $primaryLeg.status -ceq 'resolved') {
+                        $ep['connectionSnapshot'] = $primaryLeg.connectionSnapshot
+                        $ep['dispatchIdentityDigest'] = $primaryLeg.dispatchIdentityDigest
+                        if ($primaryLeg.expectedSnapshotHash) { $ep['expectedConnectionSnapshotHash'] = $primaryLeg.expectedSnapshotHash }
+                    }
+                    if ($null -ne $connectorLeg -and $connectorLeg.status -ceq 'resolved') {
+                        $ep['connectorConnectionSnapshot'] = $connectorLeg.connectionSnapshot
+                        $ep['connectorDispatchIdentityDigest'] = $connectorLeg.dispatchIdentityDigest
+                        if (-not $ep.Contains('connectionSnapshot')) {
+                            $ep['connectionSnapshot'] = $connectorLeg.connectionSnapshot
+                            $ep['dispatchIdentityDigest'] = $connectorLeg.dispatchIdentityDigest
+                        }
+                    }
+                }
+            }
+            else {
+                $connId = if ($execChoice -clike 'connector:*' -and $null -ne $sel) {
+                    if ($sel.PSObject.Properties['ConnectorId'] -and $sel.ConnectorId) { [string]$sel.ConnectorId }
+                    elseif ($sel.PSObject.Properties['BindingId'] -and $sel.BindingId) { [string]$sel.BindingId }
+                    else { '' }
+                } else { '' }
+                $singleLeg = Resolve-PlanUnitConnectionLegLocal -Node $node -LegRole ([string]$ep.role) -LegMemberName ([string]$ep.memberName) -LegConnectorId $connId -LegLabel $execChoice
+                if ($null -ne $singleLeg) {
+                    if ($singleLeg.status -ceq 'blocked') {
+                        $connectionBlockers.Add([ordered]@{
+                            unitId      = $node.id
+                            role        = $ep.role
+                            leg         = $singleLeg.leg
+                            status      = 'blocked'
+                            reasonCode  = $singleLeg.reasonCode
+                            remediation = $singleLeg.remediation
+                        })
+                    }
+                    elseif ($singleLeg.status -ceq 'resolved') {
+                        $ep['connectionSnapshot'] = $singleLeg.connectionSnapshot
+                        $ep['dispatchIdentityDigest'] = $singleLeg.dispatchIdentityDigest
+                        if ($singleLeg.expectedSnapshotHash) { $ep['expectedConnectionSnapshotHash'] = $singleLeg.expectedSnapshotHash }
+                    }
+                }
+            }
+        }
+    }
+
     $preflight = $null
     $decisionText = ''
     $usageSnapshot = $null
     $reservations = [Collections.Generic.List[object]]::new()
     $admittedUnits = @()
-    $admission = 'not-requested'
+    $admission = if ($connectionBlockers.Count -gt 0) { 'blocked-by-connection' } else { 'not-requested' }
     $statePreflight = if ($state.Contains('currentRun') -and $state.currentRun.Contains('costPreflight')) { $state.currentRun.costPreflight } else { $null }
     $activeCeiling = $null -ne $statePreflight -and ($null -ne $statePreflight.ceilingUsd -or $statePreflight.decision -ne 'not-requested')
-    if (-not $inputData.Contains('cost') -and $activeCeiling) {
+    if (-not $inputData.Contains('cost') -and $activeCeiling -and $connectionBlockers.Count -eq 0) {
         throw 'An active ceiling requires the actual cost input; dispatch planning cannot bypass Cost Preflight.'
     }
-    if ($inputData.Contains('cost')) {
+    if ($inputData.Contains('cost') -and $connectionBlockers.Count -eq 0) {
         if ($federation) { throw 'Exact Cost Preflight must be calculated inside each selected member before federation dispatch.' }
         $cost = $inputData.cost
         if ($cost -isnot [Collections.IDictionary]) { throw 'cost must be an object.' }
@@ -822,8 +1101,11 @@ try {
         modelRejections = @(if ($routeReport) { $routeReport.rejectedModels })
         modelWarnings = @(if ($routeReport) { $routeReport.warnings })
         routingRefresh = $routingRefresh
-        routingReady = -not $federation -and -not $routingRefresh.required
+        routingReady = -not $federation -and -not $routingRefresh.required -and $connectionBlockers.Count -eq 0
         routingReceipt = $null
+        dispatchReady = ($connectionBlockers.Count -eq 0) -and (-not $federation -and -not $routingRefresh.required)
+        connectionBlockers = $connectionBlockers.ToArray()
+        connectionWarnings = $connectionWarnings.ToArray()
         costPreflight = $preflight
         costDecisionText = $decisionText
         usage = $usageSnapshot
@@ -831,7 +1113,7 @@ try {
         stateWritten = $false
     }
     $result['depth'] = $depth
-    if ($ApplyModelRouting -and -not $federation -and $routingRefresh.required) {
+    if ($ApplyModelRouting -and -not $federation -and $routingRefresh.required -and $connectionBlockers.Count -eq 0) {
         $transport = Write-SquadTransportJson -SquadRoot $root -Value $result -Path (Join-Path ([IO.Path]::GetTempPath()) "hve-squad-model-plan-$([guid]::NewGuid().ToString('N')).json")
         try {
             $written = Invoke-SquadLocalScript -Name 'Set-SquadModelRouting.ps1' -Arguments @('-RepoRoot', $RepoRoot, '-PlanPath', $transport)
@@ -840,6 +1122,7 @@ try {
             if ($receipt.status -ne 'written') { throw 'Model routing writer returned no written receipt.' }
             $result.routingReceipt = $receipt
             $result.routingReady = $true
+            $result.dispatchReady = ($connectionBlockers.Count -eq 0)
             $result.stateWritten = $true
         }
         finally {

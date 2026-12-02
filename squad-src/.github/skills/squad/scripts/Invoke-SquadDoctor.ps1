@@ -17,6 +17,10 @@
 [CmdletBinding()]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'PreviewMigration',
     Justification = 'Read inside Invoke-DoctorTemplateMigration helper.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'CheckConnectionIsolation',
+    Justification = 'Read inside Test-DoctorConnections helper.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'LeaseRoot',
+    Justification = 'Read inside Test-DoctorConnections helper.')]
 param(
     [string]$RepoRoot = (Get-Location).Path,
     [string]$SquadRoot = '.copilot-tracking/squad',
@@ -24,20 +28,33 @@ param(
     [string]$BundlePath,
     [ValidateSet('all', 'security', 'rai', 'privacy', 'accessibility', 'project-planning', 'design-thinking')]
     [string]$Scope = 'all',
-    [ValidateSet('rates', 'template-migration')]
+    [ValidateSet('rates', 'template-migration', 'stale-connection-leases')]
     [string[]]$Repair = @(),
     [switch]$PreviewMigration,
+    [Alias('ConnectionDiagnostics')]
+    [switch]$CheckConnectionIsolation,
+    [string]$LeaseRoot = '',
     [switch]$Confirmed
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$script:RequiredRuntimeRelativePaths = @(
+    'Get-SquadDispatchBrief.ps1', 'Initialize-SquadConsumptionRates.ps1', 'Measure-SquadLedger.ps1',
+    'New-SquadDispatchPlan.ps1', 'Write-SquadHandoff.ps1', 'Test-SquadTurnCompletion.ps1',
+    'SquadPortability.psm1', 'Get-SquadExportPlan.ps1', 'Export-SquadBundle.ps1',
+    'Get-SquadImportPlan.ps1', 'Import-SquadBundle.ps1', 'Test-SquadPortableBundle.ps1',
+    'SquadConnectionBinding.psm1', 'Resolve-SquadConnectionBinding.ps1',
+    'SquadProviderAdapter.psm1', 'Invoke-SquadProviderAdapter.ps1',
+    '../references/connection-binding-contract.md'
+)
 $findings = [Collections.Generic.List[object]]::new()
 $repairs = [Collections.Generic.List[object]]::new()
 $migrations = [Collections.Generic.List[object]]::new()
 $receipt = [ordered]@{
     schemaVersion = 1; status = 'error'; repoRoot = $RepoRoot
-    squadRoot = $SquadRoot; scope = $Scope; findings = $findings; repairs = $repairs; migrations = $migrations
+    squadRoot = $SquadRoot; scope = $Scope; isolationCheckStatus = 'not-checked'
+    findings = $findings; repairs = $repairs; migrations = $migrations
 }
 
 function Add-DoctorFinding {
@@ -107,6 +124,197 @@ function Invoke-DoctorRateRepair {
         Add-DoctorFinding 'rates' 'pass' $target $verify.stdout
     }
     finally { if ($lock) { $lock.Dispose() } }
+}
+
+function ConvertTo-DoctorNormalizedSquadRootRel {
+    param(
+        [AllowEmptyString()][string]$SquadRootValue = '',
+        [AllowEmptyString()][string]$MemberNameValue = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($SquadRootValue) -and [string]::IsNullOrWhiteSpace($MemberNameValue)) {
+        return [pscustomobject]@{ hasValue = $false; isValid = $true; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+    }
+    $trimmed = ([string]$SquadRootValue).Trim()
+    if ($trimmed.IndexOf([char]0) -ge 0 -or $trimmed -match '[\x00-\x1F]' -or (($trimmed -split '[\\/]') -contains '..')) {
+        return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+    }
+    $rel = $trimmed
+    if (-not [string]::IsNullOrWhiteSpace($rel) -and [IO.Path]::IsPathRooted($rel)) {
+        try {
+            $repoFull = [IO.Path]::GetFullPath($RepoRoot).Replace('\', '/').TrimEnd('/')
+            $candFull = [IO.Path]::GetFullPath($rel).Replace('\', '/').TrimEnd('/')
+            $cmp = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+            if ($candFull.StartsWith($repoFull + '/', $cmp)) {
+                $rel = $candFull.Substring($repoFull.Length + 1)
+            }
+            else {
+                return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+            }
+        }
+        catch {
+            return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+        }
+    }
+    $rel = ($rel -replace '\\', '/').Trim('/')
+    while ($rel.StartsWith('./')) { $rel = $rel.Substring(2).Trim('/') }
+    if (-not [string]::IsNullOrWhiteSpace($rel) -and $rel -match '[^A-Za-z0-9._/-]') {
+        return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($MemberNameValue)) {
+        $mTrim = $MemberNameValue.Trim()
+        if ($mTrim -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+            return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+        }
+        if ([string]::IsNullOrWhiteSpace($rel)) { $rel = ".copilot-tracking/squad/members/$mTrim" }
+        elseif ($rel -notmatch "/members/$([regex]::Escape($mTrim))$") { $rel = "$rel/members/$mTrim" }
+    }
+    if ([string]::IsNullOrWhiteSpace($rel)) {
+        return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+    }
+    if ($rel -match '(?:^|/)members(?:/|$)') {
+        if ($rel -match '^(?<fedRoot>.+?)/members/(?<memberSlug>[a-z0-9]+(?:-[a-z0-9]+)*)$') {
+            return [pscustomobject]@{
+                hasValue   = $true
+                isValid    = $true
+                relative   = $rel
+                isMember   = $true
+                memberName = $Matches['memberSlug']
+                fedRoot    = $Matches['fedRoot']
+            }
+        }
+        return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
+    }
+    return [pscustomobject]@{ hasValue = $true; isValid = $true; relative = $rel; isMember = $false; memberName = ''; fedRoot = $rel }
+}
+
+function Resolve-DoctorTaskScopeInfo {
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$StateObj,
+        [Parameter(Mandatory)][string]$StateFilePath,
+        [Parameter(Mandatory)][string]$CallerRootFull,
+        [Parameter(Mandatory)][pscustomobject]$CallerRootInfo
+    )
+    $pinnedSnap = if ($StateObj.Contains('connectionSnapshot')) { $StateObj['connectionSnapshot'] } else { $null }
+    $bId = ''
+    $snapSquadRootRel = ''
+    $snapMemberName = ''
+    $snapScope = ''
+    $snapSourceScope = ''
+    if ($pinnedSnap -is [System.Collections.IDictionary]) {
+        $bId = if ($pinnedSnap.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$pinnedSnap['bindingId'])) { [string]$pinnedSnap['bindingId'] } elseif ($pinnedSnap.Contains('connectionBindingId')) { [string]$pinnedSnap['connectionBindingId'] } else { '' }
+        if ($pinnedSnap.Contains('squadRootRel')) { $snapSquadRootRel = [string]$pinnedSnap['squadRootRel'] }
+        if ($pinnedSnap.Contains('memberName')) { $snapMemberName = [string]$pinnedSnap['memberName'] }
+        if ($pinnedSnap.Contains('scope')) { $snapScope = [string]$pinnedSnap['scope'] }
+        if ($pinnedSnap.Contains('sourceScope')) { $snapSourceScope = [string]$pinnedSnap['sourceScope'] }
+    }
+    $directStateDir = [IO.Path]::GetFullPath((Join-Path $CallerRootFull '.squad-connector'))
+    $pathCmp = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $isInDirectStateDir = [IO.Path]::GetFullPath($StateFilePath).StartsWith($directStateDir + [IO.Path]::DirectorySeparatorChar, $pathCmp)
+    $rawSquadRoot = if ($StateObj.Contains('squadRoot')) { [string]$StateObj['squadRoot'] } else { '' }
+    if (-not [string]::IsNullOrWhiteSpace($rawSquadRoot)) {
+        $taskRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue $rawSquadRoot
+        if ($taskRootInfo.isValid -and (-not $taskRootInfo.isMember) -and (-not [string]::IsNullOrWhiteSpace($snapMemberName))) {
+            $taskRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue $taskRootInfo.relative -MemberNameValue $snapMemberName
+        }
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($snapSquadRootRel) -or -not [string]::IsNullOrWhiteSpace($snapMemberName)) {
+        $taskRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue $snapSquadRootRel -MemberNameValue $snapMemberName
+    }
+    elseif ($isInDirectStateDir -and -not [string]::IsNullOrWhiteSpace($CallerRootInfo.relative)) {
+        $taskRootInfo = $CallerRootInfo
+    }
+    else {
+        $taskRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue ''
+    }
+    return [pscustomobject]@{
+        TaskRootInfo       = $taskRootInfo
+        RawSquadRoot       = $rawSquadRoot
+        IsInDirectStateDir = $isInDirectStateDir
+        BindingId          = $bId
+        SnapMemberName     = $snapMemberName
+        SnapScope          = $snapScope
+        SnapSourceScope    = $snapSourceScope
+    }
+}
+
+function Get-DoctorConnectorStateDirectories {
+    param([string]$Root)
+    $dirs = [System.Collections.Generic.List[string]]::new()
+    $direct = Join-Path $Root '.squad-connector'
+    if (Test-Path -LiteralPath $direct -PathType Container) {
+        $dirs.Add((Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $direct -AllowMissing))
+    }
+    $teamCandidates = [System.Collections.Generic.List[string]]::new()
+    $rootTeam = Join-Path $Root 'team.md'
+    if (Test-Path -LiteralPath $rootTeam -PathType Leaf) { $teamCandidates.Add($rootTeam) }
+    $membersDir = Join-Path $Root 'members'
+    if (Test-Path -LiteralPath $membersDir -PathType Container) {
+        foreach ($mDir in @(Get-ChildItem -LiteralPath $membersDir -Directory -ErrorAction SilentlyContinue)) {
+            $mTeam = Join-Path $mDir.FullName 'team.md'
+            if (Test-Path -LiteralPath $mTeam -PathType Leaf) { $teamCandidates.Add($mTeam) }
+        }
+    }
+    foreach ($tPath in $teamCandidates) {
+        try {
+            $tRaw = [IO.File]::ReadAllText($tPath)
+            foreach ($m in [regex]::Matches($tRaw, '(?m)\|[^|\r\n]+\|\s*`?(?<manifest>[^|`\r\n]+\.json)`?\s*\|')) {
+                $manRel = $m.Groups['manifest'].Value.Trim()
+                $manPath = try { Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $manRel -AllowMissing } catch { $null }
+                if (-not $manPath -or -not (Test-Path -LiteralPath $manPath -PathType Leaf)) {
+                    $manPath = try { Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path (Split-Path -Parent $tPath) $manRel) -AllowMissing } catch { $null }
+                }
+                if ($manPath -and (Test-Path -LiteralPath $manPath -PathType Leaf)) {
+                    $manDoc = try { ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manPath)) -AsHashtable } catch { $null }
+                    if ($null -ne $manDoc -and $manDoc.Contains('dropPath') -and -not [string]::IsNullOrWhiteSpace([string]$manDoc['dropPath'])) {
+                        $dropPath = try { Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path ([string]$manDoc['dropPath']) -AllowMissing } catch { $null }
+                        if ($dropPath) {
+                            $scDir = Join-Path $dropPath '.squad-connector'
+                            if ((Test-Path -LiteralPath $scDir -PathType Container) -and -not $dirs.Contains($scDir)) {
+                                $dirs.Add($scDir)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch {
+            $null = $_
+        }
+    }
+    $dropsRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.connector-drops' -AllowMissing
+    if (Test-Path -LiteralPath $dropsRoot -PathType Container) {
+        foreach ($sub in @(Get-ChildItem -LiteralPath $dropsRoot -Directory -ErrorAction SilentlyContinue)) {
+            $scDir = Join-Path $sub.FullName '.squad-connector'
+            if ((Test-Path -LiteralPath $scDir -PathType Container) -and -not $dirs.Contains($scDir)) {
+                $dirs.Add($scDir)
+            }
+        }
+    }
+    return @($dirs)
+}
+
+function ConvertTo-DoctorNormalizedOperations {
+    param([AllowNull()]$Operations)
+    $normalized = [System.Collections.Generic.List[string]]::new()
+    foreach ($op in @($Operations)) {
+        $rawOp = ([string]$op).Trim().ToLowerInvariant()
+        if ([string]::IsNullOrWhiteSpace($rawOp)) { continue }
+        $mapped = switch -Regex ($rawOp) {
+            '^(read|get|list|query|fetch|view)(?:[-_].*)?$' { 'read'; break }
+            '^(write|create|update|mutate|push|deploy|delete|close|comment|link|transition|apply|edit|post|put|patch)(?:[-_].*)?$' { 'write'; break }
+            '^(approve|approval|review|resolve)(?:[-_].*)?$' { 'approve'; break }
+            '^(notify|send|alert|webhook|publish)(?:[-_].*)?$' { 'notify'; break }
+            '^(diagnose|troubleshoot|inspect|triage)(?:[-_].*)?$' { 'diagnose'; break }
+            default { $rawOp }
+        }
+        if ($mapped -notin $normalized) {
+            $normalized.Add($mapped)
+        }
+    }
+    if ($normalized.Count -eq 0) {
+        $normalized.Add('read')
+    }
+    return @($normalized)
 }
 
 function Invoke-DoctorTemplateMigration {
@@ -235,6 +443,469 @@ function Invoke-DoctorTemplateMigration {
             }
         }
     }
+
+    $connJsonCandidates = @(
+        (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connections.json') -AllowMissing)
+    )
+    $workspaceConnPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-connections.json' -AllowMissing
+    if ((Test-Path -LiteralPath $workspaceConnPath -PathType Leaf) -and $workspaceConnPath -notin $connJsonCandidates) {
+        $connJsonCandidates += $workspaceConnPath
+    }
+    $legacyWorkspaceConnPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/connections.json' -AllowMissing
+    if ((Test-Path -LiteralPath $legacyWorkspaceConnPath -PathType Leaf) -and $legacyWorkspaceConnPath -notin $connJsonCandidates) {
+        $connJsonCandidates += $legacyWorkspaceConnPath
+    }
+    foreach ($connJsonPath in $connJsonCandidates) {
+        if (-not (Test-Path -LiteralPath $connJsonPath -PathType Leaf)) { continue }
+        $rawConn = [IO.File]::ReadAllText($connJsonPath)
+        $secretHit = Test-SquadConnectionSecretContent -InputObject $rawConn
+        if (-not $secretHit.isClean) {
+            Add-DoctorFinding 'template-migration' 'fail' $connJsonPath "Refusing to migrate connections.json containing secret content ($($secretHit.findings -join '; ')); replace with non-secret authRef first."
+            continue
+        }
+        $connDoc = try { ConvertFrom-Json -InputObject $rawConn -AsHashtable -Depth 20 } catch { $null }
+        if ($null -eq $connDoc -or $connDoc -isnot [System.Collections.IDictionary]) {
+            Add-DoctorFinding 'template-migration' 'fail' $connJsonPath 'Malformed JSON in connections.json.'
+            continue
+        }
+        $relConnPath = ([IO.Path]::GetRelativePath($RepoRoot, $connJsonPath) -replace '\\', '/')
+        $isLegacyWorkspaceLocation = ($relConnPath -eq '.copilot-tracking/connections.json')
+        $connSchema = if ($connDoc.Contains('schemaVersion')) { [string]$connDoc['schemaVersion'] } else { '' }
+        if ($connSchema -ceq '1.0' -and -not $isLegacyWorkspaceLocation) {
+            if ($PreviewMigration) {
+                Add-DoctorFinding 'template-migration' 'pass' $connJsonPath 'connections.json schemaVersion 1.0 is already current.'
+            }
+            continue
+        }
+        if ($connSchema -notin @('0.9', '1.0-preview', '1.0', '')) {
+            Add-DoctorFinding 'template-migration' 'fail' $connJsonPath "Unsupported connections.json schemaVersion '$connSchema' for target 1.0."
+            continue
+        }
+        $missingAuthRef = $false
+        if ($connDoc.Contains('bindings') -and $connDoc['bindings'] -is [System.Collections.IEnumerable] -and $connDoc['bindings'] -isnot [string]) {
+            foreach ($b in @($connDoc['bindings'])) {
+                if ($b -is [System.Collections.IDictionary]) {
+                    $ar = $b['authRef']
+                    if ([string]::IsNullOrWhiteSpace([string]$ar)) {
+                        $missingAuthRef = $true
+                    }
+                }
+            }
+        }
+        if ($missingAuthRef) {
+            Add-DoctorFinding 'template-migration' 'fail' $connJsonPath 'Refusing connections.json migration because authRef is missing; Doctor never invents authRef values or credentials.'
+            continue
+        }
+        $callerRootRel = ([IO.Path]::GetRelativePath($RepoRoot, $Root) -replace '\\', '/').Trim('/')
+        $callerRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue $callerRootRel
+        $docBindingIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        if ($connDoc.Contains('bindings') -and $connDoc['bindings'] -is [System.Collections.IEnumerable] -and $connDoc['bindings'] -isnot [string]) {
+            foreach ($b in @($connDoc['bindings'])) {
+                if ($b -is [System.Collections.IDictionary]) {
+                    $candId = if ($b.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$b['bindingId'])) { [string]$b['bindingId'] } elseif ($b.Contains('id')) { [string]$b['id'] } else { '' }
+                    if (-not [string]::IsNullOrWhiteSpace($candId)) { [void]$docBindingIds.Add($candId) }
+                }
+            }
+        }
+        $hasAwaitingTasks = $false
+        $seenMigrationTasks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($stateDir in @(Get-DoctorConnectorStateDirectories -Root $Root)) {
+            $stateFiles = @(Get-ChildItem -LiteralPath $stateDir -Filter '*.state.json' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length }, FullName)
+            foreach ($sf in $stateFiles) {
+                $stObj = try { ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($sf.FullName)) -AsHashtable } catch { $null }
+                if ($null -eq $stObj) { continue }
+                $taskId = [string]$stObj['taskId']
+                if (-not [string]::IsNullOrWhiteSpace($taskId) -and -not $seenMigrationTasks.Add($taskId)) { continue }
+                if ([bool]$stObj['consumed'] -or
+                    ([string]$stObj['state'] -in @('completed', 'failed', 'quarantined-connection-drift')) -or
+                    ([string]$stObj['status'] -in @('completed', 'failed', 'quarantined'))) {
+                    continue
+                }
+                $scopeInfo = Resolve-DoctorTaskScopeInfo -StateObj $stObj -StateFilePath $sf.FullName -CallerRootFull $Root -CallerRootInfo $callerRootInfo
+                if ($scopeInfo.TaskRootInfo.hasValue -and $scopeInfo.TaskRootInfo.isValid) {
+                    if (-not $isLegacyWorkspaceLocation -and $relConnPath -ne '.copilot-tracking/squad/workspace-connections.json') {
+                        if ($scopeInfo.TaskRootInfo.relative -cne $callerRootInfo.relative) {
+                            continue
+                        }
+                    }
+                }
+                elseif ($callerRootInfo.isMember) {
+                    $matchesMember = $scopeInfo.IsInDirectStateDir -or
+                        ($scopeInfo.SnapMemberName -ceq $callerRootInfo.memberName) -or
+                        (-not [string]::IsNullOrWhiteSpace($scopeInfo.BindingId) -and $docBindingIds.Contains($scopeInfo.BindingId))
+                    if (-not $matchesMember) { continue }
+                }
+                $hasAwaitingTasks = $true
+            }
+        }
+        if ($hasAwaitingTasks) {
+            Add-DoctorFinding 'template-migration' 'fail' $connJsonPath 'Refusing connections.json migration while awaiting connector tasks exist; Doctor never re-signs drifted pending connector tasks.'
+            continue
+        }
+        $fromVer = if ([string]::IsNullOrWhiteSpace($connSchema)) { 'legacy' } elseif ($isLegacyWorkspaceLocation -and $connSchema -ceq '1.0') { '1.0-legacy-path' } else { $connSchema }
+        $migrations.Add([ordered]@{
+                migrationId = "connections-$fromVer-to-1.0"
+                surface     = 'connections'
+                path        = $connJsonPath
+                fromVersion = $fromVer
+                toVersion   = '1.0'
+                status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+            })
+        if ('template-migration' -notin $Repair) {
+            $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
+            Add-DoctorFinding 'template-migration' $findingStatus $connJsonPath "Preview: connections.json schemaVersion $fromVer can be migrated to 1.0." 'template-migration'
+        }
+        else {
+            $lockKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                    [Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant()))).Substring(0, 16)
+            $lockPath = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-handoff-$lockKey.lock"
+            $lock = $null
+            try {
+                try {
+                    $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+                }
+                catch [IO.IOException] {
+                    Add-DoctorFinding 'template-migration' 'fail' $connJsonPath "Writer lock unavailable; stop writers and retry: $($_.Exception.Message)" 'template-migration'
+                    continue
+                }
+                $connDoc['schemaVersion'] = '1.0'
+                if (-not $connDoc.Contains('scope') -or [string]::IsNullOrWhiteSpace([string]$connDoc['scope'])) {
+                    $connDoc['scope'] = if ($relConnPath -in @('.copilot-tracking/connections.json', '.copilot-tracking/squad/workspace-connections.json')) { 'workspace' }
+                    elseif ($relConnPath -match '/members/[^/]+/connections\.json$') { 'member' }
+                    else { 'squad' }
+                }
+                if (-not $connDoc.Contains('defaultBindings') -or $connDoc['defaultBindings'] -isnot [System.Collections.IDictionary]) {
+                    $connDoc['defaultBindings'] = [ordered]@{ roles = [ordered]@{}; capabilities = [ordered]@{}; connectors = [ordered]@{}; providers = [ordered]@{} }
+                }
+                else {
+                    foreach ($subKey in @('roles', 'capabilities', 'connectors', 'providers')) {
+                        if (-not $connDoc['defaultBindings'].Contains($subKey) -or $connDoc['defaultBindings'][$subKey] -isnot [System.Collections.IDictionary]) {
+                            $connDoc['defaultBindings'][$subKey] = [ordered]@{}
+                        }
+                    }
+                }
+                if (-not $connDoc.Contains('bindings') -or $connDoc['bindings'] -isnot [System.Collections.IEnumerable] -or $connDoc['bindings'] -is [string]) {
+                    $connDoc['bindings'] = @()
+                }
+                else {
+                    $normalizedBindings = [System.Collections.Generic.List[object]]::new()
+                    foreach ($b in @($connDoc['bindings'])) {
+                        if ($b -isnot [System.Collections.IDictionary]) { continue }
+                        if ((-not $b.Contains('bindingId') -or [string]::IsNullOrWhiteSpace([string]$b['bindingId'])) -and $b.Contains('id')) {
+                            $b['bindingId'] = [string]$b['id']
+                        }
+                        if ($b.Contains('id')) { [void]$b.Remove('id') }
+                        if (-not $b.Contains('serverId') -or [string]::IsNullOrWhiteSpace([string]$b['serverId'])) {
+                            $b['serverId'] = if ($b.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$b['bindingId'])) { [string]$b['bindingId'] } else { [string]$b['provider'] }
+                        }
+                        if ([string]$b['provider'] -ceq 'github' -and $b.Contains('target') -and $b['target'] -is [System.Collections.IDictionary]) {
+                            if ((-not $b['target'].Contains('account') -or [string]::IsNullOrWhiteSpace([string]$b['target']['account'])) -and $b['target'].Contains('owner')) {
+                                $b['target']['account'] = [string]$b['target']['owner']
+                            }
+                            if ($b['target'].Contains('owner')) { [void]$b['target'].Remove('owner') }
+                            if (-not $b['target'].Contains('host') -or [string]::IsNullOrWhiteSpace([string]$b['target']['host'])) {
+                                $b['target']['host'] = 'github.com'
+                            }
+                            if (-not $b['target'].Contains('purpose') -or [string]::IsNullOrWhiteSpace([string]$b['target']['purpose'])) {
+                                $b['target']['purpose'] = 'work'
+                            }
+                        }
+                        $b['allowedOperations'] = @(ConvertTo-DoctorNormalizedOperations -Operations $b['allowedOperations'])
+                        if (-not $b.Contains('allowedRoles') -or $null -eq $b['allowedRoles']) {
+                            $b['allowedRoles'] = @('*')
+                        }
+                        if (-not $b.Contains('isolationMode') -or [string]::IsNullOrWhiteSpace([string]$b['isolationMode'])) {
+                            $b['isolationMode'] = 'strict'
+                        }
+                        $normalizedBindings.Add($b)
+                    }
+                    $connDoc['bindings'] = @($normalizedBindings)
+                }
+                $migSchemaCheck = Test-SquadConnectionBindingSchema -InputObject $connDoc -RepoRoot $RepoRoot -ExpectedScope ([string]$connDoc['scope'])
+                if (-not $migSchemaCheck.valid) {
+                    Add-DoctorFinding 'template-migration' 'fail' $connJsonPath "Refusing connections.json migration because normalized document failed 1.0 schema validation ($($migSchemaCheck.reasonCode)): $($migSchemaCheck.errors -join '; ')"
+                    continue
+                }
+                $hash = (Get-FileHash -LiteralPath $connJsonPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                $backup = "$connJsonPath.bak-$hash"
+                if (-not (Test-Path -LiteralPath $backup)) {
+                    [IO.File]::Copy($connJsonPath, $backup, $false)
+                }
+                $targetWritePath = if ($isLegacyWorkspaceLocation) { $workspaceConnPath } else { $connJsonPath }
+                $targetDir = Split-Path -Parent $targetWritePath
+                if (-not (Test-Path -LiteralPath $targetDir -PathType Container)) {
+                    [void][IO.Directory]::CreateDirectory($targetDir)
+                }
+                [IO.File]::WriteAllText($targetWritePath, (($connDoc | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                if ($isLegacyWorkspaceLocation -and ($targetWritePath -cne $connJsonPath) -and (Test-Path -LiteralPath $connJsonPath -PathType Leaf)) {
+                    Remove-Item -LiteralPath $connJsonPath -Force -ErrorAction SilentlyContinue
+                }
+                $repairs.Add([ordered]@{
+                        id     = 'template-migration'
+                        path   = $targetWritePath
+                        backup = $backup
+                        status = 'repaired'
+                        detail = "Upgraded connections.json schemaVersion from $fromVer to 1.0."
+                    })
+                Add-DoctorFinding 'template-migration' 'pass' $targetWritePath "Upgraded connections.json schemaVersion from $fromVer to 1.0."
+            }
+            finally { if ($lock) { $lock.Dispose() } }
+        }
+    }
+}
+
+function ConvertTo-SanitizedDoctorBrief {
+    param([System.Collections.IDictionary]$BriefData)
+    $sanitized = [ordered]@{
+        status            = [string]$BriefData['status']
+        kind              = [string]$BriefData['kind']
+        dispatchReady     = [bool]$BriefData['dispatchReady']
+        routingReady      = if ($BriefData.Contains('routingReady')) { [bool]$BriefData['routingReady'] } else { $true }
+        ledgerStatus      = if ($BriefData.Contains('ledgerCheck') -and $BriefData['ledgerCheck'] -is [System.Collections.IDictionary]) { [string]$BriefData['ledgerCheck']['status'] } else { '' }
+        connectionSummary = if ($BriefData.Contains('connectionSummary')) { $BriefData['connectionSummary'] } else { $null }
+    }
+    $json = $sanitized | ConvertTo-Json -Depth 10 -Compress
+    ConvertTo-SquadRedactedText -Text $json
+}
+
+function Test-DoctorConnections {
+    param([string]$Root)
+    $connPaths = @(
+        (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connections.json') -AllowMissing)
+    )
+    $workspaceConnPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-connections.json' -AllowMissing
+    if ((Test-Path -LiteralPath $workspaceConnPath -PathType Leaf) -and $workspaceConnPath -notin $connPaths) {
+        $connPaths = @($workspaceConnPath) + $connPaths
+    }
+    $legacyWorkspaceConnPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/connections.json' -AllowMissing
+    if ((Test-Path -LiteralPath $legacyWorkspaceConnPath -PathType Leaf) -and $legacyWorkspaceConnPath -notin $connPaths) {
+        $connPaths = @($legacyWorkspaceConnPath) + $connPaths
+    }
+
+    $configuredBindings = [Collections.Generic.List[object]]::new()
+    $hasBestEffort = $false
+    $hasMultipleBindings = $false
+    $seenBindingIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+    foreach ($connPath in $connPaths) {
+        if (-not (Test-Path -LiteralPath $connPath -PathType Leaf)) { continue }
+        $rawConn = [IO.File]::ReadAllText($connPath)
+        $secretCheck = Test-SquadConnectionSecretContent -InputObject $rawConn
+        if (-not $secretCheck.isClean) {
+            Add-DoctorFinding 'connections' 'fail' $connPath "Secret content detected in connections.json ($($secretCheck.findings -join '; ')); use non-secret authRef only."
+            continue
+        }
+        if ($rawConn -match 'pending-connection-binding-298|target-specific-pending-298') {
+            Add-DoctorFinding 'connections' 'fail' $connPath 'Unresolved pending-connection-binding-298 placeholder found in connections.json.'
+            continue
+        }
+        $relPath = ([IO.Path]::GetRelativePath($RepoRoot, $connPath) -replace '\\', '/')
+        $expectedScope = if ($relPath -in @('.copilot-tracking/connections.json', '.copilot-tracking/squad/workspace-connections.json')) { 'workspace' }
+        elseif ($relPath -match '/members/[^/]+/connections\.json$') { 'member' }
+        else { 'squad' }
+        $schemaCheck = Test-SquadConnectionBindingSchema -JsonText $rawConn -RepoRoot $RepoRoot -ExpectedScope $expectedScope
+        if (-not $schemaCheck.valid) {
+            Add-DoctorFinding 'connections' 'fail' $connPath "Invalid connections.json ($($schemaCheck.reasonCode)): $($schemaCheck.errors -join '; ')"
+            continue
+        }
+        foreach ($b in @($schemaCheck.bindings)) {
+            $bId = [string]$b.bindingId
+            [void]$seenBindingIds.Add($bId)
+            $configuredBindings.Add([pscustomobject]@{ Path = $connPath; Scope = $expectedScope; Binding = $b })
+            if ([string]$b.isolationMode -ceq 'legacy-single-target') { $hasBestEffort = $true }
+        }
+        Add-DoctorFinding 'connections' 'pass' $connPath "Valid connections.json ($expectedScope scope, $(@($schemaCheck.bindings).Count) binding(s))."
+    }
+
+    if ($seenBindingIds.Count -gt 1) { $hasMultipleBindings = $true }
+
+    $callerRootRel = ([IO.Path]::GetRelativePath($RepoRoot, $Root) -replace '\\', '/').Trim('/')
+    $callerRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue $callerRootRel
+    $localMemberBindingIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($cb in $configuredBindings) {
+        if ($cb.Scope -eq 'member' -or (-not $callerRootInfo.isMember -and $cb.Scope -eq 'squad')) {
+            [void]$localMemberBindingIds.Add([string]$cb.Binding.bindingId)
+        }
+    }
+
+    $allEffectiveBindings = [Collections.Generic.List[object]]::new()
+    foreach ($cb in $configuredBindings) {
+        if ($cb.Scope -eq 'workspace') { $allEffectiveBindings.Add($cb) }
+    }
+    if ($callerRootInfo.isMember -and -not [string]::IsNullOrWhiteSpace($callerRootInfo.fedRoot)) {
+        $parentSquadConnPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $callerRootInfo.fedRoot 'connections.json') -AllowMissing
+        if (Test-Path -LiteralPath $parentSquadConnPath -PathType Leaf) {
+            $parentRaw = try { [IO.File]::ReadAllText($parentSquadConnPath) } catch { '' }
+            if (-not [string]::IsNullOrWhiteSpace($parentRaw)) {
+                $parentSchema = Test-SquadConnectionBindingSchema -JsonText $parentRaw -RepoRoot $RepoRoot -ExpectedScope 'squad'
+                if ($parentSchema.valid) {
+                    foreach ($pb in @($parentSchema.bindings)) {
+                        $allEffectiveBindings.Add([pscustomobject]@{ Path = $parentSquadConnPath; Scope = 'squad'; Binding = $pb })
+                    }
+                }
+            }
+        }
+    }
+    foreach ($cb in $configuredBindings) {
+        if ($cb.Scope -ne 'workspace') { $allEffectiveBindings.Add($cb) }
+    }
+
+    # Check in-flight connector task drift or quarantine across all registered connector drop paths and squad state directories
+    $seenConnectorTasks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($stateDir in @(Get-DoctorConnectorStateDirectories -Root $Root)) {
+        $stateFiles = @(Get-ChildItem -LiteralPath $stateDir -Filter '*.state.json' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length }, FullName)
+        foreach ($sf in $stateFiles) {
+            $stObj = try { ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($sf.FullName)) -AsHashtable } catch { $null }
+            if ($null -eq $stObj) { continue }
+            $taskId = [string]$stObj['taskId']
+            if (-not [string]::IsNullOrWhiteSpace($taskId) -and $seenConnectorTasks.Contains($taskId)) { continue }
+
+            $scopeInfo = Resolve-DoctorTaskScopeInfo -StateObj $stObj -StateFilePath $sf.FullName -CallerRootFull $Root -CallerRootInfo $callerRootInfo
+            if ($scopeInfo.TaskRootInfo.hasValue -and -not $scopeInfo.TaskRootInfo.isValid) {
+                if ($callerRootInfo.isMember) {
+                    $matchesThisMember = $scopeInfo.IsInDirectStateDir -or
+                        ($scopeInfo.SnapMemberName -ceq $callerRootInfo.memberName) -or
+                        (-not [string]::IsNullOrWhiteSpace($scopeInfo.BindingId) -and $localMemberBindingIds.Contains($scopeInfo.BindingId))
+                    if (-not $matchesThisMember) { continue }
+                }
+                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenConnectorTasks.Add($taskId) }
+                if ([bool]$stObj['consumed'] -or [string]$stObj['state'] -in @('completed', 'failed') -or [string]$stObj['status'] -in @('completed', 'failed')) { continue }
+                Add-DoctorFinding 'connections-connector-drift' 'fail' $sf.FullName "In-flight connector task '$taskId' has malformed squadRoot '$($scopeInfo.RawSquadRoot)' (connection-identity-drift)."
+                continue
+            }
+            elseif ($scopeInfo.TaskRootInfo.hasValue -and $scopeInfo.TaskRootInfo.isValid) {
+                if ($scopeInfo.TaskRootInfo.relative -cne $callerRootInfo.relative) {
+                    if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenConnectorTasks.Add($taskId) }
+                    continue
+                }
+            }
+            else {
+                if ($callerRootInfo.isMember) {
+                    $matchesLegacyMember = $scopeInfo.IsInDirectStateDir -or
+                        ($scopeInfo.SnapMemberName -ceq $callerRootInfo.memberName) -or
+                        (-not [string]::IsNullOrWhiteSpace($scopeInfo.BindingId) -and $localMemberBindingIds.Contains($scopeInfo.BindingId))
+                    if (-not $matchesLegacyMember) { continue }
+                }
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenConnectorTasks.Add($taskId) }
+            if ([string]$stObj['state'] -ceq 'quarantined-connection-drift' -or
+                ([string]$stObj['status'] -ceq 'quarantined' -and ([string]::IsNullOrWhiteSpace([string]$stObj['quarantineReason']) -or [string]$stObj['quarantineReason'] -ceq 'connection-identity-drift'))) {
+                Add-DoctorFinding 'connections-connector-drift' 'fail' $sf.FullName "Connector task '$taskId' is quarantined due to connection-identity-drift."
+                continue
+            }
+            if ([bool]$stObj['consumed'] -or [string]$stObj['state'] -in @('completed', 'failed') -or [string]$stObj['status'] -in @('completed', 'failed')) { continue }
+            $pinnedHash = [string]$stObj['connectionSnapshotHash']
+            if ([string]::IsNullOrWhiteSpace($pinnedHash) -and $configuredBindings.Count -gt 0) {
+                Add-DoctorFinding 'connections-connector-drift' 'fail' $sf.FullName "In-flight connector task '$taskId' has no pinned connectionSnapshotHash while connections.json is active (connection-identity-drift)."
+                continue
+            }
+            $pinnedSnap = $stObj['connectionSnapshot']
+            if (-not [string]::IsNullOrWhiteSpace($pinnedHash) -and $null -ne $pinnedSnap) {
+                $bId = $scopeInfo.BindingId
+                $pinnedFileScope = if ($scopeInfo.SnapSourceScope -in @('workspace', 'squad', 'member')) {
+                    $scopeInfo.SnapSourceScope
+                }
+                elseif ($scopeInfo.SnapScope -in @('workspace', 'squad', 'member')) {
+                    $scopeInfo.SnapScope
+                }
+                else { '' }
+                $candidates = @($allEffectiveBindings | Where-Object { [string]$_.Binding.bindingId -ceq $bId })
+                $matchingEntry = @(if (-not [string]::IsNullOrWhiteSpace($pinnedFileScope)) {
+                    $candidates | Where-Object { [string]$_.Scope -ceq $pinnedFileScope } | Select-Object -Last 1
+                }
+                else { @() })
+                if (@($matchingEntry).Count -eq 0 -and @($candidates).Count -gt 0) {
+                    $matchingEntry = @($candidates | Select-Object -Last 1)
+                }
+                if (@($matchingEntry).Count -eq 0) {
+                    Add-DoctorFinding 'connections-connector-drift' 'fail' $sf.FullName "In-flight connector task '$taskId' references missing binding '$bId' (connection-identity-drift)."
+                }
+                else {
+                    $snapCheck = Test-SquadConnectionDispatchSnapshot -Snapshot $pinnedSnap -ExpectedSnapshotHash $pinnedHash -CurrentBinding $matchingEntry[0].Binding
+                    if (-not $snapCheck.valid) {
+                        Add-DoctorFinding 'connections-connector-drift' 'fail' $sf.FullName "In-flight connector task '$taskId' connectionSnapshotHash drifts from current connections.json (connection-identity-drift)."
+                    }
+                }
+            }
+        }
+    }
+
+    # Check stale namespace leases when -LeaseRoot is passed or stale leases exist in explicit lease directory
+    if (-not [string]::IsNullOrWhiteSpace($LeaseRoot)) {
+        $effectiveLeaseRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $LeaseRoot -AllowMissing
+        $leaseDiag = Get-SquadConnectionLeaseDiagnostics -LeaseRoot $effectiveLeaseRoot
+        if ($leaseDiag.staleLeaseCount -gt 0) {
+            if ('stale-connection-leases' -in $Repair) {
+                foreach ($stale in @($leaseDiag.staleLeases)) {
+                    $stalePath = [string]$stale.leasePath
+                    $lockCompanion = $stalePath -replace '\.lease\.json$', '.lock'
+                    Remove-Item -LiteralPath $stalePath -Force -ErrorAction SilentlyContinue
+                    if (Test-Path -LiteralPath $lockCompanion -PathType Leaf) {
+                        Remove-Item -LiteralPath $lockCompanion -Force -ErrorAction SilentlyContinue
+                    }
+                    $repairs.Add([ordered]@{
+                            id     = 'stale-connection-leases'
+                            path   = $stalePath
+                            backup = ''
+                            status = 'repaired'
+                            detail = 'Removed expired connection namespace lease.'
+                        })
+                }
+                Add-DoctorFinding 'connections-leases' 'pass' $effectiveLeaseRoot "Cleared $($leaseDiag.staleLeaseCount) expired connection namespace lease(s)."
+            }
+            else {
+                Add-DoctorFinding 'connections-leases' 'fail' $effectiveLeaseRoot "Detected $($leaseDiag.staleLeaseCount) expired connection namespace lease(s)." 'stale-connection-leases'
+            }
+        }
+    }
+
+    # Determine isolationCheckStatus (never report 'verified' unless -CheckConnectionIsolation was explicitly requested)
+    if (-not $CheckConnectionIsolation) {
+        if ($hasBestEffort) {
+            $receipt.isolationCheckStatus = 'legacy-unisolated'
+        }
+        elseif ($receipt.isolationCheckStatus -notin @('unsupported', 'legacy-unisolated')) {
+            $receipt.isolationCheckStatus = 'not-checked'
+        }
+    }
+    else {
+        if ($configuredBindings.Count -eq 0) {
+            $mcpPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.vscode/mcp.json' -AllowMissing
+            if (Test-Path -LiteralPath $mcpPath -PathType Leaf) {
+                $receipt.isolationCheckStatus = 'legacy-unisolated'
+                Add-DoctorFinding 'connections-isolation' 'pass' $mcpPath 'Legacy workspace MCP configuration without connections.json (isolationCheckStatus=legacy-unisolated).'
+            }
+            else {
+                $receipt.isolationCheckStatus = 'not-checked'
+                Add-DoctorFinding 'connections-isolation' 'pass' $Root 'No configured connection bindings to verify (isolationCheckStatus=not-checked).'
+            }
+        }
+        else {
+            $anyUnsupported = $false
+            foreach ($entry in $configuredBindings) {
+                $b = $entry.Binding
+                $snap = New-SquadConnectionDispatchSnapshot -Binding $b -Scope $entry.Scope -RepoRoot $RepoRoot -SquadRoot $Root
+                $isRefMock = ([string]$b.provider -ceq 'reference-mock')
+                $capCheck = Assert-SquadConnectionIsolationCapability -Snapshot $snap -Operation 'read' -MultiBindingActive:$hasMultipleBindings -HostSupportsIsolatedProcess:$isRefMock -HostSupportsIsolatedAuth:$isRefMock
+                if ($capCheck.status -ne 'ok') {
+                    $anyUnsupported = $true
+                    Add-DoctorFinding 'connections-isolation' 'fail' $entry.Path "Binding '$($b.bindingId)' failed isolation check ($($capCheck.reasonCode)): $($capCheck.errors -join '; ')"
+                }
+            }
+            if ($anyUnsupported) {
+                $receipt.isolationCheckStatus = 'unsupported'
+            }
+            elseif ($hasBestEffort) {
+                $receipt.isolationCheckStatus = 'legacy-unisolated'
+                Add-DoctorFinding 'connections-isolation' 'pass' $Root 'Legacy single-target binding verified (isolationCheckStatus=legacy-unisolated).'
+            }
+            else {
+                $receipt.isolationCheckStatus = 'verified'
+                Add-DoctorFinding 'connections-isolation' 'pass' $Root "Verified adapter isolation for $($configuredBindings.Count) binding(s) (isolationCheckStatus=verified)."
+            }
+        }
+    }
 }
 
 function Test-DoctorRoot {
@@ -244,10 +915,17 @@ function Test-DoctorRoot {
     $federation = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'federation.md') -AllowMissing
     $isFederation = Test-Path -LiteralPath $federation -PathType Leaf
     if (-not $isFederation -and -not (Test-Path -LiteralPath $team -PathType Leaf)) {
+        $hasConnFiles = (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connections.json') -AllowMissing) -PathType Leaf) -or
+            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-connections.json' -AllowMissing) -PathType Leaf) -or
+            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/connections.json' -AllowMissing) -PathType Leaf)
+        if ($hasConnFiles -or $CheckConnectionIsolation -or (-not [string]::IsNullOrWhiteSpace($LeaseRoot))) {
+            Invoke-DoctorTemplateMigration -Root $Root -IsFederation $false
+            Test-DoctorConnections -Root $Root
+        }
         if (-not (Test-Path -LiteralPath $Root) -or @(Get-ChildItem -LiteralPath $Root -Force).Count -eq 0) {
             Add-DoctorFinding 'state' 'pass' $Root 'No squad state; Init remains a separate user choice.'
         }
-        else { Add-DoctorFinding 'state' 'fail' $Root 'Partial root without team.md or federation.md; explicit recovery required.' }
+        elseif (-not $hasConnFiles) { Add-DoctorFinding 'state' 'fail' $Root 'Partial root without team.md or federation.md; explicit recovery required.' }
         return
     }
     $required = if ($isFederation) { @('meta-routing.md', 'state.json', 'decisions.md') }
@@ -263,17 +941,18 @@ function Test-DoctorRoot {
     }
     Invoke-DoctorTemplateMigration -Root $Root -IsFederation $isFederation
     Invoke-DoctorRateRepair $Root
+    Test-DoctorConnections -Root $Root
     if ($complete) {
         $brief = Invoke-SquadLocalScript -Name 'Get-SquadDispatchBrief.ps1' -Arguments @(
             '-RepoRoot', $RepoRoot, '-SquadRoot', $Root, '-AsJson', '-CheckLedger')
         if ($brief.exitCode -ne 0) {
-            Add-DoctorFinding 'dispatch-brief' 'fail' $Root ($brief.stdout + $brief.stderr)
+            Add-DoctorFinding 'dispatch-brief' 'fail' $Root (ConvertTo-SquadRedactedText -Text ($brief.stdout + $brief.stderr))
         }
         else {
             $data = ConvertFrom-Json -InputObject $brief.stdout -AsHashtable
             $blocked = $data.status -ne 'ok' -or
             ($data.ContainsKey('ledgerCheck') -and $data.ledgerCheck.status -ne 'PASS')
-            Add-DoctorFinding 'dispatch-brief' $(if ($blocked) { 'fail' } else { 'pass' }) $Root $brief.stdout
+            Add-DoctorFinding 'dispatch-brief' $(if ($blocked) { 'fail' } else { 'pass' }) $Root (ConvertTo-SanitizedDoctorBrief -BriefData $data)
         }
     }
     if ($isFederation) {
@@ -299,6 +978,12 @@ function Test-DoctorRoot {
 try {
     if ($Repair.Count -gt 0 -and -not $Confirmed) { throw 'Repair requires explicit -Confirmed approval; check mode writes nothing.' }
     Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force -DisableNameChecking
+    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -PathType Leaf) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force -DisableNameChecking
+    }
+    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'SquadProviderAdapter.psm1') -PathType Leaf) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadProviderAdapter.psm1') -Force -DisableNameChecking
+    }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     if ($BundlePath) {
         Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force -DisableNameChecking
@@ -314,6 +999,9 @@ try {
         $sourceSchemas.Add([pscustomobject]@{ Surface = 'federation'; Version = [string]$bundle.manifest.schemaVersions.federation; Current = '1.3'; Supported = @('1.0', '1.1', '1.2', '1.3') })
         if ($bundle.manifest.schemaVersions.Contains('connector') -and [string]$bundle.manifest.schemaVersions.connector) {
             $sourceSchemas.Add([pscustomobject]@{ Surface = 'connector'; Version = [string]$bundle.manifest.schemaVersions.connector; Current = '1.1'; Supported = @('1.0', '1.1') })
+        }
+        if ($bundle.manifest.schemaVersions.Contains('connections') -and [string]$bundle.manifest.schemaVersions.connections) {
+            $sourceSchemas.Add([pscustomobject]@{ Surface = 'connections'; Version = [string]$bundle.manifest.schemaVersions.connections; Current = '1.0'; Supported = @('0.9', '1.0-preview', '1.0') })
         }
         foreach ($connItem in @($bundle.manifest.connectors)) {
             $connVer = [string]$connItem.manifestSchemaVersion
@@ -344,10 +1032,7 @@ try {
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot -AllowMissing
     $receipt.repoRoot = $RepoRoot
     $receipt.squadRoot = $SquadRoot
-    foreach ($name in @('Get-SquadDispatchBrief.ps1', 'Initialize-SquadConsumptionRates.ps1', 'Measure-SquadLedger.ps1',
-            'New-SquadDispatchPlan.ps1', 'Write-SquadHandoff.ps1', 'Test-SquadTurnCompletion.ps1',
-            'SquadPortability.psm1', 'Get-SquadExportPlan.ps1', 'Export-SquadBundle.ps1',
-            'Get-SquadImportPlan.ps1', 'Import-SquadBundle.ps1', 'Test-SquadPortableBundle.ps1')) {
+    foreach ($name in $script:RequiredRuntimeRelativePaths) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
             throw "Installed runtime file missing: $name. Update/reinstall this distribution and start a fresh session."
         }

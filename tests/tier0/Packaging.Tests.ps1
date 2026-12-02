@@ -256,7 +256,7 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         'ai-infra-blueprint.md', 'ai-infra-platform-options.md',
         'cloud-native-blueprint.md', 'cloud-native-platform-options.md',
         'azure-migrate-blueprint.md', 'azure-migrate-platform-options.md',
-        'portable-bundle-contract.md'
+        'portable-bundle-contract.md', 'connection-binding-contract.md'
     ) {
         Test-Path -LiteralPath (Join-Path $script:PluginReferencesRoot $_) -PathType Leaf |
             Should -BeTrue -Because 'the deliverable requires every new reference file to ship in the plugin build, not only in squad-src'
@@ -305,9 +305,29 @@ Describe 'Deterministic coordinator transactions ship with the runtime' {
         @{ Name = 'Get-SquadImportPlan.ps1' }
         @{ Name = 'Import-SquadBundle.ps1' }
         @{ Name = 'Test-SquadPortableBundle.ps1' }
+        @{ Name = 'SquadConnectionBinding.psm1' }
+        @{ Name = 'Resolve-SquadConnectionBinding.ps1' }
+        @{ Name = 'SquadProviderAdapter.psm1' }
+        @{ Name = 'Invoke-SquadProviderAdapter.ps1' }
+        @{ Name = 'Get-SquadDispatchBrief.ps1' }
+        @{ Name = 'Resolve-SquadModelRoute.ps1' }
     ) {
         $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/scripts/$Name"
         $delivered = Join-Path $script:PluginOutputRoot "skills/squad/scripts/$Name"
+        Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
+    }
+
+    It 'delivers hook script <HookName> unchanged in hooks/scripts' -ForEach @(
+        @{ HookName = 'dispatch-guards.ps1' }
+        @{ HookName = 'dispatch-guards.sh' }
+        @{ HookName = 'impactful-action-gate.ps1' }
+        @{ HookName = 'impactful-action-gate.sh' }
+        @{ HookName = 'notification-audit.ps1' }
+        @{ HookName = 'notification-audit.sh' }
+    ) {
+        $source = Join-Path $script:SourceRootResolved "scripts/plugin-hooks/$HookName"
+        $delivered = Join-Path $script:PluginOutputRoot "hooks/scripts/$HookName"
         Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
     }

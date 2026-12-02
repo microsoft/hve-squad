@@ -82,6 +82,14 @@ try {
     if (Test-Path -LiteralPath (Join-Path $root 'members')) { throw 'A plain squad cannot be promoted while a top-level members directory already exists.' }
 
     $source = Get-SquadPromotionTreeSnapshot $root
+    $sourceConnectionsPath = Join-Path $root 'connections.json'
+    $connectionsPresent = Test-Path -LiteralPath $sourceConnectionsPath -PathType Leaf
+    if ($connectionsPresent) {
+        $connCheck = Test-SquadConnectionBindingSchema -Path $sourceConnectionsPath -RepoRoot $RepoRoot -ExpectedScope 'squad'
+        if (-not $connCheck.valid) {
+            throw "Plain squad connections.json is invalid ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+    }
     $roster = @(Get-SquadRoster $root)
     $inferredProfile = Get-SquadPromotionProfile -DecisionsPath (Join-Path $root 'decisions.md') -Roster $roster -InitData (Get-SquadInitData -RepoRoot $RepoRoot)
     Assert-SquadPromotionText $inferredProfile

@@ -30,12 +30,22 @@
 //   `.github/instructions/squad/squad-mcp-capability.instructions.md`
 //   for the capability-aware fallbacks and out-of-band options.
 //
-// Credentials
+// Credentials and per-squad / per-session connection isolation (Issue #298)
 //   The Azure DevOps server uses VS Code's managed Entra OAuth via the
 //   `inputs` mechanism below. No Personal Access Token, secret, or
 //   API key is stored in this file. Never commit secrets to
 //   `.vscode/mcp.json`; rely on `inputs` and the system credential
 //   store instead.
+//
+//   When multiple squads, federation members, or sessions share one
+//   workspace and target different Azure DevOps organizations/projects,
+//   GitHub repositories, Jira sites, Azure subscriptions, or generic MCP
+//   endpoints, define a parameterized server alias per binding
+//   (for example `ado-team-alpha`) and pair it with a `1.0`
+//   `connections.json` file under `.copilot-tracking/squad/workspace-connections.json`,
+//   `.copilot-tracking/squad/connections.json`, or
+//   `.copilot-tracking/squad/members/<member>/connections.json`.
+//   See `references/connection-binding-contract.md`.
 {
   "inputs": [
     {
@@ -54,8 +64,8 @@
   "servers": {
     "ado": {
       // Official Microsoft Azure DevOps MCP server (npm: @azure-devops/mcp).
-      // Authenticates with managed Entra OAuth via the `inputs` above;
-      // no PAT is embedded in this template.
+      // Single-target baseline entry. Authenticates with managed Entra OAuth
+      // via the `inputs` above; no PAT is embedded in this template.
       "type": "stdio",
       "command": "npx",
       "args": [
@@ -71,6 +81,28 @@
         "search",
         "repositories",
         "pipelines"
+      ]
+    },
+    "ado-team-alpha": {
+      // Example per-binding parameterized Azure DevOps MCP server alias
+      // (`ado-<bindingId>`). Pair `serverId: "ado-team-alpha"` in your
+      // squad or member `connections.json` with a dedicated `authRef`
+      // (`env:ADO_MCP_AUTH_TOKEN_ALPHA` or `secret:ado-alpha`) and
+      // explicit target (`organizationUrl`, `project`, `allowedDomains`)
+      // so concurrent squads or federation members never share ambient
+      // organization, project, or token state.
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@azure-devops/mcp",
+        "${input:ado_org}",
+        "--tenant",
+        "${input:ado_tenant}",
+        "-d",
+        "core",
+        "work",
+        "work-items"
       ]
     },
     "azure": {

@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 // SPDX-License-Identifier: MIT
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -136,6 +137,108 @@ export async function removeUploadedDocument(repoRoot, relativePath) {
     }
     await fs.rm(fullPath, { force: true });
     return { removed: safeRel };
+}
+
+const SECRET_LIKE_REGEX = /(?:-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(?:\bBearer\s+|\bBasic\s+)[A-Za-z0-9._~+/=-]{8,}|\bazdopat[A-Za-z0-9]{10,}\b|\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|ATATT3xFfGF0[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}|sk-[A-Za-z0-9_-]{16,}|azd[p]_[A-Za-z0-9]{20,})\b|\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@|\b(?:AccountKey|SharedAccessSignature|SharedAccessKey|ClientSecret|Password|Pwd|ApiKey|SecretKey|AccessToken|PersonalAccessToken)\s*=\s*[^\s;]{4,}|(?:\$\([^)]+\)|`[^`\r\n]+`))/gi;
+
+function redactSecretText(value) {
+    const str = String(value ?? '');
+    if (!str) return '';
+    return str.replace(SECRET_LIKE_REGEX, '[REDACTED]');
+}
+
+function canonicalizeTargetNode(value) {
+    if (value === null || value === undefined) return null;
+    if (Array.isArray(value)) {
+        return value.map((item) => canonicalizeTargetNode(item));
+    }
+    if (typeof value === 'object') {
+        const sorted = {};
+        for (const key of Object.keys(value).sort()) {
+            const rawVal = value[key];
+            sorted[key] = typeof rawVal === 'string' ? redactSecretText(rawVal) : canonicalizeTargetNode(rawVal);
+        }
+        return sorted;
+    }
+    return typeof value === 'string' ? redactSecretText(value) : value;
+}
+
+/**
+ * Computes the canonical `sha256:<64hex>` target fingerprint matching
+ * `Get-SquadConnectionTargetFingerprint` in `SquadConnectionBinding.psm1`.
+ *
+ * @param {string} provider
+ * @param {string | Record<string, unknown>} serverIdOrTarget
+ * @param {Record<string, unknown>} [maybeTarget]
+ */
+export function computeTargetFingerprint(provider, serverIdOrTarget, maybeTarget) {
+    const hasExplicitServerId = maybeTarget !== undefined;
+    const prov = redactSecretText(provider).trim().toLowerCase();
+    const srv = hasExplicitServerId
+        ? redactSecretText(serverIdOrTarget).trim()
+        : redactSecretText(serverIdOrTarget?.serverId || `${prov}-mcp`).trim();
+    const targetObj = hasExplicitServerId ? maybeTarget : serverIdOrTarget;
+    const payload = {
+        provider: prov,
+        serverId: srv,
+        target: canonicalizeTargetNode(targetObj && typeof targetObj === 'object' && !Array.isArray(targetObj) ? targetObj : {}),
+    };
+    const hex = createHash('sha256')
+        .update(JSON.stringify(payload), 'utf8')
+        .digest('hex')
+        .toLowerCase();
+    return `sha256:${hex}`;
+}
+
+/**
+ * Parses a `connections.json` document into sanitized binding summaries for HVE Squad Studio.
+ *
+ * @param {string | null} connectionsRaw
+ * @param {string} fallbackScope
+ * @param {{ memberName?: string, sourcePath?: string }} [meta]
+ */
+export function parseConnectionsJson(connectionsRaw, fallbackScope = 'squad', meta = {}) {
+    if (!connectionsRaw) {
+        return { configured: false, scope: fallbackScope, bindings: [] };
+    }
+    try {
+        const parsed = JSON.parse(connectionsRaw);
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.bindings)) {
+            return { configured: false, scope: fallbackScope, bindings: [] };
+        }
+        const docScope = redactSecretText(parsed.scope || fallbackScope) || fallbackScope;
+        const bindings = [];
+        for (const item of parsed.bindings.slice(0, 32)) {
+            if (!item || typeof item !== 'object') continue;
+            const bindingId = redactSecretText(item.bindingId || item.id).trim();
+            const provider = redactSecretText(item.provider).trim().toLowerCase();
+            if (!bindingId || !provider) continue;
+            const serverId = redactSecretText(item.serverId || `${provider}-mcp`).trim();
+            const entry = {
+                bindingId,
+                provider,
+                serverId,
+                scope: docScope,
+                targetFingerprint: computeTargetFingerprint(provider, serverId, item.target),
+                isolationMode: redactSecretText(item.isolationMode || 'strict'),
+                status: redactSecretText(item.status || 'active'),
+            };
+            if (meta?.memberName) {
+                entry.memberName = redactSecretText(meta.memberName).trim();
+            }
+            if (meta?.sourcePath) {
+                entry.sourcePath = redactSecretText(meta.sourcePath).trim();
+            }
+            bindings.push(entry);
+        }
+        return {
+            configured: bindings.length > 0,
+            scope: docScope,
+            bindings,
+        };
+    } catch {
+        return { configured: false, scope: fallbackScope, bindings: [] };
+    }
 }
 
 /**
@@ -451,6 +554,7 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
                 spending: { estCostUsd: 0, ceilingUsd: null, remainingUsd: null },
                 members: [],
             },
+            connections: { configured: false, scope: 'squad', bindings: [] },
             intakeCheckup: null,
             councilCheckup: null,
             milestones: [],
@@ -462,6 +566,11 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const stateRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/state.json');
     const teamRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/team.md');
     const decisionsRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/decisions.md');
+    const squadConnectionsRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/connections.json');
+    const workspaceCanonicalRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/workspace-connections.json');
+    const workspaceLegacyRaw = workspaceCanonicalRaw
+        ? null
+        : await readSmallText(repoRoot, '.copilot-tracking/connections.json');
 
     let parsedState = null;
     if (stateRaw) {
@@ -473,6 +582,61 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     }
 
     const teamInfo = parseTeamMarkdown(teamRaw);
+    const combinedBindings = [];
+    const scopesConfigured = [];
+
+    const membersRoot = path.join(repoRoot, '.copilot-tracking', 'squad', 'members');
+    const membersStat = await statSafe(membersRoot);
+    if (membersStat && membersStat.isDirectory() && !membersStat.isSymbolicLink()) {
+        const memberEntries = await fs.readdir(membersRoot, { withFileTypes: true }).catch(() => []);
+        for (const entry of memberEntries.sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!entry.isDirectory() || entry.isSymbolicLink() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name)) {
+                continue;
+            }
+            const relMemberPath = `.copilot-tracking/squad/members/${entry.name}/connections.json`;
+            const memberConnRaw = await readSmallText(repoRoot, relMemberPath);
+            if (!memberConnRaw) continue;
+            const parsedMember = parseConnectionsJson(memberConnRaw, 'member', {
+                memberName: entry.name,
+                sourcePath: relMemberPath,
+            });
+            if (parsedMember.bindings.length > 0) {
+                if (!scopesConfigured.includes('member')) scopesConfigured.push('member');
+                combinedBindings.push(...parsedMember.bindings);
+            }
+        }
+    }
+
+    if (squadConnectionsRaw) {
+        const parsedSquad = parseConnectionsJson(squadConnectionsRaw, 'squad', {
+            sourcePath: '.copilot-tracking/squad/connections.json',
+        });
+        if (parsedSquad.bindings.length > 0) {
+            if (!scopesConfigured.includes('squad')) scopesConfigured.push('squad');
+            combinedBindings.push(...parsedSquad.bindings);
+        }
+    }
+
+    const workspaceRaw = workspaceCanonicalRaw ?? workspaceLegacyRaw;
+    if (workspaceRaw) {
+        const wsPath = workspaceCanonicalRaw
+            ? '.copilot-tracking/squad/workspace-connections.json'
+            : '.copilot-tracking/connections.json';
+        const parsedWorkspace = parseConnectionsJson(workspaceRaw, 'workspace', {
+            sourcePath: wsPath,
+        });
+        if (parsedWorkspace.bindings.length > 0) {
+            if (!scopesConfigured.includes('workspace')) scopesConfigured.push('workspace');
+            combinedBindings.push(...parsedWorkspace.bindings);
+        }
+    }
+
+    const connectionsInfo = {
+        configured: combinedBindings.length > 0,
+        scope: scopesConfigured[0] ?? 'squad',
+        scopesConfigured,
+        bindings: combinedBindings,
+    };
     const decisions = parseDecisionsMarkdown(decisionsRaw);
     const { intakeCheckup, councilCheckup } = parseStructuredVerdicts(decisionsRaw);
     const { completedMilestones, deliverableCandidates } = await readSquadHistory(repoRoot);
@@ -545,6 +709,7 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
             },
             members: teamInfo.members,
         },
+        connections: connectionsInfo,
         intakeCheckup,
         councilCheckup,
         milestones: [...activeMilestones, ...completedMilestones.slice(-6)],

@@ -53,6 +53,7 @@ function Get-Tier0TestPlan {
                 'SquadCoach.Tests.ps1'
                 'SquadDoctor.Tests.ps1'
                 'ConnectorDispatch.Tests.ps1'
+                'ConnectionIsolation.Tests.ps1'
                 'GovernanceReport.Tests.ps1'
             )
         }

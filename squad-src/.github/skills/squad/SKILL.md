@@ -52,13 +52,14 @@ is an on-demand map, not a mandatory coordinator startup read.
 | [state-write-contract.md](references/state-write-contract.md) | Cold manual/no-runtime schema and accounting detail |
 | [coordinator-legacy.md](references/coordinator-legacy.md) | Full no-runtime single-squad fallback |
 | [federation-coordinator-legacy.md](references/federation-coordinator-legacy.md) | Full no-runtime federation fallback |
-| [00-index.md](references/00-index.md)                         | Which file to read for which job, and the companion instruction files          |
-| [profiles-and-packs.md](references/profiles-and-packs.md)     | Squad profiles and add-on packs                                                |
-| [foundry-blueprint.md](references/foundry-blueprint.md)       | `foundry` role owners/evidence                                                  |
-| [foundry-platform-options.md](references/foundry-platform-options.md) | `foundry` platform choices                                         |
-| [operating-procedure.md](references/operating-procedure.md)   | Init, Route, ledger reconciliation, Decide, Handoff, tool-to-mechanism mapping |
-| [gates-and-modes.md](references/gates-and-modes.md)           | Discovery, intake, council, implementation gates; autopilot and autonomy modes |
-| [federation.md](references/federation.md)                     | Federation layout, deterministic Init, detection, and modes                     |
+| [00-index.md](references/00-index.md) | Which file to read for which job, and the companion instruction files |
+| [profiles-and-packs.md](references/profiles-and-packs.md) | Squad profiles and add-on packs |
+| [foundry-blueprint.md](references/foundry-blueprint.md) | `foundry` role owners/evidence |
+| [foundry-platform-options.md](references/foundry-platform-options.md) | `foundry` platform choices |
+| [operating-procedure.md](references/operating-procedure.md) | Init, Route, ledger reconciliation, Decide, Handoff, tool-to-mechanism mapping |
+| [gates-and-modes.md](references/gates-and-modes.md) | Discovery, intake, council, implementation gates; autopilot and autonomy modes |
+| [federation.md](references/federation.md) | Federation layout, deterministic Init, detection, and modes |
+| [connection-binding-contract.md](references/connection-binding-contract.md) | Closed `1.0` `connections.json` schema, scope precedence, snapshots and adapter isolation |
 | [economy-scribe.md](references/economy-scribe.md)             | Ordinary writer in every routing mode: minimal JSON, quiet status, serialized writes, fail-closed recovery |
 | [scribe-cold-charter.md](references/scribe-cold-charter.md)   | Full legacy Scribe charter; cold operations only, with required procedure/schema/payload reads |
 | [scribe-procedure.md](references/scribe-procedure.md)         | The Squad Scribe write procedure, Non-Negotiable Rules, and Cold-File Dispatch Table — Scribe only |

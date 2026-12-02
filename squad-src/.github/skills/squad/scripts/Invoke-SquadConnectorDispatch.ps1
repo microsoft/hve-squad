@@ -120,7 +120,8 @@ function Invoke-SquadConnectorDispatch {
     try {
         $required = @('workspaceRoot', 'manifestPath', 'connectorId', 'role', 'deliverableRoot')
         $optional = @('teamPath', 'squadRoot', 'owner', 'memberName', 'bindingId', 'targetKind',
-            'executionChoice', 'allowedOutputs', 'task', 'taskId', 'deadline', 'retryCap')
+            'executionChoice', 'allowedOutputs', 'task', 'taskId', 'deadline', 'retryCap',
+            'connectionBinding', 'connectionBindingId', 'connectionSnapshot', 'sessionId')
         if (@(Get-ClosedSchemaIssuesLocal -Object $InputObject -Required $required -Optional $optional).Count -gt 0) {
             Stop-ConnectorDispatchLocal 'invalid-dispatch-input'
         }
@@ -158,8 +159,22 @@ function Invoke-SquadConnectorDispatch {
             verification = 'external-unverified'; metering = 'external-unmetered'
         }
         $member = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'memberName' -Default '')
+        $taskIdInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'taskId' -Default '')
+        $isResumeCall = -not [string]::IsNullOrEmpty($taskIdInput)
+        $requestedConnId = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBindingId' -Default '')
+        if (-not $requestedConnId) {
+            $cbInput = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBinding' -Default $null
+            if ($cbInput -is [string]) { $requestedConnId = ([string]$cbInput).Trim() }
+            elseif ($cbInput -is [System.Collections.IDictionary] -and $cbInput.Contains('connectionBindingId')) {
+                $requestedConnId = ([string]$cbInput['connectionBindingId']).Trim()
+            }
+        }
+        $sessionIdInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'sessionId' -Default '')
+        $resolvedConnectionSnapshot = $null
+        $resolvedConnectionSnapshotHash = ''
+        $resolvedDispatchIdentityDigest = ''
         if ($version -eq '1.0') {
-            foreach ($field in @('bindingId', 'targetKind', 'executionChoice', 'allowedOutputs')) {
+            foreach ($field in @('bindingId', 'targetKind', 'executionChoice', 'allowedOutputs', 'connectionBinding', 'connectionBindingId', 'connectionSnapshot')) {
                 if ($null -ne (Get-ConnectorInputValueLocal -Object $InputObject -Name $field)) { Stop-ConnectorDispatchLocal 'v11-input-under-v10' }
             }
             $squad = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'squadRoot' -Default '.copilot-tracking/squad')
@@ -196,10 +211,46 @@ function Invoke-SquadConnectorDispatch {
             Push-Location -LiteralPath $workspace
             try {
                 $selection = Resolve-SquadConnectorExecution -TeamPath $teamPath -Role $InputObject.role `
-                    -Execution "connector:$bindingId" -Owner ([string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'owner' -Default '')) -Unattended $true
+                    -Execution "connector:$bindingId" -Owner ([string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'owner' -Default '')) `
+                    -Unattended $true -ConnectionBinding $requestedConnId -SessionId $sessionIdInput `
+                    -OverrideSource $(if ($requestedConnId) { 'workflow' } else { 'unattended-data' })
             }
             finally { Pop-Location }
             if ($selection.Status -ne 'ok' -or $selection.ConnectorId -cne $manifest.connectorId) {
+                if ($isResumeCall -and $selection.Status -eq 'error' -and $selection.Reason -match '^(connection-|pending-connection-binding-298$)') {
+                    $privateRootProbe = Join-Path $drop '.squad-connector'
+                    $stateProbePath = Join-Path $privateRootProbe "$taskIdInput.state.json"
+                    if (Test-Path -LiteralPath $stateProbePath -PathType Leaf) {
+                        try {
+                            $probeState = Read-ConnectorDispatchJsonLocal -Path $stateProbePath
+                            if ($probeState -is [System.Collections.IDictionary] -and (-not [bool]$probeState['consumed'])) {
+                                $probeState['state'] = 'quarantined-connection-drift'
+                                $probeState['status'] = 'quarantined'
+                                $probeState['quarantineReason'] = 'connection-identity-drift'
+                                $probeJson = $probeState | ConvertTo-Json -Depth 16
+                                Write-ConnectorDispatchFileLocal -Path $stateProbePath -Text $probeJson -Replace
+                                $partitionsProbeDir = Join-Path $privateRootProbe 'partitions'
+                                if (Test-Path -LiteralPath $partitionsProbeDir -PathType Container) {
+                                    foreach ($partFile in @(Get-ChildItem -LiteralPath $partitionsProbeDir -Filter "$taskIdInput.state.json" -File -Recurse -ErrorAction SilentlyContinue)) {
+                                        Write-ConnectorDispatchFileLocal -Path $partFile.FullName -Text $probeJson -Replace
+                                    }
+                                }
+                                $response.bindingId = $bindingId
+                                $response.taskId = $taskIdInput
+                                Stop-ConnectorDispatchLocal 'connection-identity-drift'
+                            }
+                        }
+                        catch [System.IO.InvalidDataException] {
+                            throw
+                        }
+                        catch {
+                            Write-Verbose "Failed to quarantine state on connection block: $($_.Exception.Message)"
+                        }
+                    }
+                }
+                if ($selection.Status -eq 'error' -and $selection.Reason -match '^(connection-|pending-connection-binding-298$)') {
+                    Stop-ConnectorDispatchLocal ([string]$selection.Reason)
+                }
                 Stop-ConnectorDispatchLocal 'invalid-connector-binding'
             }
             $provenance.bindingId = $selection.BindingId
@@ -207,6 +258,27 @@ function Invoke-SquadConnectorDispatch {
             $provenance.roleMode = $selection.RoleMode
             $provenance.target = $selection.BindingTarget
             $member = $selection.MemberName
+            if ($selection.PSObject.Properties['ConnectionSnapshot'] -and $null -ne $selection.ConnectionSnapshot) {
+                $resolvedConnectionSnapshot = $selection.ConnectionSnapshot
+                $resolvedConnectionSnapshotHash = [string]$selection.ConnectionSnapshotHash
+                $resolvedDispatchIdentityDigest = [string]$selection.DispatchIdentityDigest
+            }
+            $explicitSnap = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionSnapshot' -Default $null
+            if ($null -ne $explicitSnap -and $explicitSnap -is [System.Collections.IDictionary]) {
+                $resolvedConnectionSnapshot = $explicitSnap
+                $resolvedConnectionSnapshotHash = if ($explicitSnap.Contains('snapshotHash') -and $explicitSnap['snapshotHash']) {
+                    [string]$explicitSnap['snapshotHash']
+                }
+                else {
+                    Get-ConnectorDispatchHashLocal -Text ($explicitSnap | ConvertTo-Json -Depth 16 -Compress)
+                }
+                $resolvedDispatchIdentityDigest = if ($explicitSnap.Contains('dispatchIdentityDigest') -and $explicitSnap['dispatchIdentityDigest']) {
+                    [string]$explicitSnap['dispatchIdentityDigest']
+                }
+                else {
+                    Get-ConnectorDispatchHashLocal -Text "$($explicitSnap['connectionBindingId'])|$($InputObject.role)|$($manifest.connectorId)|$resolvedConnectionSnapshotHash"
+                }
+            }
             $response.executionChoice = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'executionChoice' -Default "connector:$bindingId")
             if ($response.executionChoice -cnotin @("connector:$bindingId", 'both')) { Stop-ConnectorDispatchLocal 'invalid-execution-choice' }
             if ((Get-ConnectorInputValueLocal -Object $InputObject -Name 'targetKind' -Default 'role') -cne 'role') {
@@ -231,10 +303,21 @@ function Invoke-SquadConnectorDispatch {
         try { $lock = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None) }
         catch [System.IO.IOException] { Stop-ConnectorDispatchLocal 'dispatch-locked' }
         $manifestHash = Get-ConnectorDispatchFileHashLocal -Path $manifestPath
+        $teamRelKey = ConvertTo-ConnectorPathKeyLocal -Path ([System.IO.Path]::GetRelativePath($workspace, $teamPath))
+        $squadPartitionKey = ConvertTo-ConnectorPathKeyLocal -Path (Split-Path -Parent ([System.IO.Path]::GetRelativePath($workspace, $teamPath)))
+        $namespaceKey = if ($null -ne $resolvedConnectionSnapshot -and $resolvedConnectionSnapshot.Contains('namespaceKey') -and $resolvedConnectionSnapshot['namespaceKey']) {
+            [string]$resolvedConnectionSnapshot['namespaceKey']
+        }
+        else {
+            "$squadPartitionKey|$member|$($manifest.connectorId)"
+        }
+        $partitionHash = (Get-ConnectorDispatchHashLocal -Text "$squadPartitionKey|$member|$namespaceKey|$($manifest.connectorId)").Substring(0, 16).ToLowerInvariant()
+        $partitionDir = Join-Path (Join-Path $privateRoot 'partitions') $partitionHash
+        $partitionStatePath = Join-Path $partitionDir "$taskId.state.json"
         $identity = [ordered]@{
             provenance = $provenance
             memberName = $member
-            teamPath = ConvertTo-ConnectorPathKeyLocal -Path ([System.IO.Path]::GetRelativePath($workspace, $teamPath))
+            teamPath = $teamRelKey
         }
         $identityHash = Get-ConnectorDispatchHashLocal -Text ($identity | ConvertTo-Json -Depth 8 -Compress)
         if (-not $resume) {
@@ -256,6 +339,20 @@ function Invoke-SquadConnectorDispatch {
                 $request.targetKind = 'role'
                 $request.executionChoice = $response.executionChoice
                 $request.allowedOutputs = Get-ConnectorInputValueLocal -Object $InputObject -Name 'allowedOutputs'
+                if ($null -ne $resolvedConnectionSnapshot) {
+                    $request.connectionBinding = [ordered]@{
+                        connectionBindingId    = [string]$resolvedConnectionSnapshot['connectionBindingId']
+                        provider               = [string]$resolvedConnectionSnapshot['provider']
+                        targetFingerprint      = [string]$resolvedConnectionSnapshot['targetFingerprint']
+                        snapshotHash           = $resolvedConnectionSnapshotHash
+                        dispatchIdentityDigest = $resolvedDispatchIdentityDigest
+                        scope                  = if ($resolvedConnectionSnapshot.Contains('scope')) { [string]$resolvedConnectionSnapshot['scope'] } else { 'squad' }
+                        isolationMode          = if ($resolvedConnectionSnapshot.Contains('isolationMode')) { [string]$resolvedConnectionSnapshot['isolationMode'] } else { 'strict' }
+                        namespaceKey           = $namespaceKey
+                    }
+                    $response.connectionBindingId = [string]$resolvedConnectionSnapshot['connectionBindingId']
+                    $response.connectionSnapshotHash = $resolvedConnectionSnapshotHash
+                }
             }
             $check = Test-SquadConnectorRequestShape -Request $request -SchemaVersion $version
             if ($check.Status -ne 'ok') { Stop-ConnectorDispatchLocal 'invalid-request' }
@@ -295,9 +392,23 @@ function Invoke-SquadConnectorDispatch {
                 snapshotHash = Get-ConnectorDispatchHashLocal -Text $snapshotText
                 manifestHash = $manifestHash; identityHash = $identityHash; attempts = 0; consumed = $false
             }
+            if ($null -ne $resolvedConnectionSnapshot) {
+                $state.connectionSnapshot = $resolvedConnectionSnapshot
+                $state.connectionSnapshotHash = $resolvedConnectionSnapshotHash
+                $state.dispatchIdentityDigest = $resolvedDispatchIdentityDigest
+                $state.namespaceKey = $namespaceKey
+                $state.squadRoot = $squadPartitionKey
+                $state.state = 'awaiting'
+                $state.status = 'awaiting'
+            }
             if (Test-Path -LiteralPath $paths.result) { Stop-ConnectorDispatchLocal 'unsolicited-result' }
+            $stateJsonText = $state | ConvertTo-Json -Depth 16
             Write-ConnectorDispatchFileLocal -Path $paths.snapshot -Text $snapshotText
-            Write-ConnectorDispatchFileLocal -Path $statePath -Text ($state | ConvertTo-Json)
+            Write-ConnectorDispatchFileLocal -Path $statePath -Text $stateJsonText
+            if ($null -ne $resolvedConnectionSnapshot) {
+                [void][System.IO.Directory]::CreateDirectory($partitionDir)
+                Write-ConnectorDispatchFileLocal -Path $partitionStatePath -Text $stateJsonText -Replace
+            }
             Write-ConnectorDispatchFileLocal -Path $paths.request -Text $requestText
             $response.status = 'awaiting'
             return [pscustomobject]$response
@@ -305,12 +416,43 @@ function Invoke-SquadConnectorDispatch {
         $phase = 'resume'
         $state = Read-ConnectorDispatchJsonLocal -Path $statePath
         $stateFields = @('taskId', 'connectorId', 'requestHash', 'snapshotHash', 'manifestHash', 'identityHash', 'attempts', 'consumed')
-        if (@(Get-ClosedSchemaIssuesLocal -Object $state -Required $stateFields).Count -gt 0 -or
+        $optionalStateFields = @('connectionSnapshot', 'connectionSnapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'squadRoot', 'state', 'status', 'quarantineReason')
+        if (@(Get-ClosedSchemaIssuesLocal -Object $state -Required $stateFields -Optional $optionalStateFields).Count -gt 0 -or
             $state.taskId -cne $taskId -or $state.connectorId -cne $manifest.connectorId -or $state.consumed -isnot [bool] -or
             ($state.attempts -isnot [int] -and $state.attempts -isnot [long]) -or $state.attempts -lt 0) {
             Stop-ConnectorDispatchLocal 'invalid-dispatch-state'
         }
         if ($state.consumed) { Stop-ConnectorDispatchLocal 'replayed-task-id' }
+        if (($state.Contains('state') -and [string]$state['state'] -ceq 'quarantined-connection-drift') -or
+            ($state.Contains('status') -and [string]$state['status'] -ceq 'quarantined')) {
+            Stop-ConnectorDispatchLocal 'connection-identity-drift'
+        }
+        $pinnedConnHash = if ($state.Contains('connectionSnapshotHash') -and $null -ne $state['connectionSnapshotHash']) { [string]$state['connectionSnapshotHash'] } else { '' }
+        $pinnedDispatchDigest = if ($state.Contains('dispatchIdentityDigest') -and $null -ne $state['dispatchIdentityDigest']) { [string]$state['dispatchIdentityDigest'] } else { '' }
+        if (($pinnedConnHash -or $resolvedConnectionSnapshotHash) -and
+            ($pinnedConnHash -cne $resolvedConnectionSnapshotHash -or $pinnedDispatchDigest -cne $resolvedDispatchIdentityDigest)) {
+            $state['state'] = 'quarantined-connection-drift'
+            $state['status'] = 'quarantined'
+            $state['quarantineReason'] = 'connection-identity-drift'
+            $quarantineJson = $state | ConvertTo-Json -Depth 16
+            Write-ConnectorDispatchFileLocal -Path $statePath -Text $quarantineJson -Replace
+            if (Test-Path -LiteralPath $partitionDir -PathType Container) {
+                Write-ConnectorDispatchFileLocal -Path $partitionStatePath -Text $quarantineJson -Replace
+            }
+            $partitionsRootDir = Join-Path $privateRoot 'partitions'
+            if (Test-Path -LiteralPath $partitionsRootDir -PathType Container) {
+                foreach ($partFile in @(Get-ChildItem -LiteralPath $partitionsRootDir -Filter "$taskId.state.json" -File -Recurse -ErrorAction SilentlyContinue)) {
+                    if ($partFile.FullName -cne $partitionStatePath) {
+                        Write-ConnectorDispatchFileLocal -Path $partFile.FullName -Text $quarantineJson -Replace
+                    }
+                }
+            }
+            $response['quarantineReason'] = 'connection-identity-drift'
+            Stop-ConnectorDispatchLocal 'connection-identity-drift'
+        }
+        if ($state.Contains('squadRoot') -and $state['squadRoot'] -and [string]$state['squadRoot'] -cne $squadPartitionKey) {
+            Stop-ConnectorDispatchLocal 'changed-dispatch-identity'
+        }
         if ($state.manifestHash -cne $manifestHash -or $state.identityHash -cne $identityHash) { Stop-ConnectorDispatchLocal 'changed-dispatch-identity' }
         foreach ($kind in @('request', 'snapshot')) {
             $hash = Get-ConnectorDispatchFileHashLocal -Path $paths[$kind]
@@ -348,7 +490,11 @@ function Invoke-SquadConnectorDispatch {
         }
         if ($null -eq $result -or $result.status -eq 'awaiting') {
             $state.attempts++
-            Write-ConnectorDispatchFileLocal -Path $statePath -Text ($state | ConvertTo-Json) -Replace
+            $awaitingJson = $state | ConvertTo-Json -Depth 16
+            Write-ConnectorDispatchFileLocal -Path $statePath -Text $awaitingJson -Replace
+            if (Test-Path -LiteralPath $partitionDir -PathType Container) {
+                Write-ConnectorDispatchFileLocal -Path $partitionStatePath -Text $awaitingJson -Replace
+            }
             if ([DateTimeOffset]::UtcNow -ge [DateTimeOffset]::Parse([string]$request.deadline, [Globalization.CultureInfo]::InvariantCulture)) {
                 $response.status = 'unreachable'; $response.reasons = @('deadline-exhausted')
             }
@@ -384,7 +530,13 @@ function Invoke-SquadConnectorDispatch {
         }
         else { $terminal.reasons = @('external-terminal-status') }
         $state.consumed = $true
-        Write-ConnectorDispatchFileLocal -Path $statePath -Text ($state | ConvertTo-Json) -Replace
+        if ($state.Contains('state')) { $state['state'] = 'completed' }
+        if ($state.Contains('status')) { $state['status'] = 'completed' }
+        $finalStateJson = $state | ConvertTo-Json -Depth 16
+        Write-ConnectorDispatchFileLocal -Path $statePath -Text $finalStateJson -Replace
+        if (Test-Path -LiteralPath $partitionDir -PathType Container) {
+            Write-ConnectorDispatchFileLocal -Path $partitionStatePath -Text $finalStateJson -Replace
+        }
         return [pscustomobject]$terminal
     }
     catch [System.IO.InvalidDataException] {

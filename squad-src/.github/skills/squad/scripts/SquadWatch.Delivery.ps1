@@ -830,6 +830,278 @@ function Test-SquadWatchActorAuthorized {
     $false
 }
 
+function Test-SquadWatchConnectionTarget {
+    <#
+    .SYNOPSIS
+        Verifies Watch Mode or approval-channel GitHub target repository, purpose, and operation against connection bindings.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Owner = '',
+
+        [string]$Repo = '',
+
+        [ValidateSet('work', 'approval', 'notify')]
+        [string]$Purpose = 'work',
+
+        [ValidateSet('read', 'write', 'approve', 'notify')]
+        [string]$Operation = 'write',
+
+        [string]$WorkspaceRoot = '',
+
+        [string]$MemberRoot = '',
+
+        [object]$ConnectionBinding = $null,
+
+        [string]$RequestedConnectionBinding = '',
+
+        [ValidateSet('interactive', 'workflow', 'unattended-data')]
+        [string]$OverrideSource = 'workflow',
+
+        [string]$DemandText = ''
+    )
+
+    if ((-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding) -and $OverrideSource -eq 'unattended-data') -or
+        ($OverrideSource -eq 'unattended-data' -and -not [string]::IsNullOrWhiteSpace($DemandText) -and $DemandText -match '(?i)\bconnection\s*=\s*[^\s,;]+')) {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'connection-override-untrusted-source'
+            BindingId         = ''
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $binding = $ConnectionBinding
+    if ($null -eq $binding) {
+        $candidatePaths = [System.Collections.Generic.List[string]]::new()
+        if (-not [string]::IsNullOrWhiteSpace($MemberRoot)) {
+            $candidatePaths.Add((Join-Path $MemberRoot 'connections.json'))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($WorkspaceRoot)) {
+            $candidatePaths.Add((Join-Path $WorkspaceRoot '.copilot-tracking/squad/connections.json'))
+            $candidatePaths.Add((Join-Path $WorkspaceRoot '.copilot-tracking/squad/workspace-connections.json'))
+        }
+        foreach ($candidatePath in $candidatePaths) {
+            if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) { continue }
+            try {
+                $doc = Get-Content -LiteralPath $candidatePath -Raw -Encoding UTF8 | ConvertFrom-Json -Depth 16
+                $ghBindings = @($doc.bindings | Where-Object { $null -ne $_ -and [string]$_.provider -eq 'github' })
+                if (-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding)) {
+                    $ghBindings = @($ghBindings | Where-Object {
+                            $candId = if ($_ -is [System.Collections.IDictionary]) {
+                                if ($_.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$_['bindingId'])) { [string]$_['bindingId'] }
+                                elseif ($_.Contains('id')) { [string]$_['id'] }
+                                else { '' }
+                            }
+                            elseif ($null -ne $_.PSObject.Properties['bindingId'] -and -not [string]::IsNullOrWhiteSpace([string]$_.bindingId)) {
+                                [string]$_.bindingId
+                            }
+                            elseif ($null -ne $_.PSObject.Properties['id']) {
+                                [string]$_.id
+                            }
+                            else { '' }
+                            $candId -eq $RequestedConnectionBinding
+                        })
+                }
+                else {
+                    $purposeMatches = @($ghBindings | Where-Object {
+                            $null -ne $_.target -and $null -ne $_.target.PSObject.Properties['purpose'] -and [string]$_.target.purpose -eq $Purpose
+                        })
+                    if ($purposeMatches.Count -gt 0) {
+                        $ghBindings = $purposeMatches
+                    }
+                }
+                if ($ghBindings.Count -gt 1) {
+                    return [pscustomobject]@{
+                        Ok                = $false
+                        ReasonCode        = 'connection-binding-ambiguous'
+                        BindingId         = ''
+                        TargetFingerprint = ''
+                        Owner             = $Owner
+                        Repo              = $Repo
+                        Purpose           = $Purpose
+                    }
+                }
+                if ($ghBindings.Count -eq 1) {
+                    $binding = $ghBindings[0]
+                    break
+                }
+            }
+            catch {
+                return [pscustomobject]@{
+                    Ok                = $false
+                    ReasonCode        = 'connection-schema-invalid'
+                    BindingId         = ''
+                    TargetFingerprint = ''
+                    Owner             = $Owner
+                    Repo              = $Repo
+                    Purpose           = $Purpose
+                }
+            }
+        }
+    }
+
+    if ($null -eq $binding) {
+        if (-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding)) {
+            return [pscustomobject]@{
+                Ok                = $false
+                ReasonCode        = 'connection-binding-not-found'
+                BindingId         = $RequestedConnectionBinding
+                TargetFingerprint = ''
+                Owner             = $Owner
+                Repo              = $Repo
+                Purpose           = $Purpose
+            }
+        }
+        return [pscustomobject]@{
+            Ok                = $true
+            ReasonCode        = 'ok'
+            BindingId         = ''
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $bindingId = if ($binding -is [System.Collections.IDictionary]) {
+        if ($binding.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$binding['bindingId'])) { [string]$binding['bindingId'] }
+        elseif ($binding.Contains('id')) { [string]$binding['id'] }
+        else { '' }
+    }
+    elseif ($null -ne $binding.PSObject.Properties['bindingId'] -and -not [string]::IsNullOrWhiteSpace([string]$binding.bindingId)) {
+        [string]$binding.bindingId
+    }
+    elseif ($null -ne $binding.PSObject.Properties['id']) {
+        [string]$binding.id
+    }
+    else { '' }
+    $status = if ($binding -is [System.Collections.IDictionary] -and $binding.Contains('status')) { [string]$binding['status'] } elseif ($null -ne $binding.PSObject.Properties['status']) { [string]$binding.status } else { 'active' }
+    if ($status -in @('target-specific-pending-298', 'pending-connection-binding-298')) {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'pending-connection-binding-298'
+            BindingId         = $bindingId
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+    if ($status -ne 'active') {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'connection-binding-disabled'
+            BindingId         = $bindingId
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $target = if ($binding -is [System.Collections.IDictionary]) { $binding['target'] } else { $binding.target }
+    $boundOwner = if ($target -is [System.Collections.IDictionary]) {
+        if ($target.Contains('account') -and -not [string]::IsNullOrWhiteSpace([string]$target['account'])) { [string]$target['account'] }
+        elseif ($target.Contains('owner')) { [string]$target['owner'] }
+        else { '' }
+    }
+    elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['account'] -and -not [string]::IsNullOrWhiteSpace([string]$target.account)) {
+        [string]$target.account
+    }
+    elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['owner']) {
+        [string]$target.owner
+    }
+    else { '' }
+    $boundRepo = if ($target -is [System.Collections.IDictionary]) { [string]$target['repository'] } elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['repository']) { [string]$target.repository } else { '' }
+    $boundPurpose = if ($target -is [System.Collections.IDictionary] -and $target.Contains('purpose')) { [string]$target['purpose'] } elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['purpose']) { [string]$target.purpose } else { 'work' }
+
+    if ((-not [string]::IsNullOrWhiteSpace($Owner) -and -not [string]::Equals($boundOwner, $Owner, [System.StringComparison]::OrdinalIgnoreCase)) -or
+        (-not [string]::IsNullOrWhiteSpace($Repo) -and -not [string]::Equals($boundRepo, $Repo, [System.StringComparison]::OrdinalIgnoreCase)) -or
+        (-not [string]::IsNullOrWhiteSpace($Purpose) -and -not [string]::Equals($boundPurpose, $Purpose, [System.StringComparison]::OrdinalIgnoreCase))) {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'connection-target-verification-failed'
+            BindingId         = $bindingId
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $allowedOps = @(
+        if ($binding -is [System.Collections.IDictionary] -and $binding.Contains('allowedOperations')) { @($binding['allowedOperations']) }
+        elseif ($null -ne $binding.PSObject.Properties['allowedOperations']) { @($binding.allowedOperations) }
+        else { @() }
+    ) | ForEach-Object { [string]$_ }
+    if ($allowedOps.Count -gt 0 -and $Operation -notin $allowedOps) {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'connection-binding-unauthorized-operation'
+            BindingId         = $bindingId
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $targetFp = if ($binding -is [System.Collections.IDictionary] -and $binding.Contains('targetFingerprint') -and -not [string]::IsNullOrWhiteSpace([string]$binding['targetFingerprint'])) {
+        [string]$binding['targetFingerprint']
+    }
+    elseif ($null -ne $binding.PSObject.Properties['targetFingerprint'] -and -not [string]::IsNullOrWhiteSpace([string]$binding.targetFingerprint)) {
+        [string]$binding.targetFingerprint
+    }
+    else {
+        $serverIdVal = if ($binding -is [System.Collections.IDictionary] -and $binding.Contains('serverId') -and -not [string]::IsNullOrWhiteSpace([string]$binding['serverId'])) {
+            [string]$binding['serverId']
+        }
+        elseif ($null -ne $binding.PSObject.Properties['serverId'] -and -not [string]::IsNullOrWhiteSpace([string]$binding.serverId)) {
+            [string]$binding.serverId
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($bindingId)) {
+            $bindingId
+        }
+        else {
+            'github'
+        }
+        if (Get-Command -Name Get-SquadConnectionTargetFingerprint -ErrorAction SilentlyContinue) {
+            Get-SquadConnectionTargetFingerprint -Provider 'github' -ServerId $serverIdVal -Target $target
+        }
+        else {
+            $canonTarget = [ordered]@{}
+            if ($target -is [System.Collections.IDictionary]) {
+                $tKeys = [string[]]@($target.Keys | ForEach-Object { [string]$_ })
+                [Array]::Sort($tKeys, [System.StringComparer]::Ordinal)
+                foreach ($k in $tKeys) { $canonTarget[$k] = $target[$k] }
+            }
+            elseif ($null -ne $target) {
+                $tKeys = [string[]]@($target.PSObject.Properties | ForEach-Object { [string]$_.Name })
+                [Array]::Sort($tKeys, [System.StringComparer]::Ordinal)
+                foreach ($k in $tKeys) { $canonTarget[$k] = $target.$k }
+            }
+            $fpJson = ConvertTo-Json -InputObject ([ordered]@{ provider = 'github'; serverId = $serverIdVal.Trim(); target = $canonTarget }) -Depth 16 -Compress
+            $fpBytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($fpJson))
+            'sha256:' + ([System.BitConverter]::ToString($fpBytes).Replace('-', '').ToLowerInvariant())
+        }
+    }
+
+    return [pscustomobject]@{
+        Ok                = $true
+        ReasonCode        = 'ok'
+        BindingId         = $bindingId
+        TargetFingerprint = $targetFp
+        Owner             = $Owner
+        Repo              = $Repo
+        Purpose           = $Purpose
+    }
+}
+
 function Resolve-SquadWatchDelivery {
     <#
     .SYNOPSIS
@@ -996,6 +1268,42 @@ function Resolve-SquadWatchDelivery {
     $hasExistingPublication = [bool]($existingPr -or ($branchExists -and $publicationBranch))
     $reconcile = $authorized -and $kind -ne 'pull_request' -and $hasExistingPublication
     $publishComment = $authorized -and $kind -ne 'pull_request' -and -not $hasExistingPublication
+    $connectionTargetVerified = $true
+    $connectionReasonCode = 'ok'
+    if ($Context.Contains('ConnectionBinding') -or $Context.Contains('ExpectedOwner') -or $Context.Contains('ExpectedRepo') -or $Context.Contains('RequestedConnectionBinding') -or $Context.Contains('DemandText') -or $Context.Contains('WorkspaceRoot') -or $Context.Contains('MemberRoot')) {
+        $expectedOwner = if ($Context.Contains('ExpectedOwner')) { [string]$Context['ExpectedOwner'] } else { '' }
+        $expectedRepo = if ($Context.Contains('ExpectedRepo')) { [string]$Context['ExpectedRepo'] } else { '' }
+        $connectionPurpose = if ($Context.Contains('ConnectionPurpose') -and -not [string]::IsNullOrWhiteSpace([string]$Context['ConnectionPurpose'])) { [string]$Context['ConnectionPurpose'] } else { 'work' }
+        $overrideSource = if ($Context.Contains('OverrideSource') -and -not [string]::IsNullOrWhiteSpace([string]$Context['OverrideSource'])) { [string]$Context['OverrideSource'] } else { 'unattended-data' }
+        $requestedConn = if ($Context.Contains('RequestedConnectionBinding')) { [string]$Context['RequestedConnectionBinding'] } else { '' }
+        $demandText = if ($Context.Contains('DemandText')) { [string]$Context['DemandText'] } else { '' }
+        $workspaceRoot = if ($Context.Contains('WorkspaceRoot')) { [string]$Context['WorkspaceRoot'] } else { '' }
+        $memberRoot = if ($Context.Contains('MemberRoot')) { [string]$Context['MemberRoot'] } else { '' }
+        if ((-not [string]::IsNullOrWhiteSpace($expectedOwner) -and -not [string]::Equals($expectedOwner, $owner, [System.StringComparison]::OrdinalIgnoreCase)) -or
+            (-not [string]::IsNullOrWhiteSpace($expectedRepo) -and -not [string]::Equals($expectedRepo, $repo, [System.StringComparison]::OrdinalIgnoreCase))) {
+            $connectionTargetVerified = $false
+            $connectionReasonCode = 'connection-target-verification-failed'
+        }
+        else {
+            $connCheck = Test-SquadWatchConnectionTarget `
+                -Owner $owner `
+                -Repo $repo `
+                -Purpose $connectionPurpose `
+                -Operation $(if ($kind -eq 'pull_request') { 'read' } else { 'write' }) `
+                -WorkspaceRoot $workspaceRoot `
+                -MemberRoot $memberRoot `
+                -ConnectionBinding $(if ($Context.Contains('ConnectionBinding')) { $Context['ConnectionBinding'] } else { $null }) `
+                -RequestedConnectionBinding $requestedConn `
+                -OverrideSource $overrideSource `
+                -DemandText $demandText
+            $connectionTargetVerified = [bool]$connCheck.Ok
+            $connectionReasonCode = [string]$connCheck.ReasonCode
+        }
+        if (-not $connectionTargetVerified) {
+            $authorized = $false
+            $notify = $false
+        }
+    }
     if (-not $authorized) {
         $reconcile = $false
         $publishComment = $false
@@ -1031,6 +1339,8 @@ function Resolve-SquadWatchDelivery {
         PatchGenerationSha    = $sourceSha
         ApplySha              = $sourceSha
         RegisteredApproverUsed = $false
+        ConnectionTargetVerified = $connectionTargetVerified
+        ConnectionReasonCode     = $connectionReasonCode
     }
 }
 
@@ -1167,7 +1477,16 @@ function Sync-SquadWatchPublication {
 
         [string]$CatalogMarkdown,
 
-        [switch]$ExpectedExisting
+        [switch]$ExpectedExisting,
+
+        [object]$ConnectionBinding = $null,
+
+        [string]$ExpectedOwner = '',
+
+        [string]$ExpectedRepo = '',
+
+        [ValidateSet('work', 'approval', 'notify')]
+        [string]$Purpose = 'work'
     )
 
     if ($OpenQuestionsMarkdown) {
@@ -1176,6 +1495,28 @@ function Sync-SquadWatchPublication {
     $commands = [System.Collections.Generic.List[string]]::new()
     if (-not $PSCmdlet.ShouldProcess($PublicationBranch, 'Reconcile Watch publication')) {
         return
+    }
+
+    if ($null -ne $ConnectionBinding -or -not [string]::IsNullOrWhiteSpace($ExpectedOwner) -or -not [string]::IsNullOrWhiteSpace($ExpectedRepo)) {
+        $connTarget = Test-SquadWatchConnectionTarget `
+            -Owner $ExpectedOwner `
+            -Repo $ExpectedRepo `
+            -Purpose $Purpose `
+            -Operation 'write' `
+            -ConnectionBinding $ConnectionBinding
+        if (-not $connTarget.Ok) {
+            return [pscustomobject]@{
+                Ok                  = $false
+                Reason              = 'connection-target-verification-failed'
+                ReasonCode          = [string]$connTarget.ReasonCode
+                ForcePushAttempted  = $false
+                Commands            = @($commands)
+                CreateDraft         = $false
+                ReusedPullRequest   = ''
+                Body                = $CurrentBody
+                DuplicateCommit     = $false
+            }
+        }
     }
 
     $remoteTip = ''
