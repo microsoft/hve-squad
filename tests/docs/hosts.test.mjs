@@ -101,6 +101,8 @@ for (const lang of ['en', 'fr']) {
       ['/squad-connector-builder mode=template destination=.', 'Squad Connector Builder', 'mode=template destination=.'],
       ['/squad-external-agent-builder', 'Squad External Agent Builder', locales[lang].defaultRequests['/squad-external-agent-builder']],
       ['/squad-external-agent-builder action=adapt kind=agent', 'Squad External Agent Builder', 'action=adapt kind=agent'],
+      ['/squad-foundry-exporter', 'Squad Foundry Exporter', locales[lang].defaultRequests['/squad-foundry-exporter']],
+      ['/squad-foundry-exporter role=azure-architect contact=platform@contoso.com', 'Squad Foundry Exporter', 'role=azure-architect contact=platform@contoso.com'],
       ['/squad-federation', 'Squad Federation Coordinator', locales[lang].defaultRequests['/squad-federation']],
       ['/squad-federation promote', 'Squad Federation Coordinator', 'promote'],
       ['/squad-document request="summarize" format=html outputPath=docs/summary.html', 'Squad Document', 'request="summarize" format=html outputPath=docs/summary.html'],
@@ -139,6 +141,7 @@ test('default request translations retain their original English and French word
     '/squad-doctor': 'Check the HVE Squad installation after this upgrade.',
     '/squad-connector-builder': 'Help me scaffold a Squad Connector.',
     '/squad-external-agent-builder': 'Help me create or adapt an external agent for HVE Squad.',
+    '/squad-foundry-exporter': 'Export a Squad worker role to Microsoft Foundry with a dedicated Entra Agent ID.',
     '/squad-federation': 'Initialize the federation.',
     '/squad-governance-report': 'Generate the governance report with default settings.',
     '/squad-learn': 'Help me propose a shared learning.'
@@ -149,6 +152,7 @@ test('default request translations retain their original English and French word
     '/squad-doctor': "Vérifie l'installation HVE Squad après cette mise à jour.",
     '/squad-connector-builder': 'Aide-moi à préparer un Squad Connector.',
     '/squad-external-agent-builder': 'Aide-moi à créer ou adapter un agent externe pour HVE Squad.',
+    '/squad-foundry-exporter': 'Exporte un rôle HVE Squad vers Microsoft Foundry avec son propre Entra Agent ID.',
     '/squad-federation': 'Initialise la fédération.',
     '/squad-governance-report': 'Génère le rapport de gouvernance avec les paramètres par défaut.',
     '/squad-learn': 'Aide-moi à proposer un apprentissage partagé.'

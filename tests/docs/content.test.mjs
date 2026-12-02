@@ -298,3 +298,27 @@ test("connector template embedding rejects unsupported paths and missing code co
   assert.throws(() => embedConnectorTemplates(load('<main><div data-connector-template="missing-template.json"><pre><code></code></pre></div></main>')),
     /ENOENT/);
 });
+
+test("worker-identity guides document Foundry Entra Agent ID export, least-privilege RBAC, and local hygiene in both languages", () => {
+  for (const prefix of ["", "fr/"]) {
+    const { $, raw } = readSource("worker-identity", prefix);
+    const text = $("main").text();
+    for (const term of [
+      "Squad Foundry Exporter",
+      "Export-SquadFoundryAgent.ps1",
+      "Register-SquadConnector.ps1",
+      "foundry-azure-architect",
+      "foundry-iac-author",
+      "foundry-deployer",
+      "backlog-executor",
+      "entra-rbac.bicep",
+      "foundry-agent.yaml",
+      "https://ai.azure.com",
+      "external, unverified",
+    ]) {
+      assert(text.includes(term), `${prefix}worker-identity: missing ${term}`);
+    }
+    assert(raw.includes("/squad-foundry-exporter role=azure-architect contact=platform@contoso.com"));
+    assert.equal($("main h2").first().attr("id"), "why-per-worker-identity");
+  }
+});

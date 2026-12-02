@@ -21,6 +21,7 @@ filesystem work:
 |---|---|
 | `scripts/New-SquadConnector.ps1` | Render a 1.1 manifest, mailbox guidance, examples, removable runner, and connector runbook |
 | `scripts/New-SquadExternalEndpoint.ps1` | Create endpoint/worker charters and a skill, or preserve an existing implementation and add only integration artifacts |
+| `scripts/Export-SquadFoundryAgent.ps1` | Lift a shipped Squad work role into a Microsoft Foundry + Entra Agent ID bundle (compiled instructions, Foundry YAML, least-privilege RBAC Bicep, 1.1 manifest, bridge runner, and runbook) |
 | `scripts/Test-SquadConnectorManifest.ps1` | Reuse the connector validator and reject placeholders or inconsistent builder values |
 | `scripts/Register-SquadConnector.ps1` | Preview and confirm a new replace/add binding in an initialized squad without dispatching the Scribe |
 
@@ -189,6 +190,38 @@ Adapt mode checks that the path exists, never edits it, and creates the
 connector artifacts plus `docs/<id>-adaptation-runbook.md`. That runbook maps
 request fields and output envelopes to the existing implementation and explains
 where missing native-host skills must be installed.
+
+## Foundry worker identity exporter
+
+`Squad Foundry Exporter` (`/squad-foundry-exporter`) lifts an existing HVE Squad
+work role into Microsoft Foundry without modifying `Squad Coordinator` or
+requiring a local credential broker:
+
+1. **Role** — choose an eligible shipped work role (`azure-architect`,
+   `azure-diagnose`, `asbuilt-author`, `cost-manager`, `observability`,
+   `iac-author`, `deployer`, `backlog-executor`, `modernizer`, `performance`,
+   `researcher`, `developer`, `technical-writer`, `data-scientist`,
+   `vuln-manager`, `risk-manager`). Governance roles (`coordinator`,
+   `federation-coordinator`, `scribe`, `council`) are rejected.
+2. **Hosting and RBAC posture** — `auto` selects `prompt-agent` for read-only
+   or MCP-backed roles and `hosted-container` for CLI-executing roles
+   (`iac-author`, `deployer`, `developer`), alongside least-privilege built-in
+   Azure RBAC (`Reader`, `Monitoring Reader`, `Log Analytics Reader`,
+   `Cost Management Reader`, resource-group `Contributor`, or explicit zero
+   Azure RBAC for roles such as `backlog-executor`).
+3. **Export invocation**:
+
+```powershell
+pwsh -NoProfile -File "<skill-root>/scripts/Export-SquadFoundryAgent.ps1" `
+  -WorkspaceRoot "<repository-root>" `
+  -Role "azure-architect" `
+  -Contact "platform@example.invalid"
+```
+
+4. Validate the generated `connectors/<id>.json` with
+   `Test-SquadConnectorManifest.ps1`, deploy `docs/foundry/<id>/entra-rbac.bicep`
+   against the Foundry worker's Entra Agent Identity `principalId`, and register
+   with `Register-SquadConnector.ps1 -RoleMode replace -DefaultExecution connector`.
 
 ## Safe reruns and completion
 

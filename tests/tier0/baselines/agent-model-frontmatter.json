@@ -19,6 +19,7 @@
     "squad-doctor.agent.md": null,
     "squad-external-agent-builder.agent.md": null,
     "squad-federation-coordinator.agent.md": null,
+    "squad-foundry-exporter.agent.md": null,
     "squad-governance-report.agent.md": null,
     "squad-iac-author.agent.md": null,
     "squad-implementor.agent.md": "Claude Sonnet 5.5 (copilot)",

@@ -245,6 +245,10 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                 Slug = 'squad-external-agent-builder'
                 Name = 'Squad External Agent Builder'
             }
+            @{
+                Slug = 'squad-foundry-exporter'
+                Name = 'Squad Foundry Exporter'
+            }
         )
         foreach ($builder in $expected) {
             $agentPath = Join-Path $script:OutputRoot "agents/squad/$($builder.Slug).agent.md"
@@ -258,8 +262,10 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         foreach ($path in @(
                 'skills/squad/scripts/New-SquadConnector.ps1',
                 'skills/squad/scripts/New-SquadExternalEndpoint.ps1',
+                'skills/squad/scripts/Export-SquadFoundryAgent.ps1',
                 'skills/squad/scripts/Test-SquadConnectorManifest.ps1',
-                'skills/squad/templates/builders/connector-runner.template.ps1'
+                'skills/squad/templates/builders/connector-runner.template.ps1',
+                'skills/squad/templates/builders/foundry-connector-runner.template.ps1'
             )) {
             Test-Path -LiteralPath (Join-Path $script:OutputRoot $path) -PathType Leaf | Should -BeTrue
         }

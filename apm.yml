@@ -227,6 +227,7 @@ dependencies:
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-document.agent.md
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-external-agent-builder.agent.md
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md
+    - microsoft/hve-squad/squad-src/.github/agents/squad/squad-foundry-exporter.agent.md
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-governance-report.agent.md
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-iac-author.agent.md
     - microsoft/hve-squad/squad-src/.github/agents/squad/squad-implementor.agent.md
@@ -268,6 +269,7 @@ dependencies:
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-document.prompt.md
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-external-agent-builder.prompt.md
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-federation.prompt.md
+    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-foundry-exporter.prompt.md
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-governance-report.prompt.md
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-learn.prompt.md
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad.prompt.md

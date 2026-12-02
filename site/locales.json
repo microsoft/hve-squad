@@ -81,6 +81,7 @@
       "demo-4": "Modernize .NET",
       "ecosystem": "Ecosystem",
       "connector": "Connector",
+      "worker-identity": "Worker identity",
       "maintaining": "Maintaining",
       "troubleshooting": "Troubleshooting",
       "contributing": "Contributing"
@@ -168,6 +169,7 @@
       "demo-4": "Modernisation .NET",
       "ecosystem": "Écosystème",
       "connector": "Connecteur",
+      "worker-identity": "Identité des agents",
       "maintaining": "Maintenance",
       "troubleshooting": "Dépannage",
       "contributing": "Contribuer"

@@ -53,6 +53,18 @@ const french = {
     ['Human merges', 'Fusion par une personne'],
     ['-- yes -->', '-- oui -->'],
     ['-- no -->', '-- non -->'],
+  ],
+  ],
+  'worker-identity': [[
+  ['Local Workspace (Zero Azure RBAC)', 'Espace local (aucun rôle RBAC Azure)'],
+  ['Squad Coordinator + Scribe + Council', 'Squad Coordinator + Scribe + Council'],
+  ['Repo-only roles<br/>Backlog, Lead, Reviewer', 'Rôles dépôt uniquement<br/>Backlog, Lead, Reviewer'],
+  ['Squad Connector 1.1<br/>mode: replace', 'Squad Connector 1.1<br/>mode: replace'],
+  ['Microsoft Foundry (Per-Worker Entra Agent ID)', 'Microsoft Foundry (Entra Agent ID par agent)'],
+  ['Foundry Azure Architect<br/>Entra Agent ID: Reader', 'Foundry Azure Architect<br/>Entra Agent ID : Reader'],
+  ['Foundry IaC Author<br/>Entra Agent ID: RG Reader', 'Foundry IaC Author<br/>Entra Agent ID : RG Reader'],
+  ['Foundry Deployer<br/>Entra Agent ID: RG Contributor', 'Foundry Deployer<br/>Entra Agent ID : RG Contributor'],
+  ['Azure Resource Manager<br/>Evaluates Worker Principal', 'Azure Resource Manager<br/>Évalue le principal de l’agent'],
   ]],
 };
 

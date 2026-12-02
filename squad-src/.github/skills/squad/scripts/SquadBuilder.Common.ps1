@@ -61,7 +61,7 @@ function Resolve-SquadBuilderChildPath {
 function Get-SquadBuilderTemplate {
     param([Parameter(Mandatory)][string]$Name)
 
-    if ($Name -notmatch '^[a-z0-9-]+\.template\.(?:md|ps1)$') {
+    if ($Name -notmatch '^[a-z0-9-]+\.template\.(?:md|ps1|yaml|bicep)$') {
         throw "Invalid builder template name '$Name'."
     }
     $path = Join-Path $script:SquadBuilderTemplateRoot $Name
@@ -641,4 +641,512 @@ function Write-SquadBuilderPlan {
         }
     }
     @($states | Select-Object Path, Action)
+}
+
+function Get-SquadFoundryRoleProfile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Role)
+
+    $normalized = $Role.Trim()
+    if ($normalized -in @('coordinator', 'federation-coordinator', 'scribe', 'council')) {
+        throw "Role '$normalized' is a protected HVE Squad governance role and cannot be exported or connected."
+    }
+
+    $profiles = @{
+        'azure-architect' = @{
+            AgentFile    = 'squad-azure-architect.agent.md'
+            AgentName    = 'Squad Azure Architect'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'subscription'
+            Capabilities = @('Authors Azure HLD and LLD architecture artifacts with AVM and landing-zone alignment')
+            Tools        = @('@azure/mcp (read-only Resource Graph and policy lookup)', 'microsoft-docs MCP (read-only Learn and AVM lookup)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+            )
+        }
+        'azure-diagnose' = @{
+            AgentFile    = 'squad-azure-diagnose.agent.md'
+            AgentName    = 'Squad Azure Diagnose'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'subscription'
+            Capabilities = @('Triages deployed Azure resources read-only across Resource Health, Azure Monitor, Log Analytics, and Resource Graph')
+            Tools        = @('@azure/mcp (read-only Resource Health, Monitor, Log Analytics, and Resource Graph)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+                [pscustomobject]@{ Name = 'Monitoring Reader'; Id = '43d0d8ad-25c7-4714-9337-8ba259a9fe05' }
+                [pscustomobject]@{ Name = 'Log Analytics Reader'; Id = '73c42c96-874c-492b-b04d-ab87d138a893' }
+            )
+        }
+        'asbuilt-author' = @{
+            AgentFile    = 'squad-asbuilt-author.agent.md'
+            AgentName    = 'Squad As-Built Author'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'subscription'
+            Capabilities = @('Inventories deployed Azure resources and policy state read-only into as-built documentation artifacts')
+            Tools        = @('@azure/mcp (read-only Resource Graph and Azure Policy compliance state)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+            )
+        }
+        'cost-manager' = @{
+            AgentFile    = 'squad-cost-manager.agent.md'
+            AgentName    = 'Squad Cost Manager'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'subscription'
+            Capabilities = @('Evaluates Azure Retail Prices, FinOps tradeoffs, and budget envelopes read-only')
+            Tools        = @('Azure Retail Prices REST lookup (read-only)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Cost Management Reader'; Id = '72fafb9e-0641-4937-9268-a91bfd8191a3' }
+            )
+        }
+        'observability' = @{
+            AgentFile    = 'squad-observability-planner.agent.md'
+            AgentName    = 'Squad Observability Planner'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'resourceGroup'
+            Capabilities = @('Plans OpenTelemetry and Application Insights telemetry, metrics, and cardinality budgets')
+            Tools        = @('@azure/mcp (read-only Application Insights and Monitor inspection)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Monitoring Reader'; Id = '43d0d8ad-25c7-4714-9337-8ba259a9fe05' }
+            )
+        }
+        'iac-author' = @{
+            AgentFile    = 'squad-iac-author.agent.md'
+            AgentName    = 'Squad IaC Author'
+            Hosting      = 'hosted-container'
+            RbacScope    = 'resourceGroup'
+            Capabilities = @('Converts Azure LLD resource tables into statically validated AVM Bicep or Terraform without deploying')
+            Tools        = @('bicep / terraform static build and lint CLI inside Hosted Agent container', 'microsoft-docs MCP (AVM lookup)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+            )
+        }
+        'deployer' = @{
+            AgentFile    = 'squad-deployer.agent.md'
+            AgentName    = 'Squad Deployer'
+            Hosting      = 'hosted-container'
+            RbacScope    = 'resourceGroup'
+            Capabilities = @('Runs read-only what-if / terraform plan previews and executes human-approved resource-group deployments behind the Impactful-Action Gate')
+            Tools        = @('Azure CLI / Bicep / Terraform inside Hosted Agent container', '@azure/mcp (read-only Azure Policy precheck)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Contributor'; Id = 'b24988ac-6180-42a0-ab88-20f7382dd24c' }
+            )
+        }
+        'backlog-executor' = @{
+            AgentFile    = 'squad-backlog-executor.agent.md'
+            AgentName    = 'Squad Backlog Executor'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'none'
+            Capabilities = @('Previews finalized backlog handoffs read-only and applies tracker items only after human Impactful-Action approval, with zero Azure resource RBAC')
+            Tools        = @('Tracker MCP (@azure-devops/mcp or github MCP; zero Azure ARM tools)')
+            AzureRoles   = @()
+        }
+        'modernizer' = @{
+            AgentFile    = 'squad-modernization-planner.agent.md'
+            AgentName    = 'Squad Modernization Planner'
+            Hosting      = 'prompt-agent'
+            RbacScope    = 'resourceGroup'
+            Capabilities = @('Plans application, framework, and Azure migration readiness read-only')
+            Tools        = @('microsoft-docs MCP (read-only)')
+            AzureRoles   = @(
+                [pscustomobject]@{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+            )
+        }
+        'performance' = @{
+            AgentFile       = 'squad-performance-planner.agent.md'
+            AgentName       = 'Squad Performance Planner'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Authors SLI, SLO, error-budget, and load-model plans without executing live load tests')
+            Tools           = @('microsoft-docs MCP (read-only)')
+            AzureRoles      = @()
+        }
+        'researcher' = @{
+            AgentFile       = 'squad-researcher.agent.md'
+            AgentName       = 'Squad Researcher'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Produces cited technical research artifacts with zero Azure deployment privileges')
+            Tools           = @('microsoft-docs MCP and context7 MCP (read-only)')
+            AzureRoles      = @()
+        }
+        'developer' = @{
+            AgentFile       = 'squad-implementor.agent.md'
+            AgentName       = 'Squad Implementor'
+            Hosting         = 'hosted-container'
+            RbacScope       = 'none'
+            Capabilities    = @('Implements bounded code changes from approved plans with zero Azure deployment privileges')
+            Tools           = @('Sandboxed repository build/test tools (zero Azure ARM RBAC)')
+            AzureRoles      = @()
+        }
+        'technical-writer' = @{
+            AgentFile       = 'squad-technical-writer.agent.md'
+            AgentName       = 'Squad Technical Writer'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Authors technical documentation artifacts with zero Azure resource privileges')
+            Tools           = @('Markdown authoring only (zero Azure ARM RBAC)')
+            AzureRoles      = @()
+        }
+        'data-scientist' = @{
+            AgentFile       = 'squad-data-scientist.agent.md'
+            AgentName       = 'Squad Data Scientist'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Authors data dictionary, feasibility, and ML experimentation plans')
+            Tools           = @('microsoft-docs MCP (read-only)')
+            AzureRoles      = @()
+        }
+        'vuln-manager' = @{
+            AgentFile       = 'squad-vulnerability-manager.agent.md'
+            AgentName       = 'Squad Vulnerability Manager'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Triages known CVEs and drafts OpenVEX reachability statements')
+            Tools           = @('Read-only advisory lookup (zero Azure ARM RBAC)')
+            AzureRoles      = @()
+        }
+        'risk-manager' = @{
+            AgentFile       = 'squad-risk-manager.agent.md'
+            AgentName       = 'Squad Risk Manager'
+            Hosting         = 'prompt-agent'
+            RbacScope       = 'none'
+            Capabilities    = @('Produces qualitative project risk registers')
+            Tools           = @('Read-only documentation analysis (zero Azure ARM RBAC)')
+            AzureRoles      = @()
+        }
+    }
+
+    if (-not $profiles.ContainsKey($normalized)) {
+        $supported = ($profiles.Keys | Sort-Object) -join ', '
+        throw "Role '$normalized' is not supported for Foundry export. Supported work roles: $supported."
+    }
+    $profiles[$normalized]
+}
+
+function Resolve-SquadCharterSourcePath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$AgentFile)
+
+    $candidates = @(
+        (Join-Path $PSScriptRoot "../../../agents/squad/$AgentFile")
+        (Join-Path $PSScriptRoot "../../../../agents/squad/$AgentFile")
+        (Join-Path $PSScriptRoot "../../../../.github/agents/squad/$AgentFile")
+        (Join-Path $PSScriptRoot "../../../../.github/agents/$AgentFile")
+    )
+    foreach ($candidate in $candidates) {
+        $full = [IO.Path]::GetFullPath($candidate)
+        if (Test-Path -LiteralPath $full -PathType Leaf) {
+            return $full
+        }
+    }
+    throw "Could not locate shipped Squad charter '$AgentFile' relative to '$PSScriptRoot'."
+}
+
+function ConvertTo-SquadCloudAgentInstruction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$CharterPath,
+        [Parameter(Mandatory)][string]$Role,
+        [Parameter(Mandatory)][string]$ConnectorId,
+        [ValidateSet('foundry', 'sre-agent')][string]$TargetPlatform = 'foundry'
+    )
+
+    $raw = Get-Content -LiteralPath $CharterPath -Raw
+    $withoutFrontmatter = $raw -replace '(?s)\A\uFEFF?---\r?\n.*?\r?\n---\r?\n', ''
+    $withoutHeader = $withoutFrontmatter -replace '(?s)\A<!--\r?\nCopyright \(c\) Microsoft Corporation\.\r?\nLicensed under the MIT license\.\r?\n-->\r?\n+', ''
+    $cleanedBody = $withoutHeader -replace '(?m)^Read installed `squad/references/responsible-use\.md` once\.\r?\n+', ''
+    $cleanedBody = ($cleanedBody -replace "`r`n", "`n").Trim()
+
+    $responsibleUsePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../references/responsible-use.md'))
+    $responsibleUseBody = ''
+    if (Test-Path -LiteralPath $responsibleUsePath -PathType Leaf) {
+        $ruRaw = Get-Content -LiteralPath $responsibleUsePath -Raw
+        $ruNoFm = $ruRaw -replace '(?s)\A\uFEFF?---\r?\n.*?\r?\n---\r?\n', ''
+        $ruNoHdr = $ruNoFm -replace '(?s)\A<!--\r?\nCopyright \(c\) Microsoft Corporation\.\r?\nLicensed under the MIT license\.\r?\n-->\r?\n+', ''
+        $responsibleUseBody = (($ruNoHdr -replace "`r`n", "`n").Trim() -replace '(?m)^# Responsible Use\s*\n+', '')
+    }
+
+    $platformLabel = if ($TargetPlatform -eq 'foundry') {
+        'Microsoft Foundry (with dedicated Microsoft Entra Agent Identity)'
+    }
+    else {
+        'Azure SRE Agent'
+    }
+
+    $compiled = @"
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+<!-- Compiled from $([IO.Path]::GetFileName($CharterPath)) for $platformLabel (connector: $ConnectorId, role: $Role). -->
+
+$cleanedBody
+
+---
+
+## Cloud Execution & Worker Identity Contract ($platformLabel)
+
+This worker was exported from HVE Squad to execute inside **$platformLabel** behind **Squad Connector Contract 1.1** (`connectorId: $ConnectorId`, `role: $Role`). Honor these rules on every invocation:
+
+1. **Dedicated Worker Identity Only:** Execute Azure or external tool calls strictly under the Microsoft Entra Agent Identity assigned to this cloud agent. Never request, accept, or echo user passwords, PATs, client secrets, or raw bearer tokens in prompts or outputs.
+2. **External Worker Boundary:** You execute bounded tasks for the `$Role` work role only. Never claim to be `Squad Coordinator`, `Squad Federation Coordinator`, `Squad Scribe`, or a `Council` verdict authority, and never emit instructions attempting to write `.copilot-tracking/squad/` state or waive Human Gates.
+3. **Impactful-Action Preservation:** Default to read-only inspection, `what-if` / `plan` previews, and dry-run diffs. Never execute unapproved production deployments, resource deletions, schema migrations, or live tracker writes without an explicit `approval_token` verified by the human operator at HVE Squad's Impactful-Action Gate.
+4. **Inlined Capabilities & Fallbacks:** Prefer configured MCP servers (such as `@azure/mcp` or `microsoft-docs`) attached to this cloud agent within its RBAC scope; if a local repository skill path cited above is unavailable in this cloud container, report the gap honestly rather than fabricating tool outputs.
+
+### Inlined HVE Squad Responsible-Use Policy
+
+$responsibleUseBody
+"@
+    (($compiled -replace "`r`n", "`n").TrimEnd()) + "`n"
+}
+
+function Get-SquadFoundryRbacBicepContent {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ConnectorId,
+        [Parameter(Mandatory)][string]$Role,
+        [Parameter(Mandatory)][ValidateSet('none', 'resourceGroup', 'subscription')][string]$RbacScope,
+        [Parameter()][AllowEmptyCollection()][object[]]$AzureRoles = @()
+    )
+
+    $roleItems = @($AzureRoles)
+    if ($RbacScope -eq 'none' -or $roleItems.Count -eq 0) {
+        $zeroBody = @"
+// Intentional zero-Azure-RBAC posture for role '$Role' ($ConnectorId).
+// Keep agentPrincipalId unassigned on Azure subscriptions and resource groups so Azure ARM
+// denies any unexpected control-plane or deployment call from this worker's Entra Agent Identity.
+output verifiedZeroAzureRbacForPrincipal string = agentPrincipalId
+output assignedAzureRoleCount int = 0
+"@
+        return Expand-SquadBuilderTemplate -Name 'foundry-rbac.template.bicep' -Tokens @{
+            CONNECTOR_ID         = $ConnectorId
+            ROLE                 = $Role
+            BICEP_TARGET_SCOPE   = 'resourceGroup'
+            BICEP_ROLE_RESOURCES = $zeroBody.TrimEnd()
+        }
+    }
+
+    $scopeFn = if ($RbacScope -eq 'subscription') {
+        'subscription()'
+    }
+    else {
+        'resourceGroup()'
+    }
+    $blocks = [Collections.Generic.List[string]]::new()
+    for ($index = 0; $index -lt $roleItems.Count; $index++) {
+        $item = $roleItems[$index]
+        $resSymbol = "workerRoleAssignment$($index + 1)"
+        $roleGuid = [string]$item.Id
+        $roleLabel = [string]$item.Name
+        $block = @"
+// Built-in Azure RBAC role: $roleLabel ($roleGuid)
+resource $resSymbol 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid($scopeFn.id, agentPrincipalId, '$roleGuid')
+  properties: {
+    principalId: agentPrincipalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '$roleGuid')
+    description: 'Least-privilege HVE Squad Foundry worker assignment ($ConnectorId -> $roleLabel)'
+  }
+}
+"@
+        $blocks.Add($block.TrimEnd())
+    }
+    $blocks.Add("output assignedAzureRoleCount int = $($roleItems.Count)")
+
+    Expand-SquadBuilderTemplate -Name 'foundry-rbac.template.bicep' -Tokens @{
+        CONNECTOR_ID         = $ConnectorId
+        ROLE                 = $Role
+        BICEP_TARGET_SCOPE   = $RbacScope
+        BICEP_ROLE_RESOURCES = ($blocks -join "`n`n")
+    }
+}
+
+function Get-SquadFoundryExportPlan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Role,
+        [string]$ConnectorId,
+        [Parameter(Mandatory)][string]$Contact,
+        [ValidateSet('auto', 'prompt-agent', 'hosted-container')][string]$FoundryHosting = 'auto',
+        [ValidateSet('auto', 'none', 'resourceGroup', 'subscription')][string]$RbacScope = 'auto',
+        [string]$ModelDeployment = 'gpt-4.1',
+        [string]$Version = '0.1.0',
+        [ValidateRange(1, [int]::MaxValue)][int]$DeadlineMinutes = 60,
+        [ValidateRange(0, [int]::MaxValue)][int]$RetryCap = 2
+    )
+
+    $normalizedRole = $Role.Trim()
+    Assert-SquadBuilderIdentifier -Value $normalizedRole -Name 'Role'
+    $roleProfile = Get-SquadFoundryRoleProfile -Role $normalizedRole
+
+    $resolvedConnectorId = if ([string]::IsNullOrWhiteSpace($ConnectorId)) {
+        "foundry-$normalizedRole"
+    }
+    else {
+        $ConnectorId.Trim()
+    }
+    Assert-SquadBuilderIdentifier -Value $resolvedConnectorId -Name 'ConnectorId'
+    if ([string]::IsNullOrWhiteSpace($Contact)) {
+        throw 'Contact is required.'
+    }
+    if ([string]::IsNullOrWhiteSpace($ModelDeployment)) {
+        throw 'ModelDeployment is required.'
+    }
+
+    $resolvedHosting = if ($FoundryHosting -eq 'auto') {
+        [string]$roleProfile.Hosting
+    }
+    else {
+        $FoundryHosting
+    }
+    $resolvedScope = if ($RbacScope -eq 'auto') {
+        [string]$roleProfile.RbacScope
+    }
+    else {
+        $RbacScope
+    }
+    $resolvedAzureRoles = @(
+        if ($resolvedScope -ne 'none') {
+            $roleProfile.AzureRoles
+        }
+    )
+
+    $charterPath = Resolve-SquadCharterSourcePath -AgentFile ([string]$roleProfile.AgentFile)
+    $compiledInstructions = ConvertTo-SquadCloudAgentInstruction `
+        -CharterPath $charterPath `
+        -Role $normalizedRole `
+        -ConnectorId $resolvedConnectorId `
+        -TargetPlatform 'foundry'
+
+    $displayName = "Foundry $($roleProfile.AgentName -replace '^Squad\s+', '')"
+    $manifestPath = "connectors/$resolvedConnectorId.json"
+    $runnerPath = "scripts/Run-$resolvedConnectorId-Connector.ps1"
+    $requestExamplePath = "connectors/examples/$resolvedConnectorId.request.example.json"
+    $resultExamplePath = "connectors/examples/$resolvedConnectorId.result.example.json"
+    $instructionsOutPath = "docs/foundry/$resolvedConnectorId/instructions.md"
+    $agentYamlPath = "docs/foundry/$resolvedConnectorId/foundry-agent.yaml"
+    $bicepPath = "docs/foundry/$resolvedConnectorId/entra-rbac.bicep"
+    $runbookPath = "docs/$resolvedConnectorId-foundry-runbook.md"
+
+    $manifest = New-SquadConnectorManifestObject `
+        -ConnectorId $resolvedConnectorId `
+        -EndpointKind 'agent' `
+        -Capabilities @($roleProfile.Capabilities) `
+        -Roles @($normalizedRole) `
+        -Contact $Contact.Trim() `
+        -Version $Version `
+        -DeadlineMinutes $DeadlineMinutes `
+        -RetryCap $RetryCap
+    $request = New-SquadConnectorRequestExample `
+        -ConnectorId $resolvedConnectorId `
+        -EndpointKind 'agent' `
+        -Role $normalizedRole `
+        -RetryCap $RetryCap
+    $result = New-SquadConnectorResultExample `
+        -ConnectorId $resolvedConnectorId `
+        -EndpointKind 'agent' `
+        -Role $normalizedRole
+
+    $rolesYaml = if ($resolvedAzureRoles.Count -eq 0) {
+        '    []'
+    }
+    else {
+        ($resolvedAzureRoles | ForEach-Object {
+            "    - name: `"$($_.Name)`"`n      roleDefinitionId: `"$($_.Id)`""
+        }) -join "`n"
+    }
+    $toolsYaml = ($roleProfile.Tools | ForEach-Object {
+        "  - `"$(ConvertTo-SquadBuilderYamlText -Value ([string]$_))`""
+    }) -join "`n"
+
+    $agentYaml = Expand-SquadBuilderTemplate -Name 'foundry-agent.template.yaml' -Tokens @{
+        CONNECTOR_ID           = $resolvedConnectorId
+        DISPLAY_NAME           = (ConvertTo-SquadBuilderYamlText -Value $displayName)
+        ROLE                   = $normalizedRole
+        SOURCE_AGENT_NAME      = (ConvertTo-SquadBuilderYamlText -Value ([string]$roleProfile.AgentName))
+        FOUNDRY_HOSTING        = $resolvedHosting
+        MODEL_DEPLOYMENT       = (ConvertTo-SquadBuilderYamlText -Value $ModelDeployment.Trim())
+        RBAC_SCOPE             = $resolvedScope
+        RECOMMENDED_ROLES_YAML = $rolesYaml
+        FOUNDRY_TOOLS_YAML     = $toolsYaml
+        MANIFEST_PATH          = $manifestPath
+        RUNNER_PATH            = $runnerPath
+    }
+
+    $bicepContent = Get-SquadFoundryRbacBicepContent `
+        -ConnectorId $resolvedConnectorId `
+        -Role $normalizedRole `
+        -RbacScope $resolvedScope `
+        -AzureRoles $resolvedAzureRoles
+
+    $rbacSummary = if ($resolvedAzureRoles.Count -eq 0) {
+        'explicit zero Azure RBAC roles (none)'
+    }
+    else {
+        "$((@($resolvedAzureRoles | ForEach-Object { $_.Name }) -join ', ')) at $resolvedScope scope"
+    }
+    $rbacDeployCommand = if ($resolvedAzureRoles.Count -eq 0) {
+        "# Zero Azure RBAC required for '$normalizedRole'. Optional verification dry-run:`naz deployment group what-if --resource-group <rg-name> --template-file `"$bicepPath`" --parameters agentPrincipalId=<AGENT_ENTRA_OBJECT_ID>"
+    }
+    elseif ($resolvedScope -eq 'subscription') {
+        "az deployment sub what-if --location <region> --template-file `"$bicepPath`" --parameters agentPrincipalId=<AGENT_ENTRA_OBJECT_ID>`naz deployment sub create --location <region> --template-file `"$bicepPath`" --parameters agentPrincipalId=<AGENT_ENTRA_OBJECT_ID>"
+    }
+    else {
+        "az deployment group what-if --resource-group <rg-name> --template-file `"$bicepPath`" --parameters agentPrincipalId=<AGENT_ENTRA_OBJECT_ID>`naz deployment group create --resource-group <rg-name> --template-file `"$bicepPath`" --parameters agentPrincipalId=<AGENT_ENTRA_OBJECT_ID>"
+    }
+
+    $runnerContent = Expand-SquadBuilderTemplate -Name 'foundry-connector-runner.template.ps1' -Tokens @{
+        CONNECTOR_ID      = $resolvedConnectorId
+        MANIFEST_PATH     = $manifestPath
+        SOURCE_AGENT_NAME = [string]$roleProfile.AgentName
+    }
+    $runbookContent = Expand-SquadBuilderTemplate -Name 'foundry-export-runbook.template.md' -Tokens @{
+        CONNECTOR_ID         = $resolvedConnectorId
+        DISPLAY_NAME         = $displayName
+        ROLE                 = $normalizedRole
+        SOURCE_AGENT_NAME    = [string]$roleProfile.AgentName
+        FOUNDRY_HOSTING      = $resolvedHosting
+        RBAC_SCOPE           = $resolvedScope
+        RBAC_SUMMARY         = $rbacSummary
+        RBAC_DEPLOY_COMMAND  = $rbacDeployCommand
+        MANIFEST_PATH        = $manifestPath
+        RUNNER_PATH          = $runnerPath
+        REQUEST_EXAMPLE_PATH = $requestExamplePath
+        RESULT_EXAMPLE_PATH  = $resultExamplePath
+    }
+
+    $entries = @(
+        New-SquadBuilderPlanEntry -Path $manifestPath -Content (ConvertTo-SquadBuilderJson $manifest)
+        New-SquadBuilderPlanEntry -Path '.connector-drops/README.md' -Content (
+            Get-SquadBuilderTemplate -Name 'connector-drop-root.template.md'
+        )
+        New-SquadBuilderPlanEntry -Path ".connector-drops/$resolvedConnectorId/README.md" -Content (
+            Expand-SquadBuilderTemplate -Name 'connector-drop-endpoint.template.md' -Tokens @{
+                CONNECTOR_ID  = $resolvedConnectorId
+                MANIFEST_PATH = $manifestPath
+                RUNNER_PATH   = $runnerPath
+            }
+        )
+        New-SquadBuilderPlanEntry -Path $instructionsOutPath -Content $compiledInstructions
+        New-SquadBuilderPlanEntry -Path $agentYamlPath -Content $agentYaml
+        New-SquadBuilderPlanEntry -Path $bicepPath -Content $bicepContent
+        New-SquadBuilderPlanEntry -Path $runnerPath -Content $runnerContent
+        New-SquadBuilderPlanEntry -Path $requestExamplePath -Content (ConvertTo-SquadBuilderJson $request)
+        New-SquadBuilderPlanEntry -Path $resultExamplePath -Content (ConvertTo-SquadBuilderJson $result)
+        New-SquadBuilderPlanEntry -Path $runbookPath -Content $runbookContent
+    )
+    $ownershipPath = "connectors/$resolvedConnectorId.ownership.json"
+    $entries += @(New-SquadConnectorOwnershipEntry -ConnectorId $resolvedConnectorId -Plan $entries -Path $ownershipPath)
+
+    [pscustomobject]@{
+        ConnectorId    = $resolvedConnectorId
+        Role           = $normalizedRole
+        SourceAgent    = [string]$roleProfile.AgentName
+        FoundryHosting = $resolvedHosting
+        RbacScope      = $resolvedScope
+        AzureRoles     = @($resolvedAzureRoles | ForEach-Object { [ordered]@{ name = $_.Name; roleDefinitionId = $_.Id } })
+        Entries        = $entries
+    }
 }

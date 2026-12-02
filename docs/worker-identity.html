@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Worker Identity &amp; Microsoft Foundry — hve-squad</title>
+  <meta name="description" content="Assign dedicated Microsoft Entra Agent Identities and least-privilege Azure RBAC to individual HVE Squad worker roles by lifting them into Microsoft Foundry via Squad Connector 1.1 — with zero local credential brokers." />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <script src="assets/theme.js"></script>
+  <link rel="stylesheet" href="assets/style.css" />
+  <link rel="alternate" hreflang="fr" href="fr/worker-identity.html" />
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" />hve<span class="dot">-</span>squad</a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="concepts.html">Concepts</a>
+        <a href="getting-started.html">Getting Started</a>
+        <a href="usage.html">Usage</a>
+        <a href="demo.html">Demo</a>
+        <a href="ecosystem.html">Ecosystem</a>
+        <a href="connector.html">Connector</a>
+        <a href="worker-identity.html" class="active">Worker identity</a>
+        <a href="maintaining.html">Maintaining</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+        <a href="contributing.html">Contributing</a>
+        <a href="https://github.com/microsoft/hve-squad">GitHub</a>
+        <a class="language-link" href="fr/worker-identity.html" lang="fr">Fran&ccedil;ais</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container">
+      <div class="eyebrow">Enterprise Security Guide</div>
+      <h1 data-release-change="20261202-foundry-worker-identity-exporter">Worker Identity &amp; Microsoft Foundry</h1>
+      <p class="lead">
+        Give each Azure-facing HVE Squad worker its own Microsoft Entra Agent Identity and
+        least-privilege Azure RBAC by lifting existing Squad charters into Microsoft Foundry and
+        binding them through Squad Connector <code>1.1</code> &mdash; without installing a local
+        credential broker or touching the Squad Coordinator.
+      </p>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="container">
+      <h2 id="why-per-worker-identity">Why per-worker identity belongs in the cloud host, not a laptop broker</h2>
+
+      <p>
+        When every HVE Squad worker runs inside one local IDE or CLI process, any local Azure tool
+        call (such as <code>@azure/mcp</code> or <code>az</code> CLI) executes under the human
+        developer's ambient login. Azure Resource Manager sees one shared caller identity across
+        every specialist:
+      </p>
+
+      <ul>
+        <li>
+          <strong>Layer 1 &mdash; Prompt instructions (soft boundary):</strong> Telling
+          <code>Squad Backlog Executor</code> or <code>Squad Researcher</code> not to deploy
+          infrastructure guides model behavior, but cannot stop a misconfigured local credential
+          from holding deployment privileges.
+        </li>
+        <li>
+          <strong>Layer 2 &mdash; Identity enforcement (hard security boundary):</strong> Binding
+          each Azure-touching worker to its own <strong>Microsoft Entra Agent Identity</strong>
+          ensures Azure Resource Manager evaluates the <em>worker's principal</em> independently of
+          the human operator, the <code>Squad Coordinator</code>, and sibling workers.
+        </li>
+      </ul>
+
+      <div class="callout warn">
+        <p>
+          <strong>Why HVE Squad ships no client-side token broker.</strong> Developer laptops do not
+          have Azure Managed Identity or Workload Identity Federation. Requiring a local identity
+          adapter would force teams to manage local certificates, endure per-worker MFA prompts, or
+          operate extra infrastructure just to run <code>/squad</code>. Instead, HVE Squad stays
+          zero-credential locally while <strong>Microsoft Foundry</strong> (or CI OIDC) owns token
+          issuance and Azure RBAC in the cloud.
+        </p>
+      </div>
+
+      <h2 id="architecture">Architecture: Microsoft Foundry + Entra Agent ID + Connector 1.1</h2>
+
+      <p>
+        In this architecture, each platform owns what it was built for:
+        <strong>HVE Squad</strong> keeps orchestration, <code>Squad Scribe</code> history, Council
+        verdicts, collision snapshots, and Impactful-Action Gates inside your repository, while
+        <strong>Microsoft Foundry</strong> hosts only the Azure-facing workers under dedicated
+        <strong>Microsoft Entra Agent Identities</strong>.
+      </p>
+
+      <div class="mermaid">flowchart LR
+  subgraph Local["Local Workspace (Zero Azure RBAC)"]
+    COORD["Squad Coordinator + Scribe + Council"]
+    REPO["Repo-only roles<br/>Backlog, Lead, Reviewer"]
+    SHIM["Squad Connector 1.1<br/>mode: replace"]
+    COORD --&gt; REPO
+    COORD --&gt; SHIM
+  end
+  subgraph Cloud["Microsoft Foundry (Per-Worker Entra Agent ID)"]
+    ARCH["Foundry Azure Architect<br/>Entra Agent ID: Reader"]
+    IAC["Foundry IaC Author<br/>Entra Agent ID: RG Reader"]
+    DEP["Foundry Deployer<br/>Entra Agent ID: RG Contributor"]
+  end
+  ARM["Azure Resource Manager<br/>Evaluates Worker Principal"]
+  SHIM --&gt; ARCH
+  SHIM --&gt; IAC
+  SHIM --&gt; DEP
+  ARCH --&gt; ARM
+  IAC --&gt; ARM
+  DEP --&gt; ARM</div>
+
+      <h3 id="four-role-reference-model">Reference least-privilege mapping across four roles</h3>
+
+      <p>
+        Consider an enterprise squad running backlog planning, Azure architecture, Infrastructure as
+        Code, and gated deployment. Each role receives only the privileges its job requires:
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Squad role</th>
+            <th>Where it runs</th>
+            <th>Foundry hosting mode</th>
+            <th>Entra Agent Identity</th>
+            <th>Azure RBAC scope &amp; role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>backlog-executor</code></td>
+            <td>Local workspace (or Foundry with <code>rbacScope=none</code>)</td>
+            <td><code>prompt-agent</code></td>
+            <td><code>squad-backlog-builder</code> (optional)</td>
+            <td><strong>None</strong> &mdash; zero Azure subscription or resource-group roles</td>
+          </tr>
+          <tr>
+            <td><code>azure-architect</code></td>
+            <td>Microsoft Foundry via <code>mode: replace</code></td>
+            <td><code>prompt-agent</code></td>
+            <td><code>squad-architect</code></td>
+            <td><code>Reader</code> at subscription scope</td>
+          </tr>
+          <tr>
+            <td><code>iac-author</code></td>
+            <td>Microsoft Foundry via <code>mode: replace</code></td>
+            <td><code>hosted-container</code></td>
+            <td><code>squad-iac</code></td>
+            <td><code>Reader</code> at target resource-group scope</td>
+          </tr>
+          <tr>
+            <td><code>deployer</code></td>
+            <td>Microsoft Foundry via <code>mode: replace</code></td>
+            <td><code>hosted-container</code></td>
+            <td><code>squad-deployer</code></td>
+            <td><code>Contributor</code> on the target resource group only (still gated by Impactful-Action approval)</td>
+          </tr>
+          <tr>
+            <td><code>azure-diagnose</code></td>
+            <td>Microsoft Foundry (or <a href="https://learn.microsoft.com/en-us/azure/sre-agent/overview">Azure SRE Agent</a>)</td>
+            <td><code>prompt-agent</code></td>
+            <td><code>squad-diagnose</code></td>
+            <td><code>Reader</code>, <code>Monitoring Reader</code>, and <code>Log Analytics Reader</code></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="selective-export">Do not recreate every Squad agent &mdash; export only Azure-facing workers</h2>
+
+      <p>
+        You do <strong>not</strong> rewrite HVE Squad's prompts from scratch, and you do
+        <strong>not</strong> move all 15+ Squad roles into Foundry:
+      </p>
+
+      <ul>
+        <li>
+          <strong>Keep governance and pure repository roles local:</strong>
+          <code>Squad Coordinator</code>, <code>Squad Federation Coordinator</code>,
+          <code>Squad Scribe</code>, and Council verdicts stay internal by contract
+          (<code>targetKind: role</code>). Roles that only inspect or edit Git files
+          (<code>lead</code>, <code>developer</code>, <code>tester</code>,
+          <code>technical-writer</code>, <code>backlog-executor</code>) need zero Azure RBAC and run
+          locally once you omit ambient Azure credentials from the workspace.
+        </li>
+        <li>
+          <strong>Lift existing Squad charters with <code>Squad Foundry Exporter</code>:</strong>
+          The standalone <code>/squad-foundry-exporter</code> agent and deterministic
+          <code>Export-SquadFoundryAgent.ps1</code> script compile the shipped
+          <code>squad-*.agent.md</code> charter, inline <code>responsible-use.md</code> and cloud
+          worker guardrails, select <code>prompt-agent</code> versus <code>hosted-container</code>,
+          emit a least-privilege Bicep RBAC file, and scaffold a validated Connector
+          <code>1.1</code> package.
+        </li>
+      </ul>
+
+      <h2 id="step-by-step">Step-by-step setup guide</h2>
+
+      <h3 id="step-1-export">Step 1: Export the shipped Squad worker roles</h3>
+
+      <p>
+        Invoke the standalone <code>Squad Foundry Exporter</code> agent in VS Code, Copilot App, or
+        Copilot CLI so it gathers any missing parameters and runs the deterministic exporter without
+        touching <code>Squad Coordinator</code>:
+      </p>
+
+      <pre><code>/squad-foundry-exporter role=azure-architect contact=platform@contoso.com
+/squad-foundry-exporter role=iac-author contact=platform@contoso.com
+/squad-foundry-exporter role=deployer rbacScope=resourceGroup contact=platform@contoso.com</code></pre>
+
+      <p>
+        Or invoke <code>Export-SquadFoundryAgent.ps1</code> directly from PowerShell 7.4+ (use
+        <code>.agents/skills/squad/scripts/</code> in an APM checkout or
+        <code>skills/squad/scripts/</code> in a plugin checkout):
+      </p>
+
+      <div class="code-block"><div class="code-heading">Deterministic CLI export for the 4-role reference setup</div>
+      <pre><code class="language-powershell">$exporter = ".agents/skills/squad/scripts/Export-SquadFoundryAgent.ps1"
+
+pwsh -NoProfile -File $exporter -WorkspaceRoot . -Role azure-architect -ConnectorId foundry-azure-architect -Contact "platform@contoso.com"
+pwsh -NoProfile -File $exporter -WorkspaceRoot . -Role iac-author      -ConnectorId foundry-iac-author      -Contact "platform@contoso.com"
+pwsh -NoProfile -File $exporter -WorkspaceRoot . -Role deployer        -ConnectorId foundry-deployer        -RbacScope resourceGroup -Contact "platform@contoso.com"
+pwsh -NoProfile -File $exporter -WorkspaceRoot . -Role backlog-executor -ConnectorId foundry-backlog        -RbacScope none -Contact "platform@contoso.com"</code></pre></div>
+
+      <p>
+        For each exported worker (for example <code>foundry-azure-architect</code>), the exporter
+        writes a non-clobbering, portable-bundle-compatible file set:
+      </p>
+
+      <ul>
+        <li>
+          <code>docs/foundry/foundry-azure-architect/instructions.md</code> &mdash; compiled system
+          prompt from the shipped Squad charter with <code>responsible-use.md</code> and cloud
+          worker boundaries inlined.
+        </li>
+        <li>
+          <code>docs/foundry/foundry-azure-architect/foundry-agent.yaml</code> &mdash; Microsoft
+          Foundry specification declaring <code>prompt-agent</code> or
+          <code>hosted-container</code>, recommended MCP tools, and
+          <code>microsoft-entra-agent-id</code> posture.
+        </li>
+        <li>
+          <code>docs/foundry/foundry-azure-architect/entra-rbac.bicep</code> &mdash; parameterized
+          Bicep role assignment binding the worker's Entra Agent Identity Object ID to built-in
+          Azure RBAC GUIDs (or asserting <code>assignedAzureRoleCount = 0</code> when
+          <code>rbacScope=none</code>).
+        </li>
+        <li>
+          <code>connectors/foundry-azure-architect.json</code> and
+          <code>connectors/foundry-azure-architect.ownership.json</code> &mdash; validated closed
+          Connector Contract <code>1.1</code> manifest (zero URLs, commands, or secrets).
+        </li>
+        <li>
+          <code>scripts/Run-foundry-azure-architect-Connector.ps1</code> and
+          <code>docs/foundry-azure-architect-foundry-runbook.md</code> &mdash; removable file-drop
+          bridge and per-role runbook.
+        </li>
+      </ul>
+
+      <h3 id="step-2-create-foundry-agents">Step 2: Create each agent in Microsoft Foundry and assign its Entra Agent ID</h3>
+
+      <ol>
+        <li>
+          Open <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/overview">Microsoft Foundry Agent Service</a>
+          and create one agent per exported role using the generated
+          <code>foundry-agent.yaml</code>:
+          use a standard Foundry prompt agent for MCP/read-only roles
+          (<code>azure-architect</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>)
+          and a <a href="https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/quickstart-hosted-agent?pivots=azd">Foundry Hosted Agent</a>
+          container for roles that run CLI tools such as <code>az</code>, <code>bicep</code>, or
+          <code>terraform</code> (<code>iac-author</code>, <code>deployer</code>).
+        </li>
+        <li>
+          Upload or paste <code>docs/foundry/&lt;connectorId&gt;/instructions.md</code> as the
+          agent's system instructions and attach only the MCP servers listed in
+          <code>foundry-agent.yaml</code>.
+        </li>
+        <li>
+          Enable a dedicated <strong>Microsoft Entra Agent Identity</strong> on each Foundry agent
+          (never reuse one identity across two roles) and copy each worker's
+          <strong>Entra Object ID (<code>principalId</code>)</strong> and
+          <strong>Foundry Agent ID</strong>.
+        </li>
+      </ol>
+
+      <h3 id="step-3-assign-rbac">Step 3: Apply least-privilege Azure RBAC per worker identity</h3>
+
+      <p>
+        Preview each generated <code>entra-rbac.bicep</code> file with <code>what-if</code> and
+        apply it against the matching worker's <code>principalId</code>:
+      </p>
+
+      <div class="code-block"><div class="code-heading">Assign scoped Azure RBAC to each Foundry worker's Entra Agent Identity</div>
+      <pre><code class="language-powershell"># 1. Azure Architect -> Reader at subscription scope
+az deployment sub what-if --location westeurope `
+  --template-file "docs/foundry/foundry-azure-architect/entra-rbac.bicep" `
+  --parameters agentPrincipalId="&lt;ARCHITECT_AGENT_OBJECT_ID&gt;"
+az deployment sub create --location westeurope `
+  --template-file "docs/foundry/foundry-azure-architect/entra-rbac.bicep" `
+  --parameters agentPrincipalId="&lt;ARCHITECT_AGENT_OBJECT_ID&gt;"
+
+# 2. IaC Author -> Reader on the target workload resource group only
+az deployment group create --resource-group "rg-workload-dev" `
+  --template-file "docs/foundry/foundry-iac-author/entra-rbac.bicep" `
+  --parameters agentPrincipalId="&lt;IAC_AGENT_OBJECT_ID&gt;"
+
+# 3. Deployer -> Contributor on the target workload resource group only
+az deployment group create --resource-group "rg-workload-dev" `
+  --template-file "docs/foundry/foundry-deployer/entra-rbac.bicep" `
+  --parameters agentPrincipalId="&lt;DEPLOYER_AGENT_OBJECT_ID&gt;"
+
+# 4. Backlog Executor -> Leave unassigned in Azure ARM (0 Azure roles)</code></pre></div>
+
+      <h3 id="step-4-register-connectors">Step 4: Bind each role in HVE Squad with <code>mode: replace</code></h3>
+
+      <p>
+        After initializing your squad (for example with the <code>azure</code> profile),
+        register each manifest with <code>RoleMode replace</code> and
+        <code>DefaultExecution connector</code>. Run without <code>-Confirmed</code> first to inspect
+        the zero-AI-cost preview receipt, then add <code>-Confirmed</code>:
+      </p>
+
+      <div class="code-block"><div class="code-heading">Deterministic Connector 1.1 registration (replace mode)</div>
+      <pre><code class="language-powershell">$register = ".agents/skills/squad/scripts/Register-SquadConnector.ps1"
+
+pwsh -NoProfile -File $register -RepoRoot . -ManifestPath "connectors/foundry-azure-architect.json" `
+  -BindingId "architect-foundry" -RoleMode replace -TargetRole azure-architect `
+  -MemberName "Foundry Azure Architect" -DefaultExecution connector -RunId "bind-architect" -Confirmed
+
+pwsh -NoProfile -File $register -RepoRoot . -ManifestPath "connectors/foundry-iac-author.json" `
+  -BindingId "iac-foundry" -RoleMode replace -TargetRole iac-author `
+  -MemberName "Foundry IaC Author" -DefaultExecution connector -RunId "bind-iac" -Confirmed
+
+pwsh -NoProfile -File $register -RepoRoot . -ManifestPath "connectors/foundry-deployer.json" `
+  -BindingId "deployer-foundry" -RoleMode replace -TargetRole deployer `
+  -MemberName "Foundry Deployer" -DefaultExecution connector -RunId "bind-deployer" -Confirmed</code></pre></div>
+
+      <h3 id="step-5-local-hygiene-and-run">Step 5: Lock down local credentials and run the Foundry bridge</h3>
+
+      <ol>
+        <li>
+          <strong>Remove ambient Azure access from the local IDE workspace:</strong> Do not register
+          <code>@azure/mcp</code> in local <code>.vscode/mcp.json</code>, and sign your local shell
+          in only with a caller account permitted to invoke the Foundry project endpoint
+          (<code>Azure AI User</code> on the Foundry project &mdash; zero direct workload
+          <code>Contributor</code> rights required).
+        </li>
+        <li>
+          <strong>Verify the file-drop contract offline first:</strong> Run
+          <code>pwsh -NoProfile -File scripts/Run-foundry-azure-architect-Connector.ps1 -Once</code>
+          before setting environment variables to confirm mailbox permissions.
+        </li>
+        <li>
+          <strong>Start the live Foundry bridge:</strong> The generated bridge acquires an Entra
+          token strictly for <code>https://ai.azure.com</code> and never forwards an Azure Resource
+          Manager token. Inside Foundry, every tool call against Azure executes under that worker's
+          dedicated <strong>Entra Agent Identity</strong>.
+        </li>
+      </ol>
+
+      <div class="code-block"><div class="code-heading">Run the live Foundry Connector 1.1 bridge</div>
+      <pre><code class="language-powershell">$env:FOUNDRY_PROJECT_ENDPOINT = "https://&lt;foundry-name&gt;.services.ai.azure.com/api/projects/&lt;project&gt;"
+$env:FOUNDRY_AGENT_ID = "&lt;ARCHITECT_FOUNDRY_AGENT_ID&gt;"
+pwsh -NoProfile -File "scripts/Run-foundry-azure-architect-Connector.ps1"</code></pre></div>
+
+      <h2 id="execution-surfaces">Comparing enterprise worker-identity surfaces</h2>
+
+      <p>
+        Choose the simplest execution surface that matches how your team runs HVE Squad:
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Surface</th>
+            <th>How per-worker identity is enforced</th>
+            <th>Best when</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Microsoft Foundry + Connector <code>1.1</code></strong> (this guide)</td>
+            <td>Each Foundry worker holds its own Entra Agent Identity and scoped Azure RBAC</td>
+            <td>Interactive VS Code / CLI / App sessions and hybrid squads needing per-worker RBAC without a laptop broker</td>
+          </tr>
+          <tr>
+            <td><strong>Watch Mode CI OIDC</strong> (GitHub Actions / Azure Pipelines)</td>
+            <td>Separate workflow jobs authenticate via Entra Federated Identity Credentials (<code>azure/login</code>)</td>
+            <td>Unattended repository automation where each pipeline job maps to one Entra App or Managed Identity</td>
+          </tr>
+          <tr>
+            <td><strong><a href="https://github.com/Peter-N91/hve-squad-maf"><code>hve-squad-maf</code></a> / <a href="https://github.com/Peter-N91/hve-squad-mcp"><code>hve-squad-mcp</code></a></strong></td>
+            <td>Cloud-hosted worker containers exchange Managed Identity or Federated Identity Credentials server-side</td>
+            <td>Centralized enterprise orchestration from Copilot Studio, M365, or custom Microsoft Agent Framework hosts</td>
+          </tr>
+          <tr>
+            <td><strong><a href="https://learn.microsoft.com/en-us/azure/sre-agent/overview">Azure SRE Agent</a> + Watch Mode</strong></td>
+            <td>SRE Agent owns live VNet telemetry and containment under its Managed Identity; Squad owns repo PRs</td>
+            <td>Day-2 incident triage, post-deploy SLO verification, and live production diagnostics without CI prod access</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="faq">Answers to common enterprise governance questions</h2>
+
+      <h3 id="faq-declarative">Is the worker-to-identity mapping declarative and auditable?</h3>
+      <p>
+        Yes. On the repository side, <code>team.md</code> (<code>## Connector Bindings</code>),
+        <code>connectors/&lt;id&gt;.json</code>, <code>foundry-agent.yaml</code>, and
+        <code>entra-rbac.bicep</code> declare which Squad role routes to which external worker and
+        which Azure RBAC GUIDs apply. On every completed dispatch, <code>Squad Scribe</code> records
+        <code>External-unmetered: connector=&lt;id&gt;</code> and marks the result
+        <code>external, unverified</code> in <code>history/&lt;agent&gt;.md</code>.
+      </p>
+
+      <h3 id="faq-bypass">Can a connected worker bypass Human Gates or write Squad state?</h3>
+      <p>
+        No. Connector Contract <code>1.1</code> treats every returned envelope and artifact as
+        untrusted data, enforces SHA-256 request/snapshot pinning, blocks path traversal and file
+        collisions, and never waives the <strong>Impactful-Action Gate</strong>. Even when
+        <code>Foundry Deployer</code> holds resource-group <code>Contributor</code> in Azure, HVE
+        Squad still stops after <code>what-if</code> / <code>terraform plan</code> for explicit
+        human approval before any apply turn.
+      </p>
+
+      <h3 id="faq-maf">Where does Microsoft Agent Framework (MAF) fit?</h3>
+      <p>
+        If you run the entire squad inside an enterprise cloud host via
+        <code>hve-squad-maf</code>, MAF can instantiate each Foundry worker directly by SDK without
+        the local file-drop bridge. If your engineers run HVE Squad interactively in VS Code,
+        Copilot CLI, or Copilot App, <code>Squad Foundry Exporter</code> + Connector
+        <code>1.1</code> gives you the exact same per-worker Entra Agent ID security boundary in
+        Azure with zero custom runtime to maintain. See <a href="connector.html">Connector</a> and
+        <a href="ecosystem.html">Ecosystem</a>.
+      </p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>
+        hve-squad &middot; built on <a href="https://github.com/microsoft/hve-core">Microsoft HVE Core</a>
+        agents and conventions &middot; <a href="https://github.com/microsoft/hve-squad">Source on GitHub</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
