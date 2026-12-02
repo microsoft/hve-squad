@@ -64,7 +64,7 @@ if ($input_raw -match $pattern) {
     if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'tool_input' }
     if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'args' }
     if ($toolArgs -is [string] -and -not [string]::IsNullOrWhiteSpace($toolArgs)) {
-        try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { }
+        try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { $toolArgs = $null }
     }
     $cmdText = [string](Get-PropValue $toolArgs 'command')
     if ([string]::IsNullOrWhiteSpace($cmdText)) { $cmdText = $input_raw }
