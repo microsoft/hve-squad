@@ -68,7 +68,7 @@ $toolArgs = Get-PropValue $payload 'toolArgs'
 if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'tool_input' }
 if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'args' }
 if ($toolArgs -is [string] -and -not [string]::IsNullOrWhiteSpace($toolArgs)) {
-    try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { }
+    try { $toolArgs = $toolArgs | ConvertFrom-Json } catch { $toolArgs = $null }
 }
 
 $cmdText = [string](Get-PropValue $toolArgs 'command')
