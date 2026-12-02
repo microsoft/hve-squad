@@ -436,7 +436,7 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
         $activeMeta | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $leaseFile -Encoding utf8NoBOM
         Set-Content -LiteralPath $lockFile -Value 'locked' -Encoding utf8NoBOM
 
-        $contend = Enter-SquadConnectionNamespaceLease -NamespaceKey $nsKey -BindingId 'ado-beta' -TargetFingerprint 'sha256:aaaa1111bbbb2222' -AuthRefDigest 'sha256:cccc3333dddd4444' -SessionId 'session-contender' -OwnerPid $PID -LeaseRoot $leaseRoot
+        $contend = Enter-SquadConnectionNamespaceLease -NamespaceKey $nsKey -BindingId 'ado-beta' -TargetFingerprint 'sha256:aaaa1111bbbb2222' -AuthRefDigest 'sha256:cccc3333dddd4444' -SessionId 'session-contender' -OwnerPid $PID -LeaseRoot $leaseRoot -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth
         $contend.status | Should -Be 'blocked'
         $contend.reasonCode | Should -Be 'connection-isolation-unavailable'
 
@@ -444,7 +444,7 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
         $activeMeta.expiresAtUtc = [DateTime]::UtcNow.AddMinutes(-5).ToString('o')
         $activeMeta | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $leaseFile -Encoding utf8NoBOM
 
-        $reclaim = Enter-SquadConnectionNamespaceLease -NamespaceKey $nsKey -BindingId 'ado-beta' -TargetFingerprint 'sha256:eeee5555ffff6666' -AuthRefDigest 'sha256:cccc3333dddd4444' -SessionId 'session-contender' -OwnerPid $PID -LeaseRoot $leaseRoot
+        $reclaim = Enter-SquadConnectionNamespaceLease -NamespaceKey $nsKey -BindingId 'ado-beta' -TargetFingerprint 'sha256:eeee5555ffff6666' -AuthRefDigest 'sha256:cccc3333dddd4444' -SessionId 'session-contender' -OwnerPid $PID -LeaseRoot $leaseRoot -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth
         $reclaim.status | Should -Be 'acquired'
         $reclaim.reclaimed | Should -BeTrue
         Exit-SquadConnectionNamespaceLease -NamespaceKey $nsKey -SessionId 'session-contender' -LeaseRoot $leaseRoot | Out-Null
@@ -986,10 +986,14 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $schemaCheck.valid | Should -BeTrue -Because ($schemaCheck.errors -join '; ')
         Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject $validDoc -ExpectedScope 'squad' -Force | Out-Null
 
-        # 1. Matching active bindingId in PowerShell hook -> allow
+        # 1. Matching active strict bindingId WITH verified hostIsolationCapabilities -> allow
         $allowPayload = [ordered]@{
-            cwd        = $fx.RepoRoot
-            tool_input = [ordered]@{
+            cwd                       = $fx.RepoRoot
+            hostIsolationCapabilities = [ordered]@{
+                isolatedProcess = $true
+                isolatedAuth    = $true
+            }
+            tool_input                = [ordered]@{
                 agent_type = 'Squad Backlog Executor'
                 prompt     = 'binding=gh-prod Execute backlog task.'
             }
@@ -997,6 +1001,32 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $psAllowOut = ($allowPayload | & pwsh -NoProfile -File $hookPs1) -join "`n"
         $psAllowJson = $psAllowOut | ConvertFrom-Json
         $psAllowJson.permissionDecision | Should -Be 'allow'
+
+        # 1b. Matching active strict bindingId WITHOUT hostIsolationCapabilities -> deny (connection-isolation-unavailable)
+        $noIsoPayload = [ordered]@{
+            cwd        = $fx.RepoRoot
+            tool_input = [ordered]@{
+                agent_type = 'Squad Backlog Executor'
+                prompt     = 'binding=gh-prod Execute backlog task.'
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $psNoIsoOut = ($noIsoPayload | & pwsh -NoProfile -File $hookPs1) -join "`n"
+        $psNoIsoJson = $psNoIsoOut | ConvertFrom-Json
+        $psNoIsoJson.permissionDecision | Should -Be 'deny'
+        $psNoIsoJson.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+
+        # Tool arguments cannot self-attest host isolation.
+        $forgedIsoPayload = [ordered]@{
+            cwd        = $fx.RepoRoot
+            tool_input = [ordered]@{
+                agent_type               = 'Squad Backlog Executor'
+                prompt                   = 'binding=gh-prod Execute backlog task.'
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $psForgedIso = ($forgedIsoPayload | & pwsh -NoProfile -File $hookPs1) -join "`n" | ConvertFrom-Json
+        $psForgedIso.permissionDecision | Should -Be 'deny'
+        $psForgedIso.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
 
         # 2. Missing bindingId in PowerShell hook -> deny
         $missingPayload = [ordered]@{
@@ -1038,6 +1068,10 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
                 $shDenyJson = $shDenyOut | ConvertFrom-Json
                 $shDenyJson.permissionDecision | Should -Be 'deny'
                 $shDenyJson.permissionDecisionReason | Should -Match "does not exist in active connections\.json"
+
+                $shForgedIso = ($forgedIsoPayload | & bash $hookSh) -join "`n" | ConvertFrom-Json
+                $shForgedIso.permissionDecision | Should -Be 'deny'
+                $shForgedIso.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
 
                 $shPendingOut = ($pendingPayload | & bash $hookSh) -join "`n"
                 $shPendingJson = $shPendingOut | ConvertFrom-Json
@@ -1081,6 +1115,10 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $okWatch.BindingId | Should -Be 'gh-watch'
         $okWatch.TargetFingerprint | Should -Match '^sha256:[0-9a-f]{64}$'
 
+        $credentialDrift = Test-SquadWatchConnectionTarget -Owner 'microsoft' -Repo 'hve-squad' -Purpose 'work' -Operation 'write' -WorkspaceRoot $fx.RepoRoot -RequestedConnectionBinding 'gh-watch' -OverrideSource 'workflow' -ExpectedAuthRef 'env:GH_TOKEN'
+        $credentialDrift.Ok | Should -BeFalse
+        $credentialDrift.ReasonCode | Should -Be 'connection-auth-reference-drift'
+
         # Missing RequestedConnectionBinding fails closed
         $missingWatch = Test-SquadWatchConnectionTarget -Owner 'microsoft' -Repo 'hve-squad' -Purpose 'work' -Operation 'write' -WorkspaceRoot $fx.RepoRoot -RequestedConnectionBinding 'missing-binding' -OverrideSource 'workflow'
         $missingWatch.Ok | Should -BeFalse
@@ -1100,6 +1138,78 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $mismatchWatch.Authorized | Should -BeFalse
         $mismatchWatch.ConnectionTargetVerified | Should -BeFalse
         $mismatchWatch.ConnectionReasonCode | Should -Be 'connection-target-verification-failed'
+    }
+
+    It 'enforces the admitted target and credential before push, PR update, approval, and notification commands' {
+        $fx = New-ConnectionTestRepo
+        $impactPs1 = Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
+        $impactSh = Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.sh'
+        $notifyPs1 = Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.ps1'
+        $notifySh = Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.sh'
+        [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot '.git'))
+        @'
+[remote "origin"]
+    url = https://github.com/microsoft/hve-squad.git
+'@ | Set-Content -LiteralPath (Join-Path $fx.RepoRoot '.git/config') -Encoding utf8NoBOM
+        Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope         = 'squad'
+                defaultBindings = [ordered]@{ providers = [ordered]@{ 'github' = 'gh-work' } }
+                bindings      = @(
+                    [ordered]@{
+                        bindingId         = 'gh-work'
+                        provider          = 'github'
+                        serverId          = 'github-mcp-server'
+                        target            = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                        authRef           = 'env:GH_TOKEN'
+                        allowedRoles      = @('*')
+                        allowedOperations = @('write', 'approve', 'notify')
+                        isolationMode     = 'strict'
+                    },
+                    [ordered]@{
+                        bindingId         = 'gh-approval'
+                        provider          = 'github'
+                        serverId          = 'github-approval'
+                        target            = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'approval' }
+                        authRef           = 'env:GH_TOKEN'
+                        allowedRoles      = @('*')
+                        allowedOperations = @('approve')
+                        isolationMode     = 'strict'
+                    }
+                )
+            }) -ExpectedScope 'squad' -Force | Out-Null
+
+        $invokeGate = {
+            param([string]$Command)
+            $payload = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolArgs = [ordered]@{ command = $Command }
+            } | ConvertTo-Json -Depth 8 -Compress
+            ($payload | & pwsh -NoProfile -File $impactPs1) -join "`n" | ConvertFrom-Json
+        }
+        (& $invokeGate 'git push origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'ask'
+        (& $invokeGate 'gh pr edit 355 --repo contoso/other --body test').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'gh pr review 355 --approve --repo contoso/other purpose=approval').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'gh issue comment 298 --repo contoso/other --body test purpose=notify').permissionDecision | Should -Be 'deny'
+        $notifyPayload = [ordered]@{
+            cwd      = $fx.RepoRoot
+            toolArgs = [ordered]@{ command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify' }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $notifyExact = ($notifyPayload | & pwsh -NoProfile -File $notifyPs1) -join "`n" | ConvertFrom-Json
+        $notifyExact.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
+
+        $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
+        if ($null -ne $bashCmd) {
+            $payload = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolArgs = [ordered]@{ command = 'gh pr edit 355 --repo contoso/other --body test' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            $shMismatch = ($payload | & bash $impactSh) -join "`n" | ConvertFrom-Json
+            $shMismatch.permissionDecision | Should -Be 'deny'
+            $shMismatch.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            $shNotifyExact = ($notifyPayload | & bash $notifySh) -join "`n" | ConvertFrom-Json
+            $shNotifyExact.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
+        }
     }
 
     It 'RV-002: resolves workspace-scoped connections from .copilot-tracking/squad/workspace-connections.json in connector preflight' {
@@ -1164,6 +1274,66 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $wsCheck = Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher'
         $wsCheck.Status | Should -Be 'error'
         $wsCheck.Reason | Should -Be 'pending-connection-binding-298'
+    }
+
+    It 'does not block an unbound file connector because unrelated connection bindings are pending' {
+        $fx = New-ConnectionTestRepo
+        . (Join-Path $script:ScriptsRoot 'Resolve-SquadConnectorDispatch.ps1')
+        [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot 'connectors'))
+        [ordered]@{
+            connectorId            = 'local-file-only'
+            schemaVersion          = '1.1'
+            endpointKind           = 'agent'
+            transport              = 'file'
+            capabilities           = @('Local file work')
+            roles                  = @('researcher')
+            dropPath               = '.connector-drops/local-file'
+            deadlineMinutesDefault = 30
+            retryCapDefault        = 2
+            contact                = 'ops@contoso.example'
+            version                = '1.0.0'
+            connectionCapabilities = [ordered]@{
+                requiresConnectionBinding = $false
+                supportedProviders        = @()
+                supportsSnapshotPin       = $false
+            }
+        } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $fx.RepoRoot 'connectors/local-file.json') -Encoding utf8NoBOM
+        @"
+## Members
+| Role | Agent Name (Primary) | Member Name |
+| --- | --- | --- |
+| researcher | Squad Researcher | Original |
+
+## Connector Bindings
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| local-file-binding | local-file-only | connectors/local-file.json | agent | replace | role | role:researcher/Original | FileResearcher | - | - | connector |
+"@ | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'team.md') -Encoding utf8NoBOM
+        $pending = [ordered]@{
+            schemaVersion   = '1.0'
+            scope           = 'squad'
+            defaultBindings = [ordered]@{
+                connectors = [ordered]@{}
+            }
+            bindings        = @(
+                [ordered]@{
+                    bindingId         = 'unrelated-pending'
+                    provider          = 'azure-devops'
+                    serverId          = 'unrelated-ado'
+                    status            = 'pending-connection-binding-298'
+                    target            = [ordered]@{ organization = 'pending-org'; project = 'PendingProject' }
+                    authRef           = 'env:ADO_PENDING'
+                    allowedRoles      = @('backlog-executor')
+                    allowedConnectors = @('other-connector')
+                    allowedOperations = @('read')
+                    isolationMode     = 'strict'
+                }
+            )
+        }
+        Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject $pending -ExpectedScope 'squad' -Force | Out-Null
+        $resolved = Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher' -Execution 'connector:local-file-binding' -Unattended $true
+        $resolved.Status | Should -Be 'ok' -Because $resolved.Reason
+        $resolved.PSObject.Properties['ConnectionSnapshot'] | Should -BeNullOrEmpty
     }
 
     It 'RV-010: Doctor returns connections-connector-drift rather than execution error for missing binding and detects authRef-only drift from compact connector state' {

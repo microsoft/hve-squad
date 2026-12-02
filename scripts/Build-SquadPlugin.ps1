@@ -761,7 +761,7 @@ function Write-PluginHookManifest {
         [pscustomobject]@{ Event = 'sessionStart'; Script = 'session-start-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'impactful-action-gate'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'state-write-guard'; Matcher = 'create|edit' }
-        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = 'task' }
+        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = 'task|azure-devops.*|github-mcp-server.*|mcp.*|jira.*|azure.*|webhook.*|create_issue|create_pull_request|update_pull_request|reply_to_review_thread|reply_and_resolve_review_thread' }
         [pscustomobject]@{ Event = 'postToolUse'; Script = 'notification-audit'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'subagentStop'; Script = 'autonomous-escalation-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'userPromptSubmitted'; Script = 'prompt-injection-note'; Matcher = $null }

@@ -554,3 +554,59 @@ test('Studio connection validation, multi-scope snapshot reading, canonical targ
         await fs.rm(tmpRepo, { recursive: true, force: true });
     }
 });
+
+test('Studio connection publication rolls back every binding when one document is rejected', async () => {
+    const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'hve-squad-studio-conn-atomic-'));
+    try {
+        const squadRoot = path.join(tmpRepo, '.copilot-tracking', 'squad');
+        await fs.mkdir(squadRoot, { recursive: true });
+        const teamPath = path.join(squadRoot, 'team.md');
+        await fs.writeFile(teamPath, '# Existing Squad\n', 'utf8');
+        const validSquad = {
+            schemaVersion: '1.0',
+            scope: 'squad',
+            bindings: [
+                {
+                    bindingId: 'studio-valid',
+                    provider: 'github',
+                    serverId: 'github-mcp',
+                    target: {
+                        host: 'github.com',
+                        account: 'contoso',
+                        repository: 'platform',
+                        purpose: 'work',
+                    },
+                    authRef: 'env:GH_STUDIO',
+                    allowedRoles: ['*'],
+                    allowedOperations: ['read'],
+                    isolationMode: 'strict',
+                },
+            ],
+        };
+        const invalidWorkspace = {
+            schemaVersion: '1.0',
+            scope: 'workspace',
+            bindings: [
+                {
+                    ...validSquad.bindings[0],
+                    bindingId: 'studio-invalid',
+                    authRef: 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456',
+                },
+            ],
+        };
+
+        const result = await ensurePredefinedSquadInitialized({
+            repoRoot: tmpRepo,
+            profile: 'default',
+            connections: [validSquad, invalidWorkspace],
+            modelRouting: 'ranked',
+            mode: 'autopilot',
+        });
+        assert.equal(result.reason, 'invalid-connections');
+        assert.equal(await fs.readFile(teamPath, 'utf8'), '# Existing Squad\n');
+        await assert.rejects(fs.access(path.join(squadRoot, 'connections.json')));
+        await assert.rejects(fs.access(path.join(squadRoot, 'workspace-connections.json')));
+    } finally {
+        await fs.rm(tmpRepo, { recursive: true, force: true });
+    }
+});

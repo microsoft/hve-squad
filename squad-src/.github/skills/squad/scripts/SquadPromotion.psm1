@@ -294,7 +294,10 @@ function ConvertTo-SquadPromotionConnections {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Name,
-        [string]$RepoRoot = ''
+        [string]$RepoRoot = '',
+        [string]$DestinationPath = '',
+        [ValidateSet('squad', 'workspace')][string]$ExpectedScope = 'squad',
+        [string[]]$RelocatedDirectories = @()
     )
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
     if (-not (Get-Module -Name 'SquadConnectionBinding')) {
@@ -302,37 +305,49 @@ function ConvertTo-SquadPromotionConnections {
     }
     $raw = [IO.File]::ReadAllText($Path)
     $effectiveRepo = if ($RepoRoot) { $RepoRoot } else { Split-Path -Parent $Path }
-    $sourceCheck = Test-SquadConnectionBindingSchema -JsonText $raw -RepoRoot $effectiveRepo -ExpectedScope 'squad' -Path $Path
+    $sourceCheck = Test-SquadConnectionBindingSchema -JsonText $raw -RepoRoot $effectiveRepo -ExpectedScope $ExpectedScope -Path $Path
     if (-not $sourceCheck.valid) {
-        throw "Promotion source connections.json is invalid ($($sourceCheck.reasonCode)): $($sourceCheck.errors -join ' ')"
+        throw "Promotion source connections ($ExpectedScope) is invalid ($($sourceCheck.reasonCode)): $($sourceCheck.errors -join ' ')"
     }
     $parsed = ConvertFrom-Json -InputObject $raw -AsHashtable -Depth 32
-    $parsed['scope'] = 'member'
+    $targetScope = if ($ExpectedScope -eq 'workspace') { 'workspace' } else { 'member' }
+    $parsed['scope'] = $targetScope
     foreach ($binding in @($parsed['bindings'])) {
         if ($binding -isnot [Collections.IDictionary]) { continue }
         if ($binding.Contains('target') -and $binding['target'] -is [Collections.IDictionary] -and $binding['target'].Contains('rootPath') -and $binding['target']['rootPath'] -is [string]) {
             $rp = [string]$binding['target']['rootPath']
-            if ($rp -match '^\.copilot-tracking/(?!squad/members/)') {
+            if ($targetScope -eq 'member' -and $rp -match '^\.copilot-tracking/(?!squad/members/)') {
                 $binding['target']['rootPath'] = [regex]::Replace($rp, '^\.copilot-tracking/', ".copilot-tracking/squad/members/$Name/")
+            }
+            elseif ($targetScope -eq 'workspace' -and $RelocatedDirectories.Count -gt 0 -and $rp -match '^\.copilot-tracking/(?<cand>[^/]+)(?<rest>/.*)?$') {
+                if ($Matches['cand'] -in $RelocatedDirectories) {
+                    $binding['target']['rootPath'] = ".copilot-tracking/squad/members/$Name/$($Matches['cand'])$($Matches['rest'])"
+                }
             }
         }
         if ($binding.Contains('mcp') -and $binding['mcp'] -is [Collections.IDictionary] -and $binding['mcp'].Contains('workspaceRoot') -and $binding['mcp']['workspaceRoot'] -is [string]) {
             $wr = [string]$binding['mcp']['workspaceRoot']
-            if ($wr -match '^\.copilot-tracking/(?!squad/members/)') {
+            if ($targetScope -eq 'member' -and $wr -match '^\.copilot-tracking/(?!squad/members/)') {
                 $binding['mcp']['workspaceRoot'] = [regex]::Replace($wr, '^\.copilot-tracking/', ".copilot-tracking/squad/members/$Name/")
+            }
+            elseif ($targetScope -eq 'workspace' -and $RelocatedDirectories.Count -gt 0 -and $wr -match '^\.copilot-tracking/(?<cand>[^/]+)(?<rest>/.*)?$') {
+                if ($Matches['cand'] -in $RelocatedDirectories) {
+                    $binding['mcp']['workspaceRoot'] = ".copilot-tracking/squad/members/$Name/$($Matches['cand'])$($Matches['rest'])"
+                }
             }
         }
     }
+    $writePath = if (-not [string]::IsNullOrWhiteSpace($DestinationPath)) { $DestinationPath } else { $Path }
     $canonical = ConvertTo-SquadConnectionCanonicalNode -Value $parsed
     $updatedJson = (ConvertTo-Json -InputObject $canonical -Depth 32) + "`n"
-    $memberCheck = Test-SquadConnectionBindingSchema -JsonText $updatedJson -RepoRoot $effectiveRepo -ExpectedScope 'member' -Path $Path
+    $memberCheck = Test-SquadConnectionBindingSchema -JsonText $updatedJson -RepoRoot $effectiveRepo -ExpectedScope $targetScope -Path $writePath
     if (-not $memberCheck.valid) {
-        throw "Promoted member connections.json failed validation ($($memberCheck.reasonCode)): $($memberCheck.errors -join ' ')"
+        throw "Promoted $targetScope connections failed validation ($($memberCheck.reasonCode)): $($memberCheck.errors -join ' ')"
     }
-    Write-SquadPromotionText -Path $Path -Text $updatedJson
+    Write-SquadPromotionText -Path $writePath -Text $updatedJson
     [ordered]@{
         rewritten = $true
-        scope = 'member'
+        scope = $targetScope
         bindingCount = @($parsed['bindings']).Count
     }
 }

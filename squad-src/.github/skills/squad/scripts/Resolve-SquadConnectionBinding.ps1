@@ -74,6 +74,8 @@ param(
     [ValidateSet('', 'workspace', 'squad', 'member')]
     [string]$ExpectedScope = '',
 
+    [switch]$ValidateOnly,
+
     [switch]$Force,
 
     [switch]$AsJson
@@ -129,9 +131,23 @@ if (-not [string]::IsNullOrWhiteSpace($WriteConnectionsJson)) {
         else {
             $WriteConnectionsJson
         }
-        $preCheck = Test-SquadConnectionBindingSchema -JsonText $rawJson -RepoRoot $RepoRoot -ExpectedScope $effScope
+        $preCheck = Test-SquadConnectionBindingSchema -JsonText $rawJson -RepoRoot $RepoRoot -ExpectedScope $effScope -Path $targetDest
         if (-not $preCheck.valid) {
             throw "Invalid connections.json payload ($($preCheck.reasonCode)): $($preCheck.errors -join ' ')"
+        }
+        if ($ValidateOnly) {
+            $result = [pscustomobject][ordered]@{
+                status            = 'valid'
+                valid             = $true
+                reasonCode        = 'ok'
+                scope             = $preCheck.scope
+                path              = $targetDest
+                bindingCount      = @($preCheck.bindings).Count
+                pendingBindingIds = @($preCheck.pendingBindingIds)
+                bindings          = @($preCheck.bindings)
+                errors            = @()
+            }
+            Write-ConnectionOutput -Payload $result -ExitCode 0
         }
         $parsedInput = ConvertFrom-Json -InputObject $rawJson -Depth 32 -ErrorAction Stop
         $written = Write-SquadConnectionsFile `

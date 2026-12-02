@@ -22,10 +22,19 @@ Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 
 try {
     $result = Read-SquadPortableBundle -BundlePath $BundlePath
+    $multiMemberRoster = @($result.manifest.roster).Count -gt 1
     $connectionBindingRefs = @(
         foreach ($proj in @($result.manifest.roster)) {
             if ($proj.Contains('connectionBindingRefs')) {
-                foreach ($ref in @($proj.connectionBindingRefs)) { [string]$ref.bindingId }
+                $projMember = [string]$proj.member
+                foreach ($ref in @($proj.connectionBindingRefs)) {
+                    if ($multiMemberRoster -and -not [string]::IsNullOrWhiteSpace($projMember)) {
+                        "$projMember/$([string]$ref.bindingId)"
+                    }
+                    else {
+                        [string]$ref.bindingId
+                    }
+                }
             }
         }
         foreach ($conn in @($result.manifest.connectors)) {

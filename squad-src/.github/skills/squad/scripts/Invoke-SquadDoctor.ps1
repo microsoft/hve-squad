@@ -470,6 +470,18 @@ function Invoke-DoctorTemplateMigration {
         }
         $relConnPath = ([IO.Path]::GetRelativePath($RepoRoot, $connJsonPath) -replace '\\', '/')
         $isLegacyWorkspaceLocation = ($relConnPath -eq '.copilot-tracking/connections.json')
+        if ($isLegacyWorkspaceLocation) {
+            $activeSquadConnPath = Join-Path $Root 'connections.json'
+            $legacyDeclaredScope = if ($connDoc.Contains('scope') -and -not [string]::IsNullOrWhiteSpace([string]$connDoc['scope'])) { [string]$connDoc['scope'] } else { 'workspace' }
+            if (Test-Path -LiteralPath $workspaceConnPath -PathType Leaf) {
+                Add-DoctorFinding 'template-migration' 'fail' $connJsonPath 'Refusing legacy .copilot-tracking/connections.json migration because active .copilot-tracking/squad/workspace-connections.json already exists; preserving active configuration.'
+                continue
+            }
+            if ($legacyDeclaredScope -ceq 'squad' -and (Test-Path -LiteralPath $activeSquadConnPath -PathType Leaf)) {
+                Add-DoctorFinding 'template-migration' 'fail' $connJsonPath 'Refusing legacy .copilot-tracking/connections.json migration because active .copilot-tracking/squad/connections.json already exists; preserving active configuration.'
+                continue
+            }
+        }
         $connSchema = if ($connDoc.Contains('schemaVersion')) { [string]$connDoc['schemaVersion'] } else { '' }
         if ($connSchema -ceq '1.0' -and -not $isLegacyWorkspaceLocation) {
             if ($PreviewMigration) {
@@ -636,7 +648,26 @@ function Invoke-DoctorTemplateMigration {
                 if (-not (Test-Path -LiteralPath $targetDir -PathType Container)) {
                     [void][IO.Directory]::CreateDirectory($targetDir)
                 }
-                [IO.File]::WriteAllText($targetWritePath, (($connDoc | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                if ($isLegacyWorkspaceLocation -and (Test-Path -LiteralPath $targetWritePath -PathType Leaf)) {
+                    Add-DoctorFinding 'template-migration' 'fail' $targetWritePath 'Refusing legacy connections migration because the canonical workspace configuration appeared during migration; active configuration is preserved.'
+                    continue
+                }
+                $normalizedText = (($connDoc | ConvertTo-Json -Depth 20) + "`n")
+                if ($isLegacyWorkspaceLocation) {
+                    $migrationTemp = Join-Path $targetDir ('.workspace-connections.tmp-' + [guid]::NewGuid().ToString('N') + '.json')
+                    try {
+                        [IO.File]::WriteAllText($migrationTemp, $normalizedText, [Text.UTF8Encoding]::new($false))
+                        [IO.File]::Move($migrationTemp, $targetWritePath)
+                    }
+                    finally {
+                        if (Test-Path -LiteralPath $migrationTemp -PathType Leaf) {
+                            Remove-Item -LiteralPath $migrationTemp -Force -ErrorAction SilentlyContinue
+                        }
+                    }
+                }
+                else {
+                    [IO.File]::WriteAllText($targetWritePath, $normalizedText, [Text.UTF8Encoding]::new($false))
+                }
                 if ($isLegacyWorkspaceLocation -and ($targetWritePath -cne $connJsonPath) -and (Test-Path -LiteralPath $connJsonPath -PathType Leaf)) {
                     Remove-Item -LiteralPath $connJsonPath -Force -ErrorAction SilentlyContinue
                 }
@@ -700,6 +731,10 @@ function Test-DoctorConnections {
             continue
         }
         $relPath = ([IO.Path]::GetRelativePath($RepoRoot, $connPath) -replace '\\', '/')
+        if ($relPath -eq '.copilot-tracking/connections.json' -and (Test-Path -LiteralPath $workspaceConnPath -PathType Leaf)) {
+            Add-DoctorFinding 'connections' 'fail' $connPath 'Legacy .copilot-tracking/connections.json conflicts with active .copilot-tracking/squad/workspace-connections.json; active configuration is preserved.'
+            continue
+        }
         $expectedScope = if ($relPath -in @('.copilot-tracking/connections.json', '.copilot-tracking/squad/workspace-connections.json')) { 'workspace' }
         elseif ($relPath -match '/members/[^/]+/connections\.json$') { 'member' }
         else { 'squad' }

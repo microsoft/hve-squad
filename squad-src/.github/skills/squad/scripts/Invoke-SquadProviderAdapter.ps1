@@ -137,12 +137,18 @@ switch ($Action) {
         Write-AdapterOutput -Payload $res -ExitCode $code
     }
     'acquire-namespace-lease' {
-        $res = Enter-SquadConnectionNamespaceLease `
-            -Snapshot $Snapshot `
-            -LeaseRoot $LeaseRoot `
-            -OwnerPid $OwnerPid `
-            -OwnerStartTimeUtc $OwnerStartTimeUtc `
-            -LeaseTtlSeconds $LeaseTtlSeconds
+        $leaseParams = @{
+            Snapshot          = $Snapshot
+            LeaseRoot         = $LeaseRoot
+            OwnerPid          = $OwnerPid
+            OwnerStartTimeUtc = $OwnerStartTimeUtc
+            LeaseTtlSeconds   = $LeaseTtlSeconds
+        }
+        if ($PSBoundParameters.ContainsKey('HostSupportsIsolatedProcess') -or $PSBoundParameters.ContainsKey('HostSupportsIsolatedAuth')) {
+            $leaseParams['HostSupportsIsolatedProcess'] = [bool]$HostSupportsIsolatedProcess
+            $leaseParams['HostSupportsIsolatedAuth'] = [bool]$HostSupportsIsolatedAuth
+        }
+        $res = Enter-SquadConnectionNamespaceLease @leaseParams
         $code = if ($res.status -eq 'acquired') { 0 } else { 1 }
         Write-AdapterOutput -Payload $res -ExitCode $code
     }

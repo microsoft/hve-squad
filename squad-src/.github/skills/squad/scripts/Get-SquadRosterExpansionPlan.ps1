@@ -39,6 +39,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPromotion.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
 function Assert-FieldSet {
     param($Object, [string[]]$Required, [string[]]$Optional = @())
@@ -555,9 +556,9 @@ try {
         if (-not $connCheck.valid) {
             throw "Invalid roster expansion connections ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
         }
-        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRoot $root -NewConnectionsObject $connNode)
+        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRootFull $root -NewConnectionsObject $connCheck -DestinationFilePath (Join-Path $root 'connections.json'))
         if ($inFlight.Count -gt 0) {
-            $affectedIds = @($inFlight | ForEach-Object { [string]$_.taskId }) -join ', '
+            $affectedIds = @($inFlight | ForEach-Object { if ($_ -is [string]) { $_ } else { [string]$_.taskId } }) -join ', '
             throw "Refusing connection binding change while in-flight connector task(s) would be invalidated: $affectedIds"
         }
         $finalConnections = [Text.UTF8Encoding]::new($false).GetBytes($connJson)

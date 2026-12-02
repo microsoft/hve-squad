@@ -830,6 +830,53 @@ function Test-SquadWatchActorAuthorized {
     $false
 }
 
+function Resolve-SquadWatchTargetOwnerRepo {
+    <#
+    .SYNOPSIS
+        Extracts GitHub owner and repository coordinates from explicit parameters, repo slugs, stable refs, threads, or remote URLs.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Owner = '',
+
+        [string]$Repo = '',
+
+        [string]$RepoSlug = '',
+
+        [string]$StableRef = '',
+
+        [string]$CurrentThread = '',
+
+        [string]$RemoteRepository = ''
+    )
+
+    $resolvedOwner = [string]$Owner
+    $resolvedRepo = [string]$Repo
+    foreach ($candidate in @($RepoSlug, $StableRef, $CurrentThread, $RemoteRepository)) {
+        if (-not [string]::IsNullOrWhiteSpace($resolvedOwner) -and -not [string]::IsNullOrWhiteSpace($resolvedRepo)) {
+            break
+        }
+        if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+        $trimmed = $candidate.Trim()
+        if ($trimmed -match '^(?:github:)?(?<owner>[A-Za-z0-9._-]+)/(?<repo>[A-Za-z0-9._-]+?)(?:\.git)?(?:[#@].*)?$') {
+            $resolvedOwner = [string]$Matches['owner']
+            $resolvedRepo = [string]$Matches['repo']
+            break
+        }
+        if ($trimmed -match '(?i)github\.com[:/](?<owner>[A-Za-z0-9._-]+)/(?<repo>[A-Za-z0-9._-]+?)(?:\.git)?/?$') {
+            $resolvedOwner = [string]$Matches['owner']
+            $resolvedRepo = [string]$Matches['repo']
+            break
+        }
+    }
+
+    [pscustomobject]@{
+        Owner = $resolvedOwner
+        Repo  = $resolvedRepo
+    }
+}
+
 function Test-SquadWatchConnectionTarget {
     <#
     .SYNOPSIS
@@ -841,6 +888,8 @@ function Test-SquadWatchConnectionTarget {
         [string]$Owner = '',
 
         [string]$Repo = '',
+
+        [string]$EndpointHost = '',
 
         [ValidateSet('work', 'approval', 'notify')]
         [string]$Purpose = 'work',
@@ -855,6 +904,9 @@ function Test-SquadWatchConnectionTarget {
         [object]$ConnectionBinding = $null,
 
         [string]$RequestedConnectionBinding = '',
+
+        [AllowEmptyString()]
+        [string]$ExpectedAuthRef = '',
 
         [ValidateSet('interactive', 'workflow', 'unattended-data')]
         [string]$OverrideSource = 'workflow',
@@ -877,19 +929,48 @@ function Test-SquadWatchConnectionTarget {
 
     $binding = $ConnectionBinding
     if ($null -eq $binding) {
-        $candidatePaths = [System.Collections.Generic.List[string]]::new()
+        $candidateEntries = [System.Collections.Generic.List[pscustomobject]]::new()
         if (-not [string]::IsNullOrWhiteSpace($MemberRoot)) {
-            $candidatePaths.Add((Join-Path $MemberRoot 'connections.json'))
+            $candidateEntries.Add([pscustomobject]@{ Path = (Join-Path $MemberRoot 'connections.json'); Scope = 'member' })
         }
         if (-not [string]::IsNullOrWhiteSpace($WorkspaceRoot)) {
-            $candidatePaths.Add((Join-Path $WorkspaceRoot '.copilot-tracking/squad/connections.json'))
-            $candidatePaths.Add((Join-Path $WorkspaceRoot '.copilot-tracking/squad/workspace-connections.json'))
+            $candidateEntries.Add([pscustomobject]@{ Path = (Join-Path $WorkspaceRoot '.copilot-tracking/squad/connections.json'); Scope = 'squad' })
+            $candidateEntries.Add([pscustomobject]@{ Path = (Join-Path $WorkspaceRoot '.copilot-tracking/squad/workspace-connections.json'); Scope = 'workspace' })
         }
-        foreach ($candidatePath in $candidatePaths) {
+        foreach ($entry in $candidateEntries) {
+            $candidatePath = $entry.Path
             if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) { continue }
             try {
-                $doc = Get-Content -LiteralPath $candidatePath -Raw -Encoding UTF8 | ConvertFrom-Json -Depth 16
-                $ghBindings = @($doc.bindings | Where-Object { $null -ne $_ -and [string]$_.provider -eq 'github' })
+                $rawText = Get-Content -LiteralPath $candidatePath -Raw -Encoding UTF8
+                if ($rawText -match '(?i)(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|Basic\s+[A-Za-z0-9+/=]{16,})') {
+                    return [pscustomobject]@{
+                        Ok                = $false
+                        ReasonCode        = 'connection-secret-detected'
+                        BindingId         = ''
+                        TargetFingerprint = ''
+                        Owner             = $Owner
+                        Repo              = $Repo
+                        Purpose           = $Purpose
+                    }
+                }
+                $doc = $rawText | ConvertFrom-Json -Depth 16
+                if (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue) {
+                    $schemaRes = Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope $entry.Scope
+                    if (-not $schemaRes.valid) {
+                        $code = if (@($schemaRes.errors) -join ' ' -match 'secret|inline credential') { 'connection-secret-detected' } else { 'connection-schema-invalid' }
+                        return [pscustomobject]@{
+                            Ok                = $false
+                            ReasonCode        = $code
+                            BindingId         = ''
+                            TargetFingerprint = ''
+                            Owner             = $Owner
+                            Repo              = $Repo
+                            Purpose           = $Purpose
+                        }
+                    }
+                }
+                $providerFilter = if (-not [string]::IsNullOrWhiteSpace($EndpointHost)) { @('webhook', 'github') } else { @('github') }
+                $ghBindings = @($doc.bindings | Where-Object { $null -ne $_ -and [string]$_.provider -in $providerFilter })
                 if (-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding)) {
                     $ghBindings = @($ghBindings | Where-Object {
                             $candId = if ($_ -is [System.Collections.IDictionary]) {
@@ -909,10 +990,33 @@ function Test-SquadWatchConnectionTarget {
                 }
                 else {
                     $purposeMatches = @($ghBindings | Where-Object {
-                            $null -ne $_.target -and $null -ne $_.target.PSObject.Properties['purpose'] -and [string]$_.target.purpose -eq $Purpose
+                            $targetPurpose = if ($null -ne $_.target -and $null -ne $_.target.PSObject.Properties['purpose']) { [string]$_.target.purpose } else { '' }
+                            $targetPurpose -eq $Purpose -or (
+                                $Purpose -eq 'notify' -and [string]$_.provider -eq 'github' -and $targetPurpose -eq 'work'
+                            )
                         })
                     if ($purposeMatches.Count -gt 0) {
                         $ghBindings = $purposeMatches
+                    }
+                    if ($ghBindings.Count -gt 1 -and $null -ne $doc.PSObject.Properties['defaultBindings'] -and $null -ne $doc.defaultBindings) {
+                        $defId = ''
+                        if ($Purpose -eq 'notify' -and $null -ne $doc.defaultBindings.PSObject.Properties['notifications'] -and $null -ne $doc.defaultBindings.notifications) {
+                            foreach ($nk in @('github', 'webhook', 'default')) {
+                                if ($null -ne $doc.defaultBindings.notifications.PSObject.Properties[$nk] -and -not [string]::IsNullOrWhiteSpace([string]$doc.defaultBindings.notifications.$nk)) {
+                                    $defId = [string]$doc.defaultBindings.notifications.$nk
+                                    break
+                                }
+                            }
+                        }
+                        if ([string]::IsNullOrWhiteSpace($defId) -and $null -ne $doc.defaultBindings.PSObject.Properties['providers'] -and $null -ne $doc.defaultBindings.providers -and $null -ne $doc.defaultBindings.providers.PSObject.Properties['github']) {
+                            $defId = [string]$doc.defaultBindings.providers.github
+                        }
+                        if (-not [string]::IsNullOrWhiteSpace($defId)) {
+                            $defMatches = @($ghBindings | Where-Object { [string]$_.bindingId -eq $defId })
+                            if ($defMatches.Count -eq 1) {
+                                $ghBindings = $defMatches
+                            }
+                        }
                     }
                 }
                 if ($ghBindings.Count -gt 1) {
@@ -1018,11 +1122,15 @@ function Test-SquadWatchConnectionTarget {
     }
     else { '' }
     $boundRepo = if ($target -is [System.Collections.IDictionary]) { [string]$target['repository'] } elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['repository']) { [string]$target.repository } else { '' }
+    $boundEndpointHost = if ($target -is [System.Collections.IDictionary] -and $target.Contains('endpointHost')) { [string]$target['endpointHost'] } elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['endpointHost']) { [string]$target.endpointHost } else { '' }
     $boundPurpose = if ($target -is [System.Collections.IDictionary] -and $target.Contains('purpose')) { [string]$target['purpose'] } elseif ($null -ne $target -and $null -ne $target.PSObject.Properties['purpose']) { [string]$target.purpose } else { 'work' }
 
-    if ((-not [string]::IsNullOrWhiteSpace($Owner) -and -not [string]::Equals($boundOwner, $Owner, [System.StringComparison]::OrdinalIgnoreCase)) -or
+    if ((-not [string]::IsNullOrWhiteSpace($EndpointHost) -and -not [string]::Equals($boundEndpointHost, $EndpointHost, [System.StringComparison]::OrdinalIgnoreCase)) -or
+        (-not [string]::IsNullOrWhiteSpace($Owner) -and -not [string]::Equals($boundOwner, $Owner, [System.StringComparison]::OrdinalIgnoreCase)) -or
         (-not [string]::IsNullOrWhiteSpace($Repo) -and -not [string]::Equals($boundRepo, $Repo, [System.StringComparison]::OrdinalIgnoreCase)) -or
-        (-not [string]::IsNullOrWhiteSpace($Purpose) -and -not [string]::Equals($boundPurpose, $Purpose, [System.StringComparison]::OrdinalIgnoreCase))) {
+        (-not [string]::IsNullOrWhiteSpace($Purpose) -and
+            -not [string]::Equals($boundPurpose, $Purpose, [System.StringComparison]::OrdinalIgnoreCase) -and
+            -not ($Purpose -eq 'notify' -and $boundPurpose -eq 'work'))) {
         return [pscustomobject]@{
             Ok                = $false
             ReasonCode        = 'connection-target-verification-failed'
@@ -1043,6 +1151,27 @@ function Test-SquadWatchConnectionTarget {
         return [pscustomobject]@{
             Ok                = $false
             ReasonCode        = 'connection-binding-unauthorized-operation'
+            BindingId         = $bindingId
+            TargetFingerprint = ''
+            Owner             = $Owner
+            Repo              = $Repo
+            Purpose           = $Purpose
+        }
+    }
+
+    $boundAuthRef = if ($binding -is [System.Collections.IDictionary] -and $binding.Contains('authRef')) {
+        [string]$binding['authRef']
+    }
+    elseif ($null -ne $binding.PSObject.Properties['authRef']) {
+        [string]$binding.authRef
+    }
+    else {
+        ''
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedAuthRef) -and $boundAuthRef -cne $ExpectedAuthRef) {
+        return [pscustomobject]@{
+            Ok                = $false
+            ReasonCode        = 'connection-auth-reference-drift'
             BindingId         = $bindingId
             TargetFingerprint = ''
             Owner             = $Owner
@@ -1096,6 +1225,13 @@ function Test-SquadWatchConnectionTarget {
         ReasonCode        = 'ok'
         BindingId         = $bindingId
         TargetFingerprint = $targetFp
+        AuthRef           = $boundAuthRef
+        AuthRefDigest     = if (-not [string]::IsNullOrWhiteSpace($boundAuthRef) -and (Get-Command -Name Get-SquadConnectionAuthRefDigest -ErrorAction SilentlyContinue)) {
+            Get-SquadConnectionAuthRefDigest -Provider $(if ($binding -is [System.Collections.IDictionary]) { [string]$binding['provider'] } else { [string]$binding.provider }) -AuthRef $boundAuthRef
+        }
+        else {
+            ''
+        }
         Owner             = $Owner
         Repo              = $Repo
         Purpose           = $Purpose
@@ -1497,25 +1633,32 @@ function Sync-SquadWatchPublication {
         return
     }
 
-    if ($null -ne $ConnectionBinding -or -not [string]::IsNullOrWhiteSpace($ExpectedOwner) -or -not [string]::IsNullOrWhiteSpace($ExpectedRepo)) {
-        $connTarget = Test-SquadWatchConnectionTarget `
-            -Owner $ExpectedOwner `
-            -Repo $ExpectedRepo `
-            -Purpose $Purpose `
-            -Operation 'write' `
-            -ConnectionBinding $ConnectionBinding
-        if (-not $connTarget.Ok) {
-            return [pscustomobject]@{
-                Ok                  = $false
-                Reason              = 'connection-target-verification-failed'
-                ReasonCode          = [string]$connTarget.ReasonCode
-                ForcePushAttempted  = $false
-                Commands            = @($commands)
-                CreateDraft         = $false
-                ReusedPullRequest   = ''
-                Body                = $CurrentBody
-                DuplicateCommit     = $false
-            }
+    $memberRootForSync = if (-not [string]::IsNullOrWhiteSpace($Member) -and -not [string]::IsNullOrWhiteSpace($Repository)) {
+        Join-Path $Repository ".copilot-tracking/squad/members/$Member"
+    }
+    else {
+        ''
+    }
+    $syncCoords = Resolve-SquadWatchTargetOwnerRepo -Owner $ExpectedOwner -Repo $ExpectedRepo -RemoteRepository $RemoteRepository
+    $connTarget = Test-SquadWatchConnectionTarget `
+        -Owner $syncCoords.Owner `
+        -Repo $syncCoords.Repo `
+        -Purpose $Purpose `
+        -Operation 'write' `
+        -WorkspaceRoot $Repository `
+        -MemberRoot $memberRootForSync `
+        -ConnectionBinding $ConnectionBinding
+    if (-not $connTarget.Ok) {
+        return [pscustomobject]@{
+            Ok                  = $false
+            Reason              = 'connection-target-verification-failed'
+            ReasonCode          = [string]$connTarget.ReasonCode
+            ForcePushAttempted  = $false
+            Commands            = @($commands)
+            CreateDraft         = $false
+            ReusedPullRequest   = ''
+            Body                = $CurrentBody
+            DuplicateCommit     = $false
         }
     }
 
@@ -2403,7 +2546,18 @@ function Test-SquadWatchAppliedPublication {
 
         [string]$StableRef = '',
 
-        [string]$TrustedBaseSha = ''
+        [string]$TrustedBaseSha = '',
+
+        [string]$ExpectedOwner = '',
+
+        [string]$ExpectedRepo = '',
+
+        [object]$ConnectionBinding = $null,
+
+        [string]$RequestedConnectionBinding = '',
+
+        [AllowEmptyString()]
+        [string]$ExpectedAuthRef = ''
     )
 
     $memberRoot = Join-Path $Repository ".copilot-tracking/squad/members/$Member"
@@ -2417,7 +2571,7 @@ function Test-SquadWatchAppliedPublication {
             $rows = @($payload.rows)
         }
     }
-    Save-SquadWatchPublicationEvidence -Repository $Repository -Member $Member -CurrentRunId $CurrentRunId -ProfileMarkdown $profileMarkdown -Rows $rows -CurrentThread $CurrentThread -CatalogMarkdown $CatalogMarkdown -InstalledPacks $InstalledPacks -InstalledSkills $InstalledSkills -StableRef $StableRef -TrustedBaseSha $TrustedBaseSha
+    Save-SquadWatchPublicationEvidence -Repository $Repository -Member $Member -CurrentRunId $CurrentRunId -ProfileMarkdown $profileMarkdown -Rows $rows -CurrentThread $CurrentThread -CatalogMarkdown $CatalogMarkdown -InstalledPacks $InstalledPacks -InstalledSkills $InstalledSkills -StableRef $StableRef -TrustedBaseSha $TrustedBaseSha -ExpectedOwner $ExpectedOwner -ExpectedRepo $ExpectedRepo -ConnectionBinding $ConnectionBinding -RequestedConnectionBinding $RequestedConnectionBinding -ExpectedAuthRef $ExpectedAuthRef
 }
 
 function Get-SquadWatchTeamRoster {
@@ -2608,7 +2762,18 @@ function Save-SquadWatchPublicationEvidence {
 
         [string]$StableRef = '',
 
-        [string]$TrustedBaseSha = ''
+        [string]$TrustedBaseSha = '',
+
+        [string]$ExpectedOwner = '',
+
+        [string]$ExpectedRepo = '',
+
+        [object]$ConnectionBinding = $null,
+
+        [string]$RequestedConnectionBinding = '',
+
+        [AllowEmptyString()]
+        [string]$ExpectedAuthRef = ''
     )
 
     if (-not $PSCmdlet.ShouldProcess($Member, 'Write Watch publication evidence')) {
@@ -2616,6 +2781,17 @@ function Save-SquadWatchPublicationEvidence {
     }
 
     $memberRootForEvidence = Join-Path $Repository ".copilot-tracking/squad/members/$Member"
+    $evidenceCoords = Resolve-SquadWatchTargetOwnerRepo -Owner $ExpectedOwner -Repo $ExpectedRepo -StableRef $StableRef -CurrentThread $CurrentThread
+    $connTarget = Test-SquadWatchConnectionTarget `
+        -Owner $evidenceCoords.Owner `
+        -Repo $evidenceCoords.Repo `
+        -Purpose 'work' `
+        -Operation 'write' `
+        -WorkspaceRoot $Repository `
+        -MemberRoot $memberRootForEvidence `
+        -ConnectionBinding $ConnectionBinding `
+        -RequestedConnectionBinding $RequestedConnectionBinding `
+        -ExpectedAuthRef $ExpectedAuthRef
     $teamPath = Join-Path $memberRootForEvidence 'team.md'
     $teamMarkdown = if (Test-Path -LiteralPath $teamPath) { Get-Content -LiteralPath $teamPath -Raw } else { '' }
     $roster = @(Get-SquadWatchTeamRoster -Markdown $teamMarkdown)
@@ -2692,6 +2868,9 @@ function Save-SquadWatchPublicationEvidence {
         teamMarkdown      = $teamMarkdown
         profileValid      = [bool]$profileResult.Valid
         questionsValid    = [bool]$questions.Valid
+        connectionBindingId = [string]$connTarget.BindingId
+        connectionTargetFingerprint = [string]$connTarget.TargetFingerprint
+        connectionAuthRefDigest = if ($connTarget.PSObject.Properties.Name -contains 'AuthRefDigest') { [string]$connTarget.AuthRefDigest } else { '' }
         requiredIds       = @($coverageIds)
         rows              = @($storedRows.ToArray())
     }
@@ -2699,13 +2878,16 @@ function Save-SquadWatchPublicationEvidence {
     Export-SquadWatchDispatchAudit -Repository $Repository -Member $Member -Payload $payload -RenderedMarkdown $rendered | Out-Null
 
     [pscustomobject]@{
-        Path             = $path
-        ProfileValid     = [bool]$profileResult.Valid
-        QuestionsValid   = [bool]$questions.Valid
-        BlockPublication = (-not [bool]$profileResult.Valid) -or (-not [bool]$questions.Valid)
-        RenderedMarkdown = $rendered
-        GenericFailure   = $script:SquadWatchGenericValidationFailure
-        ProfileMessage   = $(if ($profileResult.Valid) { 'none' } else { $script:SquadWatchGenericValidationFailure })
-        QuestionsMessage = [string]$questions.Message
+        Path                     = $path
+        ProfileValid             = [bool]$profileResult.Valid
+        QuestionsValid           = [bool]$questions.Valid
+        ConnectionTargetVerified = [bool]$connTarget.Ok
+        ConnectionReasonCode     = [string]$connTarget.ReasonCode
+        ConnectionBindingId      = [string]$connTarget.BindingId
+        BlockPublication         = (-not [bool]$profileResult.Valid) -or (-not [bool]$questions.Valid) -or (-not [bool]$connTarget.Ok)
+        RenderedMarkdown         = $rendered
+        GenericFailure           = $script:SquadWatchGenericValidationFailure
+        ProfileMessage           = $(if ($profileResult.Valid) { 'none' } else { $script:SquadWatchGenericValidationFailure })
+        QuestionsMessage         = [string]$questions.Message
     }
 }

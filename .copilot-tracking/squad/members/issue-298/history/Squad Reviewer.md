@@ -152,3 +152,51 @@ Each entry records a request this agent handled, the findings or outcome it retu
 * **Effective model** — gemini-4-argon
 * **Observed model** — unknown
 * **Route rationale** — Ranked routing resolved and passed gemini-4-argon for final-byte validation; the worker did not expose an exact runtime model identifier.
+
+### 2026-12-02T18:00:58Z Independently review the PR 355 maintainer-verdict remediation and verify the co
+
+* Turn: 21
+* Request: Independently review the PR 355 maintainer-verdict remediation and verify the controlled host exit criterion.
+* Deliverable: `.copilot-tracking/squad/members/issue-298/reviews/issue-298-verdict-review.md`
+* Outcome: STOP: controlled host proof is valid, but five remediation findings remain, including session lease substitution, Watch credential-reference consistency, notification audit parity, Node fallback parity, and temporary comparison cleanup.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 18,
+  "input_tokens": 302400,
+  "cached_tokens": 1209600,
+  "cache_write_tokens": 0,
+  "output_tokens": 27000,
+  "basis": "estimated"
+}
+```
+
+### 2026-12-02T18:33:46Z Re-review the maintainer-verdict remediation after RV-001 through RV-005 closure
+
+* Turn: 23
+* Request: Re-review the maintainer-verdict remediation after RV-001 through RV-005 closure and verify the controlled host demonstration remains proven.
+* Deliverable: `.copilot-tracking/squad/members/issue-298/reviews/issue-298-verdict-rereview.md`
+* Outcome: PASS: RV-001 through RV-005 are closed, no remaining blockers, controlled same-alias ADO two-host restart/resume proof passes, and the PR remains unmerged pending human publication decision.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 18,
+  "input_tokens": 302400,
+  "cached_tokens": 1209600,
+  "cache_write_tokens": 0,
+  "output_tokens": 27000,
+  "basis": "estimated"
+}
+```

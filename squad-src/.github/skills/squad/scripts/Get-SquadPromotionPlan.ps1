@@ -90,6 +90,14 @@ try {
             throw "Plain squad connections.json is invalid ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
         }
     }
+    $sourceWorkspaceConnectionsPath = Join-Path $root 'workspace-connections.json'
+    $workspaceConnectionsPresent = Test-Path -LiteralPath $sourceWorkspaceConnectionsPath -PathType Leaf
+    if ($workspaceConnectionsPresent) {
+        $wsConnCheck = Test-SquadConnectionBindingSchema -Path $sourceWorkspaceConnectionsPath -RepoRoot $RepoRoot -ExpectedScope 'workspace'
+        if (-not $wsConnCheck.valid) {
+            throw "Plain squad workspace-connections.json is invalid ($($wsConnCheck.reasonCode)): $($wsConnCheck.errors -join ' ')"
+        }
+    }
     $roster = @(Get-SquadRoster $root)
     $inferredProfile = Get-SquadPromotionProfile -DecisionsPath (Join-Path $root 'decisions.md') -Roster $roster -InitData (Get-SquadInitData -RepoRoot $RepoRoot)
     Assert-SquadPromotionText $inferredProfile

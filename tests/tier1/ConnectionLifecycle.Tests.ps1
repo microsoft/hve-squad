@@ -192,6 +192,22 @@ Describe 'End-to-End Connection Binding Lifecycle (Init, Federation, Promotion, 
         $plainInit = Invoke-LifecycleScript -ScriptName 'Initialize-Squad.ps1' -Arguments @('-RepoRoot', $plainRepo, '-PayloadPath', $plainInitPath)
         $plainInit.ExitCode | Should -Be 0 -Because $plainInit.Output
         Remove-Item -LiteralPath $plainInitPath -Force
+        Write-SquadConnectionsFile -RepoRoot $plainRepo -DestinationPath '.copilot-tracking/squad/workspace-connections.json' -ConnectionsObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope         = 'workspace'
+                bindings      = @(
+                    [ordered]@{
+                        bindingId         = 'plain-workspace'
+                        provider          = 'github'
+                        serverId          = 'github-workspace'
+                        target            = [ordered]@{ host = 'github.com'; account = 'contoso'; repository = 'workspace'; purpose = 'work' }
+                        authRef           = 'env:GH_WORKSPACE'
+                        allowedRoles      = @('*')
+                        allowedOperations = @('read')
+                        isolationMode     = 'strict'
+                    }
+                )
+            }) -ExpectedScope 'workspace' -Force | Out-Null
 
         $promotePlanPath = Join-Path $script:TempRoot 'promote-plan.json'
         $promotePlanRes = Invoke-LifecycleScript -ScriptName 'Get-SquadPromotionPlan.ps1' -Arguments @(
@@ -208,6 +224,9 @@ Describe 'End-to-End Connection Binding Lifecycle (Init, Federation, Promotion, 
         $promotedConn = Get-Content -LiteralPath (Join-Path $plainRepo '.copilot-tracking/squad/members/core-member/connections.json') -Raw | ConvertFrom-Json
         $promotedConn.scope | Should -Be 'member'
         @($promotedConn.bindings)[0].bindingId | Should -Be 'plain-ado'
+        $promotedWorkspace = Get-Content -LiteralPath (Join-Path $plainRepo '.copilot-tracking/squad/workspace-connections.json') -Raw | ConvertFrom-Json
+        $promotedWorkspace.scope | Should -Be 'workspace'
+        @($promotedWorkspace.bindings)[0].bindingId | Should -Be 'plain-workspace'
     }
 
     It 'excludes session/workspace bindings on portable export and enforces target-side remapping or pending-connection-binding-298 on import' {
@@ -421,15 +440,15 @@ Describe 'Multi-Session Lease Concurrency, Connector Resume Drift, and Doctor Re
         $snapB = New-SquadConnectionDispatchSnapshot -Binding $valB.bindings[0] -Scope 'squad' -RepoRoot $repo -SquadRoot $squad -SessionId 'sess-b' -Role 'backlog-executor' -Operation 'read'
 
         $leaseRoot = Join-Path $repo 'leases'
-        $leaseA = Enter-SquadConnectionNamespaceLease -Snapshot $snapA -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60
-        $leaseB = Enter-SquadConnectionNamespaceLease -Snapshot $snapB -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60
+        $leaseA = Enter-SquadConnectionNamespaceLease -Snapshot $snapA -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60 -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth
+        $leaseB = Enter-SquadConnectionNamespaceLease -Snapshot $snapB -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60 -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth
         try {
             $leaseA.status | Should -Be 'acquired'
             $leaseB.status | Should -Be 'acquired'
             $leaseA.lease.namespaceKey | Should -Not -Be $leaseB.lease.namespaceKey
 
             # A second session trying to claim the same namespace with a different SessionId fails closed
-            $conflict = Enter-SquadConnectionNamespaceLease -Snapshot $snapA -SessionId 'sess-intruder' -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60
+            $conflict = Enter-SquadConnectionNamespaceLease -Snapshot $snapA -SessionId 'sess-intruder' -LeaseRoot $leaseRoot -OwnerPid $PID -LeaseTtlSeconds 60 -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth
             $conflict.status | Should -Be 'blocked'
             $conflict.reasonCode | Should -Be 'connection-isolation-unavailable'
         }
@@ -451,6 +470,260 @@ Describe 'Multi-Session Lease Concurrency, Connector Resume Drift, and Doctor Re
         {
             Write-SquadConnectionsFile -RepoRoot $repo -DestinationPath '.copilot-tracking/squad/connections.json' -ConnectionsObject $docB -ExpectedScope 'squad'
         } | Should -Throw '*connection-identity-drift*'
+    }
+
+    It 'isolates two concurrent same-alias ADO hosts by session and resumes unchanged after one host restarts' {
+        $repo = Join-Path $script:TempRoot ("host-restart-{0}" -f [guid]::NewGuid().ToString('N'))
+        $squad = Join-Path $repo '.copilot-tracking/squad'
+        $leaseRoot = Join-Path $repo 'leases'
+        [void][IO.Directory]::CreateDirectory($squad)
+        [void][IO.Directory]::CreateDirectory((Join-Path $repo 'connectors'))
+        [void][IO.Directory]::CreateDirectory($leaseRoot)
+
+        $connections = [ordered]@{
+            schemaVersion   = '1.0'
+            scope           = 'squad'
+            defaultBindings = [ordered]@{
+                roles        = [ordered]@{}
+                capabilities = [ordered]@{}
+                connectors   = [ordered]@{ 'host-connector-binding' = 'ado-alpha' }
+                providers    = [ordered]@{ 'azure-devops' = 'ado-alpha' }
+            }
+            bindings        = @(
+                [ordered]@{
+                    bindingId         = 'ado-alpha'
+                    provider          = 'azure-devops'
+                    serverId          = 'shared-ado-alias'
+                    target            = [ordered]@{ organization = 'contoso-alpha'; project = 'AlphaProject' }
+                    authRef           = 'env:ADO_ALPHA_TOKEN'
+                    allowedRoles      = @('*')
+                    allowedConnectors = @('*')
+                    allowedOperations = @('read', 'write')
+                    isolationMode     = 'strict'
+                },
+                [ordered]@{
+                    bindingId         = 'ado-beta'
+                    provider          = 'azure-devops'
+                    serverId          = 'shared-ado-alias'
+                    target            = [ordered]@{ organization = 'contoso-beta'; project = 'BetaProject' }
+                    authRef           = 'env:ADO_BETA_TOKEN'
+                    allowedRoles      = @('*')
+                    allowedConnectors = @('*')
+                    allowedOperations = @('read', 'write')
+                    isolationMode     = 'strict'
+                }
+            )
+        }
+        $validated = Test-SquadConnectionBindingSchema -InputObject $connections -RepoRoot $repo -ExpectedScope 'squad'
+        $validated.valid | Should -BeTrue
+        Write-SquadConnectionsFile -RepoRoot $repo -DestinationPath (Join-Path $squad 'connections.json') -ConnectionsObject $connections -ExpectedScope 'squad' -Force | Out-Null
+        $snapA = New-SquadConnectionDispatchSnapshot -Binding $validated.bindings[0] -Scope 'squad' -RepoRoot $repo -SquadRoot $squad -SessionId 'host-session-a' -Role 'backlog-executor' -Operation 'read'
+        $snapB = New-SquadConnectionDispatchSnapshot -Binding $validated.bindings[1] -Scope 'squad' -RepoRoot $repo -SquadRoot $squad -SessionId 'host-session-b' -Role 'backlog-executor' -Operation 'read'
+        $snapA.serverId | Should -Be 'shared-ado-alias'
+        $snapB.serverId | Should -Be 'shared-ado-alias'
+        $snapA.namespaceKey | Should -Not -Be $snapB.namespaceKey
+        $snapAPath = Join-Path $repo 'snapshot-a.json'
+        $snapBPath = Join-Path $repo 'snapshot-b.json'
+        $snapA | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $snapAPath -Encoding utf8NoBOM
+        $snapB | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $snapBPath -Encoding utf8NoBOM
+
+        $hostScript = Join-Path $repo 'connection-host.ps1'
+        @'
+param(
+    [string]$AdapterModule,
+    [string]$SnapshotPath,
+    [string]$LeaseRoot,
+    [string]$ReadyPath,
+    [string]$StopPath
+)
+$ErrorActionPreference = 'Stop'
+Import-Module $AdapterModule -Force
+$snapshot = Get-Content -LiteralPath $SnapshotPath -Raw | ConvertFrom-Json
+$lease = Enter-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $LeaseRoot -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth -LeaseTtlSeconds 120
+if ($lease.status -ne 'acquired') {
+    throw "Host lease failed: $($lease.reasonCode)"
+}
+$lease | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ReadyPath -Encoding utf8NoBOM
+while (-not (Test-Path -LiteralPath $StopPath -PathType Leaf)) {
+    Start-Sleep -Milliseconds 100
+}
+$null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $LeaseRoot
+'@ | Set-Content -LiteralPath $hostScript -Encoding utf8NoBOM
+
+        $readyA = Join-Path $repo 'ready-a.json'
+        $readyB = Join-Path $repo 'ready-b.json'
+        $stopA = Join-Path $repo 'stop-a'
+        $stopB = Join-Path $repo 'stop-b'
+        $adapterModule = Join-Path $script:Scripts 'SquadProviderAdapter.psm1'
+        $pwshPath = (Get-Process -Id $PID).Path
+        $hostA = $null
+        $hostB = $null
+        $restartedA = $null
+        try {
+            $hostA = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapAPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyA, '-StopPath', $stopA) -PassThru
+            $hostB = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapBPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyB, '-StopPath', $stopB) -PassThru
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            while ((-not (Test-Path -LiteralPath $readyA)) -or (-not (Test-Path -LiteralPath $readyB))) {
+                if ([DateTime]::UtcNow -ge $deadline -or $hostA.HasExited -or $hostB.HasExited) {
+                    throw 'Controlled host processes did not acquire their leases.'
+                }
+                Start-Sleep -Milliseconds 100
+            }
+
+            function Invoke-HostHook {
+                param([string]$SessionId, [hashtable]$ToolArgs, [switch]$HostProof)
+                $payload = [ordered]@{
+                    cwd       = $repo
+                    toolName  = 'azure-devops-wit_work_item'
+                    sessionId = $SessionId
+                    leaseRoot = $leaseRoot
+                    toolArgs  = $ToolArgs
+                }
+                if ($HostProof) {
+                    $payload.hostIsolationCapabilities = @{ isolatedProcess = $true; isolatedAuth = $true }
+                }
+                $payload = $payload | ConvertTo-Json -Depth 12 -Compress
+                $hookPath = Join-Path $script:Root 'scripts/plugin-hooks/dispatch-guards.ps1'
+                $output = $payload | & $pwshPath -NoProfile -File $hookPath
+                if ($LASTEXITCODE -ne 0) { throw ($output -join "`n") }
+                $output | Select-Object -Last 1 | ConvertFrom-Json
+            }
+
+            $hostAHook = Invoke-HostHook -SessionId 'host-session-a' -ToolArgs @{ project = 'AlphaProject' }
+            $hostAHook.permissionDecision | Should -Be 'allow'
+            $hostBHook = Invoke-HostHook -SessionId 'host-session-b' -ToolArgs @{ project = 'BetaProject' }
+            $hostBHook.permissionDecision | Should -Be 'allow'
+            $cross = Invoke-HostHook -SessionId 'host-session-a' -ToolArgs @{ project = 'BetaProject' }
+            $cross.permissionDecision | Should -Be 'deny'
+            $cross.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            $noProof = Invoke-HostHook -SessionId 'missing-session' -ToolArgs @{
+                project                  = 'AlphaProject'
+                hostIsolationCapabilities = @{ isolatedProcess = $true; isolatedAuth = $true }
+            }
+            $noProof.permissionDecision | Should -Be 'deny'
+            $noProof.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+            $forgedSession = Invoke-HostHook -SessionId 'host-session-a' -HostProof -ToolArgs @{
+                sessionId    = 'host-session-b'
+                bindingId    = 'ado-beta'
+                project      = 'BetaProject'
+            }
+            $forgedSession.permissionDecision | Should -Be 'deny'
+            $forgedSession.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+            $unleasedByBinding = Invoke-HostHook -SessionId '' -HostProof -ToolArgs @{
+                bindingId    = 'ado-beta'
+                project      = 'BetaProject'
+            }
+            $unleasedByBinding.permissionDecision | Should -Be 'deny'
+            $unleasedByBinding.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+
+            [ordered]@{
+                connectorId            = 'host-file'
+                schemaVersion          = '1.1'
+                endpointKind           = 'agent'
+                transport              = 'file'
+                capabilities           = @('Host restart resume')
+                roles                  = @('researcher')
+                dropPath               = '.connector-drops/host-restart'
+                deadlineMinutesDefault = 30
+                retryCapDefault        = 3
+                contact                = 'ops@contoso.example'
+                version                = '1.0.0'
+                connectionCapabilities = [ordered]@{
+                    requiresConnectionBinding = $true
+                    supportedProviders        = @('azure-devops')
+                    supportsSnapshotPin       = $true
+                }
+            } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $repo 'connectors/host-file.json') -Encoding utf8NoBOM
+            @"
+## Members
+| Role | Agent Name (Primary) | Member Name |
+| --- | --- | --- |
+| researcher | Squad Researcher | Original |
+
+## Connector Bindings
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| host-connector-binding | host-file | connectors/host-file.json | agent | replace | role | role:researcher/Original | HostResearcher | - | - | ask |
+"@ | Set-Content -LiteralPath (Join-Path $squad 'team.md') -Encoding utf8NoBOM
+
+            . (Join-Path $script:Scripts 'Resolve-SquadConnectorDispatch.ps1')
+            . (Join-Path $script:Scripts 'Invoke-SquadConnectorDispatch.ps1')
+            $publish = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                    workspaceRoot   = $repo
+                    squadRoot       = '.copilot-tracking/squad'
+                    teamPath        = '.copilot-tracking/squad/team.md'
+                    manifestPath    = 'connectors/host-file.json'
+                    connectorId     = 'host-file'
+                    bindingId       = 'host-connector-binding'
+                    executionChoice = 'connector:host-connector-binding'
+                    role            = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    task            = 'Resume after host restart.'
+                    allowedOutputs  = @([ordered]@{ outputId = 'report'; role = 'researcher'; memberName = 'Original'; deliverableRoot = '.copilot-tracking/research' })
+                })
+            $publish.status | Should -Be 'awaiting'
+
+            Set-Content -LiteralPath $stopA -Value 'stop' -Encoding utf8NoBOM
+            $hostA.WaitForExit(15000) | Should -BeTrue
+            $readyA2 = Join-Path $repo 'ready-a-restarted.json'
+            $stopA2 = Join-Path $repo 'stop-a-restarted'
+            $restartedA = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapAPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyA2, '-StopPath', $stopA2) -PassThru
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            while (-not (Test-Path -LiteralPath $readyA2)) {
+                if ([DateTime]::UtcNow -ge $deadline -or $restartedA.HasExited) {
+                    throw 'Restarted host A did not reacquire its lease.'
+                }
+                Start-Sleep -Milliseconds 100
+            }
+
+            $resume = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                    workspaceRoot = $repo
+                    squadRoot     = '.copilot-tracking/squad'
+                    teamPath      = '.copilot-tracking/squad/team.md'
+                    manifestPath  = 'connectors/host-file.json'
+                    connectorId   = 'host-file'
+                    bindingId     = 'host-connector-binding'
+                    role          = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    taskId        = $publish.taskId
+                })
+            $resume.status | Should -Be 'awaiting'
+
+            $rotated = Get-Content -LiteralPath (Join-Path $squad 'connections.json') -Raw | ConvertFrom-Json -AsHashtable
+            $rotated.bindings = @(
+                $rotated.bindings | ForEach-Object {
+                    if ([string]$_['bindingId'] -eq 'ado-alpha') { $_['authRef'] = 'env:ADO_ALPHA_ROTATED' }
+                    $_
+                }
+            )
+            Write-SquadConnectionsFile -RepoRoot $repo -DestinationPath (Join-Path $squad 'connections.json') -ConnectionsObject $rotated -ExpectedScope 'squad' -Force | Out-Null
+            $drift = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                    workspaceRoot = $repo
+                    squadRoot     = '.copilot-tracking/squad'
+                    teamPath      = '.copilot-tracking/squad/team.md'
+                    manifestPath  = 'connectors/host-file.json'
+                    connectorId   = 'host-file'
+                    bindingId     = 'host-connector-binding'
+                    role          = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    taskId        = $publish.taskId
+                })
+            $drift.status | Should -Be 'failed'
+            $drift.reasons | Should -Contain 'connection-identity-drift'
+        }
+        finally {
+            foreach ($stopPath in @($stopA, $stopB, (Join-Path $repo 'stop-a-restarted'))) {
+                Set-Content -LiteralPath $stopPath -Value 'stop' -Encoding utf8NoBOM -ErrorAction SilentlyContinue
+            }
+            foreach ($process in @($hostA, $hostB, $restartedA)) {
+                if ($null -ne $process -and -not $process.HasExited) {
+                    try { $null = $process.WaitForExit(5000) } catch { }
+                }
+                if ($null -ne $process -and -not $process.HasExited) {
+                    Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
     }
 
     It 'detects legacy connections.json, legacy workspace path, and quarantined connector tasks in Doctor and migrates with schema validation' {
@@ -546,6 +819,62 @@ Describe 'Multi-Session Lease Concurrency, Connector Resume Drift, and Doctor Re
         @($wsMigrated.bindings)[0].target.account | Should -Be 'microsoft'
         @($wsMigrated.bindings)[0].allowedOperations | Should -Contain 'read'
         @($wsMigrated.bindings)[0].allowedOperations | Should -Contain 'write'
+    }
+
+    It 'preserves an active workspace configuration when Doctor sees a conflicting legacy file' {
+        $repo = Join-Path $script:TempRoot ("doctor-conflict-{0}" -f [guid]::NewGuid().ToString('N'))
+        $tracking = Join-Path $repo '.copilot-tracking'
+        $squad = Join-Path $tracking 'squad'
+        [void][IO.Directory]::CreateDirectory($squad)
+        $inventoryPath = Join-Path $repo 'inventory.json'
+        @('hve-core:security-planner', 'hve-core:rai-planner', 'hve-core:privacy-planner',
+            'hve-core:accessibility-framework-assessor', 'hve-core:prd-builder', 'hve-core:dt-coach') |
+            ConvertTo-Json -Compress | Set-Content -LiteralPath $inventoryPath -Encoding utf8NoBOM
+        "# Squad Roster`n" | Set-Content -LiteralPath (Join-Path $squad 'team.md') -Encoding utf8NoBOM
+        $activeWorkspace = [ordered]@{
+            schemaVersion = '1.0'
+            scope         = 'workspace'
+            bindings      = @(
+                [ordered]@{
+                    bindingId         = 'active-workspace'
+                    provider          = 'github'
+                    serverId          = 'github-active'
+                    status            = 'active'
+                    target            = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef           = 'env:GH_ACTIVE'
+                    allowedRoles      = @('*')
+                    allowedOperations = @('read')
+                    isolationMode     = 'strict'
+                }
+            )
+        }
+        Write-SquadConnectionsFile -RepoRoot $repo -DestinationPath (Join-Path $squad 'workspace-connections.json') -ConnectionsObject $activeWorkspace -ExpectedScope 'workspace' -Force | Out-Null
+        $activePath = Join-Path $squad 'workspace-connections.json'
+        $activeHash = (Get-FileHash -LiteralPath $activePath -Algorithm SHA256).Hash
+        [ordered]@{
+            schemaVersion = '0.9'
+            scope         = 'workspace'
+            bindings      = @(
+                [ordered]@{
+                    id                = 'legacy-conflict'
+                    provider          = 'github'
+                    target            = [ordered]@{ owner = 'contoso'; repository = 'other' }
+                    authRef           = 'env:GH_LEGACY'
+                    allowedRoles      = @('*')
+                    allowedOperations = @('read-only')
+                    isolationMode     = 'strict'
+                }
+            )
+        } | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $tracking 'connections.json') -Encoding utf8NoBOM
+        $result = Invoke-LifecycleScript -ScriptName 'Invoke-SquadDoctor.ps1' -Arguments @(
+            '-RepoRoot', $repo, '-InventoryPath', 'inventory.json', '-Repair', 'template-migration', '-Confirmed'
+        )
+        $result.ExitCode | Should -BeIn @(0, 2)
+        (Get-FileHash -LiteralPath $activePath -Algorithm SHA256).Hash | Should -Be $activeHash
+        (Test-Path -LiteralPath (Join-Path $tracking 'connections.json')) | Should -BeTrue
+        ($result.Output | ConvertFrom-Json).findings |
+            Where-Object { $_.id -eq 'template-migration' -and $_.detail -match 'active.*preserved|preserving active configuration' } |
+            Should -Not -BeNullOrEmpty
     }
 
     It 'isolates federation member in-flight connector tasks in Doctor while detecting same-member drift and malformed squadRoot (RV-008)' {

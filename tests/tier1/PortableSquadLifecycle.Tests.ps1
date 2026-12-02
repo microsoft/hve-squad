@@ -109,6 +109,77 @@ Describe 'PORT portable Squad lifecycle' {
         Test-Path -LiteralPath (Join-Path $root 'members/beta/state.json') -PathType Leaf | Should -BeTrue
     }
 
+    It 'distinguishes federation members that reuse the same connection binding id' {
+        $source = Initialize-TestFederationFixture
+        foreach ($entry in @(
+                @{ member = 'alpha'; organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA' }
+                @{ member = 'beta'; organization = 'contoso-beta'; project = 'BetaProject'; authRef = 'env:ADO_BETA' }
+            )) {
+            $connectionPath = Join-Path $source ".copilot-tracking/squad/members/$($entry.member)/connections.json"
+            [ordered]@{
+                schemaVersion = '1.0'
+                scope         = 'member'
+                bindings      = @(
+                    [ordered]@{
+                        bindingId         = 'shared-ado'
+                        provider          = 'azure-devops'
+                        serverId          = 'shared-ado-alias'
+                        status            = 'active'
+                        target            = [ordered]@{ organization = $entry.organization; project = $entry.project }
+                        authRef           = $entry.authRef
+                        allowedRoles      = @('*')
+                        allowedConnectors = @('*')
+                        allowedOperations = @('read')
+                        isolationMode     = 'strict'
+                    }
+                )
+            } | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $connectionPath -Encoding utf8NoBOM
+        }
+        $bundle = Export-PortableLifecycleBundle -Repo $source -Scope federation -Name 'federation-shared-binding'
+        $target = Join-Path $script:TempRoot 'federation-shared-binding-target'
+        [IO.Directory]::CreateDirectory($target) | Out-Null
+        $plan = Join-Path $script:TempRoot 'federation-shared-binding-import-plan.json'
+        $map = @{
+            'alpha/shared-ado' = @{
+                bindingId         = 'shared-ado'
+                provider          = 'azure-devops'
+                serverId          = 'shared-ado-alias'
+                target            = @{ organization = 'target-alpha'; project = 'AlphaTarget' }
+                authRef           = 'env:TARGET_ALPHA'
+                allowedRoles      = @('*')
+                allowedConnectors = @('*')
+                allowedOperations = @('read')
+                isolationMode     = 'strict'
+            }
+            'beta/shared-ado' = @{
+                bindingId         = 'shared-ado'
+                provider          = 'azure-devops'
+                serverId          = 'shared-ado-alias'
+                target            = @{ organization = 'target-beta'; project = 'BetaTarget' }
+                authRef           = 'env:TARGET_BETA'
+                allowedRoles      = @('*')
+                allowedConnectors = @('*')
+                allowedOperations = @('read')
+                isolationMode     = 'strict'
+            }
+        }
+        & (Join-Path $script:Scripts 'Get-SquadImportPlan.ps1') -RepoRoot $target -BundlePath $bundle -PlanPath $plan -ConnectionBindingMap $map
+        $LASTEXITCODE | Should -Be 0
+        $planData = Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+        @($planData.unresolvedTargetInputs).Count | Should -Be 0
+        $planSha = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash.ToLowerInvariant()
+        $applied = Invoke-PortableLifecycleCli -Name 'Import-SquadBundle.ps1' -Arguments @(
+            '-RepoRoot', $target, '-PlanPath', $plan, '-ExpectedPlanSha256', $planSha, '-Confirmed'
+        )
+        $applied.ExitCode | Should -Be 0 -Because $applied.Output
+        $alpha = Get-Content -LiteralPath (Join-Path $target '.copilot-tracking/squad/members/alpha/connections.json') -Raw | ConvertFrom-Json
+        $beta = Get-Content -LiteralPath (Join-Path $target '.copilot-tracking/squad/members/beta/connections.json') -Raw | ConvertFrom-Json
+        @($alpha.bindings)[0].target.organization | Should -Be 'target-alpha'
+        @($beta.bindings)[0].target.organization | Should -Be 'target-beta'
+        @($alpha.bindings)[0].authRef | Should -Be 'env:TARGET_ALPHA'
+        @($beta.bindings)[0].authRef | Should -Be 'env:TARGET_BETA'
+    }
+
     It 'projects one selected federation member as a standalone squad' {
         $source = Initialize-TestFederationFixture
         $bundle = Export-PortableLifecycleBundle -Repo $source -Scope members -MemberNames alpha -Name 'member'

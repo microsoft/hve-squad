@@ -105,6 +105,7 @@ export async function validateAndWriteStudioConnections(optionsOrRepoRoot, maybe
         destinationPath = '',
         connections,
         expectedScope,
+        validateOnly = false,
         forceBindingChange = false,
         force = false,
     } = normalized;
@@ -173,6 +174,9 @@ export async function validateAndWriteStudioConnections(optionsOrRepoRoot, maybe
         if (destinationPath) {
             args.push('-DestinationPath', String(destinationPath).trim());
         }
+        if (validateOnly) {
+            args.push('-ValidateOnly');
+        }
         if (forceBindingChange || force) {
             args.push('-Force');
         }
@@ -231,13 +235,88 @@ export async function ensurePredefinedSquadInitialized(options) {
         return { alreadyInitialized: false, preSeeded: false, reason: 'no-repo-root' };
     }
 
-    const squadRoot = path.join(repoRoot, '.copilot-tracking', 'squad');
+    const trackingDir = path.join(repoRoot, '.copilot-tracking');
+    const squadRoot = path.join(trackingDir, 'squad');
     const teamPath = path.join(squadRoot, 'team.md');
     const fedPath = path.join(squadRoot, 'federation.md');
+    const membersDir = path.join(squadRoot, 'members');
+
+    const alreadyInitialized = (await pathExists(teamPath)) || (await pathExists(fedPath));
+    const hadTrackingDir = await pathExists(trackingDir);
+    const hadSquadDir = await pathExists(squadRoot);
+    const hadMembersDir = await pathExists(membersDir);
+    const preExistingSquadEntries = hadSquadDir
+        ? new Set(await fs.readdir(squadRoot).catch(() => []))
+        : new Set();
 
     const connectionDocs = Array.isArray(connections)
         ? connections.filter((c) => c && typeof c === 'object')
         : (connections && typeof connections === 'object' ? [connections] : []);
+
+    const resolveTargetConnFile = (connDoc) => {
+        const docScope = String(connDoc.scope || 'squad').trim().toLowerCase();
+        const docMember = String(connDoc.memberName || memberName || '').trim();
+        if (docScope === 'workspace') {
+            return path.join(squadRoot, 'workspace-connections.json');
+        }
+        if (docScope === 'member' && docMember) {
+            return path.join(squadRoot, 'members', docMember, 'connections.json');
+        }
+        return path.join(squadRoot, 'connections.json');
+    };
+
+    const fileBackups = new Map();
+    const memberDirExisted = new Map();
+    for (const connDoc of connectionDocs) {
+        const targetFile = resolveTargetConnFile(connDoc);
+        if (!fileBackups.has(targetFile)) {
+            const existed = await pathExists(targetFile);
+            const content = existed ? await fs.readFile(targetFile).catch(() => null) : null;
+            fileBackups.set(targetFile, { existed: Boolean(existed && content !== null), content });
+        }
+        const docScope = String(connDoc.scope || 'squad').trim().toLowerCase();
+        const docMember = String(connDoc.memberName || memberName || '').trim();
+        if (docScope === 'member' && docMember) {
+            const mDir = path.join(squadRoot, 'members', docMember);
+            if (!memberDirExisted.has(mDir)) {
+                memberDirExisted.set(mDir, await pathExists(mDir));
+            }
+        }
+    }
+
+    const rollbackStudioPublication = async () => {
+        for (const [targetFile, backup] of fileBackups.entries()) {
+            if (backup.existed && backup.content !== null) {
+                await fs.mkdir(path.dirname(targetFile), { recursive: true }).catch(() => {});
+                await fs.writeFile(targetFile, backup.content).catch(() => {});
+            } else {
+                await fs.rm(targetFile, { force: true }).catch(() => {});
+            }
+        }
+        for (const [mDir, existed] of memberDirExisted.entries()) {
+            if (!existed) {
+                await fs.rm(mDir, { recursive: true, force: true }).catch(() => {});
+            }
+        }
+        if (!alreadyInitialized) {
+            if (!hadSquadDir) {
+                await fs.rm(squadRoot, { recursive: true, force: true }).catch(() => {});
+            } else {
+                const currentEntries = await fs.readdir(squadRoot).catch(() => []);
+                for (const entry of currentEntries) {
+                    if (!preExistingSquadEntries.has(entry)) {
+                        await fs.rm(path.join(squadRoot, entry), { recursive: true, force: true }).catch(() => {});
+                    }
+                }
+                if (!hadMembersDir) {
+                    await fs.rm(membersDir, { recursive: true, force: true }).catch(() => {});
+                }
+            }
+            if (!hadTrackingDir) {
+                await fs.rmdir(trackingDir).catch(() => {});
+            }
+        }
+    };
 
     const connectionResults = [];
     for (const connDoc of connectionDocs) {
@@ -251,11 +330,14 @@ export async function ensurePredefinedSquadInitialized(options) {
             memberName: docMember,
             connections: cleanDoc,
             expectedScope: docScope,
+            validateOnly: !alreadyInitialized,
         });
         connectionResults.push(valRes);
-        if (valRes.status !== 'written') {
+        const expectedStatus = alreadyInitialized ? 'written' : 'valid';
+        if (valRes.status !== expectedStatus || !valRes.valid) {
+            await rollbackStudioPublication();
             return {
-                alreadyInitialized: false,
+                alreadyInitialized,
                 preSeeded: false,
                 reason: 'invalid-connections',
                 connectionValidation: valRes,
@@ -264,7 +346,7 @@ export async function ensurePredefinedSquadInitialized(options) {
         }
     }
 
-    if ((await pathExists(teamPath)) || (await pathExists(fedPath))) {
+    if (alreadyInitialized) {
         return {
             alreadyInitialized: true,
             preSeeded: false,
@@ -276,6 +358,7 @@ export async function ensurePredefinedSquadInitialized(options) {
     // When opt-in packs are requested, let Squad Coordinator run Pack Resource Preflight
     // using the predefined single-squad/naming/notify choices passed in the prompt.
     if (Array.isArray(packs) && packs.length > 0) {
+        await rollbackStudioPublication();
         return {
             alreadyInitialized: false,
             preSeeded: false,
@@ -286,6 +369,7 @@ export async function ensurePredefinedSquadInitialized(options) {
 
     const scripts = await findSquadInitScripts(repoRoot);
     if (!scripts) {
+        await rollbackStudioPublication();
         return { alreadyInitialized: false, preSeeded: false, reason: 'scripts-not-found', connectionResults };
     }
 
@@ -347,19 +431,52 @@ export async function ensurePredefinedSquadInitialized(options) {
             { timeout: 30000, windowsHide: true },
         );
 
+        const writtenConnectionResults = [];
+        for (const connDoc of connectionDocs) {
+            const docScope = String(connDoc.scope || 'squad').trim().toLowerCase();
+            const docMember = String(connDoc.memberName || memberName || '').trim();
+            const cleanDoc = { ...connDoc };
+            delete cleanDoc.memberName;
+            const writeRes = await validateAndWriteStudioConnections({
+                repoRoot,
+                squadRoot: '.copilot-tracking/squad',
+                memberName: docMember,
+                connections: cleanDoc,
+                expectedScope: docScope,
+                forceBindingChange: true,
+            });
+            writtenConnectionResults.push(writeRes);
+            if (writeRes.status !== 'written' || !writeRes.valid) {
+                await rollbackStudioPublication();
+                return {
+                    alreadyInitialized: false,
+                    preSeeded: false,
+                    reason: 'invalid-connections',
+                    connectionValidation: writeRes,
+                    connectionResults: writtenConnectionResults,
+                };
+            }
+        }
+
+        const squadPublished = (await pathExists(teamPath)) || (await pathExists(fedPath));
+        if (!squadPublished) {
+            throw new Error('Squad state was not published by Initialize-Squad.');
+        }
+
         return {
             alreadyInitialized: false,
             preSeeded: true,
             profile,
             reason: 'initialized-direct',
-            connectionResults,
+            connectionResults: writtenConnectionResults,
         };
     } catch (err) {
+        await rollbackStudioPublication();
         log?.(
             `Predefined direct Init fell back to coordinator prompt (${err instanceof Error ? err.message : 'error'})`,
             'warning',
         );
-        return { alreadyInitialized: false, preSeeded: false, reason: 'fallback-to-coordinator', connectionResults };
+        return { alreadyInitialized: false, preSeeded: false, reason: 'fallback-to-coordinator', connectionResults: [] };
     } finally {
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }

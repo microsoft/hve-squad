@@ -679,6 +679,35 @@ function Get-BindingPendingConnectionRefsLocal {
     $bindingId = ([string]$Binding.BindingId).Trim()
     $manifestPath = ([string]$Binding.ManifestPath).Trim()
     $projectRoot = Resolve-ConnectorProjectRootLocal -TeamPath $TeamPath
+    if ($manifestPath) {
+        $resolvedManifestPath = if ([System.IO.Path]::IsPathRooted($manifestPath)) {
+            $manifestPath
+        }
+        else {
+            $fromProject = Join-Path $projectRoot $manifestPath
+            if (Test-Path -LiteralPath $fromProject -PathType Leaf) {
+                $fromProject
+            }
+            else {
+                Join-Path (Split-Path -Parent $TeamPath) $manifestPath
+            }
+        }
+        if (Test-Path -LiteralPath $resolvedManifestPath -PathType Leaf) {
+            try {
+                $manifestCaps = Get-Content -LiteralPath $resolvedManifestPath -Raw | ConvertFrom-Json -AsHashtable -Depth 16
+                if ($manifestCaps -is [System.Collections.IDictionary] -and
+                    $manifestCaps.Contains('connectionCapabilities') -and
+                    $manifestCaps['connectionCapabilities'] -is [System.Collections.IDictionary] -and
+                    $manifestCaps['connectionCapabilities'].Contains('requiresConnectionBinding') -and
+                    -not [bool]$manifestCaps['connectionCapabilities']['requiresConnectionBinding']) {
+                    return @()
+                }
+            }
+            catch {
+                return @('invalid-connector-manifest')
+            }
+        }
+    }
     $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath $TeamPath -ProjectRoot $projectRoot
     $pending = [System.Collections.Generic.List[string]]::new()
 
@@ -812,16 +841,45 @@ function Resolve-ConnectorBoundConnectionLocal {
             $effectiveOverrideSource = 'workflow'
         }
         else {
-            $ownershipSidecar = [System.IO.Path]::GetFullPath("connectors/$($Binding.ConnectorId).ownership.json", $projectRoot)
-            if (Test-Path -LiteralPath $ownershipSidecar -PathType Leaf) {
+            $sidecarCandidates = [System.Collections.Generic.List[string]]::new()
+            if ($manifestPath -and $manifestPath -match '\.json$') {
+                $sidecarRel = [regex]::Replace($manifestPath, '\.json$', '.ownership.json')
+                $sidecarFull = if ([System.IO.Path]::IsPathRooted($sidecarRel)) {
+                    [System.IO.Path]::GetFullPath($sidecarRel)
+                }
+                else {
+                    [System.IO.Path]::GetFullPath($sidecarRel, $projectRoot)
+                }
+                $sidecarCandidates.Add($sidecarFull)
+            }
+            $sidecarCandidates.Add([System.IO.Path]::GetFullPath("connectors/$($Binding.ConnectorId).ownership.json", $projectRoot))
+            $sidecarCandidates.Add([System.IO.Path]::GetFullPath(".copilot-tracking/squad/connectors/$($Binding.ConnectorId).ownership.json", $projectRoot))
+            foreach ($ownershipSidecar in $sidecarCandidates) {
+                if (-not (Test-Path -LiteralPath $ownershipSidecar -PathType Leaf)) { continue }
                 try {
                     $own = Get-Content -LiteralPath $ownershipSidecar -Raw | ConvertFrom-Json -AsHashtable -Depth 32
                     if ($own -is [System.Collections.IDictionary] -and $own.Contains('connectionBindingRefs')) {
-                        $activeRefs = @($own['connectionBindingRefs'] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $connIndex.ActiveBindings.ContainsKey($_) })
+                        $allRefs = @($own['connectionBindingRefs'] | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+                        $activeRefs = @($allRefs | Where-Object { $connIndex.ActiveBindings.ContainsKey($_) })
                         if ($activeRefs.Count -eq 1) {
                             $effectiveRequested = $activeRefs[0]
                             $effectiveOverrideSource = 'workflow'
                         }
+                        elseif ($activeRefs.Count -gt 1) {
+                            return [pscustomobject]@{
+                                Status      = 'error'
+                                Reason      = 'connection-binding-ambiguous'
+                                Role        = $Role
+                                MemberName  = $Binding.MemberName
+                                BindingId   = $Binding.BindingId
+                                ConnectorId = $Binding.ConnectorId
+                            }
+                        }
+                        elseif ($allRefs.Count -eq 1) {
+                            $effectiveRequested = $allRefs[0]
+                            $effectiveOverrideSource = 'workflow'
+                        }
+                        break
                     }
                 }
                 catch {
@@ -829,6 +887,10 @@ function Resolve-ConnectorBoundConnectionLocal {
                 }
             }
         }
+    }
+
+    if (-not $requiresConn -and [string]::IsNullOrWhiteSpace($effectiveRequested)) {
+        return $null
     }
 
     $connRes = Resolve-SquadConnectionBindingInternal `
@@ -904,11 +966,13 @@ function Resolve-ConnectorBoundConnectionLocal {
             connectionBindingId    = [string]$connRes.snapshot.bindingId
             bindingId              = [string]$connRes.snapshot.bindingId
             provider               = [string]$connRes.snapshot.provider
+            serverId               = [string]$connRes.snapshot.serverId
             scope                  = [string]$connRes.snapshot.scope
             sourceScope            = $resolvedSourceScope
             isolationMode          = [string]$connRes.snapshot.isolationMode
             targetFingerprint      = [string]$connRes.snapshot.targetFingerprint
             authRefDigest          = [string]$connRes.snapshot.authRefDigest
+            sessionId              = [string]$connRes.snapshot.sessionId
             snapshotHash           = [string]$connRes.snapshot.snapshotHash
             dispatchIdentityDigest = [string]$connRes.snapshot.dispatchIdentityDigest
             namespaceKey           = [string]$connRes.snapshot.namespaceKey

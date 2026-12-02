@@ -761,13 +761,13 @@ try {
             $snap = $resolvedLeg.snapshot
             if ($null -eq $snap) { return $null }
 
-            $hostIsoProcess = $true
-            $hostIsoAuth = $true
+            $hostIsoProcess = $false
+            $hostIsoAuth = $false
             if ($hostIsolationCapabilities -is [Collections.IDictionary]) {
-                if ($hostIsolationCapabilities.Contains('perNamespaceProcessLaunch')) { $hostIsoProcess = [bool]$hostIsolationCapabilities['perNamespaceProcessLaunch'] }
-                elseif ($hostIsolationCapabilities.Contains('isolatedProcess')) { $hostIsoProcess = [bool]$hostIsolationCapabilities['isolatedProcess'] }
-                if ($hostIsolationCapabilities.Contains('isolatedAuthRefResolution')) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuthRefResolution'] }
-                elseif ($hostIsolationCapabilities.Contains('isolatedAuth')) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuth'] }
+                if ($hostIsolationCapabilities.Contains('perNamespaceProcessLaunch') -and $hostIsolationCapabilities['perNamespaceProcessLaunch'] -is [bool]) { $hostIsoProcess = [bool]$hostIsolationCapabilities['perNamespaceProcessLaunch'] }
+                elseif ($hostIsolationCapabilities.Contains('isolatedProcess') -and $hostIsolationCapabilities['isolatedProcess'] -is [bool]) { $hostIsoProcess = [bool]$hostIsolationCapabilities['isolatedProcess'] }
+                if ($hostIsolationCapabilities.Contains('isolatedAuthRefResolution') -and $hostIsolationCapabilities['isolatedAuthRefResolution'] -is [bool]) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuthRefResolution'] }
+                elseif ($hostIsolationCapabilities.Contains('isolatedAuth') -and $hostIsolationCapabilities['isolatedAuth'] -is [bool]) { $hostIsoAuth = [bool]$hostIsolationCapabilities['isolatedAuth'] }
             }
             $isoCheck = Assert-SquadConnectionIsolationCapability -Snapshot $snap -Operation $effectiveOp -HostSupportsIsolatedProcess:$hostIsoProcess -HostSupportsIsolatedAuth:$hostIsoAuth
             if ($isoCheck.status -ceq 'blocked') {

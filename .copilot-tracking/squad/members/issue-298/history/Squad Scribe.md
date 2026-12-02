@@ -461,3 +461,99 @@ Each entry records a request this agent handled, the findings or outcome it retu
   "basis": "estimated"
 }
 ```
+
+### 2026-12-02T17:26:35Z Coordinator hand-off, turn 20
+
+* Turn: 20
+* Request: Coordinator hand-off recorded deterministically through scripts/Write-SquadHandoff.ps1.
+* Deliverable: `state.json`, `consumption.md`, `history/Squad Implementor.md`
+* Outcome: Recorded 1 dispatch entry and advanced state.
+
+#### Consumption — Orchestration
+
+```json
+{
+  "model": "mai-code-2",
+  "model_source": "session-inherited",
+  "priced_as": "MAI Code 2",
+  "model_tier": "fast",
+  "internal_turns": 4,
+  "input_tokens": 15600,
+  "cached_tokens": 62400,
+  "cache_write_tokens": 0,
+  "output_tokens": 3200,
+  "basis": "estimated"
+}
+```
+
+### 2026-12-02T18:00:58Z Coordinator hand-off, turn 21
+
+* Turn: 21
+* Request: Coordinator hand-off recorded deterministically through scripts/Write-SquadHandoff.ps1.
+* Deliverable: `state.json`, `consumption.md`, `history/Squad Reviewer.md`
+* Outcome: Recorded 1 dispatch entry and advanced state.
+
+#### Consumption — Orchestration
+
+```json
+{
+  "model": "mai-code-2",
+  "model_source": "session-inherited",
+  "priced_as": "MAI Code 2",
+  "model_tier": "fast",
+  "internal_turns": 4,
+  "input_tokens": 15600,
+  "cached_tokens": 62400,
+  "cache_write_tokens": 0,
+  "output_tokens": 3200,
+  "basis": "estimated"
+}
+```
+
+### 2026-12-02T18:25:19Z Coordinator hand-off, turn 22
+
+* Turn: 22
+* Request: Coordinator hand-off recorded deterministically through scripts/Write-SquadHandoff.ps1.
+* Deliverable: `state.json`, `consumption.md`, `history/Squad Implementor.md`
+* Outcome: Recorded 1 dispatch entry and advanced state.
+
+#### Consumption — Orchestration
+
+```json
+{
+  "model": "mai-code-2",
+  "model_source": "session-inherited",
+  "priced_as": "MAI Code 2",
+  "model_tier": "fast",
+  "internal_turns": 4,
+  "input_tokens": 15600,
+  "cached_tokens": 62400,
+  "cache_write_tokens": 0,
+  "output_tokens": 3200,
+  "basis": "estimated"
+}
+```
+
+### 2026-12-02T18:33:46Z Coordinator hand-off, turn 23
+
+* Turn: 23
+* Request: Coordinator hand-off recorded deterministically through scripts/Write-SquadHandoff.ps1.
+* Deliverable: `state.json`, `consumption.md`, `history/Squad Reviewer.md`
+* Outcome: Recorded 1 dispatch entry and advanced state.
+
+#### Consumption — Orchestration
+
+```json
+{
+  "model": "mai-code-2",
+  "model_source": "session-inherited",
+  "priced_as": "MAI Code 2",
+  "model_tier": "fast",
+  "internal_turns": 4,
+  "input_tokens": 15600,
+  "cached_tokens": 62400,
+  "cache_write_tokens": 0,
+  "output_tokens": 3200,
+  "basis": "estimated"
+}
+```

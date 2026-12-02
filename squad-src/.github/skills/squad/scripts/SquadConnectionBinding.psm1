@@ -2445,9 +2445,10 @@ function ConvertTo-NormalizedSquadRootRelInternal {
 function Get-SquadInFlightConnectorTasksForBindingChange {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$SquadRootFull,
+        [Parameter(Mandatory)][Alias('SquadRoot')][string]$SquadRootFull,
         [Parameter(Mandatory)]$NewConnectionsObject,
-        [AllowEmptyString()][string]$DestinationFilePath = ''
+        [AllowEmptyString()][string]$DestinationFilePath = '',
+        [AllowEmptyString()][string]$RepoRoot = ''
     )
 
     $affectedTasks = [System.Collections.Generic.List[string]]::new()
@@ -2457,13 +2458,17 @@ function Get-SquadInFlightConnectorTasksForBindingChange {
         $stateDirs.Add($directStateDir)
     }
 
-    $repoRootGuess = $null
-    $normSquadFull = $SquadRootFull -replace '\\', '/'
-    if ($normSquadFull -match '^(?<repo>.+?)/\.copilot-tracking(?:/|$)') {
-        $repoRootGuess = $Matches['repo'] -replace '/', [System.IO.Path]::DirectorySeparatorChar
+    $repoRootGuess = if (-not [string]::IsNullOrWhiteSpace($RepoRoot)) {
+        [System.IO.Path]::GetFullPath($RepoRoot)
     }
     else {
-        $repoRootGuess = Split-Path -Parent $SquadRootFull
+        $normSquadFull = $SquadRootFull -replace '\\', '/'
+        if ($normSquadFull -match '^(?<repo>.+?)/\.copilot-tracking(?:/|$)') {
+            $Matches['repo'] -replace '/', [System.IO.Path]::DirectorySeparatorChar
+        }
+        else {
+            Split-Path -Parent $SquadRootFull
+        }
     }
 
     $teamPath = Join-Path $SquadRootFull 'team.md'
@@ -2550,8 +2555,28 @@ function Get-SquadInFlightConnectorTasksForBindingChange {
     }
 
     $newBindingsById = @{}
-    foreach ($b in @($NewConnectionsObject.bindings)) {
-        $newBindingsById[[string]$b.bindingId] = $b
+    $normalizedSource = $NewConnectionsObject
+    $rawBindingsArr = Get-ObjectPropertyValue -Object $NewConnectionsObject -Name 'bindings'
+    if ($null -ne $rawBindingsArr) {
+        $needsSchemaNormalize = $false
+        foreach ($rb in @($rawBindingsArr)) {
+            if ([string]::IsNullOrWhiteSpace([string](Get-ObjectPropertyValue -Object $rb -Name 'targetFingerprint'))) {
+                $needsSchemaNormalize = $true
+                break
+            }
+        }
+        if ($needsSchemaNormalize) {
+            try {
+                $candJson = ConvertTo-Json -InputObject (ConvertTo-SquadConnectionCanonicalNode -Value $NewConnectionsObject) -Depth 32
+                $candVal = Test-SquadConnectionBindingSchema -JsonText $candJson -RepoRoot $repoRootGuess -ExpectedScope $targetScope
+                if ($candVal.valid) { $normalizedSource = $candVal }
+            }
+            catch { $null = $_ }
+        }
+    }
+    foreach ($b in @(Get-ObjectPropertyValue -Object $normalizedSource -Name 'bindings')) {
+        if ($null -eq $b) { continue }
+        $newBindingsById[[string](Get-ObjectPropertyValue -Object $b -Name 'bindingId')] = $b
     }
 
     $pathCmp = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }

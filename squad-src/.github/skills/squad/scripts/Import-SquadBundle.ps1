@@ -400,12 +400,40 @@ function ConvertTo-PortableConnectionsDocument {
         }
     }
     if ($refsById.Count -eq 0) { return $null }
+    $bindingIdMemberCounts = @{}
+    foreach ($proj in @($Manifest.roster)) {
+        if (-not $proj.Contains('connectionBindingRefs')) { continue }
+        foreach ($cRef in @($proj.connectionBindingRefs)) {
+            $bId = [string]$cRef.bindingId
+            if ([string]::IsNullOrWhiteSpace($bId)) { continue }
+            $bindingIdMemberCounts[$bId] = if ($bindingIdMemberCounts.ContainsKey($bId)) { [int]$bindingIdMemberCounts[$bId] + 1 } else { 1 }
+        }
+    }
+    $projMember = [string]$Projection.member
     $bindings = [Collections.Generic.List[object]]::new()
     foreach ($refId in @($refsById.Keys)) {
         $refObj = $refsById[$refId]
-        if ($EffectiveBindingMap.Contains($refId)) {
+        $qualifiedKey = if ($projMember) { "$projMember/$refId" } else { '' }
+        $colonKey = if ($projMember) { "${projMember}:$refId" } else { '' }
+        $resolvedMapKey = ''
+        if ($qualifiedKey -and $EffectiveBindingMap.Contains($qualifiedKey)) {
+            $resolvedMapKey = $qualifiedKey
+        }
+        elseif ($colonKey -and $EffectiveBindingMap.Contains($colonKey)) {
+            $resolvedMapKey = $colonKey
+        }
+        elseif ($EffectiveBindingMap.Contains($refId)) {
+            if ($bindingIdMemberCounts.ContainsKey($refId) -and [int]$bindingIdMemberCounts[$refId] -gt 1) {
+                throw "ConnectionBindingMap['$refId'] is ambiguous because multiple federation members reuse bindingId '$refId'; qualify keys by member ('<member>/$refId')."
+            }
+            $resolvedMapKey = $refId
+        }
+        if ($resolvedMapKey) {
             $mapped = [ordered]@{}
-            foreach ($k in $EffectiveBindingMap[$refId].Keys) { $mapped[[string]$k] = $EffectiveBindingMap[$refId][$k] }
+            foreach ($k in $EffectiveBindingMap[$resolvedMapKey].Keys) { $mapped[[string]$k] = $EffectiveBindingMap[$resolvedMapKey][$k] }
+            if ($refObj.Contains('provider') -and [string]$refObj.provider -and $mapped.Contains('provider') -and [string]$mapped['provider'] -cne [string]$refObj.provider) {
+                throw "ConnectionBindingMap['$resolvedMapKey'] provider '$($mapped['provider'])' does not match exported provider '$($refObj.provider)'."
+            }
             $mapped['bindingId'] = $refId
             if (-not $mapped.Contains('status') -or [string]::IsNullOrWhiteSpace([string]$mapped['status'])) {
                 $mapped['status'] = 'active'
@@ -552,6 +580,15 @@ try {
         'conflicts', 'unresolvedTargetInputs', 'dependencyDisclosures', 'migrations', 'receiptPath'
     ) -Optional @('connectionBindingMap')
     if ([int]$plan.schemaVersion -ne 1) { throw 'Import plan schema is unsupported.' }
+    $bindingIdMemberCounts = @{}
+    foreach ($proj in @($plan.manifest.roster)) {
+        if (-not $proj.Contains('connectionBindingRefs')) { continue }
+        foreach ($cRef in @($proj.connectionBindingRefs)) {
+            $bId = [string]$cRef.bindingId
+            if ([string]::IsNullOrWhiteSpace($bId)) { continue }
+            $bindingIdMemberCounts[$bId] = if ($bindingIdMemberCounts.ContainsKey($bId)) { [int]$bindingIdMemberCounts[$bId] + 1 } else { 1 }
+        }
+    }
     $effectiveBindingMap = [ordered]@{}
     if ($plan.Contains('connectionBindingMap') -and $plan.connectionBindingMap -is [Collections.IDictionary]) {
         foreach ($k in $plan.connectionBindingMap.Keys) {
@@ -559,23 +596,60 @@ try {
         }
     }
     foreach ($k in @($ConnectionBindingMap.Keys | Sort-Object)) {
+        $rawKey = [string]$k
         $candidateBinding = $ConnectionBindingMap[$k]
         if ($candidateBinding -isnot [Collections.IDictionary]) {
-            throw "ConnectionBindingMap['$k'] must be a binding object."
+            throw "ConnectionBindingMap['$rawKey'] must be a binding object."
         }
-        $expectedScope = if ([string]$plan.topology -eq 'member' -or [string]$plan.topology -eq 'federation') { 'member' } else { 'squad' }
+        $qualifiedMember = ''
+        $effectiveBindId = $rawKey
+        if ($rawKey -match '^(?:member:)?(?<member>[a-z0-9][a-z0-9-]*)[/:](?<bindId>[a-z0-9][a-z0-9-]*)$') {
+            $qualifiedMember = [string]$Matches['member']
+            $effectiveBindId = [string]$Matches['bindId']
+        }
+        elseif ($bindingIdMemberCounts.ContainsKey($rawKey) -and [int]$bindingIdMemberCounts[$rawKey] -gt 1) {
+            throw "ConnectionBindingMap['$rawKey'] is ambiguous because multiple federation members reuse bindingId '$rawKey'; qualify keys by member ('<member>/$rawKey')."
+        }
+        $candidateCopy = [ordered]@{}
+        foreach ($ck in $candidateBinding.Keys) {
+            $candidateCopy[[string]$ck] = $candidateBinding[$ck]
+        }
+        if ($candidateCopy.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$candidateCopy['bindingId'])) {
+            $declaredId = [string]$candidateCopy['bindingId']
+            if ($declaredId -cne $effectiveBindId -and $declaredId -cne $rawKey) {
+                throw "ConnectionBindingMap['$rawKey'] bindingId '$declaredId' does not match key '$effectiveBindId'."
+            }
+        }
+        $candidateCopy['bindingId'] = $effectiveBindId
+        $expectedScope = if ([string]$plan.topology -eq 'member' -or [string]$plan.topology -eq 'federation' -or $qualifiedMember) { 'member' } else { 'squad' }
         $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
                 schemaVersion = '1.0'
                 scope         = $expectedScope
-                bindings      = @($candidateBinding)
+                bindings      = @($candidateCopy)
             }) -ExpectedScope $expectedScope
         if ($syntheticCheck.status -cne 'ok') {
-            throw "ConnectionBindingMap['$k'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
+            throw "ConnectionBindingMap['$rawKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
         }
-        $effectiveBindingMap[[string]$k] = $syntheticCheck.document['bindings'][0]
+        $normalizedKey = if ($qualifiedMember) { "$qualifiedMember/$effectiveBindId" } else { $effectiveBindId }
+        $effectiveBindingMap[$normalizedKey] = $syntheticCheck.document['bindings'][0]
     }
     $remainingUnresolved = @($plan.unresolvedTargetInputs | Where-Object {
-            -not $effectiveBindingMap.Contains([string]$_.bindingReference)
+            $bRef = [string]$_.bindingReference
+            $cId = [string]$_.connectorId
+            $isResolved = $effectiveBindingMap.Contains($bRef)
+            if (-not $isResolved -and $cId -match '^member:(?<m>[a-z0-9][a-z0-9-]*)$') {
+                $mName = [string]$Matches['m']
+                if ($bRef -match '^(?<qm>[a-z0-9][a-z0-9-]*)[/:](?<ub>[a-z0-9][a-z0-9-]*)$') {
+                    $ubId = [string]$Matches['ub']
+                    if (-not ($bindingIdMemberCounts.ContainsKey($ubId) -and [int]$bindingIdMemberCounts[$ubId] -gt 1) -and $effectiveBindingMap.Contains($ubId)) {
+                        $isResolved = $true
+                    }
+                }
+                elseif ($effectiveBindingMap.Contains("$mName/$bRef")) {
+                    $isResolved = $true
+                }
+            }
+            -not $isResolved
         })
     $targetRoot = [IO.Path]::GetFullPath([string]$plan.targetRoot, $RepoRoot)
     $targetRelative = ([IO.Path]::GetRelativePath($RepoRoot, $targetRoot) -replace '\\', '/')

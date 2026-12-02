@@ -398,9 +398,9 @@ try {
             throw "Roster expansion connections failed validation ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
         }
         $connObj = ConvertFrom-Json -InputObject $connText -AsHashtable -Depth 32
-        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRoot $root -NewConnectionsObject $connObj)
+        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRootFull $root -NewConnectionsObject $connCheck -DestinationFilePath (Join-Path $root 'connections.json'))
         if ($inFlight.Count -gt 0) {
-            $affectedIds = @($inFlight | ForEach-Object { [string]$_.taskId }) -join ', '
+            $affectedIds = @($inFlight | ForEach-Object { if ($_ -is [string]) { $_ } else { [string]$_.taskId } }) -join ', '
             throw "Refusing connection binding change while in-flight connector task(s) would be invalidated: $affectedIds"
         }
         $connTarget = Join-Path $root 'connections.json'
@@ -435,8 +435,10 @@ try {
                     'Autonomy Tier' -in $_.Header -and 'Parallel-Eligible' -in $_.Header
                 })
         if ($writtenRouting.Count -ne 1) { throw 'Roster expansion routing read-back is missing or ambiguous.' }
+        $ignoreBaselineFiles = @('team.md', 'routing.md', 'decisions.md')
+        if ($planned.Contains('connections.json')) { $ignoreBaselineFiles += 'connections.json' }
         Assert-Baseline -Expected $plan.baseline -Root $root -Repository $RepoRoot -RelativeRoot $relativeRoot `
-            -IgnoreFiles @('team.md', 'routing.md', 'decisions.md', 'connections.json')
+            -IgnoreFiles $ignoreBaselineFiles
 
         $ledger = Invoke-SquadLocalScript -Name 'Measure-SquadLedger.ps1' -Arguments @('-SquadRoot', $root, '-Check')
         $ledgerText = ((@($ledger.stdout, $ledger.stderr) | Where-Object { $_ }) -join "`n").Trim()

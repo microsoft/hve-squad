@@ -108,6 +108,43 @@ jobs:
               core.setOutput('decision', 'ignored-target-mismatch');
               return;
             }
+            const bindingIdMatch = body.match(/^[-*\s]*Connection Binding:\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*$/m);
+            const authRefMatch = body.match(/^[-*\s]*Connection Auth Ref:\s*([A-Za-z0-9:_./-]+)\s*$/m);
+            if (bindingIdMatch || authRefMatch) {
+              const authRefLower = authRefMatch ? authRefMatch[1].toLowerCase() : '';
+              if (
+                !bindingIdMatch ||
+                !authRefMatch ||
+                !targetMatch ||
+                !purposeMatch ||
+                purposeMatch[1].toLowerCase() !== 'approval' ||
+                (authRefLower !== 'env:github_token' && authRefLower !== 'env:gh_token')
+              ) {
+                core.info('Ignoring approval issue with incomplete or mismatched connection binding metadata.');
+                core.setOutput('decision', 'ignored-target-mismatch');
+                return;
+              }
+            }
+            const bindingObj = context.payload && context.payload.connectionBinding;
+            if (bindingObj && typeof bindingObj === 'object') {
+              const bStatus = String(bindingObj.status || 'active').toLowerCase();
+              const bTarget = bindingObj.target || {};
+              const bOwner = String(bTarget.account || bTarget.owner || '').toLowerCase();
+              const bRepo = String(bTarget.repository || '').toLowerCase();
+              const bPurpose = String(bTarget.purpose || 'approval').toLowerCase();
+              const bOps = Array.isArray(bindingObj.allowedOperations) ? bindingObj.allowedOperations.map((o) => String(o).toLowerCase()) : [];
+              if (
+                bStatus !== 'active' ||
+                (bOwner && bOwner !== String(context.repo.owner || '').toLowerCase()) ||
+                (bRepo && bRepo !== String(context.repo.repo || '').toLowerCase()) ||
+                bPurpose !== 'approval' ||
+                (bOps.length > 0 && !bOps.includes('approve'))
+              ) {
+                core.info('Ignoring approval event due to connection binding mismatch or disallowed operation.');
+                core.setOutput('decision', 'ignored-target-mismatch');
+                return;
+              }
+            }
             const approverMatch = body.match(/^[-*\s]*Approver:\s*@([A-Za-z0-9-]+)\s*$/m);
             const registered = approverMatch ? approverMatch[1].toLowerCase() : '';
 

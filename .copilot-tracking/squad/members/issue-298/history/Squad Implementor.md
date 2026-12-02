@@ -152,3 +152,51 @@ Each entry records a request this agent handled, the findings or outcome it retu
 * **Effective model** — gemini-4-argon
 * **Observed model** — claude-opus-4.6
 * **Route rationale** — Ranked routing resolved and passed gemini-4-argon for the closeout formatting role; the worker reported claude-opus-4.6 as its runtime model, and the handoff preserves that mismatch.
+
+### 2026-12-02T17:26:35Z Apply the PR 355 maintainer verdict: enforce exact admitted target and credentia
+
+* Turn: 20
+* Request: Apply the PR 355 maintainer verdict: enforce exact admitted target and credential context across dispatch, connectors, lifecycle, Watch, approval, notification, Studio, and real controlled host restart/resume.
+* Deliverable: `.copilot-tracking/squad/members/issue-298/changes/issue-298-verdict-remediation.md`
+* Outcome: Implemented verdict remediation with fail-closed runtime host proof, connector restart-safe resume, lifecycle and Studio transactions, Watch/notification enforcement, and controlled two-host ADO restart proof.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 35,
+  "input_tokens": 1134000,
+  "cached_tokens": 4536000,
+  "cache_write_tokens": 0,
+  "output_tokens": 70000,
+  "basis": "estimated"
+}
+```
+
+### 2026-12-02T18:25:19Z Close independent verdict-review findings RV-001 through RV-005 and rerun the fo
+
+* Turn: 22
+* Request: Close independent verdict-review findings RV-001 through RV-005 and rerun the focused connection, Watch, Studio, Tier 0, and Tier 1 gates.
+* Deliverable: `.copilot-tracking/squad/members/issue-298/changes/issue-298-verdict-remediation.md`
+* Outcome: Closed RV-001 through RV-005: host-only session lease binding, exact Watch credential reference, notification default/auth checks, PowerShell/Node guard parity, and comparison snapshot cleanup; all focused tests pass.
+
+#### Consumption
+
+```json
+{
+  "model": "gemini-4-argon",
+  "model_source": "cli-pinned",
+  "priced_as": "Gemini 4 Argon",
+  "model_tier": "default",
+  "internal_turns": 35,
+  "input_tokens": 1134000,
+  "cached_tokens": 4536000,
+  "cache_write_tokens": 0,
+  "output_tokens": 70000,
+  "basis": "estimated"
+}
+```

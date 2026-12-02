@@ -331,15 +331,42 @@ function Enter-SquadConnectionNamespaceLease {
         [string]$OwnerStartTimeUtc = '',
 
         [ValidateRange(1, 86400)]
-        [int]$LeaseTtlSeconds = $script:DefaultLeaseTtlSeconds
+        [int]$LeaseTtlSeconds = $script:DefaultLeaseTtlSeconds,
+
+        [switch]$HostSupportsIsolatedProcess,
+
+        [switch]$HostSupportsIsolatedAuth
     )
 
+    $provider = ''
+    $serverId = ''
+    $isolationMode = 'strict'
+    $snapshotHash = ''
     if ($null -ne $Snapshot) {
         if ([string]::IsNullOrWhiteSpace($NamespaceKey)) { $NamespaceKey = [string]$Snapshot.namespaceKey }
         if ([string]::IsNullOrWhiteSpace($BindingId)) { $BindingId = [string]$Snapshot.bindingId }
         if ([string]::IsNullOrWhiteSpace($TargetFingerprint)) { $TargetFingerprint = [string]$Snapshot.targetFingerprint }
         if ([string]::IsNullOrWhiteSpace($AuthRefDigest)) { $AuthRefDigest = [string]$Snapshot.authRefDigest }
         if ([string]::IsNullOrWhiteSpace($SessionId)) { $SessionId = [string]$Snapshot.sessionId }
+        if ($null -ne $Snapshot.PSObject.Properties['provider']) { $provider = [string]$Snapshot.provider }
+        if ($null -ne $Snapshot.PSObject.Properties['serverId']) { $serverId = [string]$Snapshot.serverId }
+        if ($null -ne $Snapshot.PSObject.Properties['isolationMode'] -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot.isolationMode)) { $isolationMode = [string]$Snapshot.isolationMode }
+        if ($null -ne $Snapshot.PSObject.Properties['snapshotHash']) { $snapshotHash = [string]$Snapshot.snapshotHash }
+    }
+
+    $hasExplicitHostFlags = ($PSBoundParameters.ContainsKey('HostSupportsIsolatedProcess') -or $PSBoundParameters.ContainsKey('HostSupportsIsolatedAuth'))
+    $isoProcVal = if ($hasExplicitHostFlags) { [bool]$HostSupportsIsolatedProcess } else { $false }
+    $isoAuthVal = if ($hasExplicitHostFlags) { [bool]$HostSupportsIsolatedAuth } else { $false }
+    $hostIsoVerified = ($isoProcVal -and $isoAuthVal)
+    if ($isolationMode -eq 'strict' -and -not $hostIsoVerified) {
+        return [pscustomobject][ordered]@{
+            status     = 'blocked'
+            reasonCode = 'connection-isolation-unavailable'
+            leasePath  = $null
+            lockPath   = $null
+            lease      = $null
+            errors     = @("Strict connection isolation for binding '$BindingId' requires verified host isolation capabilities (isolatedProcess and isolatedAuth) before acquiring a namespace lease.")
+        }
     }
 
     if ([string]::IsNullOrWhiteSpace($NamespaceKey) -or $NamespaceKey -notmatch '^ns-[0-9a-f]{16}$') {
@@ -406,18 +433,28 @@ function Enter-SquadConnectionNamespaceLease {
                 $generation++
                 $nowUtc = [DateTimeOffset]::UtcNow
                 $renewedLease = [pscustomobject][ordered]@{
-                    schemaVersion     = '1.0'
-                    namespaceKey      = $NamespaceKey
-                    bindingId         = $BindingId
-                    targetFingerprint = $TargetFingerprint
-                    authRefDigest     = $AuthRefDigest
-                    sessionId         = $SessionId
-                    ownerPid          = $ownerMeta.ownerPid
-                    ownerStartTimeUtc = $ownerMeta.ownerStartTimeUtc
-                    acquiredAtUtc     = [string]$existingLease.acquiredAtUtc
-                    renewedAtUtc      = $nowUtc.ToString('o')
-                    expiresAtUtc      = $nowUtc.AddSeconds($LeaseTtlSeconds).ToString('o')
-                    generation        = $generation
+                    schemaVersion             = '1.0'
+                    namespaceKey              = $NamespaceKey
+                    bindingId                 = $BindingId
+                    provider                  = $provider
+                    serverId                  = $serverId
+                    isolationMode             = $isolationMode
+                    snapshotHash              = $snapshotHash
+                    targetFingerprint         = $TargetFingerprint
+                    authRefDigest             = $AuthRefDigest
+                    sessionId                 = $SessionId
+                    ownerPid                  = $ownerMeta.ownerPid
+                    ownerStartTimeUtc         = $ownerMeta.ownerStartTimeUtc
+                    hostIsolationVerified     = $hostIsoVerified
+                    hostIsolationCapabilities = [ordered]@{
+                        isolatedProcess = $isoProcVal
+                        isolatedAuth    = $isoAuthVal
+                    }
+                    snapshot                  = $Snapshot
+                    acquiredAtUtc             = [string]$existingLease.acquiredAtUtc
+                    renewedAtUtc              = $nowUtc.ToString('o')
+                    expiresAtUtc              = $nowUtc.AddSeconds($LeaseTtlSeconds).ToString('o')
+                    generation                = $generation
                 }
                 $jsonBytes = [System.Text.UTF8Encoding]::new($false).GetBytes(($renewedLease | ConvertTo-Json -Depth 10))
                 [System.IO.File]::WriteAllBytes($leasePath, $jsonBytes)
@@ -464,18 +501,28 @@ function Enter-SquadConnectionNamespaceLease {
         )
         $nowUtc = [DateTimeOffset]::UtcNow
         $leaseRecord = [pscustomobject][ordered]@{
-            schemaVersion     = '1.0'
-            namespaceKey      = $NamespaceKey
-            bindingId         = $BindingId
-            targetFingerprint = $TargetFingerprint
-            authRefDigest     = $AuthRefDigest
-            sessionId         = $SessionId
-            ownerPid          = $ownerMeta.ownerPid
-            ownerStartTimeUtc = $ownerMeta.ownerStartTimeUtc
-            acquiredAtUtc     = $nowUtc.ToString('o')
-            renewedAtUtc      = $nowUtc.ToString('o')
-            expiresAtUtc      = $nowUtc.AddSeconds($LeaseTtlSeconds).ToString('o')
-            generation        = $generation
+            schemaVersion             = '1.0'
+            namespaceKey              = $NamespaceKey
+            bindingId                 = $BindingId
+            provider                  = $provider
+            serverId                  = $serverId
+            isolationMode             = $isolationMode
+            snapshotHash              = $snapshotHash
+            targetFingerprint         = $TargetFingerprint
+            authRefDigest             = $AuthRefDigest
+            sessionId                 = $SessionId
+            ownerPid                  = $ownerMeta.ownerPid
+            ownerStartTimeUtc         = $ownerMeta.ownerStartTimeUtc
+            hostIsolationVerified     = $hostIsoVerified
+            hostIsolationCapabilities = [ordered]@{
+                isolatedProcess = $isoProcVal
+                isolatedAuth    = $isoAuthVal
+            }
+            snapshot                  = $Snapshot
+            acquiredAtUtc             = $nowUtc.ToString('o')
+            renewedAtUtc              = $nowUtc.ToString('o')
+            expiresAtUtc              = $nowUtc.AddSeconds($LeaseTtlSeconds).ToString('o')
+            generation                = $generation
         }
         $leaseJson = $leaseRecord | ConvertTo-Json -Depth 10
         $leaseBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($leaseJson)
@@ -1094,8 +1141,9 @@ function Get-SquadToolRequiredOperation {
 
     switch ($Provider) {
         'azure-devops' {
+            $normalizedTool = $ToolName -replace '^(?:(?:mcp_)?azure[-_]devops[-_]|ado[-_])', ''
             foreach ($pattern in $script:AdoWriteToolPatterns) {
-                if ($ToolName -match $pattern) {
+                if ($normalizedTool -match $pattern -or $ToolName -match $pattern) {
                     return 'write'
                 }
             }
@@ -1184,6 +1232,25 @@ function Test-SquadProviderInvocation {
 
     $errors = [System.Collections.Generic.List[string]]::new()
 
+    if ($paramDict.Contains('authRef') -and -not [string]::IsNullOrWhiteSpace([string]$paramDict['authRef'])) {
+        if (([string]$paramDict['authRef']) -cne [string]$Snapshot.authRef) {
+            return [pscustomobject][ordered]@{
+                status     = 'blocked'
+                reasonCode = 'connection-identity-drift'
+                errors     = @("Invocation authRef '$($paramDict['authRef'])' drifted from pinned snapshot authRef '$($Snapshot.authRef)'.")
+            }
+        }
+    }
+    if ($paramDict.Contains('authRefDigest') -and -not [string]::IsNullOrWhiteSpace([string]$paramDict['authRefDigest'])) {
+        if (([string]$paramDict['authRefDigest']) -cne [string]$Snapshot.authRefDigest) {
+            return [pscustomobject][ordered]@{
+                status     = 'blocked'
+                reasonCode = 'connection-identity-drift'
+                errors     = @("Invocation authRefDigest '$($paramDict['authRefDigest'])' drifted from pinned snapshot authRefDigest '$($Snapshot.authRefDigest)'.")
+            }
+        }
+    }
+
     switch ($provider) {
         'azure-devops' {
             $expectedOrg = [string]$Snapshot.target.organization
@@ -1202,8 +1269,19 @@ function Test-SquadProviderInvocation {
                 }
             }
 
-            if (-not [string]::IsNullOrWhiteSpace($expectedRepo) -and $paramDict.Contains('repository') -and -not [string]::IsNullOrWhiteSpace([string]$paramDict['repository'])) {
-                $actualRepo = [string]$paramDict['repository']
+            $actualRepo = if ($paramDict.Contains('repository')) {
+                [string]$paramDict['repository']
+            }
+            elseif ($paramDict.Contains('repositoryId')) {
+                [string]$paramDict['repositoryId']
+            }
+            elseif ($paramDict.Contains('repositoryNameOrId')) {
+                [string]$paramDict['repositoryNameOrId']
+            }
+            else {
+                ''
+            }
+            if (-not [string]::IsNullOrWhiteSpace($expectedRepo) -and -not [string]::IsNullOrWhiteSpace($actualRepo)) {
                 if (-not $actualRepo.Equals($expectedRepo, [System.StringComparison]::Ordinal)) {
                     $errors.Add("Azure DevOps invocation repository '$actualRepo' does not match pinned target repository '$expectedRepo'.")
                 }
@@ -1235,7 +1313,7 @@ function Test-SquadProviderInvocation {
                 $errors.Add("GitHub invocation owner/account '$ownerVal' does not match pinned target account '$expectedAccount'.")
             }
 
-            $repoVal = if ($paramDict.Contains('repo')) { [string]$paramDict['repo'] } elseif ($paramDict.Contains('repository')) { [string]$paramDict['repository'] } else { '' }
+            $repoVal = if ($paramDict.Contains('repo')) { [string]$paramDict['repo'] } elseif ($paramDict.Contains('repository')) { [string]$paramDict['repository'] } elseif ($paramDict.Contains('repo_full_name')) { [string]$paramDict['repo_full_name'] } else { '' }
             if (-not [string]::IsNullOrWhiteSpace($repoVal)) {
                 $expectedSlug = "$expectedAccount/$expectedRepo"
                 if (-not $repoVal.Equals($expectedRepo, [System.StringComparison]::OrdinalIgnoreCase) -and -not $repoVal.Equals($expectedSlug, [System.StringComparison]::OrdinalIgnoreCase)) {
