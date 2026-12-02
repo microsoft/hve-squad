@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-11-24"
+  last_updated: "2026-12-02"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -26,10 +26,10 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 # Consumption Rates (verify against the current GitHub Copilot "Models and pricing" docs)
 
 * Billing model: usage-based billing (UBB), token-metered, effective 2026-06-01.
-* Observed-on: 2026-11-24. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
+* Observed-on: 2026-12-02. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
 * Credit conversion: 1 AI credit = $0.01 USD (fixed).
 * All rates are USD per 1M tokens. Anthropic and GPT-5.6+/GPT-6+ models bill a separate cache-write rate on top of cached input; models without one leave the column at 0.
-* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-11-24` as of this snapshot; a future re-verification that updates one must update the other in the same change.
+* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-12-02` as of this snapshot; a future re-verification that updates one must update the other in the same change.
 
 ## Per-model token rates in USD per 1M tokens (volatile, verify before commit)
 
@@ -44,7 +44,6 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | Claude Haiku 4.5 | `claude-haiku-4.5` | fast | 1.00 | 0.10 | 1.25 | 5.00 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight |
 | Claude Haiku 5.5 | `claude-haiku-5.5` | fast | 0.10 | 0.01 | 0.125 | 0.50 | \<=100K / >100K | 0.50 | 0.05 | 0.625 | 2.50 | lightweight |
 | Claude Opus 4.8 | `claude-opus-4.8` | extended | 5.00 | 0.50 | 6.25 | 25.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
-| Claude Opus 4.8 (fast mode) | `claude-opus-4.8-fast` | extended | 10.00 | 1.00 | 12.50 | 50.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; fast mode |
 | Claude Opus 5.5 | `claude-opus-5.5` | extended | 4.00 | 0.20 | 5.00 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
 | Claude Sonnet 4 | `claude-sonnet-4` | default | 3.00 | 0.30 | 3.75 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | priced in billing docs; prefer Sonnet 5.5 |
 | Claude Sonnet 4.6 | `claude-sonnet-4.6` | default | 3.00 | 0.30 | 3.75 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |

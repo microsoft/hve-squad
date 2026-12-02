@@ -32,6 +32,11 @@
 [CmdletBinding()]
 param(
     [string]$RepoRoot = (Get-Location).ProviderPath,
+    [string]$BundlePath,
+    [string]$SquadRoot = '.copilot-tracking/squad',
+    [ValidateSet('auto', 'standalone', 'member', 'federation')]
+    [string]$Topology = 'auto',
+    [string]$MemberName,
     [Alias('Profile')][string]$ProfileName,
     [string[]]$Pack = @(),
     [string[]]$Role = @(),
@@ -45,6 +50,19 @@ Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+    if ($BundlePath) {
+        if ($ChoicesPath) { throw 'Bundle-based initialization does not accept ordinary Init choices.' }
+        $arguments = @(
+            '-RepoRoot', $RepoRoot,
+            '-BundlePath', ( [IO.Path]::GetFullPath($BundlePath) ),
+            '-SquadRoot', $SquadRoot,
+            '-Topology', $Topology
+        )
+        if ($MemberName) { $arguments += @('-MemberName', $MemberName) }
+        if ($PayloadPath) { $arguments += @('-PlanPath', $PayloadPath) }
+        & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $PSScriptRoot 'Get-SquadImportPlan.ps1') @arguments
+        exit $LASTEXITCODE
+    }
     if ($ChoicesPath -or $PayloadPath) {
         if (-not $ChoicesPath -or -not $PayloadPath) { throw 'Preparation requires both ChoicesPath and PayloadPath.' }
         $choices = Get-Content -LiteralPath $ChoicesPath -Raw | ConvertFrom-Json -AsHashtable

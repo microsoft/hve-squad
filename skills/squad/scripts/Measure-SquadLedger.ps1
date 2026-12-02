@@ -2088,6 +2088,91 @@ function Resolve-SessionLogPathsLocal {
 
 # A shell call that runs a history writer, or writes the ledger, marks the session that wrote an entry.
 $script:HandoffWriterPattern = '(?<![\w-])(?:Write-Squad(?:Federation)?Handoff|Write-SquadVerdict|Initialize-Squad(?:Federation)?|Promote-SquadFederation|Measure-SquadLedger)\.ps1(?![\w.-])'
+$script:ShellToolNamePattern = '(?:powershell|pwsh|bash|sh|zsh|shell|cmd|run_in_terminal|run_command|execute_command|terminal)'
+
+function Test-ScriptInvocationLocal {
+    <#
+    .SYNOPSIS
+        True when the script name at ScriptIndex inside a shell command is actually being invoked
+        (directly, via & / ., or through pwsh/powershell -File/-Command), not passed as an
+        argument to a read, search, or listing command such as Get-Content, Select-String, or Get-ChildItem.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][int]$ScriptIndex
+    )
+
+    if ($ScriptIndex -lt 0 -or $ScriptIndex -ge $Command.Length) { return $false }
+    $before = $Command.Substring(0, $ScriptIndex)
+
+    $stmtStart = 0
+    $tokenStart = 0
+    $inSingle = $false
+    $inDouble = $false
+    $inToken = $false
+    for ($i = 0; $i -lt $before.Length; $i++) {
+        $ch = $before[$i]
+        if ($inSingle) {
+            if ($ch -eq "'") { $inSingle = $false }
+            continue
+        }
+        if ($inDouble) {
+            if ($ch -eq '"' -and ($i -eq 0 -or $before[$i - 1] -ne '`')) { $inDouble = $false }
+            continue
+        }
+        if ($ch -eq "'") {
+            if (-not $inToken) { $tokenStart = $i; $inToken = $true }
+            $inSingle = $true
+            continue
+        }
+        if ($ch -eq '"') {
+            if (-not $inToken) { $tokenStart = $i; $inToken = $true }
+            $inDouble = $true
+            continue
+        }
+        if ($ch -in @(';', '|', '(', '{', "`r", "`n")) {
+            $stmtStart = $i + 1
+            $tokenStart = $i + 1
+            $inToken = $false
+            continue
+        }
+        if ($ch -eq '&' -and ($i + 1) -lt $before.Length -and $before[$i + 1] -eq '&') {
+            $i++
+            $stmtStart = $i + 1
+            $tokenStart = $i + 1
+            $inToken = $false
+            continue
+        }
+        if ([char]::IsWhiteSpace($ch)) {
+            $inToken = $false
+            continue
+        }
+        if (-not $inToken) {
+            $tokenStart = $i
+            $inToken = $true
+        }
+    }
+    if (-not $inToken) { $tokenStart = $before.Length }
+
+    $lead = $before.Substring($stmtStart, $tokenStart - $stmtStart).Trim()
+    $lead = [regex]::Replace($lead, '^\$[A-Za-z_][A-Za-z0-9_:]*\s*=\s*', '').Trim()
+
+    if ($lead -eq '' -or $lead -eq '&' -or $lead -eq '.') { return $true }
+
+    if (($inSingle -or $inDouble) -and $tokenStart -lt $before.Length) {
+        if ($lead -match '(?i)^(?:(?:"[^"]*"|''[^'']*''|\S+[\\/])?(?:pwsh|powershell)(?:\.exe)?)(?:\s+(?:-(?:NoProfile|NonInteractive|NoLogo|NoExit|Sta|Mta)|-(?:ExecutionPolicy|WindowStyle|WorkingDirectory|InputFormat|OutputFormat)\s+(?:"[^"]*"|''[^'']*''|\S+)))*\s+-(?:Command|c)$') {
+            $innerStart = $tokenStart + 1
+            $innerCommand = $Command.Substring($innerStart)
+            return Test-ScriptInvocationLocal -Command $innerCommand -ScriptIndex ($ScriptIndex - $innerStart)
+        }
+    }
+
+    if ($lead -match '(?i)^(?:(?:"[^"]*"|''[^'']*''|\S+[\\/])?(?:pwsh|powershell)(?:\.exe)?)(?:\s+(?:-(?:NoProfile|NonInteractive|NoLogo|NoExit|Sta|Mta|File|f)|-(?:ExecutionPolicy|WindowStyle|WorkingDirectory|InputFormat|OutputFormat)\s+(?:"[^"]*"|''[^'']*''|\S+)))*$') {
+        return $true
+    }
+
+    return $false
+}
 
 function ConvertTo-RootKeyLocal {
     param([AllowEmptyString()][string]$Path)
@@ -2135,7 +2220,7 @@ function Get-HandoffWriterScopeLocal {
     param([Parameter(Mandatory)][string]$Line, [Parameter(Mandatory)][string]$SquadRoot)
     if ($Line.IndexOf('.ps1', [System.StringComparison]::Ordinal) -lt 0 -or
         $Line -notmatch '"type"\s*:\s*"tool\.execution_start"' -or
-        $Line -notmatch '"toolName"\s*:\s*"(?:powershell|pwsh|bash|sh|zsh|shell|cmd|run_in_terminal|run_command|execute_command|terminal)"' -or
+        $Line -notmatch ('"toolName"\s*:\s*"' + $script:ShellToolNamePattern + '"') -or
         -not [regex]::IsMatch($Line, $script:HandoffWriterPattern)) { return 'none' }
     $command = ''
     try {
@@ -2154,6 +2239,7 @@ function Get-HandoffWriterScopeLocal {
     # A statement ends at an unquoted ; | & or line break; the script's own closing quote is not part of it, and a quote that
     # never closes is an ordinary character.
     foreach ($call in [regex]::Matches($command, '(?<name>' + $script:HandoffWriterPattern + ')["'']?(?<tail>(?:"[^"]*"|''[^'']*''|[^;|&\r\n"'']|["''])*)')) {
+        if (-not (Test-ScriptInvocationLocal -Command $command -ScriptIndex $call.Index)) { continue }
         $name = $call.Groups['name'].Value
         $tail = $call.Groups['tail'].Value
         if ($name -like 'Measure-SquadLedger*' -and $tail -notmatch '(?i)(?:^|\s)-Write(?![\w-])') { continue }
@@ -2269,21 +2355,41 @@ function Read-SessionUsageLocal {
                 elseif ($writerScope -eq 'other') { $otherHandoffTimes.Add($timeMatch.Groups['ts'].Value) }
             }
             if ($type -eq 'tool.execution_start' -and
-                (-not $memberPattern -or $line -notmatch '"toolName"\s*:\s*"(?:task|runSubagent|powershell)"')) { continue }
+                (-not $memberPattern -or $line -notmatch ('"toolName"\s*:\s*"(?:task|runSubagent|' + $script:ShellToolNamePattern + ')"'))) { continue }
             try { $sessionEvent = $line | ConvertFrom-Json -AsHashtable } catch { continue }
             $data = $sessionEvent['data']
             if (-not $data) { continue }
             switch ($type) {
                 'tool.execution_start' {
                     $toolName = [string]$data['toolName']
-                    $arguments = $data['arguments'] | ConvertTo-Json -Depth 6 -Compress
                     if ($toolName -in @('task', 'runSubagent')) {
-                        $prompts[[string]$data['toolCallId']] = $arguments
+                        $arguments = $data['arguments'] | ConvertTo-Json -Depth 6 -Compress
+                        $promptText = if ($data['arguments'] -is [Collections.IDictionary] -and $data['arguments'].Contains('prompt')) {
+                            [string]$data['arguments']['prompt']
+                        }
+                        else { '' }
+                        $declaredRoot = if ($promptText) {
+                            [regex]::Match($promptText, '(?im)^[ \t]*Squad[ \t]+root:[ \t]*[^\r\n]*members[\\/]+(?<member>[A-Za-z0-9-]+)(?:[\\/]|$|\s)')
+                        }
+                        else { [Text.RegularExpressions.Match]::Empty }
+                        $isMemberTask = if ($declaredRoot.Success) {
+                            [string]::Equals($declaredRoot.Groups['member'].Value, $memberMatch.Groups['name'].Value, [StringComparison]::OrdinalIgnoreCase)
+                        }
+                        else {
+                            [bool]($arguments -match $memberPattern)
+                        }
+                        $prompts[[string]$data['toolCallId']] = $isMemberTask
                         $taskPromptCount++
-                        if ($arguments -match $memberPattern) { $memberTaskPromptCount++ }
+                        if ($isMemberTask) { $memberTaskPromptCount++ }
                     }
-                    elseif ($arguments -match '(?i)\b(?:Write-SquadFederationHandoff|Promote-SquadFederation|Initialize-SquadFederation)\.ps1\b') {
-                        $memberRootLifecycleWriteSeen = $true
+                    elseif ($data['arguments'] -is [Collections.IDictionary] -and $data['arguments'].Contains('command')) {
+                        $commandText = [regex]::Replace([string]$data['arguments']['command'], '(?:`|\\)[ \t]*\r?\n[ \t]*', ' ')
+                        foreach ($lifecycleCall in [regex]::Matches($commandText, '(?i)(?<![\w-])(?:Promote-SquadFederation|Initialize-SquadFederation)\.ps1(?![\w.-])')) {
+                            if (Test-ScriptInvocationLocal -Command $commandText -ScriptIndex $lifecycleCall.Index) {
+                                $memberRootLifecycleWriteSeen = $true
+                                break
+                            }
+                        }
                     }
                 }
                 'session.fusion_resolved' {
@@ -2313,7 +2419,7 @@ function Read-SessionUsageLocal {
     }
 
     if ($memberPattern) {
-        $kept = @($dispatches | Where-Object { $prompts.ContainsKey($_.ToolCallId) -and $prompts[$_.ToolCallId] -match $memberPattern })
+        $kept = @($dispatches | Where-Object { $prompts.ContainsKey($_.ToolCallId) -and $prompts[$_.ToolCallId] })
         $dispatches = [System.Collections.Generic.List[pscustomobject]]::new()
         foreach ($d in $kept) { $dispatches.Add($d) }
     }
@@ -2334,6 +2440,7 @@ function Read-SessionUsageLocal {
             $memberMatch.Success -and
             $taskPromptCount -gt 0 -and
             $memberTaskPromptCount -eq $taskPromptCount -and
+            $otherHandoffTimes.Count -eq 0 -and
             -not $memberRootLifecycleWriteSeen
         )
         MemberTaskPromptCount = $memberTaskPromptCount

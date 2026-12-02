@@ -119,9 +119,9 @@ The common finding is structural: each of the four is an **orchestrator**, not a
 | SSSC Reviewer           | Deferred | The `supply-chain` role reaches `SSSC Planner` and `Supply Chain Skill Assessor` directly. Its VEX pipeline modes are reached instead through `vuln-manager`, or escalated to the user to invoke `SSSC Reviewer` directly — the `vex-scan` and `vex-triage` prompts that used to front it were removed outright from hve-core at `727e262d7fa7f59c6568fe85a441958301a41589` with no replacement, so there is no longer a slash command for this |
 | Privacy Reviewer        | Deferred | The `privacy` role reaches `Privacy Planner` directly. Unlike the other three this one has no dispatchable assessor beneath it, so a charter would have to reimplement the review rather than wrap it — which is the case for authoring a real capability later, not for a thin shell now. Diff-level privacy checks stay with `tester` |
 
-A fifth reviewer-class orchestrator, previously covering the same supply-chain ground as SSSC Reviewer through the same two subagents, was removed outright from HVE Core at `8692fe38cc0415ff8d21aa1b5d8198f008cd4038` with no replacement agent. Its coverage was already fully absorbed by `SSSC Planner` and `Supply Chain Skill Assessor`, both still shipped and dispatchable, so its removal closes no gap and the roster needed no other change here.
+A fifth supply-chain reviewer orchestrator was removed from HVE Core at `8692fe38cc0415ff8d21aa1b5d8198f008cd4038`; `SSSC Planner` and `Supply Chain Skill Assessor` already absorb its coverage, so the roster needed no change.
 
-Revisit a deferral when the squad has a concrete need the listed path cannot meet. Record the need before authoring the charter, so the roster does not accumulate shells nobody dispatches.
+Revisit a deferral only when a concrete need cannot be met by the listed path, and record it before authoring a charter.
 
 ### Worker Agents Are Not Roles
 
@@ -345,10 +345,13 @@ Optional `Guidance` files go only to the accepted pack's roles and the methodolo
 | `aks` | azure-architect, developer, modernizer, azure-diagnose, cost-manager | `aks-platform-options.md` | AKS cluster design, manifests, AKS Automatic, Day-2 triage, or AKS cost | Opt-in. No new role |
 | `azure-functions` | developer, deployer, tester, azure-diagnose, modernizer | `azure-functions-platform-options.md` | Azure Functions apps, triggers/bindings, Function App triage/review, or Hosted Skills | Opt-in. No new role |
 | `azure-cloud` | cost-manager, azure-diagnose, asbuilt-author, azure-architect, modernizer | `azure-cloud-platform-options.md` | Azure FinOps, diagnostics, compliance, reliability, Local, or upgrade | Opt-in. No new role |
+| `ai-infra` | architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security | `ai-infra-blueprint.md`; `ai-infra-platform-options.md` | AI Landing Zones, GPU/HPC, AI networking/storage, GPU FinOps, or AI infra observability | Opt-in. No new role |
+| `cloud-native` | architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager | `cloud-native-blueprint.md`; `cloud-native-platform-options.md` | App Service/ACA, APIM/messaging, polyglot modernization, or GitHub IDP | Opt-in. No new role |
+| `azure-migrate` | modernizer, architect, azure-architect, cost-manager, security, risk-manager, iac-author, deployer, asbuilt-author | `azure-migrate-blueprint.md`; `azure-migrate-platform-options.md` | Legacy VM/DB estate migration, non-SQL DBs, AVS, AVD, or PSA readiness | Opt-in. No new role |
 
-**AWS is a pack while `azure` is a profile, and that asymmetry is deliberate.** `azure` predates the pack mechanism and stays a profile by the decision recorded in *Profile or Pack*: this repository's work is intrinsically Azure-shaped, so an Azure squad behaves as the dominant team shape rather than as an addition to one. AWS is new capability, so the three tests govern it, and all three say pack — it carries no methodology spine, it is not incoherent alongside any profile, and it answers "what is it built on". The practical consequence is the one the tests intend: a multi-cloud project takes `profile=azure` plus `pack=aws` and gets both, where two competing profiles would have forced a false choice. An AWS-only project takes whichever profile matches its *work* — usually `architecture` or `default` — plus the pack. Carrying the `aws` pack says the squad can reason about AWS; it does not imply general multi-cloud capability, and it says nothing at all about Google Cloud, which has no coverage anywhere (see the `gcp` row in the *Cast Catalog*).
+**AWS is a pack while `azure` is a profile, and that asymmetry is deliberate.** `azure` predates packs and stays a profile per *Profile or Pack* because this repo's work is intrinsically Azure-shaped. AWS passes all three pack tests — no methodology spine, composes with any profile, and names a platform. A multi-cloud project takes `profile=azure` plus `pack=aws`; an AWS-only project takes `architecture` or `default` plus `aws`. Carrying `aws` does not imply general multi-cloud or Google Cloud coverage (see `gcp` in the *Cast Catalog*).
 
-**Worked pairings.** The profile is chosen from the shape of the work and the pack from the technology, so the same pack appears against several profiles. These are illustrations rather than an allowlist — any pack composes with any profile:
+**Worked pairings.** The profile comes from the work shape and the pack from the technology. These are illustrations, not an allowlist — any pack composes with any profile:
 
 | Situation                                                       | Profile        | Pack                          |
 |-----------------------------------------------------------------|----------------|-------------------------------|
@@ -365,7 +368,7 @@ Optional `Guidance` files go only to the accepted pack's roles and the methodolo
 | A Microsoft 365 Copilot agent that handles personal data         | `security`     | `m365-copilot`                |
 | A Power Platform solution fronted by an M365 Copilot agent       | `default`      | `power-platform`, `m365-copilot` |
 
-The `operations` plus `aws` row is the case a profile could never have served: `operations` already carries `azure-diagnose`, and the pack adds `aws-diagnose` beside it, so one squad triages both clouds. The last row is the case a profile could not have served either, because two verticals apply at once and a profile is single-choice.
+The `operations` plus `aws` row pairs `azure-diagnose` with `aws-diagnose` so one squad triages both clouds, and the last row applies two verticals at once — neither is possible with a single-choice profile.
 
 Power BI is deliberately absent from `power-platform`: semantic models, DAX, PBIR/PBIP reports, and Microsoft Fabric workloads belong to `data-scientist` behind the `fabric` pack because upstream Power BI and Fabric agents failed the verification gate.
 

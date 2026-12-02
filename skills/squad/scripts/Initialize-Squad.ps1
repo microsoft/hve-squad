@@ -323,12 +323,15 @@ if ($MyInvocation.InvocationName -ne '.') {
         }
         if ('scribe' -notin $Roles -or @($Payload.roster | Where-Object { $_.Role -eq 'scribe' -and $_['Agent Name (Primary)'] -eq 'Squad Scribe' }).Count -ne 1) { throw 'Confirmed Squad Scribe roster row required.' }
         if ($Direct) {
-            $AgentRepository = (Resolve-Path -LiteralPath $AgentRepoRoot).ProviderPath
+            $AgentRepository = [IO.Path]::GetFullPath($AgentRepoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+            if (-not (Test-Path -LiteralPath $AgentRepository -PathType Container)) {
+                throw "AgentRepoRoot does not exist: $AgentRepository"
+            }
             Assert-UnlinkedPath $AgentRepository
-            if ($AgentRepository -ine $Repository) {
+            if ([IO.Path]::TrimEndingDirectorySeparator($AgentRepository) -ine [IO.Path]::TrimEndingDirectorySeparator($Repository)) {
                 $StageRelative = [IO.Path]::GetRelativePath($AgentRepository, $Repository) -replace '\\', '/'
-                if ($StageRelative -cnotmatch '^\.copilot-tracking/\.squad-federation-init-[a-f0-9]+/repository$') {
-                    throw 'AgentRepoRoot may differ only for the owned federation Init staging repository.'
+                if ($StageRelative -cnotmatch '^\.copilot-tracking/\.(?:squad-federation-init|squad-import)-[a-f0-9]+/repository$') {
+                    throw 'AgentRepoRoot may differ only for the owned federation Init staging repository or an owned portable-import staging repository.'
                 }
             }
             $AgentIndex = Get-SquadAgentIndex $AgentRepository
