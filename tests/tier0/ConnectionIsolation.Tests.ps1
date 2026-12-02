@@ -19,6 +19,13 @@ BeforeAll {
     }
 
     $script:ScriptsRoot = Join-Path $script:SkillRoot 'scripts'
+    $script:AgentSourceRoot = if ($PackageRoot) {
+        Join-Path $PackageRoot '.github/agents'
+    }
+    else {
+        $source = if ($SourceRoot) { $SourceRoot } else { $script:RepoRoot }
+        Join-Path $source 'squad-src/.github/agents'
+    }
     Import-Module (Join-Path $script:ScriptsRoot 'SquadConnectionBinding.psm1') -Force
     Import-Module (Join-Path $script:ScriptsRoot 'SquadProviderAdapter.psm1') -Force
     Import-Module (Join-Path $script:ScriptsRoot 'SquadCoordinator.psm1') -Force
@@ -483,6 +490,9 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
 
     It 'AC-GAP-03 & AC-GAP-04: New-SquadDispatchPlan runs offline connection preflight before Cost Preflight / model routing and validates both-mode legs atomically' {
         $fx = New-ConnectionTestRepo
+        $fixtureAgentRoot = Join-Path $fx.RepoRoot '.github/agents'
+        [void][IO.Directory]::CreateDirectory($fixtureAgentRoot)
+        Copy-Item -LiteralPath $script:AgentSourceRoot -Destination (Join-Path $fx.RepoRoot '.github') -Recurse -Force
         $choicesPath = Join-Path $fx.RepoRoot 'choices.json'
         $payloadPath = Join-Path $fx.RepoRoot 'init-payload.json'
         [ordered]@{
@@ -498,8 +508,10 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
         } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $choicesPath -Encoding utf8NoBOM
         $initCtxScript = Join-Path $script:ScriptsRoot 'Get-SquadInitContext.ps1'
         $initScript = Join-Path $script:ScriptsRoot 'Initialize-Squad.ps1'
-        & pwsh -NoProfile -File $initCtxScript -RepoRoot $fx.RepoRoot -ChoicesPath $choicesPath -PayloadPath $payloadPath | Out-Null
-        & pwsh -NoProfile -File $initScript -RepoRoot $fx.RepoRoot -PayloadPath $payloadPath -Direct | Out-Null
+        $initContextOutput = & pwsh -NoProfile -File $initCtxScript -RepoRoot $fx.RepoRoot -ChoicesPath $choicesPath -PayloadPath $payloadPath 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $initContextOutput
+        $initOutput = & pwsh -NoProfile -File $initScript -RepoRoot $fx.RepoRoot -PayloadPath $payloadPath -Direct 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $initOutput
 
         $teamPath = Join-Path $fx.SquadRoot 'team.md'
         $devRow = @(Get-SquadRoster $fx.SquadRoot | Where-Object Role -eq 'developer')[0]

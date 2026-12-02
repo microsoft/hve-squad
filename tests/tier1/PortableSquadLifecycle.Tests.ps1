@@ -18,6 +18,9 @@ BeforeAll {
     function Initialize-TestFederationFixture {
         $repo = Join-Path $script:TempRoot ("source-{0}" -f [guid]::NewGuid().ToString('N'))
         [IO.Directory]::CreateDirectory($repo) | Out-Null
+        $fixtureAgentRoot = Join-Path $repo '.github/agents'
+        [void][IO.Directory]::CreateDirectory($fixtureAgentRoot)
+        Copy-Item -LiteralPath (Join-Path $script:Root 'squad-src/.github/agents') -Destination (Join-Path $repo '.github') -Recurse -Force
         $choices = Join-Path $repo 'choices.json'
         $payload = Join-Path $repo 'payload.json'
         [ordered]@{
@@ -34,13 +37,13 @@ BeforeAll {
         $prepared = Invoke-PortableLifecycleCli -Name 'Get-SquadFederationInitPlan.ps1' -Arguments @(
             '-RepoRoot', $repo, '-ChoicesPath', $choices, '-PayloadPath', $payload
         )
-        $prepared.ExitCode | Should -Be 0
+        $prepared.ExitCode | Should -Be 0 -Because $prepared.Output
         $receipt = $prepared.Output | ConvertFrom-Json
         $initialized = Invoke-PortableLifecycleCli -Name 'Initialize-SquadFederation.ps1' -Arguments @(
             '-RepoRoot', $repo, '-PayloadPath', $payload,
             '-ExpectedPayloadSha256', $receipt.payloadSha256, '-Confirmed'
         )
-        $initialized.ExitCode | Should -Be 0
+        $initialized.ExitCode | Should -Be 0 -Because $initialized.Output
         Remove-Item -LiteralPath $choices,$payload -Force
         $repo
     }
