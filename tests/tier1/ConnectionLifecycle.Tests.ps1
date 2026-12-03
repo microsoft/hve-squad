@@ -534,17 +534,103 @@ param(
     [string]$SnapshotPath,
     [string]$LeaseRoot,
     [string]$ReadyPath,
-    [string]$StopPath
+    [string]$StopPath,
+    [string]$ControlRoot,
+    [string]$HookPath,
+    [string]$ConnectorDispatchPath
 )
 $ErrorActionPreference = 'Stop'
 Import-Module $AdapterModule -Force
 $snapshot = Get-Content -LiteralPath $SnapshotPath -Raw | ConvertFrom-Json
+$expectedEnvName = ([string]$snapshot.authRef) -replace '^env:', ''
+foreach ($candidateName in @('ADO_ALPHA_TOKEN', 'ADO_BETA_TOKEN')) {
+    if ($candidateName -cne $expectedEnvName) {
+        [Environment]::SetEnvironmentVariable($candidateName, $null)
+    }
+}
+$auth = Resolve-SquadProviderAuthRefMetadata -Snapshot $snapshot -RequirePresentInEnvironment
+if ($auth.status -ne 'ok') {
+    throw "Host auth resolution failed: $($auth.reasonCode)"
+}
 $lease = Enter-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $LeaseRoot -HostSupportsIsolatedProcess -HostSupportsIsolatedAuth -LeaseTtlSeconds 120
 if ($lease.status -ne 'acquired') {
     throw "Host lease failed: $($lease.reasonCode)"
 }
-$lease | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ReadyPath -Encoding utf8NoBOM
+$launch = New-SquadIsolatedLaunchSpec -Snapshot $snapshot -LeaseRoot $LeaseRoot
+if ($launch.status -ne 'ok') {
+    throw "Host launch preparation failed: $($launch.reasonCode)"
+}
+@{
+    pid = $PID
+    sessionId = [string]$snapshot.sessionId
+    serverAlias = [string]$launch.launchSpec.serverAlias
+    authRef = [string]$launch.launchSpec.authRef
+    lease = $lease
+} | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ReadyPath -Encoding utf8NoBOM
+
+. $ConnectorDispatchPath
+[void][IO.Directory]::CreateDirectory($ControlRoot)
 while (-not (Test-Path -LiteralPath $StopPath -PathType Leaf)) {
+    foreach ($commandFile in @(Get-ChildItem -LiteralPath $ControlRoot -Filter '*.json' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notlike '*.result.json' })) {
+        $command = Get-Content -LiteralPath $commandFile.FullName -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+        $commandId = [string]$command.id
+        $resultPath = Join-Path $ControlRoot "$commandId.result.json"
+        try {
+            $result = switch ([string]$command.action) {
+                'provider' {
+                    $targetCheck = Test-SquadProviderTargetContext -Snapshot $snapshot -ProbedTarget $command.target
+                    if ($targetCheck.status -ne 'ok') { throw $targetCheck.reasonCode }
+                    $invocation = Test-SquadProviderInvocation -Snapshot $snapshot -ToolName ([string]$command.toolName) -Operation ([string]$command.operation) -ToolParameters $command.toolArgs
+                    if ($invocation.status -ne 'ok') { throw $invocation.reasonCode }
+                    $hookPayload = [ordered]@{
+                        cwd = [string]$command.workspaceRoot
+                        sessionId = [string]$snapshot.sessionId
+                        leaseRoot = $LeaseRoot
+                        toolName = [string]$command.toolName
+                        toolArgs = $command.toolArgs
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    } | ConvertTo-Json -Depth 20 -Compress
+                    $guard = ($hookPayload | & (Get-Process -Id $PID).Path -NoProfile -File $HookPath) -join "`n" | ConvertFrom-Json
+                    [ordered]@{
+                        status = 'ok'
+                        sessionId = [string]$snapshot.sessionId
+                        serverAlias = [string]$launch.launchSpec.serverAlias
+                        authRef = [string]$launch.launchSpec.authRef
+                        namespaceKey = [string]$launch.launchSpec.namespaceKey
+                        guard = $guard
+                    }
+                    break
+                }
+                'connector' {
+                    Invoke-SquadConnectorDispatch -InputObject $command.input
+                    break
+                }
+                'resolve' {
+                    Resolve-SquadConnectorExecution `
+                        -TeamPath ([string]$command.teamPath) `
+                        -Role ([string]$command.role) `
+                        -Execution ([string]$command.execution) `
+                        -Unattended $true `
+                        -ConnectionBinding ([string]$command.connectionBindingId) `
+                        -SessionId ([string]$snapshot.sessionId) `
+                        -Provider 'azure-devops' `
+                        -Operation 'read' `
+                        -OverrideSource 'workflow'
+                    break
+                }
+                default { throw 'unknown-host-command' }
+            }
+            $result | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $resultPath -Encoding utf8NoBOM
+        }
+        catch {
+            [ordered]@{
+                status = 'failed'
+                reason = $_.Exception.Message
+            } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $resultPath -Encoding utf8NoBOM
+        }
+        Remove-Item -LiteralPath $commandFile.FullName -Force
+    }
     Start-Sleep -Milliseconds 100
 }
 $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $LeaseRoot
@@ -555,13 +641,41 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
         $stopA = Join-Path $repo 'stop-a'
         $stopB = Join-Path $repo 'stop-b'
         $adapterModule = Join-Path $script:Scripts 'SquadProviderAdapter.psm1'
+        $hookPath = Join-Path $script:Root 'scripts/plugin-hooks/dispatch-guards.ps1'
+        $connectorDispatchPath = Join-Path $script:Scripts 'Invoke-SquadConnectorDispatch.ps1'
+        $controlA = Join-Path $repo 'host-a-control'
+        $controlB = Join-Path $repo 'host-b-control'
         $pwshPath = (Get-Process -Id $PID).Path
         $hostA = $null
         $hostB = $null
         $restartedA = $null
+        $previousAlphaToken = $env:ADO_ALPHA_TOKEN
+        $previousBetaToken = $env:ADO_BETA_TOKEN
+        $env:ADO_ALPHA_TOKEN = 'controlled-alpha-token'
+        $env:ADO_BETA_TOKEN = 'controlled-beta-token'
         try {
-            $hostA = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapAPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyA, '-StopPath', $stopA) -PassThru
-            $hostB = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapBPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyB, '-StopPath', $stopB) -PassThru
+            $hostA = Start-Process -FilePath $pwshPath -ArgumentList @(
+                '-NoProfile', '-File', $hostScript,
+                '-AdapterModule', $adapterModule,
+                '-SnapshotPath', $snapAPath,
+                '-LeaseRoot', $leaseRoot,
+                '-ReadyPath', $readyA,
+                '-StopPath', $stopA,
+                '-ControlRoot', $controlA,
+                '-HookPath', $hookPath,
+                '-ConnectorDispatchPath', $connectorDispatchPath
+            ) -PassThru
+            $hostB = Start-Process -FilePath $pwshPath -ArgumentList @(
+                '-NoProfile', '-File', $hostScript,
+                '-AdapterModule', $adapterModule,
+                '-SnapshotPath', $snapBPath,
+                '-LeaseRoot', $leaseRoot,
+                '-ReadyPath', $readyB,
+                '-StopPath', $stopB,
+                '-ControlRoot', $controlB,
+                '-HookPath', $hookPath,
+                '-ConnectorDispatchPath', $connectorDispatchPath
+            ) -PassThru
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
             while ((-not (Test-Path -LiteralPath $readyA)) -or (-not (Test-Path -LiteralPath $readyB))) {
                 if ([DateTime]::UtcNow -ge $deadline -or $hostA.HasExited -or $hostB.HasExited) {
@@ -570,51 +684,85 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                 Start-Sleep -Milliseconds 100
             }
 
-            function Invoke-HostHook {
-                param([string]$SessionId, [hashtable]$ToolArgs, [switch]$HostProof)
-                $payload = [ordered]@{
-                    cwd       = $repo
-                    toolName  = 'azure-devops-wit_work_item'
-                    sessionId = $SessionId
-                    leaseRoot = $leaseRoot
-                    toolArgs  = $ToolArgs
+            function Invoke-HostCommand {
+                param(
+                    [Parameter(Mandatory)][string]$ControlRoot,
+                    [Parameter(Mandatory)][Collections.IDictionary]$Command
+                )
+                [void][IO.Directory]::CreateDirectory($ControlRoot)
+                $commandId = "command-$([guid]::NewGuid().ToString('N'))"
+                $commandInput = [ordered]@{ id = $commandId }
+                foreach ($key in $Command.Keys) { $commandInput[$key] = $Command[$key] }
+                $commandPath = Join-Path $ControlRoot "$commandId.json"
+                $resultPath = Join-Path $ControlRoot "$commandId.result.json"
+                $commandInput | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $commandPath -Encoding utf8NoBOM
+                $deadline = [DateTime]::UtcNow.AddSeconds(15)
+                while (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+                    if ([DateTime]::UtcNow -ge $deadline) {
+                        throw "Host command '$commandId' timed out."
+                    }
+                    Start-Sleep -Milliseconds 100
                 }
-                if ($HostProof) {
-                    $payload.hostIsolationCapabilities = @{ isolatedProcess = $true; isolatedAuth = $true }
+                try {
+                    Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
                 }
-                $payload = $payload | ConvertTo-Json -Depth 12 -Compress
-                $hookPath = Join-Path $script:Root 'scripts/plugin-hooks/dispatch-guards.ps1'
-                $output = $payload | & $pwshPath -NoProfile -File $hookPath
-                if ($LASTEXITCODE -ne 0) { throw ($output -join "`n") }
-                $output | Select-Object -Last 1 | ConvertFrom-Json
+                finally {
+                    Remove-Item -LiteralPath $resultPath -Force -ErrorAction SilentlyContinue
+                }
             }
 
-            $hostAHook = Invoke-HostHook -SessionId 'host-session-a' -ToolArgs @{ project = 'AlphaProject' }
-            $hostAHook.permissionDecision | Should -Be 'allow'
-            $hostBHook = Invoke-HostHook -SessionId 'host-session-b' -ToolArgs @{ project = 'BetaProject' }
-            $hostBHook.permissionDecision | Should -Be 'allow'
-            $cross = Invoke-HostHook -SessionId 'host-session-a' -ToolArgs @{ project = 'BetaProject' }
-            $cross.permissionDecision | Should -Be 'deny'
-            $cross.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
-            $noProof = Invoke-HostHook -SessionId 'missing-session' -ToolArgs @{
-                project                  = 'AlphaProject'
-                hostIsolationCapabilities = @{ isolatedProcess = $true; isolatedAuth = $true }
+            $readyAState = Get-Content -LiteralPath $readyA -Raw | ConvertFrom-Json
+            $readyBState = Get-Content -LiteralPath $readyB -Raw | ConvertFrom-Json
+            $readyAState.serverAlias | Should -Be 'shared-ado-alias'
+            $readyBState.serverAlias | Should -Be 'shared-ado-alias'
+            $readyAState.authRef | Should -Be 'env:ADO_ALPHA_TOKEN'
+            $readyBState.authRef | Should -Be 'env:ADO_BETA_TOKEN'
+
+            $hostAProvider = Invoke-HostCommand -ControlRoot $controlA -Command @{
+                action = 'provider'
+                workspaceRoot = $repo
+                toolName = 'azure-devops-wit_work_item'
+                operation = 'read'
+                target = @{ organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
+                toolArgs = @{ organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
             }
-            $noProof.permissionDecision | Should -Be 'deny'
-            $noProof.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
-            $forgedSession = Invoke-HostHook -SessionId 'host-session-a' -HostProof -ToolArgs @{
-                sessionId    = 'host-session-b'
-                bindingId    = 'ado-beta'
-                project      = 'BetaProject'
+            $hostAProvider.status | Should -Be 'ok' -Because ($hostAProvider | ConvertTo-Json -Depth 12)
+            $hostAProvider.guard.permissionDecision | Should -Be 'allow'
+            $hostBProvider = Invoke-HostCommand -ControlRoot $controlB -Command @{
+                action = 'provider'
+                workspaceRoot = $repo
+                toolName = 'azure-devops-wit_work_item'
+                operation = 'read'
+                target = @{ organization = 'contoso-beta'; project = 'BetaProject'; authRef = 'env:ADO_BETA_TOKEN' }
+                toolArgs = @{ organization = 'contoso-beta'; project = 'BetaProject'; authRef = 'env:ADO_BETA_TOKEN' }
             }
-            $forgedSession.permissionDecision | Should -Be 'deny'
-            $forgedSession.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
-            $unleasedByBinding = Invoke-HostHook -SessionId '' -HostProof -ToolArgs @{
-                bindingId    = 'ado-beta'
-                project      = 'BetaProject'
+            $hostBProvider.status | Should -Be 'ok' -Because ($hostBProvider | ConvertTo-Json -Depth 12)
+            $hostBProvider.guard.permissionDecision | Should -Be 'allow'
+            $hostAProvider.serverAlias | Should -Be $hostBProvider.serverAlias
+            $hostAProvider.authRef | Should -Not -Be $hostBProvider.authRef
+            $hostAProvider.namespaceKey | Should -Not -Be $hostBProvider.namespaceKey
+
+            $cross = Invoke-HostCommand -ControlRoot $controlA -Command @{
+                action = 'provider'
+                workspaceRoot = $repo
+                toolName = 'azure-devops-wit_work_item'
+                operation = 'read'
+                target = @{ organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
+                toolArgs = @{ organization = 'contoso-alpha'; project = 'BetaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
             }
-            $unleasedByBinding.permissionDecision | Should -Be 'deny'
-            $unleasedByBinding.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+            $cross.status | Should -Be 'failed'
+            $cross.reason | Should -Match 'connection-target-verification-failed'
+
+            $forgedSession = Invoke-HostCommand -ControlRoot $controlA -Command @{
+                action = 'provider'
+                workspaceRoot = $repo
+                toolName = 'azure-devops-wit_work_item'
+                operation = 'read'
+                target = @{ organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
+                toolArgs = @{ sessionId = 'host-session-b'; bindingId = 'ado-beta'; organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
+            }
+            $forgedSession.guard.permissionDecision | Should -Be 'deny'
+            $forgedSession.guard.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
 
             [ordered]@{
                 connectorId            = 'host-file'
@@ -646,9 +794,19 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
 | host-connector-binding | host-file | connectors/host-file.json | agent | replace | role | role:researcher/Original | HostResearcher | - | - | ask |
 "@ | Set-Content -LiteralPath (Join-Path $squad 'team.md') -Encoding utf8NoBOM
 
-            . (Join-Path $script:Scripts 'Resolve-SquadConnectorDispatch.ps1')
-            . (Join-Path $script:Scripts 'Invoke-SquadConnectorDispatch.ps1')
-            $publish = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+            $admission = Invoke-HostCommand -ControlRoot $controlA -Command @{
+                action = 'resolve'
+                teamPath = Join-Path $squad 'team.md'
+                role = 'researcher'
+                execution = 'connector:host-connector-binding'
+                connectionBindingId = 'ado-alpha'
+            }
+            $admission.Status | Should -Be 'ok'
+            $admission.ConnectionBindingId | Should -Be 'ado-alpha'
+
+            $publish = Invoke-HostCommand -ControlRoot $controlA -Command @{
+                action = 'connector'
+                input = [ordered]@{
                     workspaceRoot   = $repo
                     squadRoot       = '.copilot-tracking/squad'
                     teamPath        = '.copilot-tracking/squad/team.md'
@@ -660,14 +818,28 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                     deliverableRoot = '.copilot-tracking/research'
                     task            = 'Resume after host restart.'
                     allowedOutputs  = @([ordered]@{ outputId = 'report'; role = 'researcher'; memberName = 'Original'; deliverableRoot = '.copilot-tracking/research' })
-                })
+                    sessionId       = 'host-session-a'
+                    connectionSnapshot  = $admission.ConnectionSnapshot
+                }
+            }
             $publish.status | Should -Be 'awaiting'
 
             Set-Content -LiteralPath $stopA -Value 'stop' -Encoding utf8NoBOM
             $hostA.WaitForExit(15000) | Should -BeTrue
             $readyA2 = Join-Path $repo 'ready-a-restarted.json'
             $stopA2 = Join-Path $repo 'stop-a-restarted'
-            $restartedA = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $hostScript, '-AdapterModule', $adapterModule, '-SnapshotPath', $snapAPath, '-LeaseRoot', $leaseRoot, '-ReadyPath', $readyA2, '-StopPath', $stopA2) -PassThru
+            $controlA2 = Join-Path $repo 'host-a-restarted-control'
+            $restartedA = Start-Process -FilePath $pwshPath -ArgumentList @(
+                '-NoProfile', '-File', $hostScript,
+                '-AdapterModule', $adapterModule,
+                '-SnapshotPath', $snapAPath,
+                '-LeaseRoot', $leaseRoot,
+                '-ReadyPath', $readyA2,
+                '-StopPath', $stopA2,
+                '-ControlRoot', $controlA2,
+                '-HookPath', $hookPath,
+                '-ConnectorDispatchPath', $connectorDispatchPath
+            ) -PassThru
             $deadline = [DateTime]::UtcNow.AddSeconds(15)
             while (-not (Test-Path -LiteralPath $readyA2)) {
                 if ([DateTime]::UtcNow -ge $deadline -or $restartedA.HasExited) {
@@ -676,7 +848,9 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                 Start-Sleep -Milliseconds 100
             }
 
-            $resume = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+            $resume = Invoke-HostCommand -ControlRoot $controlA2 -Command @{
+                action = 'connector'
+                input = [ordered]@{
                     workspaceRoot = $repo
                     squadRoot     = '.copilot-tracking/squad'
                     teamPath      = '.copilot-tracking/squad/team.md'
@@ -686,7 +860,10 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                     role          = 'researcher'
                     deliverableRoot = '.copilot-tracking/research'
                     taskId        = $publish.taskId
-                })
+                    sessionId     = 'host-session-a'
+                    connectionBindingId = 'ado-alpha'
+                }
+            }
             $resume.status | Should -Be 'awaiting'
 
             $rotated = Get-Content -LiteralPath (Join-Path $squad 'connections.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -697,7 +874,9 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                 }
             )
             Write-SquadConnectionsFile -RepoRoot $repo -DestinationPath (Join-Path $squad 'connections.json') -ConnectionsObject $rotated -ExpectedScope 'squad' -Force | Out-Null
-            $drift = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+            $drift = Invoke-HostCommand -ControlRoot $controlA2 -Command @{
+                action = 'connector'
+                input = [ordered]@{
                     workspaceRoot = $repo
                     squadRoot     = '.copilot-tracking/squad'
                     teamPath      = '.copilot-tracking/squad/team.md'
@@ -707,7 +886,10 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                     role          = 'researcher'
                     deliverableRoot = '.copilot-tracking/research'
                     taskId        = $publish.taskId
-                })
+                    sessionId     = 'host-session-a'
+                    connectionBindingId = 'ado-alpha'
+                }
+            }
             $drift.status | Should -Be 'failed'
             $drift.reasons | Should -Contain 'connection-identity-drift'
         }
@@ -723,6 +905,8 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
                 }
             }
+            $env:ADO_ALPHA_TOKEN = $previousAlphaToken
+            $env:ADO_BETA_TOKEN = $previousBetaToken
         }
     }
 

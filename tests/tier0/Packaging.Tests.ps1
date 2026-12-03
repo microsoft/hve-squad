@@ -1057,7 +1057,8 @@ print(json.dumps({
         @($meta.topPermKeys).Count | Should -Be 0 -Because 'workflow-level permissions must be empty ({})'
         $meta.jobIf | Should -Match '!github\.event\.issue\.pull_request'
         $meta.jobPerm.issues | Should -Be 'write'
-        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 1 -Because 'relay-approval needs only issues: write'
+        $meta.jobPerm.contents | Should -Be 'read'
+        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 2 -Because 'relay-approval needs contents: read and issues: write'
         $meta.summaryIf | Should -Match 'ignored-unauthorized'
         @($meta.summaryEnvKeys) | Should -Be @('ACTOR', 'DECISION', 'ISSUE')
 
@@ -1068,8 +1069,26 @@ print(json.dumps({
         Set-Content -LiteralPath $scriptPath -Value $meta.script -Encoding utf8
         $driver = @'
 const fs = require('fs');
+const path = require('path');
 const code = fs.readFileSync(process.argv[2], 'utf8');
-const fn = new Function('context', 'github', 'core', `return (async () => {\n${code}\n})();`);
+const fn = new Function('context', 'github', 'core', 'require', 'process', `return (async () => {\n${code}\n})();`);
+const workspace = process.argv[3];
+process.env.GITHUB_WORKSPACE = workspace;
+process.env.GITHUB_SERVER_URL = 'https://github.com';
+const configDir = path.join(workspace, '.copilot-tracking', 'squad');
+fs.mkdirSync(configDir, { recursive: true });
+const activeBinding = {
+  bindingId: 'gh-approval',
+  provider: 'github',
+  serverId: 'github-mcp-server',
+  status: 'active',
+  target: { host: 'github.com', account: 'org', repository: 'app', purpose: 'approval' },
+  authRef: 'env:GH_TOKEN',
+  allowedRoles: ['*'],
+  allowedOperations: ['approve'],
+  isolationMode: 'strict',
+};
+const markers = '\nTarget: org/app\nConnection Purpose: approval\nConnection Binding: gh-approval\nConnection Auth Ref: env:GH_TOKEN';
 
 async function runCase(c) {
   const outputs = {};
@@ -1088,7 +1107,11 @@ async function runCase(c) {
       },
     },
   };
-  await fn(c.context, github, core);
+  fs.writeFileSync(
+    path.join(configDir, 'connections.json'),
+    JSON.stringify({ schemaVersion: '1.0', scope: 'squad', bindings: [c.binding || activeBinding] }),
+  );
+  await fn(c.context, github, core, require, process);
   return { name: c.name, outputs, comments };
 }
 
@@ -1146,7 +1169,50 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'rejects a disabled trusted binding',
+      perm: 'write',
+      binding: { ...activeBinding, status: 'disabled' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 43, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a trusted binding without approve permission',
+      perm: 'write',
+      binding: { ...activeBinding, allowedOperations: ['read'] },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 44, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a binding for another GitHub host',
+      perm: 'write',
+      binding: { ...activeBinding, target: { ...activeBinding.target, host: 'github.example' } },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 45, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
+  for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
   for (const c of cases) {
     results.push(await runCase(c));
@@ -1155,7 +1221,7 @@ async function runCase(c) {
 })();
 '@
         Set-Content -LiteralPath $driverPath -Value $driver -Encoding utf8
-        $out = & $node.Source $driverPath $scriptPath
+        $out = & $node.Source $driverPath $scriptPath $dir
         $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
         $results = @($out | ConvertFrom-Json)
 
@@ -1175,6 +1241,13 @@ async function runCase(c) {
         $results[3].outputs.note | Should -Not -Match '[\r\n`<>]'
         @($results[3].comments).Count | Should -Be 1
         $results[3].comments[0] | Should -Match ([regex]::Escape("Note: ``Fix 'auth' scriptalert(1)/script ping @sec-team Closes #99``"))
+
+        $results[4].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[4].comments).Count | Should -Be 0
+        $results[5].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[5].comments).Count | Should -Be 0
+        $results[6].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[6].comments).Count | Should -Be 0
     }
 }
 

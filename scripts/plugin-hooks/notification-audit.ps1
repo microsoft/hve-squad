@@ -23,6 +23,13 @@ function Get-PropValue {
     return $null
 }
 
+function Test-PropPresent {
+    param($Obj, [string]$Name)
+    if ($null -eq $Obj) { return $false }
+    if ($Obj -is [System.Collections.IDictionary]) { return $Obj.Contains($Name) }
+    return ($null -ne $Obj.PSObject.Properties[$Name])
+}
+
 function Get-CanonicalTargetFingerprint {
     param([string]$Provider, [string]$ServerId, $TargetObj)
     $effServer = if ([string]::IsNullOrWhiteSpace($ServerId)) { $Provider } else { $ServerId.Trim() }
@@ -138,7 +145,8 @@ if ($input_raw -match $pattern) {
         }
         $connDoc = $null
         try { $connDoc = $rawConn | ConvertFrom-Json } catch { $connDoc = $null }
-        if ($null -eq $connDoc -or [string](Get-PropValue $connDoc 'schemaVersion') -ne '1.0' -or $null -eq (Get-PropValue $connDoc 'bindings')) {
+        if ($null -eq $connDoc -or [string](Get-PropValue $connDoc 'schemaVersion') -ne '1.0' -or
+            -not (Test-PropPresent -Obj $connDoc -Name 'bindings')) {
             $denyCode = 'connection-schema-invalid'
             $denyReason = 'Active connections file failed schema validation.'
             break

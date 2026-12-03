@@ -121,7 +121,8 @@ function Invoke-SquadConnectorDispatch {
         $required = @('workspaceRoot', 'manifestPath', 'connectorId', 'role', 'deliverableRoot')
         $optional = @('teamPath', 'squadRoot', 'owner', 'memberName', 'bindingId', 'targetKind',
             'executionChoice', 'allowedOutputs', 'task', 'taskId', 'deadline', 'retryCap',
-            'connectionBinding', 'connectionBindingId', 'connectionSnapshot', 'sessionId')
+            'connectionBinding', 'connectionBindingId', 'connectionSnapshot', 'sessionId',
+            'provider', 'purpose', 'operation')
         if (@(Get-ClosedSchemaIssuesLocal -Object $InputObject -Required $required -Optional $optional).Count -gt 0) {
             Stop-ConnectorDispatchLocal 'invalid-dispatch-input'
         }
@@ -162,6 +163,7 @@ function Invoke-SquadConnectorDispatch {
         $taskIdInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'taskId' -Default '')
         $isResumeCall = -not [string]::IsNullOrEmpty($taskIdInput)
         $requestedConnId = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBindingId' -Default '')
+        $explicitSnapshotInput = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionSnapshot' -Default $null
         if (-not $requestedConnId) {
             $cbInput = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBinding' -Default $null
             if ($cbInput -is [string]) { $requestedConnId = ([string]$cbInput).Trim() }
@@ -169,7 +171,29 @@ function Invoke-SquadConnectorDispatch {
                 $requestedConnId = ([string]$cbInput['connectionBindingId']).Trim()
             }
         }
+        if (-not $requestedConnId -and $null -ne $explicitSnapshotInput -and
+            $explicitSnapshotInput -is [System.Collections.IDictionary]) {
+            $requestedConnId = [string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput `
+                -Name 'connectionBindingId' `
+                -Default ([string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput -Name 'bindingId' -Default '')))
+        }
         $sessionIdInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'sessionId' -Default '')
+        $providerInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'provider' -Default '')
+        if (-not $providerInput -and $null -ne $explicitSnapshotInput) {
+            $providerInput = [string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput -Name 'provider' -Default '')
+        }
+        $purposeInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'purpose' -Default '')
+        if (-not $purposeInput -and $null -ne $explicitSnapshotInput) {
+            $purposeInput = [string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput -Name 'purpose' -Default '')
+        }
+        $operationInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'operation' -Default '').Trim().ToLowerInvariant()
+        if (-not $operationInput -and $null -ne $explicitSnapshotInput) {
+            $operationInput = [string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput -Name 'operation' -Default '').Trim().ToLowerInvariant()
+        }
+        if (-not $operationInput) { $operationInput = 'read' }
+        if ($operationInput -notin @('read', 'write', 'approve', 'notify', 'diagnose')) {
+            Stop-ConnectorDispatchLocal 'invalid-dispatch-input'
+        }
         $resolvedConnectionSnapshot = $null
         $resolvedConnectionSnapshotHash = ''
         $resolvedDispatchIdentityDigest = ''
@@ -261,6 +285,9 @@ function Invoke-SquadConnectorDispatch {
 
         $savedSnapPre = $null
         $savedSessionId = ''
+        $savedProvider = ''
+        $savedPurpose = ''
+        $savedOperation = ''
         if ($resume -and $version -ne '1.0' -and (Test-Path -LiteralPath $statePath -PathType Leaf)) {
             try {
                 $preState = Read-ConnectorDispatchJsonLocal -Path $statePath
@@ -279,6 +306,15 @@ function Invoke-SquadConnectorDispatch {
                             Stop-ConnectorDispatchLocal 'connection-identity-drift'
                         }
                     }
+                    if ($preState.Contains('connectionProvider')) {
+                        $savedProvider = [string]$preState['connectionProvider']
+                    }
+                    if ($preState.Contains('connectionPurpose')) {
+                        $savedPurpose = [string]$preState['connectionPurpose']
+                    }
+                    if ($preState.Contains('connectionOperation')) {
+                        $savedOperation = [string]$preState['connectionOperation']
+                    }
                 }
             }
             catch [System.IO.InvalidDataException] {
@@ -288,11 +324,15 @@ function Invoke-SquadConnectorDispatch {
 
         if ($version -ne '1.0') {
             $effectiveResolveSessionId = if ($resume -and -not [string]::IsNullOrWhiteSpace($savedSessionId)) { $savedSessionId } else { $sessionIdInput }
+            $effectiveProvider = if ($resume -and -not $InputObject.Contains('provider') -and $savedProvider) { $savedProvider } else { $providerInput }
+            $effectivePurpose = if ($resume -and -not $InputObject.Contains('purpose') -and $savedPurpose) { $savedPurpose } else { $purposeInput }
+            $effectiveOperation = if ($resume -and -not $InputObject.Contains('operation') -and $savedOperation) { $savedOperation } else { $operationInput }
             Push-Location -LiteralPath $workspace
             try {
                 $selection = Resolve-SquadConnectorExecution -TeamPath $teamPath -Role $InputObject.role `
                     -Execution "connector:$bindingId" -Owner ([string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'owner' -Default '')) `
                     -Unattended $true -ConnectionBinding $requestedConnId -SessionId $effectiveResolveSessionId `
+                    -Provider $effectiveProvider -Purpose $effectivePurpose -Operation $effectiveOperation `
                     -OverrideSource $(if ($requestedConnId) { 'workflow' } else { 'unattended-data' })
             }
             finally { Pop-Location }
@@ -321,7 +361,7 @@ function Invoke-SquadConnectorDispatch {
                 $resolvedConnectionSnapshotHash = [string]$selection.ConnectionSnapshotHash
                 $resolvedDispatchIdentityDigest = [string]$selection.DispatchIdentityDigest
             }
-            $explicitSnap = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionSnapshot' -Default $null
+            $explicitSnap = $explicitSnapshotInput
             if ($null -ne $explicitSnap -and $explicitSnap -is [System.Collections.IDictionary]) {
                 # Caller-supplied connectionSnapshot is evidence only, never an override of live binding resolution.
                 if ($null -eq $resolvedConnectionSnapshot) {
@@ -462,6 +502,9 @@ function Invoke-SquadConnectorDispatch {
                 $state.dispatchIdentityDigest = $resolvedDispatchIdentityDigest
                 $state.namespaceKey = $namespaceKey
                 $state.squadRoot = $squadPartitionKey
+                $state.connectionProvider = $effectiveProvider
+                $state.connectionPurpose = $effectivePurpose
+                $state.connectionOperation = $effectiveOperation
                 $state.state = 'awaiting'
                 $state.status = 'awaiting'
             }
@@ -480,7 +523,7 @@ function Invoke-SquadConnectorDispatch {
         $phase = 'resume'
         $state = Read-ConnectorDispatchJsonLocal -Path $statePath
         $stateFields = @('taskId', 'connectorId', 'requestHash', 'snapshotHash', 'manifestHash', 'identityHash', 'attempts', 'consumed')
-        $optionalStateFields = @('connectionSnapshot', 'connectionSnapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'squadRoot', 'state', 'status', 'quarantineReason')
+        $optionalStateFields = @('connectionSnapshot', 'connectionSnapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'squadRoot', 'connectionProvider', 'connectionPurpose', 'connectionOperation', 'state', 'status', 'quarantineReason')
         if (@(Get-ClosedSchemaIssuesLocal -Object $state -Required $stateFields -Optional $optionalStateFields).Count -gt 0 -or
             $state.taskId -cne $taskId -or $state.connectorId -cne $manifest.connectorId -or $state.consumed -isnot [bool] -or
             ($state.attempts -isnot [int] -and $state.attempts -isnot [long]) -or $state.attempts -lt 0) {

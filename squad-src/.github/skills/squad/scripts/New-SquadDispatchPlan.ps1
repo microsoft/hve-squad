@@ -417,10 +417,49 @@ try {
                 if ($matchingRoutes.Count -ne 1) { throw 'The selected routing pattern does not uniquely map to this role.' }
             }
             $eligible = $council -or @($matchingRoutes | Where-Object { $_['Parallel-Eligible'] -eq 'yes' }).Count -gt 0
+            $selectionConnectionBinding = if ($unit.Contains('connectionBindingId')) {
+                ([string]$unit.connectionBindingId).Trim()
+            }
+            else {
+                ''
+            }
+            if ([string]::IsNullOrWhiteSpace($selectionConnectionBinding) -and $null -ne $requestedConnectionBinding) {
+                if ($requestedConnectionBinding -is [string]) {
+                    $selectionConnectionBinding = ([string]$requestedConnectionBinding).Trim()
+                }
+                elseif ($requestedConnectionBinding -is [Collections.IDictionary]) {
+                    if ($requestedConnectionBinding.Contains($unit.id)) {
+                        $selectionConnectionBinding = ([string]$requestedConnectionBinding[$unit.id]).Trim()
+                    }
+                    elseif ($requestedConnectionBinding.Contains([string]$unit.role)) {
+                        $selectionConnectionBinding = ([string]$requestedConnectionBinding[[string]$unit.role]).Trim()
+                    }
+                }
+            }
+            $selectionOperation = if ($unit.Contains('operation') -and -not [string]::IsNullOrWhiteSpace([string]$unit.operation)) {
+                ([string]$unit.operation).Trim().ToLowerInvariant()
+            }
+            elseif ($unit.Contains('purpose') -and ([string]$unit.purpose).Trim().ToLowerInvariant() -eq 'approval') {
+                'approve'
+            }
+            elseif ($unit.Contains('purpose') -and ([string]$unit.purpose).Trim().ToLowerInvariant() -eq 'notify') {
+                'notify'
+            }
+            else {
+                'read'
+            }
+            if ($selectionOperation -notin @('read', 'write', 'approve', 'notify', 'diagnose')) {
+                throw "Unsupported connection operation '$selectionOperation' for unit '$($unit.id)'."
+            }
             $selection = Resolve-SquadConnectorExecution -TeamPath (Join-Path $root 'team.md') -Role $unit.role -Owner $owner -Execution $execution `
                 -Unattended:($state.mode -ne 'interactive') -CouncilDispatch:$council -ParallelEligible:$eligible `
                 -AllowedOutputs @(if ($unit.Contains('allowedOutputs')) { $unit.allowedOutputs }) `
-                -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved)
+                -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved) `
+                -ConnectionBinding $selectionConnectionBinding -SessionId $sessionId `
+                -Provider $(if ($unit.Contains('provider')) { ([string]$unit.provider).Trim() } else { '' }) `
+                -Purpose $(if ($unit.Contains('purpose')) { ([string]$unit.purpose).Trim().ToLowerInvariant() } else { 'work' }) `
+                -Operation $selectionOperation `
+                -OverrideSource $(if ($state.mode -ne 'interactive' -and $connectionOverrideSource -cne 'workflow' -and $selectionConnectionBinding) { 'unattended-data' } else { $connectionOverrideSource })
             $nodeConnectionSelectionError = $null
             if ($selection.Status -ne 'ok') {
                 if ($selection.Status -eq 'error' -and [string]$selection.Reason -match '^(connection-|pending-connection-binding-298$)') {
@@ -731,21 +770,47 @@ try {
             }
             else { $null }
 
-            $resolvedLeg = Resolve-SquadConnectionBindingInternal `
-                -RepoRoot $RepoRoot `
-                -SquadRoot $root `
-                -MemberName $LegMemberName `
-                -Role $LegRole `
-                -ConnectorId $LegConnectorId `
-                -Provider $req.provider `
-                -Capability $req.capability `
-                -Operation $effectiveOp `
-                -Purpose $req.purpose `
-                -RequestedConnectionBinding $unitBindingOverride `
-                -OverrideSource $effectiveOverrideSource `
-                -SessionId $sessionId `
-                -LegacyTargetStatus $legacyStatus `
-                -LegacyTarget $legacyTargetHash
+            $resolvedLeg = $null
+            $selectionSnapshot = $null
+            if (-not [string]::IsNullOrWhiteSpace($LegConnectorId) -and
+                $Node.endpoint.Contains('connectorSelection') -and
+                $null -ne $Node.endpoint.connectorSelection -and
+                $Node.endpoint.connectorSelection.PSObject.Properties['ConnectionSnapshot']) {
+                $selectionSnapshot = $Node.endpoint.connectorSelection.ConnectionSnapshot
+                if ($unitBindingOverride -and
+                    [string]$selectionSnapshot.bindingId -cne $unitBindingOverride) {
+                    return [ordered]@{
+                        status      = 'blocked'
+                        leg         = $LegLabel
+                        reasonCode  = 'connection-identity-drift'
+                        remediation = "Connector planning resolved '$($selectionSnapshot.bindingId)' instead of admitted binding '$unitBindingOverride'."
+                    }
+                }
+                $resolvedLeg = [pscustomobject]@{
+                    status      = 'resolved'
+                    reasonCode  = 'ok'
+                    warningCode = $null
+                    snapshot    = $selectionSnapshot
+                    errors      = @()
+                }
+            }
+            else {
+                $resolvedLeg = Resolve-SquadConnectionBindingInternal `
+                    -RepoRoot $RepoRoot `
+                    -SquadRoot $root `
+                    -MemberName $LegMemberName `
+                    -Role $LegRole `
+                    -ConnectorId $LegConnectorId `
+                    -Provider $req.provider `
+                    -Capability $req.capability `
+                    -Operation $effectiveOp `
+                    -Purpose $req.purpose `
+                    -RequestedConnectionBinding $unitBindingOverride `
+                    -OverrideSource $effectiveOverrideSource `
+                    -SessionId $sessionId `
+                    -LegacyTargetStatus $legacyStatus `
+                    -LegacyTarget $legacyTargetHash
+            }
 
             if ($resolvedLeg.status -ceq 'blocked') {
                 if ($resolvedLeg.reasonCode -cin @('connection-binding-not-found', 'connection-binding-missing') -and -not $explicitlyRequested -and -not $isExternalRoleOrConnector) {

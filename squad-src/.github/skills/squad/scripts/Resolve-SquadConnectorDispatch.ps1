@@ -767,6 +767,9 @@ function Resolve-ConnectorBoundConnectionLocal {
         [Parameter(Mandatory)][string]$Role,
         [AllowNull()][string]$ConnectionBinding = '',
         [AllowNull()][string]$SessionId = '',
+        [AllowNull()][string]$Provider = '',
+        [AllowNull()][string]$Purpose = '',
+        [ValidateSet('read', 'write', 'approve', 'notify', 'diagnose')][string]$Operation = 'read',
         [string]$OverrideSource = 'interactive',
         [bool]$Unattended = $false
     )
@@ -898,6 +901,9 @@ function Resolve-ConnectorBoundConnectionLocal {
         -SquadRoot $squadRootRel `
         -MemberName $memberScope `
         -Role $Role `
+        -Provider $Provider `
+        -Purpose $Purpose `
+        -Operation $Operation `
         -ConnectorId ([string]$Binding.ConnectorId) `
         -RequestedConnectionBinding $effectiveRequested `
         -SessionId ([string]$SessionId) `
@@ -969,6 +975,8 @@ function Resolve-ConnectorBoundConnectionLocal {
             serverId               = [string]$connRes.snapshot.serverId
             scope                  = [string]$connRes.snapshot.scope
             sourceScope            = $resolvedSourceScope
+            purpose                = [string](Get-ConnectorInputValueLocal -Object $connRes.binding.target -Name 'purpose' -Default '')
+            operation              = [string]$Operation
             isolationMode          = [string]$connRes.snapshot.isolationMode
             targetFingerprint      = [string]$connRes.snapshot.targetFingerprint
             authRefDigest          = [string]$connRes.snapshot.authRefDigest
@@ -1060,6 +1068,9 @@ function Resolve-SquadConnectorExecution {
         [bool]$AdmissionApproved = $false,
         [AllowNull()][string]$ConnectionBinding = '',
         [AllowNull()][string]$SessionId = '',
+        [AllowNull()][string]$Provider = '',
+        [AllowNull()][string]$Purpose = '',
+        [ValidateSet('read', 'write', 'approve', 'notify', 'diagnose')][string]$Operation = 'read',
         [ValidateSet('interactive', 'workflow', 'unattended-data')][string]$OverrideSource = 'interactive'
     )
 
@@ -1218,7 +1229,8 @@ function Resolve-SquadConnectorExecution {
             $both = & $validateBoth $connectorBinding
             if ($both.Status -ne 'ok') { return $both }
             $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $connectorBinding -TeamPath $TeamPath -Role $roleKey `
-                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -Provider $Provider -Purpose $Purpose `
+                -Operation $Operation -OverrideSource $OverrideSource -Unattended $Unattended
             if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
             $resObj = [pscustomobject]@{
                 Status             = 'ok'
@@ -1262,7 +1274,8 @@ function Resolve-SquadConnectorExecution {
                 }
             }
             $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $match[0] -TeamPath $TeamPath -Role $roleKey `
-                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -Provider $Provider -Purpose $Purpose `
+                -Operation $Operation -OverrideSource $OverrideSource -Unattended $Unattended
             if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
             $resObj = [pscustomobject]@{
                 # NR-001: a connector dispatch exposes its own distinct connector identity
@@ -1347,7 +1360,8 @@ function Resolve-SquadConnectorExecution {
             # identity it is replacing/defaulting to (CouncilDispatch is already handled
             # and returned above, so this branch is only reached for non-council routes).
             $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $defaults[0] -TeamPath $TeamPath -Role $roleKey `
-                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -Provider $Provider -Purpose $Purpose `
+                -Operation $Operation -OverrideSource $OverrideSource -Unattended $Unattended
             if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
             $resObj = [pscustomobject]@{
                 Status           = 'ok'
@@ -1379,7 +1393,8 @@ function Resolve-SquadConnectorExecution {
             $both = & $validateBoth $defaults[0]
             if ($both.Status -ne 'ok') { return $both }
             $connCheck = Resolve-ConnectorBoundConnectionLocal -Binding $defaults[0] -TeamPath $TeamPath -Role $roleKey `
-                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -OverrideSource $OverrideSource -Unattended $Unattended
+                -ConnectionBinding $ConnectionBinding -SessionId $SessionId -Provider $Provider -Purpose $Purpose `
+                -Operation $Operation -OverrideSource $OverrideSource -Unattended $Unattended
             if ($null -ne $connCheck -and $connCheck.Status -eq 'error') { return $connCheck }
             $resObj = [pscustomobject]@{
                 Status              = 'ok'

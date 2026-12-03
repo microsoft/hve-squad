@@ -1033,7 +1033,12 @@ function New-SquadIsolatedLaunchSpec {
 
             $spec = [pscustomobject][ordered]@{
                 provider          = $provider
-                serverAlias       = "ado-$bindingId-$nsShort"
+                serverAlias       = if (-not [string]::IsNullOrWhiteSpace([string]$Snapshot.serverId)) {
+                    [string]$Snapshot.serverId
+                }
+                else {
+                    "ado-$bindingId-$nsShort"
+                }
                 namespaceKey      = $nsKey
                 command           = 'npx'
                 args              = @($argsList)
@@ -1452,14 +1457,20 @@ function Resolve-SquadProviderAuthRefMetadata {
     }
 
     if ($RequirePresentInEnvironment) {
-        $envVal = [Environment]::GetEnvironmentVariable($authRef)
+        $environmentName = if ($authRef -match '^(?i)env:(?<name>.+)$') {
+            $Matches.name
+        }
+        else {
+            $authRef
+        }
+        $envVal = [Environment]::GetEnvironmentVariable($environmentName)
         if ([string]::IsNullOrWhiteSpace($envVal)) {
             return [pscustomobject][ordered]@{
                 status        = 'blocked'
                 reasonCode    = 'connection-binding-authref-unavailable'
                 authRef       = $authRef
                 authRefDigest = [string]$Snapshot.authRefDigest
-                errors        = @("Symbolic authRef '$authRef' is not available in the host environment.")
+                errors        = @("Symbolic authRef '$authRef' is not available in the host environment as '$environmentName'.")
             }
         }
     }

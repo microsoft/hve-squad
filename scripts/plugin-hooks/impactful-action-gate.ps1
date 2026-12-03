@@ -27,6 +27,13 @@ function Get-PropValue {
     return $null
 }
 
+function Test-PropPresent {
+    param($Obj, [string]$Name)
+    if ($null -eq $Obj) { return $false }
+    if ($Obj -is [System.Collections.IDictionary]) { return $Obj.Contains($Name) }
+    return ($null -ne $Obj.PSObject.Properties[$Name])
+}
+
 function Get-CanonicalTargetFingerprint {
     param([string]$Provider, [string]$ServerId, $TargetObj)
     $effServer = if ([string]::IsNullOrWhiteSpace($ServerId)) { $Provider } else { $ServerId.Trim() }
@@ -213,7 +220,8 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
         }
         $connDoc = $null
         try { $connDoc = $rawConn | ConvertFrom-Json } catch { $connDoc = $null }
-        if ($null -eq $connDoc -or [string](Get-PropValue $connDoc 'schemaVersion') -ne '1.0' -or $null -eq (Get-PropValue $connDoc 'bindings')) {
+        if ($null -eq $connDoc -or [string](Get-PropValue $connDoc 'schemaVersion') -ne '1.0' -or
+            -not (Test-PropPresent -Obj $connDoc -Name 'bindings')) {
             Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = "Impactful-Action Gate (connection-schema-invalid): active connections file '$cPath' failed schema validation." } | ConvertTo-Json -Compress)
             exit 0
         }
@@ -357,11 +365,17 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
             $snapFp = [string](Get-PropValue $snapshot 'targetFingerprint')
             $snapAuthDigest = [string](Get-PropValue $snapshot 'authRefDigest')
             $liveAuthRef = [string](Get-PropValue $activeObj 'authRef')
-            $liveAuthDigest = 'sha256:' + ([System.BitConverter]::ToString(
-                    [Security.Cryptography.SHA256]::HashData(
-                        [Text.Encoding]::UTF8.GetBytes("authRef:$($bProvider.ToLowerInvariant()):$liveAuthRef")
-                    )
-                ).Replace('-', '').ToLowerInvariant())
+            $authHash = [Security.Cryptography.SHA256]::Create()
+            try {
+                $liveAuthDigest = 'sha256:' + ([System.BitConverter]::ToString(
+                        $authHash.ComputeHash([Text.Encoding]::UTF8.GetBytes(
+                            "authRef:$($bProvider.ToLowerInvariant()):$liveAuthRef"
+                        ))
+                    ).Replace('-', '').ToLowerInvariant())
+            }
+            finally {
+                $authHash.Dispose()
+            }
             if ((-not [string]::IsNullOrWhiteSpace($snapBid) -and $snapBid -ne $bId) -or
                 (-not [string]::IsNullOrWhiteSpace($snapFp) -and $snapFp -ne $computedFp) -or
                 (-not [string]::IsNullOrWhiteSpace($snapAuthDigest) -and $snapAuthDigest -ne $liveAuthDigest)) {

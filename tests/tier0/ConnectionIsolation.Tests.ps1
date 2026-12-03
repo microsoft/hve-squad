@@ -1084,6 +1084,73 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         }
     }
 
+    It 'accepts empty bindings and preserves unbound notifications under the packaged Windows PowerShell runtime' {
+        $fx = New-ConnectionTestRepo
+        $windowsPowerShell = Get-Command powershell.exe -ErrorAction SilentlyContinue
+        if ($null -eq $windowsPowerShell) {
+            Set-ItResult -Skipped -Because 'Windows PowerShell is unavailable on this host.'
+            return
+        }
+        [ordered]@{
+            schemaVersion = '1.0'
+            scope = 'squad'
+            defaultBindings = [ordered]@{}
+            bindings = @()
+        } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Encoding utf8NoBOM
+        $payload = [ordered]@{
+            cwd = $fx.RepoRoot
+            toolArgs = [ordered]@{
+                command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify'
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+
+        $notify = ($payload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $notify.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
+
+        $impact = ($payload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $impact.permissionDecision | Should -Be 'allow'
+
+        $active = [ordered]@{
+            schemaVersion = '1.0'
+            scope = 'squad'
+            defaultBindings = [ordered]@{}
+            bindings = @(
+                [ordered]@{
+                    bindingId = 'gh-notify'
+                    provider = 'github'
+                    serverId = 'github-mcp'
+                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef = 'env:GH_TOKEN'
+                    allowedRoles = @('*')
+                    allowedOperations = @('notify')
+                    isolationMode = 'strict'
+                }
+            )
+        }
+        $active | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Encoding utf8NoBOM
+        $activeNotify = ($payload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $activeNotify.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
+
+        $impactSnapshotPayload = [ordered]@{
+            cwd = $fx.RepoRoot
+            toolArgs = [ordered]@{
+                command = 'gh pr edit 355 --repo microsoft/hve-squad --body test'
+                connectionSnapshot = [ordered]@{ bindingId = 'gh-notify' }
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $impactSnapshot = ($impactSnapshotPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $impactSnapshot.permissionDecision | Should -Be 'deny'
+        $impactSnapshot.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-operation'
+    }
+
     It 'RV-001: enforces disk-backed closed-schema connections.json in SquadWatch.Delivery.ps1' {
         $fx = New-ConnectionTestRepo
         . (Join-Path $script:ScriptsRoot 'SquadWatch.Delivery.ps1')

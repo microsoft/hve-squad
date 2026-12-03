@@ -5,6 +5,8 @@
 
 Set-StrictMode -Version Latest
 
+$script:ConnectionTreeLockOwners = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
 if (-not ('Squad.ConnectionJson' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -437,6 +439,58 @@ function Get-SquadHostSessionScopeId {
 
     $hex = Get-SquadConnectionSha256 -Text "host-session|$ownerPid|$startUtc|$canonicalRoot" -BareHex
     return "session-host-$($hex.Substring(0, 16))"
+}
+
+function Enter-SquadConnectionTreeLock {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [ValidateRange(1, 3600)][int]$LockTimeoutSeconds = 120
+    )
+    $repoFull = [IO.Path]::GetFullPath($RepoRoot)
+    if ($IsWindows) { $repoFull = $repoFull.ToLowerInvariant() }
+    $key = (Get-SquadConnectionSha256 -Text $repoFull -BareHex).Substring(0, 24)
+    if ($script:ConnectionTreeLockOwners.Contains($key)) {
+        return $null
+    }
+    $lockPath = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-connections-$key.lock"
+    $deadline = [DateTime]::UtcNow.AddSeconds($LockTimeoutSeconds)
+    while ($true) {
+        try {
+            $stream = [IO.FileStream]::new(
+                $lockPath,
+                [IO.FileMode]::OpenOrCreate,
+                [IO.FileAccess]::ReadWrite,
+                [IO.FileShare]::None
+            )
+            [void]$script:ConnectionTreeLockOwners.Add($key)
+            return $stream
+        }
+        catch [IO.IOException] {
+            if ([DateTime]::UtcNow -ge $deadline) {
+                throw "Connection binding tree lock timed out for '$RepoRoot'."
+            }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+}
+
+function Exit-SquadConnectionTreeLock {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [AllowNull()]$Lock
+    )
+    if ($null -eq $Lock) { return }
+    $repoFull = [IO.Path]::GetFullPath($RepoRoot)
+    if ($IsWindows) { $repoFull = $repoFull.ToLowerInvariant() }
+    $key = (Get-SquadConnectionSha256 -Text $repoFull -BareHex).Substring(0, 24)
+    try {
+        $Lock.Dispose()
+    }
+    finally {
+        [void]$script:ConnectionTreeLockOwners.Remove($key)
+    }
 }
 
 function Test-SquadPathSafeWithinRoot {
@@ -1783,26 +1837,31 @@ function Resolve-SquadConnectionBindingInternal {
         @{ Name = 'squad'; Path = $hierarchy.squad }
         @{ Name = 'workspace'; Path = $hierarchy.workspace }
     )
-
-    foreach ($scopeEntry in $scopeOrder) {
-        $sName = $scopeEntry.Name
-        $sPath = $scopeEntry.Path
-        if ([string]::IsNullOrWhiteSpace($sPath) -or -not (Test-Path -LiteralPath $sPath -PathType Leaf)) {
-            continue
-        }
-        $validation = Test-SquadConnectionBindingSchema -Path $sPath -RepoRoot $RepoRoot -ExpectedScope $sName
-        if (-not $validation.valid) {
-            return [pscustomobject][ordered]@{
-                status      = 'blocked'
-                reasonCode  = $validation.reasonCode
-                warningCode = $null
-                scope       = $sName
-                binding     = $null
-                snapshot    = $null
-                errors      = @($validation.errors)
+    $connectionReadLock = Enter-SquadConnectionTreeLock -RepoRoot $RepoRoot
+    try {
+        foreach ($scopeEntry in $scopeOrder) {
+            $sName = $scopeEntry.Name
+            $sPath = $scopeEntry.Path
+            if ([string]::IsNullOrWhiteSpace($sPath) -or -not (Test-Path -LiteralPath $sPath -PathType Leaf)) {
+                continue
             }
+            $validation = Test-SquadConnectionBindingSchema -Path $sPath -RepoRoot $RepoRoot -ExpectedScope $sName
+            if (-not $validation.valid) {
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = $validation.reasonCode
+                    warningCode = $null
+                    scope       = $sName
+                    binding     = $null
+                    snapshot    = $null
+                    errors      = @($validation.errors)
+                }
+            }
+            $scopeDocs[$sName] = $validation
         }
-        $scopeDocs[$sName] = $validation
+    }
+    finally {
+        Exit-SquadConnectionTreeLock -RepoRoot $RepoRoot -Lock $connectionReadLock
     }
 
     # Precedence Level 1: request-override
@@ -2769,35 +2828,40 @@ function Write-SquadConnectionsFile {
         throw "Refusing to write connections.json outside repository root: $($pathCheck.error)"
     }
     $fullDest = $pathCheck.fullPath
-
-    $jsonText = ConvertTo-Json -InputObject (ConvertTo-SquadConnectionCanonicalNode -Value $ConnectionsObject) -Depth 32
-    $validation = Test-SquadConnectionBindingSchema -JsonText $jsonText -RepoRoot $RepoRoot -ExpectedScope $ExpectedScope
-    if (-not $validation.valid) {
-        throw "Invalid connections.json payload ($($validation.reasonCode)): $($validation.errors -join ' ')"
-    }
-
-    $parentDir = Split-Path -Parent $fullDest
-    $affectedTasks = @(Get-SquadInFlightConnectorTasksForBindingChange -SquadRootFull $parentDir -NewConnectionsObject $validation -DestinationFilePath $fullDest)
-    if ($affectedTasks.Count -gt 0 -and -not $Force) {
-        throw "connection-identity-drift: Writing '$DestinationPath' would invalidate in-flight unconsumed connector task(s): $($affectedTasks -join '; '). Consume or cancel pending connector tasks first, or pass -Force to quarantine them."
-    }
-
-    if (-not (Test-Path -LiteralPath $parentDir -PathType Container)) {
-        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
-    }
-
-    $tempPath = Join-Path $parentDir ".connections.tmp-$([guid]::NewGuid().ToString('N')).json"
+    $connectionWriteLock = Enter-SquadConnectionTreeLock -RepoRoot $RepoRoot
     try {
-        [System.IO.File]::WriteAllText($tempPath, ($jsonText + "`n"), [System.Text.UTF8Encoding]::new($false))
-        Move-Item -LiteralPath $tempPath -Destination $fullDest -Force
+        $jsonText = ConvertTo-Json -InputObject (ConvertTo-SquadConnectionCanonicalNode -Value $ConnectionsObject) -Depth 32
+        $validation = Test-SquadConnectionBindingSchema -JsonText $jsonText -RepoRoot $RepoRoot -ExpectedScope $ExpectedScope
+        if (-not $validation.valid) {
+            throw "Invalid connections.json payload ($($validation.reasonCode)): $($validation.errors -join ' ')"
+        }
+
+        $parentDir = Split-Path -Parent $fullDest
+        $affectedTasks = @(Get-SquadInFlightConnectorTasksForBindingChange -SquadRootFull $parentDir -NewConnectionsObject $validation -DestinationFilePath $fullDest)
+        if ($affectedTasks.Count -gt 0 -and -not $Force) {
+            throw "connection-identity-drift: Writing '$DestinationPath' would invalidate in-flight unconsumed connector task(s): $($affectedTasks -join '; '). Consume or cancel pending connector tasks first, or pass -Force to quarantine them."
+        }
+
+        if (-not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+            New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+        }
+
+        $tempPath = Join-Path $parentDir ".connections.tmp-$([guid]::NewGuid().ToString('N')).json"
+        try {
+            [System.IO.File]::WriteAllText($tempPath, ($jsonText + "`n"), [System.Text.UTF8Encoding]::new($false))
+            Move-Item -LiteralPath $tempPath -Destination $fullDest -Force
+        }
+        finally {
+            if (Test-Path -LiteralPath $tempPath) {
+                Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        return $validation
     }
     finally {
-        if (Test-Path -LiteralPath $tempPath) {
-            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
-        }
+        Exit-SquadConnectionTreeLock -RepoRoot $RepoRoot -Lock $connectionWriteLock
     }
-
-    return $validation
 }
 
 Export-ModuleMember -Function @(
@@ -2815,6 +2879,8 @@ Export-ModuleMember -Function @(
     'Test-SquadConnectionDispatchSnapshot',
     'Get-SquadConnectionHierarchyPaths',
     'Resolve-SquadConnectionBindingInternal',
+    'Enter-SquadConnectionTreeLock',
+    'Exit-SquadConnectionTreeLock',
     'Get-SquadConnectionInventorySummary',
     'Get-SquadInFlightConnectorTasksForBindingChange',
     'Write-SquadConnectionsFile'
