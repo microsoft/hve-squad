@@ -383,9 +383,9 @@ Describe 'Register-SquadConnector.ps1 deterministic registration' -Tag 'Unit' {
         $receipt.connectionBindingId | Should -Be 'ado-workspace'
 
         $afterSquad = Get-Content -LiteralPath $squadPath -Raw | ConvertFrom-Json
-        $afterSquad.defaultBindings.connectors.PSObject.Properties.Name |
+        @($afterSquad.defaultBindings.connectors.PSObject.Properties | ForEach-Object Name) |
             Should -Not -Contain 'research-fixture'
-        $afterSquad.defaultBindings.connectors.PSObject.Properties.Name |
+        @($afterSquad.defaultBindings.connectors.PSObject.Properties | ForEach-Object Name) |
             Should -Not -Contain 'fixture-research'
         $afterWorkspace = Get-Content -LiteralPath $workspacePath -Raw | ConvertFrom-Json
         $afterWorkspace.defaultBindings.connectors.'research-fixture' | Should -Be 'ado-workspace'
