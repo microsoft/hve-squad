@@ -235,6 +235,27 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $skills.Contains('squad-doctor') | Should -BeFalse
     }
 
+    It 'ships Squad Connection Setup with deterministic preview and apply scripts' {
+        $agent = Get-Content -LiteralPath (
+            Join-Path $script:OutputRoot 'agents/squad/squad-connection-setup.agent.md'
+        ) -Raw
+        $agent | Should -Match '(?m)^name: Squad Connection Setup\r?$'
+        $agent | Should -Match '(?m)^user-invocable: true\r?$'
+        $agent | Should -Match 'Set-SquadConnectionBinding\.ps1'
+        $agent | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
+        $skill = Get-Content -LiteralPath (
+            Join-Path $script:OutputRoot 'skills/squad/invocations/squad-connection-setup/SKILL.md'
+        ) -Raw
+        $skill | Should -Match 'Dispatch to \*\*Squad Connection Setup\*\*'
+        $skill | Should -Match 'preview'
+        Test-Path -LiteralPath (
+            Join-Path $script:OutputRoot 'skills/squad/scripts/Set-SquadConnectionBinding.ps1'
+        ) | Should -BeTrue
+        $source = [pscustomobject]@{ Mode = 'Source'; SourceRoot = (Join-Path $TestDrive 'no-connection-setup') }
+        $skills = New-InvocationSkillContent -Source $source -RepoRoot $script:SourceRootResolved
+        $skills.Contains('squad-connection-setup') | Should -BeFalse
+    }
+
     It 'ships both user-invocable builders with their invocation and deterministic runtime' {
         $expected = @(
             @{

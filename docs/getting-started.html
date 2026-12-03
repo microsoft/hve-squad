@@ -639,6 +639,19 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
         credential state. Never place raw tokens or secrets inside <code>connections.json</code>.
       </p>
 
+      <h3 id="squad-connection-setup">Guided setup with Squad Connection Setup</h3>
+      <p>
+        Select the <strong>Squad Connection Setup</strong> agent when you want HVE Squad to gather
+        and apply the missing connection details. The agent asks for the scope, MCP server alias,
+        provider target, non-secret <code>authRef</code>, authorized roles and operations, and
+        default selectors. It runs <code>Set-SquadConnectionBinding.ps1</code> in preview mode,
+        shows the exact destination and target fingerprint, and stops for your confirmation before
+        writing. After confirmation, the same script applies the change and
+        <code>Resolve-SquadConnectionBinding.ps1</code> verifies that the selected binding resolves
+        as expected. Squad Coach remains the advisory entrypoint: it can explain the choice and hand
+        you to Squad Connection Setup, but it does not write connection files.
+      </p>
+
       <div class="pager">
         <a class="prev" href="concepts.html">
           <div class="dir">← Back</div>

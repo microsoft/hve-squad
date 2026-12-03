@@ -645,6 +645,20 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
         d'identifiant implicite. N'insérez jamais de jetons bruts ou de secrets dans <code>connections.json</code>.
       </p>
 
+      <h3 id="squad-connection-setup">Configuration guidée avec Squad Connection Setup</h3>
+      <p>
+        Sélectionnez l'agent <strong>Squad Connection Setup</strong> lorsque vous souhaitez que
+        HVE Squad recueille et applique les détails de connexion manquants. L'agent demande la
+        portée, l'alias du serveur MCP, la cible du fournisseur, l'<code>authRef</code> non secret,
+        les rôles et opérations autorisés ainsi que les sélecteurs par défaut. Il exécute
+        <code>Set-SquadConnectionBinding.ps1</code> en mode aperçu, affiche la destination exacte et
+        l'empreinte de la cible, puis s'arrête pour obtenir votre confirmation avant l'écriture.
+        Après confirmation, le même script applique la modification et
+        <code>Resolve-SquadConnectionBinding.ps1</code> vérifie que la liaison sélectionnée se
+        résout comme prévu. Squad Coach reste le point d'entrée de conseil : il peut expliquer le
+        choix et vous orienter vers Squad Connection Setup, mais il n'écrit pas les fichiers de connexion.
+      </p>
+
       <div class="pager">
         <a class="prev" href="concepts.html">
           <div class="dir">← Retour</div>

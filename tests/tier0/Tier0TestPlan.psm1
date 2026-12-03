@@ -52,6 +52,7 @@ function Get-Tier0TestPlan {
                 'BoundedLane.Tests.ps1'
                 'SquadCoach.Tests.ps1'
                 'SquadDoctor.Tests.ps1'
+                'SquadConnectionSetup.Tests.ps1'
                 'ConnectorDispatch.Tests.ps1'
                 'ConnectionIsolation.Tests.ps1'
                 'GovernanceReport.Tests.ps1'
