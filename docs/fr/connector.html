@@ -1396,6 +1396,22 @@ $agentPrompt = (&amp; gh api 'repos/contoso-org/private-agents/contents/agents/r
         d'autorisation bruts dans <code>narrative</code> ou dans les artefacts livrés.
       </p></div>
 
+      <h3>Épingler les instantanés de connexion externe lors de la reprise par dépôt de fichiers</h3>
+      <p>
+        Lorsqu'un connecteur nécessite un fournisseur externe ou une cible MCP, gardez le
+        <code>bindingId</code> du roster (<code>connector:&lt;id&gt;</code>) distinct du
+        <code>connectionBindingId</code> externe dans <code>connections.json</code>. Déclarez la section
+        facultative <code>connectionCapabilities</code> (<code>requiresConnectionBinding</code>,
+        <code>supportedProviders</code>, <code>supportsSnapshotPin</code>) dans
+        <code>manifest.json</code> et associez le connecteur dans <code>connections.json</code>
+        <code>defaultBindings.connectors</code>. Lors de la première publication, le shim épingle
+        <code>connectionSnapshotHash</code> et <code>dispatchIdentityDigest</code> dans
+        <code>.squad-connector/&lt;taskId&gt;.state.json</code>. Lors de la reprise, si la cible active
+        ou son <code>authRef</code> a dérivé pendant que la tâche était à l'état <code>awaiting</code>, le shim met
+        la tâche en quarantaine sous <code>quarantined-connection-drift</code> et échoue de manière fermée avec
+        <code>connection-identity-drift</code> avant de consommer toute enveloppe de résultat.
+      </p>
+
       <h2>Ce qui n'est pas encore pris en charge</h2>
 
       <p>

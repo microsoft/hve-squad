@@ -65,6 +65,7 @@ $assertPath = Join-Path $tempRoot 'Assert-SquadWatchTrustedCheckout.ps1'
 
 . (Join-Path $trusted ($skillRoot -replace '/', [System.IO.Path]::DirectorySeparatorChar) 'scripts/SquadWatch.Delivery.ps1')
 $catalog = (& git -C $trusted show "${sha}:${skillRoot}/references/profiles-and-packs.md") -join "`n"
+$repoCoords = Resolve-SquadWatchTargetOwnerRepo -RepoSlug ([string]$env:REPO) -StableRef ([string]$env:STABLE_REF) -CurrentThread ([string]$env:SOURCE_THREAD_REF)
 $gate = Test-SquadWatchAppliedPublication `
     -Repository $env:GITHUB_WORKSPACE `
     -Member $env:SUB_SQUAD `
@@ -74,7 +75,14 @@ $gate = Test-SquadWatchAppliedPublication `
     -TrustedBaseSha $sha `
     -CatalogMarkdown $catalog `
     -InstalledPacks @() `
-    -InstalledSkills @()
+    -InstalledSkills @() `
+    -ExpectedOwner $repoCoords.Owner `
+    -ExpectedRepo $repoCoords.Repo `
+    -ExpectedAuthRef 'env:GH_TOKEN' `
+    -RequestedConnectionBinding ([string]$env:SQUAD_WATCH_CONNECTION_BINDING)
+if (-not $gate.ConnectionTargetVerified) {
+    throw "Applied patch failed connection target verification ($($gate.ConnectionReasonCode))."
+}
 if ($gate.BlockPublication) {
     throw 'Applied patch failed current-run profile or question validation.'
 }

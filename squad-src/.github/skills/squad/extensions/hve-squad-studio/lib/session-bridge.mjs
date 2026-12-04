@@ -324,8 +324,17 @@ export function createSessionBridge(deps) {
             packs: previewCheck.packs,
             modelRouting: previewCheck.routingMode,
             mode: previewCheck.sessionMode === 'autopilot' ? 'autopilot' : 'interactive',
+            connections: payload?.connections ?? null,
+            memberName: payload?.memberName ?? '',
             log: deps.log,
         });
+        if (initOutcome.reason === 'invalid-connections') {
+            const firstErr = initOutcome.connectionValidation?.errors?.[0] || 'Invalid connection binding configuration.';
+            throw Object.assign(new Error(firstErr), {
+                status: 400,
+                reasonCode: initOutcome.connectionValidation?.reasonCode || 'connection-binding-invalid-schema',
+            });
+        }
 
         const { session, coordinatorSelected } = await ensureCoordinatorAndMode(previewCheck.sessionMode);
         const composed = composeStudioLaunch({

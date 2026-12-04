@@ -47,9 +47,13 @@
 //   Studio, M365, Cowork) use a separate, remote Streamable HTTP + Entra path
 //   (embedded execution), not this stdio wiring.
 //
-// Credentials
+// Credentials & Workspace Isolation (Issue #298)
 //   None. stdio inherits the local user's trust; no token, secret, or API key
-//   is stored in this file.
+//   is stored in this file. When running multiple workspace roots or
+//   federated squads, bind each outbound server alias via a `generic-mcp`
+//   binding (`serverPackage: "@hve-squad/mcp"`, explicit `workspaceRoot`,
+//   and optional `squadRoot`) in `connections.json` so tool dispatches stay
+//   pinned to the intended repository and squad root.
 {
   "servers": {
     "hve-squad": {

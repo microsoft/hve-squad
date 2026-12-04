@@ -140,22 +140,39 @@ function New-SquadConnectorManifestObject {
         [Parameter(Mandatory)][string]$Contact,
         [Parameter(Mandatory)][string]$Version,
         [Parameter(Mandatory)][int]$DeadlineMinutes,
-        [Parameter(Mandatory)][int]$RetryCap
+        [Parameter(Mandatory)][int]$RetryCap,
+        [hashtable]$ConnectionCapabilities = $null
     )
 
-    [ordered]@{
-        connectorId           = $ConnectorId
-        schemaVersion         = '1.1'
-        transport             = 'file'
-        endpointKind          = $EndpointKind
-        capabilities          = @($Capabilities)
-        roles                 = @($Roles)
-        dropPath              = ".connector-drops/$ConnectorId/"
+    $manifestObj = [ordered]@{
+        connectorId            = $ConnectorId
+        schemaVersion          = '1.1'
+        transport              = 'file'
+        endpointKind           = $EndpointKind
+        capabilities           = @($Capabilities)
+        roles                  = @($Roles)
+        dropPath               = ".connector-drops/$ConnectorId/"
         deadlineMinutesDefault = $DeadlineMinutes
-        retryCapDefault       = $RetryCap
-        contact               = $Contact
-        version               = $Version
+        retryCapDefault        = $RetryCap
+        contact                = $Contact
+        version                = $Version
     }
+    if ($null -ne $ConnectionCapabilities -and $ConnectionCapabilities.Count -gt 0) {
+        $capsOrdered = [ordered]@{}
+        if ($ConnectionCapabilities.ContainsKey('requiresConnectionBinding')) {
+            $capsOrdered['requiresConnectionBinding'] = [bool]$ConnectionCapabilities['requiresConnectionBinding']
+        }
+        if ($ConnectionCapabilities.ContainsKey('supportedProviders')) {
+            $capsOrdered['supportedProviders'] = @($ConnectionCapabilities['supportedProviders'] | ForEach-Object { [string]$_ })
+        }
+        if ($ConnectionCapabilities.ContainsKey('supportsSnapshotPin')) {
+            $capsOrdered['supportsSnapshotPin'] = [bool]$ConnectionCapabilities['supportsSnapshotPin']
+        }
+        if ($capsOrdered.Count -gt 0) {
+            $manifestObj['connectionCapabilities'] = $capsOrdered
+        }
+    }
+    $manifestObj
 }
 
 function New-SquadConnectorRequestExample {
@@ -310,6 +327,7 @@ function Get-SquadConnectorScaffoldPlan {
         [string]$Version = '0.1.0',
         [ValidateRange(1, [int]::MaxValue)][int]$DeadlineMinutes = 60,
         [ValidateRange(0, [int]::MaxValue)][int]$RetryCap = 2,
+        [hashtable]$ConnectionCapabilities = $null,
         [switch]$EditableTemplate
     )
 
@@ -348,7 +366,8 @@ function Get-SquadConnectorScaffoldPlan {
         -Contact $contactValue `
         -Version $Version `
         -DeadlineMinutes $DeadlineMinutes `
-        -RetryCap $RetryCap
+        -RetryCap $RetryCap `
+        -ConnectionCapabilities $ConnectionCapabilities
     $request = New-SquadConnectorRequestExample `
         -ConnectorId $manifestConnectorId `
         -EndpointKind $EndpointKind `
@@ -577,6 +596,9 @@ function Test-SquadBuilderManifestValues {
         if ([string]$role -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
             $issues.Add("invalid:role-lower-kebab-case:$role")
         }
+    }
+    if ($Manifest.PSObject.Properties.Name -contains 'connectionBindingId') {
+        $issues.Add('embedded-connectionBindingId')
     }
     $issues.ToArray()
 }

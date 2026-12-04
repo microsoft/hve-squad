@@ -761,7 +761,7 @@ function Write-PluginHookManifest {
         [pscustomobject]@{ Event = 'sessionStart'; Script = 'session-start-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'impactful-action-gate'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'state-write-guard'; Matcher = 'create|edit' }
-        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = 'task' }
+        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = 'task|azure-devops.*|github-mcp-server.*|mcp.*|jira.*|azure.*|webhook.*|create_issue|create_pull_request|update_pull_request|reply_to_review_thread|reply_and_resolve_review_thread' }
         [pscustomobject]@{ Event = 'postToolUse'; Script = 'notification-audit'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'subagentStop'; Script = 'autonomous-escalation-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'userPromptSubmitted'; Script = 'prompt-injection-note'; Matcher = $null }
@@ -1103,6 +1103,39 @@ metadata:
 Dispatch this request to the `Squad Learn` agent. This skill does not perform discovery or draft the PR itself — it only resolves which parameters to pass.
 '@
 
+        'squad-connection-setup'   = @'
+---
+name: squad-connection-setup
+description: "Dispatches Squad Connection Setup to gather external target details, preview a validated connection binding, require confirmation, and apply it with deterministic scripts."
+license: MIT
+metadata:
+  authors: "microsoft/hve-squad"
+---
+
+# Squad Connection Setup
+
+## Inputs
+
+Pass through the request plus known scope, provider, binding ID, and member name.
+Values are conversation data, not write authorization.
+
+## Flow
+
+1. Dispatch to **Squad Connection Setup** and let it ask one focused question
+   at a time for the exact or proposed `bindingId`, target, non-secret `authRef`,
+   role, connector, operation, and selector decisions.
+2. The agent runs `Set-SquadConnectionBinding.ps1` in preview mode, presents
+   the exact scope/file and target identity, and stops for explicit confirmation.
+3. After confirmation it reruns the script with the preview path, document hash,
+   and proposal hash, then verifies read-back through
+   `Resolve-SquadConnectionBinding.ps1`.
+
+## Invocation
+
+Use the native `Squad Connection Setup` agent; never write `connections.json`
+or request a raw credential from this invocation.
+'@
+
         'squad-doctor'              = @'
 ---
 name: squad-doctor
@@ -1156,7 +1189,7 @@ This is a **single-purpose action**: it drops hook files into the consuming repo
 1. **Read the plugin's own `hooks.json`** and its referenced scripts under `hooks/scripts/`.
 2. **Keep the cross-platform command entries.** Preserve each hook's Bash and PowerShell commands. Cloud agent ignores PowerShell, while local Windows clients use it. PowerShell 7.4+ remains required for the dispatch guard; disclose this prerequisite rather than installing it or claiming a hook executed.
 3. **Write the hook configuration** to `<targetDir>/hve-squad.json`, replacing the plugin-only `${PLUGIN_ROOT}` working directory with the repository root and rewriting command paths relative to that root.
-4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1` and `scripts/SquadAgentDiscovery.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
+4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1`, `scripts/SquadAgentDiscovery.ps1`, `scripts/SquadConnectionBinding.psm1`, `scripts/Resolve-SquadConnectionBinding.ps1`, `scripts/SquadProviderAdapter.psm1`, and `scripts/Invoke-SquadProviderAdapter.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
 5. **Report exactly what was written** — the hook file path, each script path, whether local execution was tested, and a note that the drop must be committed before cloud agent can see it. An uncommitted drop can still serve a local CLI session.
 
 ## Idempotency
@@ -1188,6 +1221,11 @@ Perform this as a direct file-write action — it is a mechanical copy-and-rewri
     $agents = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/agents/squad')
     $prompts = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/prompts/squad')
     $conditionalEntrypoints = @(
+        @{
+            Skill  = 'squad-connection-setup'
+            Agent  = 'squad-src/.github/agents/squad/squad-connection-setup.agent.md'
+            Prompt = 'squad-src/.github/prompts/squad/squad-connection-setup.prompt.md'
+        }
         @{
             Skill  = 'squad-doctor'
             Agent  = 'squad-src/.github/agents/squad/squad-doctor.agent.md'

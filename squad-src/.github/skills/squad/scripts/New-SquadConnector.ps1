@@ -52,6 +52,15 @@ param(
     [ValidateRange(0, 2147483647)]
     [int]$RetryCap = 2,
 
+    [Parameter(ParameterSetName = 'Configured')]
+    [switch]$RequiresConnectionBinding,
+
+    [Parameter(ParameterSetName = 'Configured')]
+    [string[]]$SupportedProviders = @(),
+
+    [Parameter(ParameterSetName = 'Configured')]
+    [switch]$SupportsSnapshotPin,
+
     [Parameter(Mandatory, ParameterSetName = 'Template')]
     [switch]$EditableTemplate
 )
@@ -66,6 +75,21 @@ $arguments = @{
     EditableTemplate = $EditableTemplate
 }
 if (-not $EditableTemplate) {
+    $connCaps = $null
+    if ($PSBoundParameters.ContainsKey('RequiresConnectionBinding') -or
+        $PSBoundParameters.ContainsKey('SupportedProviders') -or
+        $PSBoundParameters.ContainsKey('SupportsSnapshotPin')) {
+        $connCaps = @{}
+        if ($PSBoundParameters.ContainsKey('RequiresConnectionBinding')) {
+            $connCaps['requiresConnectionBinding'] = [bool]$RequiresConnectionBinding
+        }
+        if ($PSBoundParameters.ContainsKey('SupportedProviders') -and @($SupportedProviders).Count -gt 0) {
+            $connCaps['supportedProviders'] = @($SupportedProviders)
+        }
+        if ($PSBoundParameters.ContainsKey('SupportsSnapshotPin')) {
+            $connCaps['supportsSnapshotPin'] = [bool]$SupportsSnapshotPin
+        }
+    }
     $arguments += @{
         ConnectorId = $ConnectorId
         EndpointKind = $EndpointKind
@@ -75,6 +99,7 @@ if (-not $EditableTemplate) {
         Version = $Version
         DeadlineMinutes = $DeadlineMinutes
         RetryCap = $RetryCap
+        ConnectionCapabilities = $connCaps
     }
 }
 $plan = @(Get-SquadConnectorScaffoldPlan @arguments)

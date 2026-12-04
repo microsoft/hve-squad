@@ -50,13 +50,21 @@ jobs:
     if: contains(join(github.event.issue.labels.*.name, ','), 'squad-approval') && !github.event.issue.pull_request
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: Check out trusted approval configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
       - name: Resolve and authorize the decision
         id: decide
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
+            const fs = require('fs');
+            const path = require('path');
             const evt = context.eventName;
             const issue = context.payload.issue;
             const actor = context.actor;
@@ -64,6 +72,7 @@ jobs:
             function sanitizeNote(raw) {
               return String(raw || '')
                 .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+                .replace(/\bconnection\s*=\s*[^\s,;]+/gi, '')
                 .replace(/`/g, "'")
                 .replace(/[<>]/g, '')
                 .trim()
@@ -85,10 +94,97 @@ jobs:
               }
             }
 
-            // 1) Authorization: registered approver or a write/admin collaborator.
-            // The registered approver handle is read from the standalone issue body
-            // marker line `Approver: @handle` that the squad writes into the issue.
+            // 1) Reload the admitted binding from trusted default-branch configuration.
+            // Issue markers identify the expected binding; they never authorize a relay.
             const body = issue.body || '';
+            const targetMatch = body.match(/^[-*\s]*Target:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s*$/m);
+            const purposeMatch = body.match(/^[-*\s]*Connection Purpose:\s*([A-Za-z0-9_-]+)\s*$/m);
+            const bindingIdMatch = body.match(/^[-*\s]*Connection Binding:\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*$/m);
+            const authRefMatch = body.match(/^[-*\s]*Connection Auth Ref:\s*([A-Za-z0-9:_./-]+)\s*$/m);
+            if (!targetMatch || !purposeMatch || !bindingIdMatch || !authRefMatch) {
+              core.info('Ignoring approval issue without complete binding admission metadata.');
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
+
+            const configRoot = path.join(process.env.GITHUB_WORKSPACE || process.cwd(), '.copilot-tracking', 'squad');
+            const configPaths = [];
+            function collectConfigs(directory) {
+              if (!fs.existsSync(directory)) return;
+              for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+                if (entry.isSymbolicLink()) continue;
+                const full = path.join(directory, entry.name);
+                if (entry.isDirectory()) collectConfigs(full);
+                else if (entry.isFile() && (entry.name === 'connections.json' || entry.name === 'workspace-connections.json')) {
+                  configPaths.push(full);
+                }
+              }
+            }
+            collectConfigs(configRoot);
+
+            const expectedBindingId = bindingIdMatch[1];
+            const trustedMatches = [];
+            for (const configPath of configPaths) {
+              let doc;
+              try {
+                doc = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+              } catch {
+                core.info(`Ignoring approval relay: trusted configuration '${configPath}' is invalid.`);
+                core.setOutput('decision', 'ignored-target-mismatch');
+                return;
+              }
+              if (!doc || doc.schemaVersion !== '1.0' || !Array.isArray(doc.bindings)) {
+                core.info(`Ignoring approval relay: trusted configuration '${configPath}' has an invalid schema.`);
+                core.setOutput('decision', 'ignored-target-mismatch');
+                return;
+              }
+              for (const binding of doc.bindings) {
+                if (binding && String(binding.bindingId || '') === expectedBindingId) {
+                  trustedMatches.push(binding);
+                }
+              }
+            }
+            if (trustedMatches.length !== 1) {
+              core.info(`Ignoring approval relay because binding '${expectedBindingId}' is missing or ambiguous in trusted configuration.`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
+
+            const binding = trustedMatches[0];
+            const expectedRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+            const trustedTarget = binding.target || {};
+            const trustedHost = String(trustedTarget.host || '').toLowerCase();
+            const trustedOwner = String(trustedTarget.account || trustedTarget.owner || '').toLowerCase();
+            const trustedRepo = String(trustedTarget.repository || '').toLowerCase();
+            const trustedPurpose = String(trustedTarget.purpose || '').toLowerCase();
+            const trustedStatus = String(binding.status || 'active').toLowerCase();
+            const trustedAuthRef = String(binding.authRef || '');
+            const trustedOperations = Array.isArray(binding.allowedOperations)
+              ? binding.allowedOperations.map((operation) => String(operation).toLowerCase())
+              : [];
+            let eventHost = '';
+            try {
+              eventHost = new URL(String(process.env.GITHUB_SERVER_URL || '')).hostname.toLowerCase();
+            } catch {
+              eventHost = '';
+            }
+            if (
+              String(binding.provider || '').toLowerCase() !== 'github' ||
+              trustedStatus !== 'active' ||
+              !eventHost ||
+              trustedHost !== eventHost ||
+              `${trustedOwner}/${trustedRepo}` !== expectedRepo ||
+              targetMatch[1].toLowerCase() !== expectedRepo ||
+              trustedPurpose !== 'approval' ||
+              purposeMatch[1].toLowerCase() !== 'approval' ||
+              trustedAuthRef !== authRefMatch[1] ||
+              !['env:gh_token', 'env:github_token'].includes(trustedAuthRef.toLowerCase()) ||
+              !trustedOperations.includes('approve')
+            ) {
+              core.info(`Ignoring approval relay because trusted binding '${expectedBindingId}' is disabled, drifted, or disallows approve.`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
             const approverMatch = body.match(/^[-*\s]*Approver:\s*@([A-Za-z0-9-]+)\s*$/m);
             const registered = approverMatch ? approverMatch[1].toLowerCase() : '';
 
@@ -172,7 +268,8 @@ jobs:
         if: >-
           steps.decide.outputs.decision != '' &&
           steps.decide.outputs.decision != 'none' &&
-          steps.decide.outputs.decision != 'ignored-unauthorized'
+          steps.decide.outputs.decision != 'ignored-unauthorized' &&
+          steps.decide.outputs.decision != 'ignored-target-mismatch'
         env:
           DECISION: ${{ steps.decide.outputs.decision }}
           ISSUE: ${{ steps.decide.outputs.issue }}

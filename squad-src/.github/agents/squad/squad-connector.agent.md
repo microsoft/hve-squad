@@ -33,7 +33,7 @@ return the missing-input blocker before invoking; do not reconstruct it.
   classification selected a specific original member. `targetKind` is `role`;
   `executionChoice` is `connector:<binding-id>` or coordinator-approved `both`.
   First dispatch also requires the exact `allowedOutputs` objects.
-* Optional: `deadline`, `retryCap`, and legacy `memberName`.
+* Optional: `deadline`, `retryCap`, `connectionSnapshot` (immutable binding snapshot pinned in `<taskId>.snapshot.json` and verified on resume), and legacy `memberName`.
 * Resume: include the existing `taskId` and unchanged identity inputs above.
   Omit optional `task`, `allowedOutputs`, `deadline`, and `retryCap`: the wrapper
   reloads them from its hash-pinned request. If explicitly supplied, their exact

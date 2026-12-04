@@ -48,6 +48,7 @@ Read these on first use of a turn and honor them throughout.
 * `resource_scope`: the subscription, resource group, or specific resource IDs to triage.
 * `symptom`: the incident or symptom description (error, latency, outage, or failed deployment).
 * `time_window`: the period to query (for example, the last 24 hours, or a specific incident window).
+* (Optional) `connectionSnapshot`: the coordinator's resolved immutable connection binding snapshot (`connectionId`, `provider`, `scope`, `target`, `fingerprint`, `transportMode`, `mcpServerAlias`, `capabilityLevel`) from `references/connection-binding-contract.md`. When supplied, restrict `@azure/mcp` and `az` CLI queries to the bound `tenantId`/`subscriptionId`/`resourceGroup` in `connectionSnapshot.target`.
 * (Optional) `incident_phase`: `triage`, `diagnose`, `mitigate`, or `rca`, when the request resumes an incident already in progress.
 * (Optional) `severity`: the severity already assigned by the responding team, so this role confirms rather than re-derives it.
 * (Optional) `deploy_context`: any recent deployment, configuration change, or release that preceded the symptom.

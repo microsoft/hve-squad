@@ -24,15 +24,22 @@ its default `all` checks all six domains. No network or AI call is made.
 
 The script checks its required runtime files, domain representatives, existing
 squad/federation structure, stale `.squad-import-*`/`.squad-promotion-*`
-staging directories, rate-table shape, and the existing read-only dispatch brief
-with ledger checks. Pass `-BundlePath <bundle.zip>` to validate a portable bundle
-and its schema compatibility without requiring a squad root, or
+staging directories, rate-table shape, static `connections.json` schema (`1.0`),
+duplicate/conflicting bindings, secret rejection, unresolved `#298` placeholders,
+in-flight connector snapshot drift, expired namespace leases, and the existing
+read-only dispatch brief (sanitized to non-secret fields) with ledger checks.
+Pass `-CheckConnectionIsolation` (`-ConnectionDiagnostics`) to run adapter
+runtime isolation verification (`isolationCheckStatus`: `not-checked`,
+`unsupported`, `legacy-unisolated`, or `verified`; never `verified` when
+runtime isolation was not checked). Pass `-BundlePath <bundle.zip>` to validate
+a portable bundle and its schema compatibility without requiring a squad root, or
 `-PreviewMigration` to inspect allowlisted schema upgrades (`squad` `1.0`..`1.3`
--> `1.4`, `federation` `1.0`..`1.2` -> `1.3`, `connector` `1.0` -> `1.1`) before
+-> `1.4`, `federation` `1.0`..`1.2` -> `1.3`, `connector` `1.0` -> `1.1`,
+`connections` `0.9`/`1.0-preview` -> `1.0`) before
 repair. A federation checks only registered members; an explicit member root
 stays scoped. Unsupported faults remain findings with no automatic fix. Receipts
-include schema version, scope, findings, repairs, and `status`: `healthy`,
-`repaired`, `attention`, or `error`.
+include schema version, scope, `isolationCheckStatus`, findings, repairs, and
+`status`: `healthy`, `repaired`, `attention`, or `error`.
 
 Exit `0` means all implemented checks passed; `2` means unresolved or unverified
 findings, including after a partial repair; `1` means execution/validation failed.
@@ -43,7 +50,8 @@ Keep stdout as one JSON receipt; do not treat exit `2` as success.
 | ID | Trigger | Writer and scope |
 |---|---|---|
 | `rates` | Missing or invalid `consumption-rates.md` in an existing squad or federation | `Initialize-SquadConsumptionRates.ps1`, at each affected registered root |
-| `template-migration` | Allowlisted prior schema version in `state.json` (`squad` `1.0`..`1.3`, federation `1.0`..`1.2`) or a connector manifest (`1.0`) | Staged state/manifest upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
+| `template-migration` | Allowlisted prior schema version in `state.json` (`squad` `1.0`..`1.3`, federation `1.0`..`1.2`), a connector manifest (`1.0`), or `connections.json` (`0.9`/`1.0-preview`) | Staged state/manifest/connections upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
+| `stale-connection-leases` | Expired temp-scoped connection namespace lease files (`*.lease.json`) | `Invoke-SquadDoctor.ps1`, clearing only confirmed expired leases |
 
 Use `-Repair rates -Confirmed` or `-Repair template-migration -Confirmed` only
 after user approval naming this scope.
@@ -55,6 +63,9 @@ calibration, refuse malformed custom rows, and disclose calibration resets.
 Connector manifest repair writes only the closed `1.1` schema, adds the default
 `endpointKind: agent` when absent, and never stores connection binding references
 in the manifest; ownership remains in the sibling `.ownership.json` sidecar.
+`connections.json` migration writes a content-hash backup (`connections.json.bak-<sha256>`),
+refuses to invent `authRef` values or populate credentials, and refuses to migrate
+or re-sign while awaiting connector tasks exist.
 Doctor does not force reseed a valid table or drop malformed operator data.
 Repairs are idempotent and rechecked; a backup alone is not a successful repair.
 Repairs across federation members are per-root, not one atomic transaction;

@@ -58,16 +58,16 @@ Read applicable `gates-and-modes.md` sections with
 | Substantive output, except an eligible quick bounded task | `implementation` |
 | Requirement/input artifacts advancing toward a plan or deliverable | `intake`; BRD/PRD also `requirements-quality.md` |
 | `product`/`full`, goal rather than settled task, no input artifact, attended | `discovery` |
-| Explicit council/cross-check or implementation+risk across two council domains, or RAI concern | `council` |
+| Explicit council/cross-check, implementation+risk across two council domains, or RAI concern | `council` |
 | Supplied or same-run inherited ceiling | `cost-preflight`, then `consumption.md` |
 | `mode=autonomous` | `autonomous`, `council` |
 | `mode=autopilot` | `autopilot`, plus triggered gates |
-| Connector bindings, setup/refresh, execution override or pending exchange | `connector-role-modes.md` |
+| Connector bindings, setup/refresh, execution override or pending exchange | `connector-role-modes.md`, `connection-binding-contract.md` |
 | Confirmed addition of catalog roles or packs | `roster-expansion.md` |
 | Requested/persisted active model routing | `model-routing.md`; `model-catalog.md` only for an unresolved fact |
 | Economy consent | `economy-mode.md` |
 | `depth=quick` (lane: interactive only) | `quick-depth.md` |
-| Notification delivery | `gates-and-modes.md` notification section and `squad-notifications.instructions.md` |
+| Notification delivery | `gates-and-modes.md` notification section, `squad-notifications.instructions.md` |
 | Council, Intake Readiness, or Discovery Verdict persistence | `verdict-writer.md` |
 
 Offer discovery once only for eligible attended profiles. Reuse unchanged intake;
@@ -81,7 +81,7 @@ capped at two.
 Prepare every worker, including quick single-role intake/research/planning,
 without a ceiling and under autopilot.
 Put roles, routes, endpoints, dependencies, write sets, host models, supplied active
-`routing` as `requestedModelRouting` and any cost object in transport JSON outside
+`routing` as `requestedModelRouting` and cost object in transport JSON outside
 squad state. Run
 `New-SquadDispatchPlan.ps1 -RepoRoot <repo> -InputPath <json> -ApplyModelRouting`.
 It applies the hash-bound routing refresh and returns `routingReady: true`.
@@ -94,11 +94,10 @@ use `roster-expansion.md`; substitution, recasting or removal needs a separate c
 
 Honor connector defaults; `both` needs disjoint outputs/admission, Alternates need
 cues. Require `routingReady: true` and persisted preflight before `admittedUnits`. Expand a
-confirmed catalog roster before planning its new role. `routing=off` and every
-non-additive roster change stay cold; `off` passes no override and Scribe keeps
-its pin.
+confirmed catalog roster before planning its new role. `routing=off` and non-additive
+roster changes stay cold; `off` passes no override and Scribe keeps its pin.
 
-Confirm the tier once per eligible parallel batch. Honor artifact/verdict barriers
+Confirm tier once per eligible parallel batch. Honor artifact/verdict barriers
 before the next wave regardless of graph eligibility. Before output verify research,
 plan and any required
 non-Stop Council Verdict or recorded waiver. Dispatch the missing stage, never
@@ -149,4 +148,4 @@ Complete only with verified evidence. Backfill history, not the producer.
 unadmitted slots require repair/escalation.
 
 Return classification, agents/tiers, findings, verified paths/receipt and open
-gates. Forward paths/relevant excerpts, not whole artifacts.
+gates. Forward paths/excerpts, not whole artifacts.

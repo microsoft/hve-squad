@@ -256,7 +256,7 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         'ai-infra-blueprint.md', 'ai-infra-platform-options.md',
         'cloud-native-blueprint.md', 'cloud-native-platform-options.md',
         'azure-migrate-blueprint.md', 'azure-migrate-platform-options.md',
-        'portable-bundle-contract.md'
+        'portable-bundle-contract.md', 'connection-binding-contract.md'
     ) {
         Test-Path -LiteralPath (Join-Path $script:PluginReferencesRoot $_) -PathType Leaf |
             Should -BeTrue -Because 'the deliverable requires every new reference file to ship in the plugin build, not only in squad-src'
@@ -305,9 +305,29 @@ Describe 'Deterministic coordinator transactions ship with the runtime' {
         @{ Name = 'Get-SquadImportPlan.ps1' }
         @{ Name = 'Import-SquadBundle.ps1' }
         @{ Name = 'Test-SquadPortableBundle.ps1' }
+        @{ Name = 'SquadConnectionBinding.psm1' }
+        @{ Name = 'Resolve-SquadConnectionBinding.ps1' }
+        @{ Name = 'SquadProviderAdapter.psm1' }
+        @{ Name = 'Invoke-SquadProviderAdapter.ps1' }
+        @{ Name = 'Get-SquadDispatchBrief.ps1' }
+        @{ Name = 'Resolve-SquadModelRoute.ps1' }
     ) {
         $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/scripts/$Name"
         $delivered = Join-Path $script:PluginOutputRoot "skills/squad/scripts/$Name"
+        Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
+    }
+
+    It 'delivers hook script <HookName> unchanged in hooks/scripts' -ForEach @(
+        @{ HookName = 'dispatch-guards.ps1' }
+        @{ HookName = 'dispatch-guards.sh' }
+        @{ HookName = 'impactful-action-gate.ps1' }
+        @{ HookName = 'impactful-action-gate.sh' }
+        @{ HookName = 'notification-audit.ps1' }
+        @{ HookName = 'notification-audit.sh' }
+    ) {
+        $source = Join-Path $script:SourceRootResolved "scripts/plugin-hooks/$HookName"
+        $delivered = Join-Path $script:PluginOutputRoot "hooks/scripts/$HookName"
         Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
     }
@@ -1037,7 +1057,8 @@ print(json.dumps({
         @($meta.topPermKeys).Count | Should -Be 0 -Because 'workflow-level permissions must be empty ({})'
         $meta.jobIf | Should -Match '!github\.event\.issue\.pull_request'
         $meta.jobPerm.issues | Should -Be 'write'
-        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 1 -Because 'relay-approval needs only issues: write'
+        $meta.jobPerm.contents | Should -Be 'read'
+        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 2 -Because 'relay-approval needs contents: read and issues: write'
         $meta.summaryIf | Should -Match 'ignored-unauthorized'
         @($meta.summaryEnvKeys) | Should -Be @('ACTOR', 'DECISION', 'ISSUE')
 
@@ -1048,8 +1069,26 @@ print(json.dumps({
         Set-Content -LiteralPath $scriptPath -Value $meta.script -Encoding utf8
         $driver = @'
 const fs = require('fs');
+const path = require('path');
 const code = fs.readFileSync(process.argv[2], 'utf8');
-const fn = new Function('context', 'github', 'core', `return (async () => {\n${code}\n})();`);
+const fn = new Function('context', 'github', 'core', 'require', 'process', `return (async () => {\n${code}\n})();`);
+const workspace = process.argv[3];
+process.env.GITHUB_WORKSPACE = workspace;
+process.env.GITHUB_SERVER_URL = 'https://github.com';
+const configDir = path.join(workspace, '.copilot-tracking', 'squad');
+fs.mkdirSync(configDir, { recursive: true });
+const activeBinding = {
+  bindingId: 'gh-approval',
+  provider: 'github',
+  serverId: 'github-mcp-server',
+  status: 'active',
+  target: { host: 'github.com', account: 'org', repository: 'app', purpose: 'approval' },
+  authRef: 'env:GH_TOKEN',
+  allowedRoles: ['*'],
+  allowedOperations: ['approve'],
+  isolationMode: 'strict',
+};
+const markers = '\nTarget: org/app\nConnection Purpose: approval\nConnection Binding: gh-approval\nConnection Auth Ref: env:GH_TOKEN';
 
 async function runCase(c) {
   const outputs = {};
@@ -1068,7 +1107,11 @@ async function runCase(c) {
       },
     },
   };
-  await fn(c.context, github, core);
+  fs.writeFileSync(
+    path.join(configDir, 'connections.json'),
+    JSON.stringify({ schemaVersion: '1.0', scope: 'squad', bindings: [c.binding || activeBinding] }),
+  );
+  await fn(c.context, github, core, require, process);
   return { name: c.name, outputs, comments };
 }
 
@@ -1126,7 +1169,50 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'rejects a disabled trusted binding',
+      perm: 'write',
+      binding: { ...activeBinding, status: 'disabled' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 43, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a trusted binding without approve permission',
+      perm: 'write',
+      binding: { ...activeBinding, allowedOperations: ['read'] },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 44, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a binding for another GitHub host',
+      perm: 'write',
+      binding: { ...activeBinding, target: { ...activeBinding.target, host: 'github.example' } },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 45, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
+  for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
   for (const c of cases) {
     results.push(await runCase(c));
@@ -1135,7 +1221,7 @@ async function runCase(c) {
 })();
 '@
         Set-Content -LiteralPath $driverPath -Value $driver -Encoding utf8
-        $out = & $node.Source $driverPath $scriptPath
+        $out = & $node.Source $driverPath $scriptPath $dir
         $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
         $results = @($out | ConvertFrom-Json)
 
@@ -1155,6 +1241,13 @@ async function runCase(c) {
         $results[3].outputs.note | Should -Not -Match '[\r\n`<>]'
         @($results[3].comments).Count | Should -Be 1
         $results[3].comments[0] | Should -Match ([regex]::Escape("Note: ``Fix 'auth' scriptalert(1)/script ping @sec-team Closes #99``"))
+
+        $results[4].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[4].comments).Count | Should -Be 0
+        $results[5].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[5].comments).Count | Should -Be 0
+        $results[6].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[6].comments).Count | Should -Be 0
     }
 }
 

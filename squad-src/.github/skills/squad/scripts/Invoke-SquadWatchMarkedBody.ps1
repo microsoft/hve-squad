@@ -74,6 +74,34 @@ Import-Module $modulePath -Force
 Assert-SquadWatchTrustedHelper -TrustedRoot $trustedRoot -Path $modulePath | Out-Null
 
 $mode = if ($env:SQUAD_WATCH_MODE) { $env:SQUAD_WATCH_MODE } else { 'pr' }
+$member = if ($env:SQUAD_WATCH_MEMBER) { [string]$env:SQUAD_WATCH_MEMBER } elseif ($env:MEMBER) { [string]$env:MEMBER } else { '' }
+$workspace = if ($env:SQUAD_WATCH_WORKSPACE) { $env:SQUAD_WATCH_WORKSPACE } elseif ($env:GITHUB_WORKSPACE) { $env:GITHUB_WORKSPACE } else { (Get-Location).Path }
+$effectiveWorkspace = if (Test-Path -LiteralPath (Join-Path $workspace '.copilot-tracking/squad')) {
+    $workspace
+}
+elseif ($trustedRoot -and (Test-Path -LiteralPath (Join-Path $trustedRoot '.copilot-tracking/squad'))) {
+    $trustedRoot
+}
+else {
+    $workspace
+}
+$memberRootForConn = if (-not [string]::IsNullOrWhiteSpace($member)) { Join-Path $effectiveWorkspace ".copilot-tracking/squad/members/$member" } else { '' }
+$bodyCoords = Resolve-SquadWatchTargetOwnerRepo -RepoSlug ([string]$env:REPO) -StableRef ([string]$env:SQUAD_WATCH_STABLE_REF) -CurrentThread ([string]$env:SQUAD_WATCH_THREAD)
+$connPurpose = if ($mode -eq 'review' -and [string]$env:PUSH_STOP -eq 'true') { 'notify' } else { 'work' }
+$connOperation = if ($connPurpose -eq 'notify') { 'notify' } else { 'write' }
+$connCheck = Test-SquadWatchConnectionTarget `
+    -Owner $bodyCoords.Owner `
+    -Repo $bodyCoords.Repo `
+    -Purpose $connPurpose `
+    -Operation $connOperation `
+    -WorkspaceRoot $effectiveWorkspace `
+    -MemberRoot $memberRootForConn `
+    -RequestedConnectionBinding ([string]$env:SQUAD_WATCH_CONNECTION_BINDING) `
+    -ExpectedAuthRef 'env:GH_TOKEN'
+if (-not $connCheck.Ok) {
+    throw "Refusing Watch $mode output: connection target verification failed ($($connCheck.ReasonCode))."
+}
+
 if ($mode -eq 'review') {
     $reviewPath = [string]$env:SQUAD_WATCH_REVIEW
     $raw = if ($reviewPath -and (Test-Path -LiteralPath $reviewPath)) { Get-Content -LiteralPath $reviewPath -Raw } else { '' }
@@ -82,8 +110,6 @@ if ($mode -eq 'review') {
     Set-Content -LiteralPath $out -Value ($encoded + "`n") -Encoding utf8NoBOM
     return
 }
-$member = [string]$env:SQUAD_WATCH_MEMBER
-$workspace = if ($env:SQUAD_WATCH_WORKSPACE) { $env:SQUAD_WATCH_WORKSPACE } else { (Get-Location).Path }
 $rendered = $null
 
 if ($mode -eq 'pr') {

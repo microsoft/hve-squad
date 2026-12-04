@@ -262,6 +262,151 @@ Describe 'Register-SquadConnector.ps1 deterministic registration' -Tag 'Unit' {
         (Get-StateHash $fixture.Root) | Should -BeExactly $before
     }
 
+    It 'persists a changed connection selection for an otherwise unchanged registration' {
+        $fixture = New-SquadFixture
+        $manifest = Get-ConnectorManifest -ConnectorId 'fixture-research' -Roles @('researcher')
+        $manifest.connectionCapabilities = [ordered]@{
+            requiresConnectionBinding = $true
+            supportedProviders        = @('azure-devops')
+            supportsSnapshotPin       = $true
+        }
+        Write-JsonLocal $fixture.ManifestPath $manifest
+        Write-JsonLocal (Join-Path $fixture.Root 'connections.json') ([ordered]@{
+                schemaVersion   = '1.0'
+                scope           = 'squad'
+                defaultBindings = [ordered]@{
+                    roles        = [ordered]@{}
+                    capabilities = [ordered]@{}
+                    connectors   = [ordered]@{}
+                    providers    = [ordered]@{ 'azure-devops' = 'ado-first' }
+                }
+                bindings        = @(
+                    [ordered]@{
+                        bindingId         = 'ado-first'
+                        provider          = 'azure-devops'
+                        serverId          = 'shared-ado'
+                        target            = [ordered]@{ organization = 'contoso-one'; project = 'One' }
+                        authRef           = 'env:ADO_ONE'
+                        allowedRoles      = @('*')
+                        allowedConnectors = @('*')
+                        allowedOperations = @('read')
+                        isolationMode     = 'strict'
+                    },
+                    [ordered]@{
+                        bindingId         = 'ado-second'
+                        provider          = 'azure-devops'
+                        serverId          = 'shared-ado'
+                        target            = [ordered]@{ organization = 'contoso-two'; project = 'Two' }
+                        authRef           = 'env:ADO_TWO'
+                        allowedRoles      = @('*')
+                        allowedConnectors = @('*')
+                        allowedOperations = @('read')
+                        isolationMode     = 'strict'
+                    }
+                )
+            })
+        $first = Invoke-Local -Repo $fixture.Repo -Script $script:Register -Arguments (
+            (Get-ReplaceArgument $fixture) + @('-ConnectionBindingId', 'ado-first', '-Confirmed')
+        )
+        $first.ExitCode | Should -Be 0 -Because $first.Output
+        $second = Invoke-Local -Repo $fixture.Repo -Script $script:Register -Arguments (
+            (Get-ReplaceArgument $fixture) + @('-ConnectionBindingId', 'ado-second', '-Confirmed')
+        )
+        $second.ExitCode | Should -Be 0 -Because $second.Output
+        ($second.Output | ConvertFrom-Json).status | Should -Be 'written'
+        $connections = Get-Content -LiteralPath (Join-Path $fixture.Root 'connections.json') -Raw | ConvertFrom-Json
+        $connections.defaultBindings.connectors.'research-fixture' | Should -Be 'ado-second'
+        $connections.defaultBindings.connectors.'fixture-research' | Should -Be 'ado-second'
+    }
+
+    It 'moves connector selectors from squad scope to workspace scope in the same transaction' {
+        $fixture = New-SquadFixture
+        $manifest = Get-ConnectorManifest -ConnectorId 'fixture-research' -Roles @('researcher')
+        $manifest.connectionCapabilities = [ordered]@{
+            requiresConnectionBinding = $true
+            supportedProviders = @('azure-devops')
+            supportsSnapshotPin = $true
+        }
+        Write-JsonLocal $fixture.ManifestPath $manifest
+        $squadConnections = [ordered]@{
+            schemaVersion = '1.0'
+            scope = 'squad'
+            defaultBindings = [ordered]@{ connectors = [ordered]@{} }
+            bindings = @(
+                [ordered]@{
+                    bindingId = 'ado-squad'
+                    provider = 'azure-devops'
+                    serverId = 'shared-ado'
+                    target = [ordered]@{ organization = 'contoso-squad'; project = 'SquadProject' }
+                    authRef = 'env:ADO_SQUAD_TOKEN'
+                    allowedRoles = @('*')
+                    allowedConnectors = @('*')
+                    allowedOperations = @('read')
+                    isolationMode = 'strict'
+                }
+            )
+        }
+        $workspaceConnections = [ordered]@{
+            schemaVersion = '1.0'
+            scope = 'workspace'
+            defaultBindings = [ordered]@{ connectors = [ordered]@{} }
+            bindings = @(
+                [ordered]@{
+                    bindingId = 'ado-workspace'
+                    provider = 'azure-devops'
+                    serverId = 'shared-ado'
+                    target = [ordered]@{ organization = 'contoso-workspace'; project = 'WorkspaceProject' }
+                    authRef = 'env:ADO_WORKSPACE_TOKEN'
+                    allowedRoles = @('*')
+                    allowedConnectors = @('*')
+                    allowedOperations = @('read')
+                    isolationMode = 'strict'
+                }
+            )
+        }
+        $squadPath = Join-Path $fixture.Root 'connections.json'
+        $workspacePath = Join-Path $fixture.Root 'workspace-connections.json'
+        Write-JsonLocal $squadPath $squadConnections
+        Write-JsonLocal $workspacePath $workspaceConnections
+
+        $first = Invoke-Local -Repo $fixture.Repo -Script $script:Register -Arguments (
+            (Get-ReplaceArgument $fixture) + @('-ConnectionBindingId', 'ado-squad', '-Confirmed')
+        )
+        $first.ExitCode | Should -Be 0 -Because $first.Output
+
+        $second = Invoke-Local -Repo $fixture.Repo -Script $script:Register -Arguments (
+            (Get-ReplaceArgument $fixture) + @('-ConnectionBindingId', 'ado-workspace', '-Confirmed')
+        )
+        $second.ExitCode | Should -Be 0 -Because $second.Output
+        $receipt = $second.Output | ConvertFrom-Json
+        $receipt.status | Should -Be 'written'
+        $receipt.connectionBindingId | Should -Be 'ado-workspace'
+
+        $afterSquad = Get-Content -LiteralPath $squadPath -Raw | ConvertFrom-Json
+        @($afterSquad.defaultBindings.connectors.PSObject.Properties | ForEach-Object Name) |
+            Should -Not -Contain 'research-fixture'
+        @($afterSquad.defaultBindings.connectors.PSObject.Properties | ForEach-Object Name) |
+            Should -Not -Contain 'fixture-research'
+        $afterWorkspace = Get-Content -LiteralPath $workspacePath -Raw | ConvertFrom-Json
+        $afterWorkspace.defaultBindings.connectors.'research-fixture' | Should -Be 'ado-workspace'
+        $afterWorkspace.defaultBindings.connectors.'fixture-research' | Should -Be 'ado-workspace'
+
+        $dispatchInput = @{
+            teamPath = Join-Path $fixture.Root 'team.md'
+            role = 'researcher'
+            execution = 'connector:research-fixture'
+            unattended = $true
+        } | ConvertTo-Json -Compress
+        $dispatch = Invoke-Local -Repo $fixture.Repo -Script $script:Resolve -Arguments @(
+            '-Operation', 'resolve-execution', '-InputJson', $dispatchInput
+        )
+        $dispatch.ExitCode | Should -Be 0 -Because $dispatch.Output
+        $resolved = $dispatch.Output | ConvertFrom-Json
+        $resolved.Status | Should -Be 'ok'
+        $resolved.ConnectionBindingId | Should -Be 'ado-workspace'
+        $resolved.ConnectionSnapshot.sourceScope | Should -Be 'workspace'
+    }
+
     It 'refuses identity changes through the new-registration path' {
         $fixture = New-SquadFixture
         $first = Invoke-Local -Repo $fixture.Repo -Script $script:Register -Arguments (

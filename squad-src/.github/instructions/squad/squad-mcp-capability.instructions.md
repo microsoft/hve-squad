@@ -46,12 +46,12 @@ The *Graceful Degradation* rule below therefore does not apply to `tracker-write
 
 ## Capability Hint Contract
 
-The Squad Coordinator includes a capability hint in the subagent invocation when a dispatched role needs a configurable tool. The hint takes the form `capability=<name>` where `<name>` matches a row in the capability map above. The role then follows this contract:
+The Squad Coordinator includes `capability=<name>` and any resolved `connectionSnapshot` when a dispatched role needs a configurable tool:
 
-1. Check whether the preferred MCP for the named capability is configured in the active VS Code workspace.
-2. When the MCP is configured and reachable, use it for the duration of the turn.
-3. When the MCP is absent or returns an error, fall back to the named default in the capability map without pausing the turn.
-4. Record the choice in the role's response (`used: <preferred-mcp>` or `used: <fallback-name>`) so the Scribe can capture which path the turn took in `history/<agent>.md`.
+1. Check that the preferred MCP is configured in the active workspace and matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
+2. When configured, reachable, and matching any `connectionSnapshot`, use it for the turn. Never fall back to an unbound ambient target when a `connectionSnapshot` is pinned or when writing/deploying.
+3. When the MCP is absent or errors on a read path without a conflicting binding, use the named fallback in the capability map without pausing the turn.
+4. Record the choice (`used: <preferred-mcp>` or `used: <fallback-name>`) and any `connectionSnapshot` fingerprint for `history/<agent>.md`.
 
 ## Graceful Degradation
 

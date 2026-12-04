@@ -372,6 +372,16 @@ try {
     $teamPath = Join-Path $stageMember 'team.md'
     $team = ConvertTo-SquadPromotionTeam -Path $teamPath -Name $plan.name
     [IO.File]::WriteAllText($teamPath, $team.text, $team.encoding)
+    $stageConnPath = Join-Path $stageMember 'connections.json'
+    if (Test-Path -LiteralPath $stageConnPath -PathType Leaf) {
+        $null = ConvertTo-SquadPromotionConnections -Path $stageConnPath -Name $plan.name -RepoRoot $RepoRoot
+    }
+    $stageWorkspaceConnPath = Join-Path $stageMember 'workspace-connections.json'
+    if (Test-Path -LiteralPath $stageWorkspaceConnPath -PathType Leaf) {
+        $targetWorkspaceConnPath = Join-Path $stageRoot 'workspace-connections.json'
+        $null = ConvertTo-SquadPromotionConnections -Path $stageWorkspaceConnPath -DestinationPath $targetWorkspaceConnPath -Name $plan.name -RepoRoot $RepoRoot -ExpectedScope 'workspace' -RelocatedDirectories $relocated
+        Remove-Item -LiteralPath $stageWorkspaceConnPath -Force
+    }
     foreach ($relative in Get-SquadPromotionDeliverableDirectory -Roots $team.roots -Name $plan.name) {
         $null = [IO.Directory]::CreateDirectory((Join-Path $stageMember $relative))
     }

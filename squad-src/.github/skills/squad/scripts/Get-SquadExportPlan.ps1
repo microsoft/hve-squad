@@ -38,6 +38,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
 function Get-PortableTableRow {
     param([string]$Path, [string[]]$Headers)
@@ -225,17 +226,45 @@ try {
         }
         else { '1.4' }
         $sourceSquadVersions.Add($sourceStateVersion)
-        $roster.Add([ordered]@{
-                member = $root.name
-                profile = $selectedProfile
-                schemaVersion = $sourceStateVersion
-                packs = $packs
-                modelRouting = $modelRouting
-                teamRows = @($memberRows)
-                routeRows = @($routeRows)
-                bindingRows = @($bindingRows)
-                sourceRoot = ([IO.Path]::GetRelativePath($RepoRoot, $root.path) -replace '\\', '/').TrimEnd('/')
-            })
+        $rootConnectionRefs = [Collections.Generic.List[object]]::new()
+        $connectionsPath = Join-Path $root.path 'connections.json'
+        if (Test-Path -LiteralPath $connectionsPath -PathType Leaf) {
+            Assert-SquadPortableNoReparseChain -Path $connectionsPath
+            $connCheck = Test-SquadConnectionBindingSchema -Path $connectionsPath -RepoRoot $RepoRoot
+            if ($connCheck.status -cne 'ok') {
+                throw "Selected squad connections.json is invalid ($($connCheck.reasonCode)): $($connCheck.errors -join '; ')"
+            }
+            foreach ($b in @($connCheck.document['bindings'] | Sort-Object { [string]$_['bindingId'] })) {
+                $refItem = [ordered]@{
+                    bindingId          = [string]$b['bindingId']
+                    provider           = [string]$b['provider']
+                    serverId           = [string]$b['serverId']
+                    requiredTargetKeys = [string[]]@($b['target'].Keys | ForEach-Object { [string]$_ } | Sort-Object)
+                    allowedRoles       = [string[]]@($b['allowedRoles'] | ForEach-Object { [string]$_ })
+                    allowedOperations  = [string[]]@($b['allowedOperations'] | ForEach-Object { [string]$_ })
+                    isolationMode      = [string]$b['isolationMode']
+                }
+                if ($b.Contains('allowedConnectors')) {
+                    $refItem['allowedConnectors'] = [string[]]@($b['allowedConnectors'] | ForEach-Object { [string]$_ })
+                }
+                $rootConnectionRefs.Add($refItem)
+            }
+        }
+        $rosterProjection = [ordered]@{
+            member = $root.name
+            profile = $selectedProfile
+            schemaVersion = $sourceStateVersion
+            packs = $packs
+            modelRouting = $modelRouting
+            teamRows = @($memberRows)
+            routeRows = @($routeRows)
+            bindingRows = @($bindingRows)
+            sourceRoot = ([IO.Path]::GetRelativePath($RepoRoot, $root.path) -replace '\\', '/').TrimEnd('/')
+        }
+        if ($rootConnectionRefs.Count -gt 0) {
+            $rosterProjection['connectionBindingRefs'] = [object[]]$rootConnectionRefs.ToArray()
+        }
+        $roster.Add($rosterProjection)
         foreach ($binding in $bindingRows) {
             $id = [string]$binding['Connector ID']
             if ([string]::IsNullOrWhiteSpace($id)) { continue }
@@ -517,6 +546,7 @@ try {
             [ordered]@{ path = 'live connector request/result/snapshot state'; reason = 'excluded-by-default' }
             [ordered]@{ path = 'squad history, consumption, sessions, notifications, locks'; reason = 'mutable-operational-state' }
             [ordered]@{ path = 'credentials and host credential stores'; reason = 'never-export' }
+            [ordered]@{ path = 'connections.json concrete target and authRef values'; reason = 'target-specific-stripped' }
         )
     }
     if ($PlanPath) {

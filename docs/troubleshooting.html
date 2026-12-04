@@ -348,6 +348,37 @@ $env:PATH = "C:\Program Files\Graphviz\bin;$env:PATH"</code></pre>
         an inline Mermaid diagram automatically.
       </p>
 
+      <h2>External connection isolation issues</h2>
+      <p>
+        When <code>connections.json</code> is configured or multiple external targets exist, the
+        coordinator, hooks, and Squad Doctor fail closed on unresolved or drifted bindings:
+      </p>
+      <ul>
+        <li>
+          <strong><code>connection-binding-not-found</code> or <code>connection-binding-ambiguous</code>:</strong>
+          No matching binding was found in <code>connections.json</code>, or multiple candidate bindings
+          matched without a scoped default in <code>defaultBindings</code> or a trusted
+          <code>connection-binding=&lt;bindingId&gt;</code> request override.
+        </li>
+        <li>
+          <strong><code>connection-isolation-unavailable</code> or <code>pending-connection-binding-298</code>:</strong>
+          The binding is still a <code>pending-connection-binding-298</code> placeholder from an imported
+          portable bundle, or strict isolation requires host capabilities that are not active. Remap the
+          binding target and non-secret <code>authRef</code> in <code>connections.json</code>, then run
+          Squad Doctor with <code>-CheckConnectionIsolation</code> to verify whether
+          <code>isolationCheckStatus</code> is <code>not-checked</code>, <code>unsupported</code>,
+          <code>legacy-unisolated</code>, or <code>verified</code>.
+        </li>
+        <li>
+          <strong><code>connection-identity-drift</code>:</strong>
+          An active namespace lease, Scribe handoff, or awaiting <code>.squad-connector/&lt;taskId&gt;.state.json</code>
+          task detected a target or <code>authRef</code> change mid-flight. Complete or cancel the
+          in-flight task before changing <code>connections.json</code>, or run Squad Doctor with
+          <code>-Repair stale-connection-leases -Confirmed</code> or <code>-Repair template-migration -Confirmed</code>
+          when upgrading a legacy <code>connections.json</code> file.
+        </li>
+      </ul>
+
       <h2>Versioning</h2>
       <ul>
         <li>Releases follow <a href="https://semver.org/">Semantic Versioning</a>.</li>

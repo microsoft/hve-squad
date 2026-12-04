@@ -19,8 +19,8 @@ load only references that contract conditionally requires.
 
 ## Which file for which job
 
-| File                                               | Read it when                                                              |
-|----------------------------------------------------|---------------------------------------------------------------------------|
+| File | Read it when |
+|------|--------------|
 | [coordinator-runtime.md](coordinator-runtime.md) | Single/member startup |
 | [coordinator-init.md](coordinator-init.md) | Fresh confirmed Init |
 | [roster-expansion.md](roster-expansion.md) | Confirmed additive catalog-role or pack expansion |
@@ -32,6 +32,7 @@ load only references that contract conditionally requires.
 | [profiles-and-packs.md](profiles-and-packs.md) | Roster profiles/packs |
 | [roster-catalog.md](roster-catalog.md) | Casting, custom/external roles, upgrades |
 | [connector-role-modes.md](connector-role-modes.md) | Bindings/execution; [transport](connector-contract.md) |
+| [connection-binding-contract.md](connection-binding-contract.md) | External `connections.json` bindings, precedence, snapshots |
 | [builder-workflows.md](builder-workflows.md) | User-invocable connector or external endpoint builder flow |
 | [foundry-blueprint.md](foundry-blueprint.md) | `foundry` pack role guidance |
 | [fabric-blueprint.md](fabric-blueprint.md) | Fabric |

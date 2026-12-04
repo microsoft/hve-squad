@@ -75,7 +75,7 @@ function Get-RootBaseline {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $choices = Get-Content -LiteralPath $ChoicesPath -Raw | ConvertFrom-Json -AsHashtable
-    Assert-FieldSet $choices @('confirmed', 'runId', 'naming', 'notify', 'subSquads') @('sessionModel', 'modelOverrides', 'orchestration')
+    Assert-FieldSet $choices @('confirmed', 'runId', 'naming', 'notify', 'subSquads') @('sessionModel', 'modelOverrides', 'orchestration', 'connections')
     if ($choices.confirmed -isnot [bool] -or -not $choices.confirmed) { throw 'Federation Init requires explicit confirmation.' }
     Assert-Line $choices.runId
     if ($choices.naming -notin @('skip', 'aliases', 'custom', 'mixed')) { throw 'Invalid federation naming policy.' }
@@ -195,7 +195,7 @@ try {
             Assert-FieldSet $member @('name', 'profile', 'description', 'routes') @(
                 'owner', 'packs', 'roles', 'excludeRoles', 'names', 'naming', 'notify',
                 'modelRouting', 'models', 'mode', 'sessionModel', 'modelOverrides', 'usage',
-                'resourceDecisions', 'availableSkills'
+                'resourceDecisions', 'availableSkills', 'connections'
             )
             Assert-Line $member.name
             Assert-Line $member.profile
@@ -229,7 +229,7 @@ try {
                 naming = $(if ($member.Contains('naming')) { $member.naming } else { $choices.naming })
                 notify = $(if ($member.Contains('notify')) { $member.notify } else { $choices.notify })
             }
-            foreach ($field in @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'usage', 'resourceDecisions', 'availableSkills')) {
+            foreach ($field in @('packs', 'roles', 'excludeRoles', 'names', 'modelRouting', 'models', 'mode', 'usage', 'resourceDecisions', 'availableSkills', 'connections')) {
                 if ($member.Contains($field)) { $initChoices[$field] = $member[$field] }
             }
             foreach ($field in @('sessionModel', 'modelOverrides')) {
@@ -260,6 +260,14 @@ try {
         generatedAt = [DateTimeOffset]::UtcNow.ToString('o')
     }
     if ($choices.Contains('orchestration')) { $payload.orchestration = $choices.orchestration }
+    if ($choices.Contains('connections') -and $null -ne $choices.connections) {
+        $connNode = ConvertTo-SquadConnectionCanonicalNode -Value $choices.connections
+        $connCheck = Test-SquadConnectionBindingSchema -JsonText (ConvertTo-Json -InputObject $connNode -Depth 32) -RepoRoot $RepoRoot -ExpectedScope 'squad' -Path '.copilot-tracking/squad/connections.json'
+        if (-not $connCheck.valid) {
+            throw "Invalid Federation Init connections ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+        $payload.connections = $connNode
+    }
     $destination = Write-SquadTransportJson -Path ([IO.Path]::GetFullPath($PayloadPath)) -SquadRoot $root -Value $payload
     $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
     [ordered]@{

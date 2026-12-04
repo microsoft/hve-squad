@@ -97,6 +97,10 @@ function Get-Baseline {
     if (Test-Path -LiteralPath $sessionCache -PathType Leaf) {
         $files['consumption-sessions.json'] = Get-FileSnapshot $sessionCache
     }
+    $connPath = Join-Path $Root 'connections.json'
+    if (Test-Path -LiteralPath $connPath -PathType Leaf) {
+        $files['connections.json'] = Get-FileSnapshot $connPath
+    }
     $history = Join-Path $Root 'history'
     if (-not (Test-Path -LiteralPath $history -PathType Container)) { throw 'Missing required squad state: history' }
     $baseline = [ordered]@{
@@ -210,10 +214,16 @@ function Enter-WriterLock {
 
 function Restore-Output {
     $failures = [Collections.Generic.List[string]]::new()
-    foreach ($name in @('routing.md', 'team.md', 'decisions.md')) {
+    foreach ($name in @('routing.md', 'team.md', 'decisions.md', 'connections.json')) {
         if (-not $script:originals.Contains($name)) { continue }
         $path = Join-Path $script:root $name
         try {
+            if ($null -eq $script:originals[$name]) {
+                if (Test-Path -LiteralPath $path -PathType Leaf) {
+                    Remove-Item -LiteralPath $path -Force -ErrorAction Stop
+                }
+                continue
+            }
             if (Test-Path -LiteralPath $path -PathType Leaf) {
                 $current = [IO.File]::ReadAllBytes($path)
                 if ((Get-Hash $current) -ceq (Get-Hash $script:originals[$name])) { continue }
@@ -260,7 +270,8 @@ try {
         $plan.routingRowsAdded -is [bool] -or $plan.routingRowsAdded -lt 0) {
         throw 'Roster expansion plan metadata is invalid.'
     }
-    $metadataOnly = @($plan.packs).Count -gt 0 -and -not @($plan.addedRoles).Count
+    $hasConnectionsOutput = $plan.outputs -is [Collections.IDictionary] -and $plan.outputs.Contains('connections')
+    $metadataOnly = (@($plan.packs).Count -gt 0 -or $hasConnectionsOutput) -and -not @($plan.addedRoles).Count
     if (-not @($plan.addedRoles).Count -and -not $metadataOnly) {
         throw 'Roster expansion plan metadata is invalid.'
     }
@@ -269,8 +280,10 @@ try {
     }
     Assert-FieldSet $plan.provenance @('before', 'after')
     Assert-FieldSet $plan.baseline @('files', 'history') @('federation')
-    Assert-FieldSet $plan.outputs @('team', 'routing', 'decisions')
-    foreach ($name in @('team', 'routing', 'decisions')) {
+    Assert-FieldSet $plan.outputs @('team', 'routing', 'decisions') @('connections')
+    $outputNames = @('team', 'routing', 'decisions')
+    if ($hasConnectionsOutput) { $outputNames += 'connections' }
+    foreach ($name in $outputNames) {
         Assert-FieldSet $plan.outputs[$name] @('bytes', 'sha256', 'contentBase64')
         $bytes = [Convert]::FromBase64String([string]$plan.outputs[$name].contentBase64)
         if ($bytes.Length -ne [int64]$plan.outputs[$name].bytes -or
@@ -281,6 +294,7 @@ try {
             'team' { 'team.md' }
             'routing' { 'routing.md' }
             'decisions' { 'decisions.md' }
+            'connections' { 'connections.json' }
         }
         $planned[$plannedName] = $bytes
     }
@@ -376,13 +390,34 @@ try {
     foreach ($name in @('team.md', 'routing.md', 'decisions.md')) {
         $originals[$name] = [IO.File]::ReadAllBytes((Join-Path $root $name))
     }
+    if ($planned.Contains('connections.json')) {
+        $connText = [Text.UTF8Encoding]::new($false).GetString($planned['connections.json'])
+        $expectedConnScope = if ($plan.scope -eq 'federation-member') { 'member' } else { 'squad' }
+        $connCheck = Test-SquadConnectionBindingSchema -JsonText $connText -RepoRoot $RepoRoot -ExpectedScope $expectedConnScope -Path "$relativeRoot/connections.json"
+        if (-not $connCheck.valid) {
+            throw "Roster expansion connections failed validation ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+        $connObj = ConvertFrom-Json -InputObject $connText -AsHashtable -Depth 32
+        $inFlight = @(Get-SquadInFlightConnectorTasksForBindingChange -RepoRoot $RepoRoot -SquadRootFull $root -NewConnectionsObject $connCheck -DestinationFilePath (Join-Path $root 'connections.json'))
+        if ($inFlight.Count -gt 0) {
+            $affectedIds = @($inFlight | ForEach-Object { if ($_ -is [string]) { $_ } else { [string]$_.taskId } }) -join ', '
+            throw "Refusing connection binding change while in-flight connector task(s) would be invalidated: $affectedIds"
+        }
+        $connTarget = Join-Path $root 'connections.json'
+        $originals['connections.json'] = if (Test-Path -LiteralPath $connTarget -PathType Leaf) { [IO.File]::ReadAllBytes($connTarget) } else { $null }
+    }
     try {
         Write-AtomicFile -Path (Join-Path $root 'decisions.md') -Bytes $planned['decisions.md']
         $wrote = $true
         Write-AtomicFile -Path (Join-Path $root 'team.md') -Bytes $planned['team.md']
         Write-AtomicFile -Path (Join-Path $root 'routing.md') -Bytes $planned['routing.md']
+        if ($planned.Contains('connections.json')) {
+            Write-AtomicFile -Path (Join-Path $root 'connections.json') -Bytes $planned['connections.json']
+        }
 
-        foreach ($name in @('team.md', 'routing.md', 'decisions.md')) {
+        $verifyFiles = @('team.md', 'routing.md', 'decisions.md')
+        if ($planned.Contains('connections.json')) { $verifyFiles += 'connections.json' }
+        foreach ($name in $verifyFiles) {
             $actual = [IO.File]::ReadAllBytes((Join-Path $root $name))
             if ((Get-Hash $actual) -cne (Get-Hash $planned[$name])) {
                 throw "Roster expansion read-back failed for $name."
@@ -400,8 +435,10 @@ try {
                     'Autonomy Tier' -in $_.Header -and 'Parallel-Eligible' -in $_.Header
                 })
         if ($writtenRouting.Count -ne 1) { throw 'Roster expansion routing read-back is missing or ambiguous.' }
+        $ignoreBaselineFiles = @('team.md', 'routing.md', 'decisions.md')
+        if ($planned.Contains('connections.json')) { $ignoreBaselineFiles += 'connections.json' }
         Assert-Baseline -Expected $plan.baseline -Root $root -Repository $RepoRoot -RelativeRoot $relativeRoot `
-            -IgnoreFiles @('team.md', 'routing.md', 'decisions.md')
+            -IgnoreFiles $ignoreBaselineFiles
 
         $ledger = Invoke-SquadLocalScript -Name 'Measure-SquadLedger.ps1' -Arguments @('-SquadRoot', $root, '-Check')
         $ledgerText = ((@($ledger.stdout, $ledger.stderr) | Where-Object { $_ }) -join "`n").Trim()

@@ -1333,6 +1333,22 @@ $agentPrompt = (&amp; gh api 'repos/contoso-org/private-agents/contents/agents/r
         authorization headers into <code>narrative</code> or delivered artifacts.
       </p></div>
 
+      <h3>Pin external connection snapshots across file-drop resume</h3>
+      <p>
+        When a connector requires an external provider or MCP target, keep the roster
+        <code>bindingId</code> (<code>connector:&lt;id&gt;</code>) distinct from the external
+        <code>connectionBindingId</code> in <code>connections.json</code>. Declare optional
+        <code>connectionCapabilities</code> (<code>requiresConnectionBinding</code>,
+        <code>supportedProviders</code>, <code>supportsSnapshotPin</code>) in
+        <code>manifest.json</code> and bind the connector in <code>connections.json</code>
+        <code>defaultBindings.connectors</code>. On first publication, the shim pins
+        <code>connectionSnapshotHash</code> and <code>dispatchIdentityDigest</code> inside
+        <code>.squad-connector/&lt;taskId&gt;.state.json</code>. On resume, if the active binding target
+        or <code>authRef</code> drifted while the task was <code>awaiting</code>, the shim quarantines
+        the task as <code>quarantined-connection-drift</code> and fails closed with
+        <code>connection-identity-drift</code> before consuming any result envelope.
+      </p>
+
       <h2>What is not supported yet</h2>
 
       <p>
