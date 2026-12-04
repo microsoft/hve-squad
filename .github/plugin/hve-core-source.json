@@ -1,6 +1,6 @@
 {
   "repository": "microsoft/hve-core",
-  "commit": "c7a549ff68d2ad96257e36abe0e724cada063002",
+  "commit": "318aa71f045edbc04a1619ced01a807fe10cdc3d",
   "version": "3.2.2",
   "pluginManifestHash": "882458249909d8822441d5cfed364a89531ee05547d4c82d62bfbb04f96139b2",
   "files": [
