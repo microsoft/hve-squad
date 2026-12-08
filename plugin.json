@@ -1,6 +1,6 @@
 {
   "name": "hve-squad",
-  "version": "0.23.0-pre.run.26",
+  "version": "0.23.0-pre.run.27",
   "description": "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: 37 Squad agents, 51 HVE Core agent entries, and 11 Squad invocation skills.",
   "author": {
     "name": "Microsoft",
