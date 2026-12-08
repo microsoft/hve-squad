@@ -1512,8 +1512,13 @@ Describe 'PR 355 blocking-issue regressions' {
                     cwd = $fx.RepoRoot; squadRoot = '.copilot-tracking/squad/members/alpha'
                     toolArgs = [ordered]@{ command = 'gh pr merge 355 --repo microsoft/hve-squad purpose=approval' }
                 }
-                $impactPowerShell = (Get-Command powershell.exe -ErrorAction SilentlyContinue).Source
-                if ([string]::IsNullOrWhiteSpace($impactPowerShell)) { $impactPowerShell = (Get-Process -Id $PID).Path }
+                $impactPowerShellCommand = Get-Command powershell.exe -ErrorAction SilentlyContinue
+                $impactPowerShell = if ($null -ne $impactPowerShellCommand) {
+                    [string]$impactPowerShellCommand.Source
+                }
+                else {
+                    (Get-Process -Id $PID).Path
+                }
                 $ask = ($basePayload | ConvertTo-Json -Depth 8 -Compress | & $impactPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1')) -join "`n" | ConvertFrom-Json
                 $ask.permissionDecision | Should -Be 'ask'
                 $ask.permissionDecisionReason | Should -Match 'member=alpha'
