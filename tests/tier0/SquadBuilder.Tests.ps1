@@ -15,6 +15,7 @@ BeforeAll {
     $script:ScriptsRoot = Join-Path $script:Root 'squad-src/.github/skills/squad/scripts'
     $script:NewConnector = Join-Path $script:ScriptsRoot 'New-SquadConnector.ps1'
     $script:NewEndpoint = Join-Path $script:ScriptsRoot 'New-SquadExternalEndpoint.ps1'
+    $script:ExportFoundry = Join-Path $script:ScriptsRoot 'Export-SquadFoundryAgent.ps1'
     $script:TestManifest = Join-Path $script:ScriptsRoot 'Test-SquadConnectorManifest.ps1'
     $script:Resolver = Join-Path $script:ScriptsRoot 'Resolve-SquadConnectorDispatch.ps1'
     $script:Pwsh = (Get-Process -Id $PID).Path
@@ -66,6 +67,11 @@ Describe 'BUILDER-01 user-invocable builder entrypoints' {
             Agent = 'squad-external-agent-builder.agent.md'
             Prompt = 'squad-external-agent-builder.prompt.md'
             Name = 'Squad External Agent Builder'
+        }
+        @{
+            Agent = 'squad-foundry-exporter.agent.md'
+            Prompt = 'squad-foundry-exporter.prompt.md'
+            Name = 'Squad Foundry Exporter'
         }
     ) {
         $agentPath = Join-Path $script:Root "squad-src/.github/agents/squad/$Agent"
@@ -299,5 +305,71 @@ Describe 'BUILDER-08 generated artifacts contain no execution or credential fiel
         $manifest = Get-Content -LiteralPath (Join-Path $workspace 'connectors/org-research.json') -Raw
         $manifest | Should -Not -Match '(?i)"(?:command|exec|script|url|token|password|secret)"\s*:'
         $manifest | Should -Not -Match '\.agent\.md'
+    }
+}
+
+Describe 'BUILDER-09 Foundry worker identity exporter' {
+    It 'compiles Squad charters with inlined policy, least-privilege Entra Agent ID RBAC Bicep, and valid 1.1 manifests across roles' {
+        $workspace = New-BuilderWorkspace -Name 'foundry-export'
+
+        $archOut = (& $script:ExportFoundry -WorkspaceRoot $workspace -Role 'azure-architect' -Contact 'platform@example.invalid' | Out-String) | ConvertFrom-Json
+        $archOut.status | Should -BeExactly 'ok'
+        $archOut.connectorId | Should -BeExactly 'foundry-azure-architect'
+        $archOut.foundryHosting | Should -BeExactly 'prompt-agent'
+        $archOut.rbacScope | Should -BeExactly 'subscription'
+        $archOut.azureRoles[0].name | Should -BeExactly 'Reader'
+
+        $depOut = (& $script:ExportFoundry -WorkspaceRoot $workspace -Role 'deployer' -RbacScope 'resourceGroup' -Contact 'platform@example.invalid' | Out-String) | ConvertFrom-Json
+        $depOut.foundryHosting | Should -BeExactly 'hosted-container'
+        $depOut.rbacScope | Should -BeExactly 'resourceGroup'
+        $depOut.azureRoles[0].name | Should -BeExactly 'Contributor'
+
+        $backlogOut = (& $script:ExportFoundry -WorkspaceRoot $workspace -Role 'backlog-executor' -RbacScope 'none' -Contact 'platform@example.invalid' | Out-String) | ConvertFrom-Json
+        $backlogOut.rbacScope | Should -BeExactly 'none'
+        @($backlogOut.azureRoles).Count | Should -Be 0
+
+        foreach ($cid in @('foundry-azure-architect', 'foundry-deployer', 'foundry-backlog-executor')) {
+            $validation = Invoke-ManifestValidation -Path (Join-Path $workspace "connectors/$cid.json")
+            $validation.ExitCode | Should -Be 0 -Because $validation.Output
+            $validation.Result.status | Should -BeExactly 'ok'
+        }
+
+        $instructions = Get-Content -LiteralPath (Join-Path $workspace 'docs/foundry/foundry-azure-architect/instructions.md') -Raw
+        $instructions | Should -Match 'Squad Azure Architect'
+        $instructions | Should -Match 'Inlined HVE Squad Responsible-Use Policy'
+        $instructions | Should -Match 'No independent usage reporting'
+        $instructions | Should -Not -Match 'Read installed `squad/references/responsible-use\.md` once\.'
+
+        $archBicep = Get-Content -LiteralPath (Join-Path $workspace 'docs/foundry/foundry-azure-architect/entra-rbac.bicep') -Raw
+        $archBicep | Should -Match "targetScope = 'subscription'"
+        $archBicep | Should -Match 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+
+        $zeroBicep = Get-Content -LiteralPath (Join-Path $workspace 'docs/foundry/foundry-backlog-executor/entra-rbac.bicep') -Raw
+        $zeroBicep | Should -Match 'output assignedAzureRoleCount int = 0'
+
+        $rerun = (& $script:ExportFoundry -WorkspaceRoot $workspace -Role 'azure-architect' -Contact 'platform@example.invalid' | Out-String) | ConvertFrom-Json
+        @($rerun.files.Action | Sort-Object -Unique) | Should -Be @('unchanged')
+
+        $taskId = 'example-foundry-azure-architect-001'
+        Copy-Item `
+            -LiteralPath (Join-Path $workspace 'connectors/examples/foundry-azure-architect.request.example.json') `
+            -Destination (Join-Path $workspace ".connector-drops/foundry-azure-architect/$taskId.request.json")
+        & (Join-Path $workspace 'scripts/Run-foundry-azure-architect-Connector.ps1') -WorkspaceRoot $workspace -Once
+        $result = Get-Content -LiteralPath (Join-Path $workspace ".connector-drops/foundry-azure-architect/$taskId.result.json") -Raw | ConvertFrom-Json
+        $shape = Test-SquadConnectorResultShape -Result $result -SchemaVersion '1.1' -EndpointKind 'agent'
+        $shape.Status | Should -BeExactly 'ok' -Because ($shape.Issues -join ', ')
+        $result.status | Should -BeExactly 'completed'
+    }
+
+    It 'rejects protected Squad governance roles <GovernanceRole>' -ForEach @(
+        @{ GovernanceRole = 'coordinator' }
+        @{ GovernanceRole = 'federation-coordinator' }
+        @{ GovernanceRole = 'scribe' }
+        @{ GovernanceRole = 'council' }
+    ) {
+        $workspace = New-BuilderWorkspace -Name "foundry-reject-$GovernanceRole"
+        {
+            & $script:ExportFoundry -WorkspaceRoot $workspace -Role $GovernanceRole -Contact 'platform@example.invalid'
+        } | Should -Throw "*protected HVE Squad governance role*"
     }
 }

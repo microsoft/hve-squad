@@ -963,7 +963,7 @@ jobs:
 
       - name: Install the APM CLI
         if: steps.prep.outputs.authorized == 'true' && steps.prep.outputs.suppressInterpret != 'true'
-        uses: microsoft/apm-action@d723bb64ed70c135bbaf87d126b721dd2dae0439 # v1.10.0
+        uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
         with:
           setup-only: 'true'
           apm-version: ${{ env.APM_VERSION }}
@@ -1330,7 +1330,7 @@ jobs:
       - name: Set up Agentic Workflow Firewall
         id: setup_awf
         if: steps.prep.outputs.authorized == 'true' && steps.prep.outputs.suppressInterpret != 'true'
-        uses: github/gh-aw-firewall@4223c9a11118a60e877cecfe560249a2002019cb # v0.29.14
+        uses: github/gh-aw-firewall@2b9361e31a0091aaf5e43aef97d795e8c92525ac # v0.29.22
         with:
           version: 'v0.29.13'
 

@@ -569,6 +569,7 @@ function Get-SquadPortableProtectedIdentitySet {
             'squad-connector',
             'squad-connector-builder',
             'squad-external-agent-builder',
+            'squad-foundry-exporter',
             'council-arbiter',
             'council-critic'
         )) { $null = $agentNames.Add($name) }

@@ -283,7 +283,7 @@ print(json.dumps({
                 $job.envName | Should -BeExactly 'automation-governance' -Because "$($job.workflow)/$($job.job) must bind to automation-governance"
                 $job.deployment | Should -BeFalse -Because "$($job.workflow)/$($job.job) must set deployment: false"
                 foreach ($u in @($job.uses)) {
-                    $u | Should -BeExactly 'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510'
+                    $u | Should -BeExactly 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
                 }
                 foreach ($pk in @($job.permKeys)) {
                     @($pk).Count | Should -BeGreaterOrEqual 1 -Because "$($job.workflow)/$($job.job) must request explicit permission-* inputs"

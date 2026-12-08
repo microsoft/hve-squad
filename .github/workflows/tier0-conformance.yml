@@ -240,7 +240,7 @@ jobs:
 
       # setup-only: the suite drives apm itself, so it needs the CLI and nothing else.
       - name: Install the APM CLI
-        uses: microsoft/apm-action@d723bb64ed70c135bbaf87d126b721dd2dae0439 # v1.10.0
+        uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
         if: inputs.scope != 'Repository' || needs.plan.outputs.modern != 'true'
         with:
           setup-only: 'true'
