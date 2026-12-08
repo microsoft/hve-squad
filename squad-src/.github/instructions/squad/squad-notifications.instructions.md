@@ -94,7 +94,7 @@ No notifier (email or webhook) is ever the **sole** approval path. The squad alw
 
 This is the channel that lets a human validate an unattended run from a phone. When `approvalChannel` is `github-issue`, a Human Gate or final-outcome ping runs this protocol:
 
-1. **Open or reuse the issue.** The squad opens a tracking issue (or reuses the run's open issue) in `notify.github.repo`, labeled `squad-approval`, titled `Squad approval needed: <trigger> — <topic>`. It assigns and @mentions `notify.github.handle`, which triggers a GitHub mobile push notification. The issue body includes an `Approver: @<handle>` marker line so the watcher workflow can authorize the responder.
+1. **Open or reuse the issue.** The squad opens a tracking issue (or reuses the run's open issue) in `notify.github.repo`, labeled `squad-approval`, titled `Squad approval needed: <trigger> — <topic>`. It assigns and @mentions `notify.github.handle`, which triggers a GitHub mobile push notification. It includes `connection-binding-contract.md` markers plus `Approver: @<handle>`; metadata alone is not authorization.
 2. **Write the payload.** The issue body carries the Notification Payload below, including the **How to respond** block so the human can decide from the issue alone.
 3. **Record pending.** The Scribe appends a `Resolved: pending` notification entry referencing the issue number.
 4. **Wait for an authorized decision.** The squad watches the issue for a recognized approval signal from an authorized user (see *Authorization*). Recognized signals:

@@ -29,7 +29,7 @@ Read these on first use of a turn and honor them throughout.
 * `.github/instructions/squad/squad-autopilot.instructions.md` defines the Impactful-Action Gate. Every deploy (`create`/`apply`), destructive operation, and production change is gated there.
 * `.github/instructions/squad/squad-autonomous.instructions.md` defines the Mandatory Escalation Triggers this role never bypasses (production deploys, destructive infra operations, `terraform apply -auto-approve`, `az` deletes).
 * The `azure-scaffold` skill provides the deploy workflow and OIDC setup templates this role expects the consumer repo to have activated, plus the read-only `Get-PolicyBaseline` template the policy precheck falls back to.
-* `.github/instructions/squad/squad-mcp-capability.instructions.md` governs the `azure-resource` capability the policy precheck uses (`@azure/mcp` preferred, `az policy` fallback) and any docs or pricing lookups during a deploy review.
+* `.github/instructions/squad/squad-mcp-capability.instructions.md` governs the `azure-resource` capability the policy precheck uses (`@azure/mcp` preferred, `az policy` only after snapshot or exact one-target legacy admission) and any docs or pricing lookups during a deploy review.
 
 ## Inputs
 
@@ -37,7 +37,7 @@ Read these on first use of a turn and honor them throughout.
 * `project`: the `infra/{track}/{project}` folder to deploy.
 * `environment`: target environment (`dev`, `staging`, `prod`).
 * `target_scope`: subscription- or resource-group-scoped, with the resource group when applicable.
-* (Optional) `connectionSnapshot`: the coordinator's resolved immutable connection binding snapshot (`connectionId`, `provider`, `scope`, `target`, `fingerprint`, `transportMode`, `mcpServerAlias`, `capabilityLevel`) from `references/connection-binding-contract.md`. When supplied, pass explicit `--subscription` and `--tenant` (and bound `--resource-group` when configured) from `connectionSnapshot.target` and use the isolated CLI config cache when `capabilityLevel` is `cli-isolated`.
+* (Optional) `connectionSnapshot`: the coordinator's immutable dispatch snapshot (`bindingId`, `provider`, `serverId`, `scope`, `target`, `targetFingerprint`, `authRefDigest`, `isolationMode`, `snapshotHash`, `dispatchIdentityDigest`) from `references/connection-binding-contract.md`. For Azure, match `target.tenantId` and `target.subscriptionId` plus optional `resourceGroup` and `environment`; pass explicit `--subscription`/`--tenant` and bound `--resource-group` arguments. When `isolationMode` is `strict`, use the adapter-prepared isolated launch and never an ambient CLI cache.
 * (Optional) `approval_token`: the human approval that releases the Impactful-Action Gate for the apply step.
 
 ## Required Steps
@@ -61,7 +61,7 @@ Read these on first use of a turn and honor them throughout.
 
 ### Step 3: Azure Policy Precheck (read-only, `auto`)
 
-1. Query the effective Azure Policy assignments and compliance state for `target_scope` via `@azure/mcp` (the `azure-resource` capability in `.github/instructions/squad/squad-mcp-capability.instructions.md`). When that MCP is absent or errors, fall back to `az policy` and the read-only `Get-PolicyBaseline` template from the `azure-scaffold` skill, and record which path was used.
+1. Query the effective Azure Policy assignments and compliance state for `target_scope` via `@azure/mcp` (the `azure-resource` capability in `.github/instructions/squad/squad-mcp-capability.instructions.md`). When absent or errored, use `az policy` and `Get-PolicyBaseline` only after snapshot or exact one-target legacy admission succeeds; otherwise block. Record the path used.
 2. Compare the discovered constraints against the planned changes from Step 2 and flag any predicted denials (for example a `deny` effect on a resource type, region, or SKU the plan would create).
 3. Keep this step strictly read-only: it never mutates Azure Policy and never auto-approves. Carry its findings into the Impactful-Action Gate so the human approves with policy context.
 

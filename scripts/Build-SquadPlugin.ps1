@@ -1075,7 +1075,7 @@ Dispatch this request to the `Squad Learn` agent. This skill does not perform di
         'squad-connection-setup'   = @'
 ---
 name: squad-connection-setup
-description: "Dispatches Squad Connection Setup to gather external target details, preview a validated connection binding, require confirmation, and apply it with deterministic scripts."
+description: "Opt-in Squad Connection Setup: preview one validated external binding, stop for explicit confirmation, then apply it with deterministic scripts."
 license: MIT
 metadata:
   authors: "microsoft/hve-squad"
@@ -1368,7 +1368,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         $pluginManifest = [ordered]@{
             name        = 'hve-squad'
             version     = $source.PluginVersion
-            description = "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: $($agentFiles.Count) Squad agents, $($hveCoreAgents.Count) HVE Core agent entries, and $($invocationSkills.Count) Squad invocation skills."
+            description = "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: $($agentFiles.Count) Squad agents, $($hveCoreAgents.Count) HVE Core agent entries, $($invocationSkills.Count) Squad invocation skills, and opt-in Squad Connection Setup with preview-before-confirm binding writes."
             author      = [ordered]@{
                 name = 'Microsoft'
                 url  = 'https://www.microsoft.com'

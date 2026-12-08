@@ -65,6 +65,135 @@ function Get-CanonicalTargetFingerprint {
     }
 }
 
+function Get-TrustedSquadMemberContext {
+    param($HookPayload, [string]$RepoRoot, [string]$Provider)
+
+    $repoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\', '/')
+    $squadBase = Join-Path $repoFull '.copilot-tracking/squad'
+    $contexts = New-Object 'System.Collections.Generic.List[string]'
+    $addContext = {
+        param([string]$Name)
+        if (-not [string]::IsNullOrWhiteSpace($Name) -and -not $contexts.Contains($Name)) {
+            [void]$contexts.Add($Name)
+        }
+    }
+    $addRootContext = {
+        param([string]$RawRoot)
+        if ([string]::IsNullOrWhiteSpace($RawRoot)) { return }
+        $fullRoot = if ([System.IO.Path]::IsPathRooted($RawRoot)) {
+            [System.IO.Path]::GetFullPath($RawRoot)
+        }
+        else {
+            [System.IO.Path]::GetFullPath((Join-Path $repoFull $RawRoot))
+        }
+        $rootPrefix = $squadBase.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar + 'members' + [System.IO.Path]::DirectorySeparatorChar
+        if ($fullRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $relativeMember = $fullRoot.Substring($rootPrefix.Length).TrimEnd('\', '/')
+            if ($relativeMember -match '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+                & $addContext $relativeMember
+            }
+            else {
+                return "Invalid squad member root '$fullRoot'."
+            }
+        }
+    }
+
+    $rootError = & $addRootContext ([string](Get-PropValue $HookPayload 'squadRoot'))
+    if (-not [string]::IsNullOrWhiteSpace($rootError)) {
+        return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = $rootError }
+    }
+    $rootError = & $addRootContext ([string](Get-PropValue $HookPayload 'squad_root'))
+    if (-not [string]::IsNullOrWhiteSpace($rootError)) {
+        return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = $rootError }
+    }
+    $rootError = & $addRootContext $env:HVE_SQUAD_SQUAD_ROOT
+    if (-not [string]::IsNullOrWhiteSpace($rootError)) {
+        return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = $rootError }
+    }
+    $rootError = & $addRootContext $RepoRoot
+    if (-not [string]::IsNullOrWhiteSpace($rootError)) {
+        return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = $rootError }
+    }
+
+    $memberHint = [string](Get-PropValue $HookPayload 'memberName')
+    if ([string]::IsNullOrWhiteSpace($memberHint)) { $memberHint = [string](Get-PropValue $HookPayload 'member_name') }
+    if ([string]::IsNullOrWhiteSpace($memberHint)) { $memberHint = [string]$env:HVE_SQUAD_MEMBER }
+    if (-not [string]::IsNullOrWhiteSpace($memberHint)) {
+        if ($memberHint -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+            return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = "Invalid squad member context '$memberHint'." }
+        }
+        & $addContext $memberHint
+    }
+
+    $sessionId = [string](Get-PropValue $HookPayload 'sessionId')
+    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string](Get-PropValue $HookPayload 'session_id') }
+    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string]$env:HVE_SQUAD_SESSION_ID }
+    $leaseRoot = [string](Get-PropValue $HookPayload 'leaseRoot')
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = [string]$env:HVE_SQUAD_LEASE_ROOT }
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = Join-Path ([IO.Path]::GetTempPath()) 'hve-squad-conn-leases' }
+    if (-not [string]::IsNullOrWhiteSpace($sessionId) -and (Test-Path -LiteralPath $leaseRoot -PathType Container)) {
+        $nowUtc = [DateTimeOffset]::UtcNow
+        foreach ($leaseFile in @(Get-ChildItem -LiteralPath $leaseRoot -Filter 'hve-squad-conn-*.lease.json' -File -ErrorAction SilentlyContinue)) {
+            try {
+                $lease = [IO.File]::ReadAllText($leaseFile.FullName) | ConvertFrom-Json
+                if ($null -eq $lease -or [string](Get-PropValue $lease 'sessionId') -cne $sessionId) { continue }
+                if (-not [string]::IsNullOrWhiteSpace($Provider) -and [string](Get-PropValue $lease 'provider') -cne $Provider) { continue }
+                $expiresAt = [DateTimeOffset]::MinValue
+                if (-not [DateTimeOffset]::TryParse([string](Get-PropValue $lease 'expiresAtUtc'), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$expiresAt) -or
+                    $expiresAt -le $nowUtc) { continue }
+                $leaseSnapshot = Get-PropValue $lease 'snapshot'
+                $leaseMember = [string](Get-PropValue $leaseSnapshot 'memberName')
+                if (-not [string]::IsNullOrWhiteSpace($leaseMember)) {
+                    & $addContext $leaseMember
+                }
+                else {
+                    $leaseSquadRoot = [string](Get-PropValue $leaseSnapshot 'squadRootRel') -replace '\\', '/'
+                    if ($leaseSquadRoot -match '/members/(?<member>[a-z0-9]+(?:-[a-z0-9]+)*)/?$') {
+                        & $addContext $Matches['member']
+                    }
+                }
+            }
+            catch {
+                continue
+            }
+        }
+    }
+
+    if ($contexts.Count -gt 1) {
+        return [pscustomobject]@{
+            Ok = $false
+            MemberName = ''
+            Error = "Conflicting trusted squad member contexts: $($contexts -join ', ')."
+        }
+    }
+    if ($contexts.Count -eq 0) {
+        return [pscustomobject]@{ Ok = $true; MemberName = ''; Error = '' }
+    }
+
+    $memberName = $contexts[0]
+    $federationPath = Join-Path $squadBase 'federation.md'
+    if (Test-Path -LiteralPath $federationPath -PathType Leaf) {
+        $registered = $false
+        foreach ($line in @([IO.File]::ReadAllLines($federationPath))) {
+            if ($line -match '^\|\s*(?<member>[a-z0-9]+(?:-[a-z0-9]+)*)\s*\|(?:[^|]*\|)*\s*in-repo\s*\|\s*(?<location>members/[a-z0-9]+(?:-[a-z0-9]+)*/?)\s*\|') {
+                if ($Matches['member'] -ceq $memberName -and
+                    ($Matches['location'] -replace '\\', '/').TrimEnd('/') -ceq "members/$memberName") {
+                    $registered = $true
+                    break
+                }
+            }
+        }
+        if (-not $registered) {
+            return [pscustomobject]@{
+                Ok = $false
+                MemberName = ''
+                Error = "Trusted squad member '$memberName' is not registered as an in-repository federation member."
+            }
+        }
+    }
+    return [pscustomobject]@{ Ok = $true; MemberName = $memberName; Error = '' }
+}
+
 $payload = $null
 try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
 
@@ -188,21 +317,27 @@ if ($provider -eq 'github' -and ([string]::IsNullOrWhiteSpace($cmdOwner) -or [st
     }
 }
 
-$requestedBindingId = ''
-if ($cmdText -match '(?i)\b(?:binding|connectionBindingId)\s*=\s*(?<bid>[A-Za-z0-9][A-Za-z0-9._-]{0,127})\b') {
-    $requestedBindingId = [string]$Matches['bid']
-}
+$requestedBindingId = [string](Get-PropValue $toolArgs 'connectionBindingId')
+if ([string]::IsNullOrWhiteSpace($requestedBindingId)) { $requestedBindingId = [string](Get-PropValue $toolArgs 'bindingId') }
+if ([string]::IsNullOrWhiteSpace($requestedBindingId)) { $requestedBindingId = [string](Get-PropValue $payload 'connectionBindingId') }
 if ([string]::IsNullOrWhiteSpace($requestedBindingId) -and $null -ne $snapshot) {
     $requestedBindingId = [string](Get-PropValue $snapshot 'bindingId')
+}
+
+$memberContext = Get-TrustedSquadMemberContext -HookPayload $payload -RepoRoot $cwd -Provider $provider
+if (-not $memberContext.Ok) {
+    Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = "Impactful-Action Gate (connection-member-context-invalid): $($memberContext.Error)" } | ConvertTo-Json -Compress)
+    exit 0
 }
 
 $boundTargetSummary = ''
 if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhiteSpace($requestedBindingId) -or $null -ne $snapshot) {
     $candidateEntries = New-Object 'System.Collections.Generic.List[object]'
-    if ($cmdText -match '(?i)Squad root:\s*(?<sr>[^\r\n]+)') {
-        $sr = $Matches['sr'].Trim().Trim('"', "'")
-        $srFull = if ([System.IO.Path]::IsPathRooted($sr)) { $sr } else { Join-Path $cwd $sr }
-        [void]$candidateEntries.Add(@{ Path = (Join-Path $srFull 'connections.json'); Scope = 'member' })
+    if (-not [string]::IsNullOrWhiteSpace($memberContext.MemberName)) {
+        [void]$candidateEntries.Add(@{
+            Path = (Join-Path $cwd ".copilot-tracking/squad/members/$($memberContext.MemberName)/connections.json")
+            Scope = 'member'
+        })
     }
     if (-not [string]::IsNullOrWhiteSpace($cwd)) {
         [void]$candidateEntries.Add(@{ Path = (Join-Path $cwd '.copilot-tracking/squad/connections.json'); Scope = 'squad' })
@@ -357,6 +492,16 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
         }
 
         $computedFp = Get-CanonicalTargetFingerprint -Provider $bProvider -ServerId $bServerId -TargetObj $bTarget
+        $authDigestText = "authRef:$($bProvider.ToLowerInvariant()):$([string](Get-PropValue $activeObj 'authRef'))"
+        $authDigest = [Security.Cryptography.SHA256]::Create()
+        try {
+            $computedAuthDigest = 'sha256:' + ([System.BitConverter]::ToString(
+                    $authDigest.ComputeHash([Text.Encoding]::UTF8.GetBytes($authDigestText))
+                ).Replace('-', '').ToLowerInvariant())
+        }
+        finally {
+            $authDigest.Dispose()
+        }
         if ($null -ne $snapshot) {
             $snapBid = [string](Get-PropValue $snapshot 'bindingId')
             if ([string]::IsNullOrWhiteSpace($snapBid)) {
@@ -364,18 +509,7 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
             }
             $snapFp = [string](Get-PropValue $snapshot 'targetFingerprint')
             $snapAuthDigest = [string](Get-PropValue $snapshot 'authRefDigest')
-            $liveAuthRef = [string](Get-PropValue $activeObj 'authRef')
-            $authHash = [Security.Cryptography.SHA256]::Create()
-            try {
-                $liveAuthDigest = 'sha256:' + ([System.BitConverter]::ToString(
-                        $authHash.ComputeHash([Text.Encoding]::UTF8.GetBytes(
-                            "authRef:$($bProvider.ToLowerInvariant()):$liveAuthRef"
-                        ))
-                    ).Replace('-', '').ToLowerInvariant())
-            }
-            finally {
-                $authHash.Dispose()
-            }
+            $liveAuthDigest = $computedAuthDigest
             if ((-not [string]::IsNullOrWhiteSpace($snapBid) -and $snapBid -ne $bId) -or
                 (-not [string]::IsNullOrWhiteSpace($snapFp) -and $snapFp -ne $computedFp) -or
                 (-not [string]::IsNullOrWhiteSpace($snapAuthDigest) -and $snapAuthDigest -ne $liveAuthDigest)) {
@@ -383,8 +517,19 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
                 exit 0
             }
         }
-        $boundTargetSummary = " [bindingId=$bId targetFingerprint=$computedFp]"
+        $memberSummary = if (-not [string]::IsNullOrWhiteSpace($memberContext.MemberName)) { " member=$($memberContext.MemberName)" } else { '' }
+        $boundTargetSummary = " [$($memberSummary.Trim()) bindingId=$bId targetFingerprint=$computedFp authRefDigest=$computedAuthDigest]".Replace('[  ', '[ ')
     }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($provider) -and
+    $operation -in @('write', 'approve', 'notify') -and
+    [string]::IsNullOrWhiteSpace($boundTargetSummary)) {
+    Write-Output (@{
+        permissionDecision = 'deny'
+        permissionDecisionReason = "Impactful-Action Gate (connection-binding-not-found): operation '$operation' for provider '$provider' cannot be pinned to an exact active target."
+    } | ConvertTo-Json -Compress)
+    exit 0
 }
 
 if ($isImpactful) {

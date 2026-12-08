@@ -531,6 +531,83 @@ test('Studio connection validation, multi-scope snapshot reading, canonical targ
         assert.equal(stateJson.connections?.configured, true);
         assert.equal(stateJson.connections?.bindings?.length, 3);
 
+        const validPostBinding = {
+            bindingId: 'squad-ado-alpha',
+            provider: 'azure-devops',
+            serverId: 'ado-mcp',
+            target: {
+                organization: 'contoso',
+                project: 'alpha',
+            },
+            authRef: 'ado-squad-ref',
+            allowedRoles: ['ado-backlog-executor'],
+            allowedOperations: ['read', 'write'],
+            isolationMode: 'strict',
+        };
+        const validPostRes = await fetch(`${server.url}api/connections`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Studio-Token': token,
+            },
+            body: JSON.stringify({
+                expectedScope: 'squad',
+                connections: {
+                    schemaVersion: '1.0',
+                    scope: 'squad',
+                    bindings: [validPostBinding],
+                },
+            }),
+        });
+        assert.equal(validPostRes.status, 200);
+        const validPostJson = await validPostRes.json();
+        assert.equal(validPostJson.validation.status, 'written');
+
+        const protectedPath = path.join(tmpRepo, '.copilot-tracking', 'squad', 'team.md');
+        await fs.writeFile(protectedPath, '# Protected team roster\n', 'utf8');
+        const protectedPostRes = await fetch(`${server.url}api/connections`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Studio-Token': token,
+            },
+            body: JSON.stringify({
+                expectedScope: 'squad',
+                destinationPath: '.copilot-tracking/squad/team.md',
+                connections: {
+                    schemaVersion: '1.0',
+                    scope: 'squad',
+                    bindings: [validPostBinding],
+                },
+            }),
+        });
+        assert.equal(protectedPostRes.status, 400);
+        const protectedPostJson = await protectedPostRes.json();
+        assert.equal(
+            protectedPostJson.validation.reasonCode,
+            'connection-binding-invalid-destination',
+        );
+        assert.equal(await fs.readFile(protectedPath, 'utf8'), '# Protected team roster\n');
+
+        const memberNegativeRes = await fetch(`${server.url}api/connections`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Studio-Token': token,
+            },
+            body: JSON.stringify({
+                expectedScope: 'member',
+                connections: {
+                    schemaVersion: '1.0',
+                    scope: 'member',
+                    bindings: [],
+                },
+            }),
+        });
+        assert.equal(memberNegativeRes.status, 400);
+        const memberNegativeJson = await memberNegativeRes.json();
+        assert.equal(memberNegativeJson.validation.reasonCode, 'connection-binding-invalid-schema');
+
         const badPostRes = await fetch(`${server.url}api/connections`, {
             method: 'POST',
             headers: {
@@ -551,6 +628,87 @@ test('Studio connection validation, multi-scope snapshot reading, canonical targ
         assert.equal(badPostJson.validation.reasonCode, 'connection-binding-invalid-schema');
     } finally {
         if (server) await server.close();
+        await fs.rm(tmpRepo, { recursive: true, force: true });
+    }
+});
+
+test('Studio projects malformed member inventories as invalid and blocks lower-scope effective bindings', async () => {
+    const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'hve-squad-studio-conn-invalid-'));
+    try {
+        const squadRoot = path.join(tmpRepo, '.copilot-tracking', 'squad');
+        const memberRoot = path.join(squadRoot, 'members', 'broken-member');
+        await fs.mkdir(memberRoot, { recursive: true });
+        await fs.writeFile(
+            path.join(squadRoot, 'connections.json'),
+            JSON.stringify({
+                schemaVersion: '1.0',
+                scope: 'squad',
+                bindings: [
+                    {
+                        bindingId: 'lower-squad-binding',
+                        provider: 'github',
+                        serverId: 'github-mcp',
+                        target: {
+                            host: 'github.com',
+                            account: 'contoso',
+                            repository: 'platform',
+                            purpose: 'work',
+                        },
+                        authRef: 'env:GH_LOWER',
+                        allowedRoles: ['*'],
+                        allowedOperations: ['read'],
+                        isolationMode: 'strict',
+                    },
+                ],
+            }),
+            'utf8',
+        );
+        await fs.writeFile(
+            path.join(memberRoot, 'connections.json'),
+            '{"schemaVersion":"1.0","scope":"member","bindings":oops}',
+            'utf8',
+        );
+
+        const malformed = parseConnectionsJson(
+            '{"schemaVersion":"1.0","scope":"member","bindings":{}}',
+            'member',
+            {
+                memberName: 'broken-member',
+                sourcePath: '.copilot-tracking/squad/members/broken-member/connections.json',
+            },
+        );
+        assert.equal(malformed.present, true);
+        assert.equal(malformed.valid, false);
+        assert.equal(malformed.status, 'invalid');
+        assert.equal(malformed.reasonCode, 'connection-binding-invalid-shape');
+
+        const snapshot = await readLiveWorkspaceSnapshot(tmpRepo);
+        assert.equal(snapshot.connections.blockedByInvalid, true);
+        assert.equal(snapshot.connections.configured, false);
+        assert.equal(snapshot.connections.effectiveScope, null);
+        assert.deepEqual(snapshot.connections.bindings, []);
+        const lowerSquadState = snapshot.connections.inventories.find(
+            (entry) => entry.sourcePath === '.copilot-tracking/squad/connections.json',
+        );
+        assert.ok(lowerSquadState);
+        assert.equal(lowerSquadState.valid, true);
+        assert.equal(lowerSquadState.bindings.length, 1);
+        assert.equal(lowerSquadState.bindings[0].scope, 'squad');
+        assert.equal(snapshot.connections.invalidScopes.length, 1);
+        assert.equal(snapshot.connections.invalidScopes[0].scope, 'member');
+        assert.equal(
+            snapshot.connections.invalidScopes[0].sourcePath,
+            '.copilot-tracking/squad/members/broken-member/connections.json',
+        );
+        const memberState = snapshot.connections.inventories.find(
+            (entry) => entry.memberName === 'broken-member',
+        );
+        assert.ok(memberState);
+        assert.equal(memberState.present, true);
+        assert.equal(memberState.valid, false);
+        assert.equal(memberState.reasonCode, 'connection-binding-malformed-json');
+        assert.doesNotMatch(JSON.stringify(memberState), /bindings\":oops/);
+    } finally {
         await fs.rm(tmpRepo, { recursive: true, force: true });
     }
 });

@@ -358,7 +358,8 @@ $env:PATH = "C:\Program Files\Graphviz\bin;$env:PATH"</code></pre>
           <strong><code>connection-binding-not-found</code> ou <code>connection-binding-ambiguous</code> :</strong>
           Aucune liaison correspondante n'a été trouvée dans <code>connections.json</code>, ou plusieurs liaisons candidates
           correspondent sans valeur par défaut dans <code>defaultBindings</code> ni surcharge de confiance
-          <code>connection-binding=&lt;bindingId&gt;</code> dans la demande.
+          <code>connection=&lt;bindingId&gt;</code> dans la demande
+          (ou <code>connection:&lt;role&gt;=&lt;bindingId&gt;</code> pour un rôle précis).
         </li>
         <li>
           <strong><code>connection-isolation-unavailable</code> ou <code>pending-connection-binding-298</code> :</strong>

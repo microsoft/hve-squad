@@ -39,6 +39,31 @@ BeforeAll {
             SquadRoot = $squad
         }
     }
+
+    function New-InitializedConnectionTestRepo {
+        param([string[]]$Roles = @('researcher', 'lead', 'developer', 'backlog-executor', 'deployer', 'scribe'))
+        $fx = New-ConnectionTestRepo
+        [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot '.github/agents'))
+        Copy-Item -LiteralPath $script:AgentSourceRoot -Destination (Join-Path $fx.RepoRoot '.github') -Recurse -Force
+        $choicesPath = Join-Path $fx.RepoRoot 'choices.json'
+        $payloadPath = Join-Path $fx.RepoRoot 'init-payload.json'
+        [ordered]@{
+            confirmed = $true
+            squadRoot = '.copilot-tracking/squad'
+            runId = 'connection-regression'
+            profile = 'custom'
+            roles = $Roles
+            modelRouting = 'off'
+            naming = 'aliases'
+            notify = @{ approvalChannel = 'in-chat'; enabled = $false }
+            sessionModel = 'claude-sonnet-5.5'
+        } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $choicesPath -Encoding utf8NoBOM
+        $prepared = & pwsh -NoProfile -File (Join-Path $script:ScriptsRoot 'Get-SquadInitContext.ps1') -RepoRoot $fx.RepoRoot -ChoicesPath $choicesPath -PayloadPath $payloadPath 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $prepared
+        $initialized = & pwsh -NoProfile -File (Join-Path $script:ScriptsRoot 'Initialize-Squad.ps1') -RepoRoot $fx.RepoRoot -PayloadPath $payloadPath -Direct 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $initialized
+        $fx
+    }
 }
 
 Describe 'Closed 1.0 connections.json schema and secret guard (FR-001, FR-003, NFR-001, NFR-003)' {
@@ -329,8 +354,8 @@ Describe 'Six-level scope precedence and fail-closed non-descent (FR-002, FR-003
     It 'derives deterministic host session scope when -SessionId is omitted and preserves legacy-default single-target read compatibility' {
         $fx = New-ConnectionTestRepo
         $legacyTarget = @{ organization = 'legacy-org'; project = 'LegacyProj' }
-        $res1 = Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad' -Role 'backlog-executor' -Provider 'azure-devops' -Operation 'read' -LegacyTargetStatus 'single-verified' -LegacyTarget $legacyTarget
-        $res2 = Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad' -Role 'backlog-executor' -Provider 'azure-devops' -Operation 'read' -LegacyTargetStatus 'single-verified' -LegacyTarget $legacyTarget
+        $res1 = Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad' -Role 'backlog-executor' -Provider 'azure-devops' -Operation 'read' -LegacyTargetStatus 'single-verified' -LegacyTarget $legacyTarget -LegacyAuthRef 'host-ambient-legacy'
+        $res2 = Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad' -Role 'backlog-executor' -Provider 'azure-devops' -Operation 'read' -LegacyTargetStatus 'single-verified' -LegacyTarget $legacyTarget -LegacyAuthRef 'host-ambient-legacy'
         $res1.status | Should -Be 'resolved'
         $res1.scope | Should -Be 'legacy-default'
         $res1.warningCode | Should -Be 'warn:legacy-unisolated-single-target'
@@ -346,6 +371,61 @@ Describe 'Six-level scope precedence and fail-closed non-descent (FR-002, FR-003
 }
 
 Describe 'Provider Adapter Contract and Azure DevOps Conformance (FR-005, FR-006, FR-007, architect C-02, C-05)' {
+    It 'keeps fingerprint, namespace, snapshot, and dispatch hashes on cross-platform golden vectors' {
+        $target = [ordered]@{
+            tenant = '11111111-2222-3333-4444-555555555555'
+            project = 'Platform'
+            organization = 'contoso-vector'
+        }
+        $targetFingerprint = Get-SquadConnectionTargetFingerprint `
+            -Provider 'azure-devops' -ServerId 'ado-vector' -Target $target
+        $authRefDigest = Get-SquadConnectionAuthRefDigest `
+            -Provider 'azure-devops' -AuthRef 'env:ADO_VECTOR'
+        $targetFingerprint | Should -Be 'sha256:3211fce2066d07db3ca7fce31bf89968f15feaf5bdcc1d001318cb366f3a89e0'
+        $authRefDigest | Should -Be 'sha256:8767ae9a36cd44ecc7f0757a067128f819d2ce041ad75dd2a54ea944e18b1ef2'
+        $workspaceDigest = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+        $namespace = Get-SquadConnectionNamespaceKey `
+            -SessionId 'session-vector' -WorkspaceRootDigest $workspaceDigest `
+            -SquadRootRel '.copilot-tracking/squad/members/vector' -MemberName 'vector' `
+            -BindingId 'ado-vector' -TargetFingerprint $targetFingerprint -AuthRefDigest $authRefDigest
+        $namespace.namespaceKey | Should -Be 'ns-26a179637b321d79'
+        $namespace.namespaceDigest | Should -Be 'sha256:26a179637b321d79fa491bf7695d3a952217717578dce8058b4711cb6fc314a0'
+        $core = [ordered]@{
+            schemaVersion = '1.0'; bindingId = 'ado-vector'; provider = 'azure-devops'; serverId = 'ado-vector'
+            scope = 'member'; target = $target; targetFingerprint = $targetFingerprint
+            authRef = 'env:ADO_VECTOR'; authRefDigest = $authRefDigest
+            allowedRoles = @('backlog-executor'); allowedConnectors = @('vector-connector')
+            allowedOperations = @('read', 'write'); isolationMode = 'strict'
+            sessionId = 'session-vector'; workspaceRootDigest = $workspaceDigest
+            squadRootRel = '.copilot-tracking/squad/members/vector'; memberName = 'vector'
+            namespaceKey = $namespace.namespaceKey
+        }
+        $snapshotHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $core)
+        $snapshotHash | Should -Be 'sha256:991654fb5bb8ad34dd2f4c5352f5d0a15f16c6c68e293555ba5c5aa4ab4ce0a9'
+        $dispatchDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
+                    snapshotHash = $snapshotHash; role = 'backlog-executor'; stage = 'implement'
+                    capability = 'tracker-write'; operation = 'write'; connectorId = 'vector-connector'
+                }))
+        $dispatchDigest | Should -Be 'sha256:e065fbae84a5115546f42f9b863ce0512cfdebb180301bc8faeebcf2fd7e01ee'
+
+        $fx = New-ConnectionTestRepo
+        $binding = [ordered]@{
+            bindingId = 'ado-vector'; provider = 'azure-devops'; serverId = 'ado-vector'; target = $target
+            authRef = 'env:ADO_VECTOR'; allowedRoles = @('backlog-executor')
+            allowedConnectors = @('vector-connector'); allowedOperations = @('read', 'write')
+            isolationMode = 'strict'
+        }
+        $separator = [IO.Path]::DirectorySeparatorChar
+        $aliasRoots = @($fx.RepoRoot, "$($fx.RepoRoot)$separator.", "$($fx.RepoRoot)$separator")
+        $aliasHashes = @($aliasRoots | ForEach-Object {
+                (New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'member' -RepoRoot $_ `
+                    -SquadRoot '.copilot-tracking/squad/members/vector' -MemberName 'vector' `
+                    -SessionId 'session-vector' -Role 'backlog-executor' -Stage 'implement' `
+                    -Capability 'tracker-write' -Operation 'write' -ConnectorId 'vector-connector').snapshotHash
+            } | Select-Object -Unique)
+        $aliasHashes | Should -HaveCount 1
+    }
+
     It 'separates scriptEnforced vs hostRuntimeRequired capabilities and fails closed on strict unisolated hosts' {
         $fx = New-ConnectionTestRepo
         $caps = Get-SquadProviderAdapterCapabilities -Provider 'azure-devops'
@@ -391,6 +471,17 @@ Describe 'Provider Adapter Contract and Azure DevOps Conformance (FR-005, FR-006
             isolationMode     = 'strict'
         }
         $snap = New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'squad' -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad'
+        $launch = New-SquadIsolatedLaunchSpec -Snapshot $snap -LeaseRoot (Join-Path $TestDrive 'ado-launch')
+        $launch.status | Should -Be 'ok'
+        @($launch.launchSpec.args) | Should -Contain '@azure-devops/mcp'
+        @($launch.launchSpec.args) | Should -Contain 'contoso-org'
+        $tenantIndex = [Array]::IndexOf([object[]]$launch.launchSpec.args, '--tenant')
+        $tenantIndex | Should -BeGreaterOrEqual 0
+        $launch.launchSpec.args[$tenantIndex + 1] | Should -Be '11111111-2222-3333-4444-555555555555'
+        $domainsIndex = [Array]::IndexOf([object[]]$launch.launchSpec.args, '--domains')
+        $domainsIndex | Should -BeGreaterOrEqual 0
+        @($launch.launchSpec.args[($domainsIndex + 1)..($launch.launchSpec.args.Count - 1)]) |
+            Should -Be @('core', 'work', 'work-items')
 
         # Allowed read invocation against ProjectAlpha
         $okRead = Test-SquadProviderInvocation -Snapshot $snap -ToolName 'azure-devops-wit_work_item' -ToolParameters @{ organization = 'contoso-org'; project = 'ProjectAlpha' } -Operation 'read'
@@ -406,6 +497,13 @@ Describe 'Provider Adapter Contract and Azure DevOps Conformance (FR-005, FR-006
         $denyProject = Test-SquadProviderInvocation -Snapshot $snap -ToolName 'azure-devops-wit_work_item' -ToolParameters @{ organization = 'contoso-org'; project = 'ProjectBeta' } -Operation 'read'
         $denyProject.status | Should -Be 'blocked'
         $denyProject.reasonCode | Should -Be 'connection-target-verification-failed'
+
+        $wrongTenant = Test-SquadProviderTargetContext -Snapshot $snap -ProbedTarget @{
+            organization = 'contoso-org'; project = 'ProjectAlpha'
+            tenant = '99999999-8888-7777-6666-555555555555'
+        }
+        $wrongTenant.status | Should -Be 'blocked'
+        $wrongTenant.reasonCode | Should -Be 'connection-target-verification-failed'
     }
 }
 
@@ -791,6 +889,39 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
         $pendingB.Count | Should -Be 1
         $pendingB[0].taskId | Should -Be $pubB.taskId
 
+        $copiedFx = New-ConnectionTestRepo
+        $copiedMember = Join-Path $copiedFx.SquadRoot 'members/member-a'
+        [void][IO.Directory]::CreateDirectory($copiedMember)
+        [void][IO.Directory]::CreateDirectory((Join-Path $copiedFx.RepoRoot 'connectors'))
+        Copy-Item -LiteralPath (Join-Path $memberA 'team.md') -Destination $copiedMember -Force
+        Copy-Item -LiteralPath (Join-Path $memberA 'connections.json') -Destination $copiedMember -Force
+        Copy-Item -LiteralPath (Join-Path $fx.RepoRoot 'connectors/manifest.json') -Destination (Join-Path $copiedFx.RepoRoot 'connectors/manifest.json') -Force
+        $sourceDrop = Join-Path $fx.RepoRoot '.connector-drops/shared'
+        $copiedDrop = Join-Path $copiedFx.RepoRoot '.connector-drops/shared'
+        [void][IO.Directory]::CreateDirectory((Join-Path $copiedDrop '.squad-connector'))
+        foreach ($kind in @('request.json', 'snapshot.json')) {
+            Copy-Item -LiteralPath (Join-Path $sourceDrop "$($pubA.taskId).$kind") `
+                -Destination (Join-Path $copiedDrop "$($pubA.taskId).$kind") -Force
+        }
+        Copy-Item -LiteralPath (Join-Path $sourceDrop ".squad-connector/$($pubA.taskId).state.json") `
+            -Destination (Join-Path $copiedDrop ".squad-connector/$($pubA.taskId).state.json") -Force
+        $copiedResume = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                workspaceRoot   = $copiedFx.RepoRoot
+                squadRoot       = '.copilot-tracking/squad/members/member-a'
+                memberName      = 'member-a'
+                teamPath        = '.copilot-tracking/squad/members/member-a/team.md'
+                manifestPath    = 'connectors/manifest.json'
+                connectorId     = 'shared-conn'
+                bindingId       = 'bind-ask'
+                executionChoice = 'connector:bind-ask'
+                taskId          = $pubA.taskId
+                role            = 'researcher'
+                deliverableRoot = '.copilot-tracking/research'
+                allowedOutputs  = @([ordered]@{ outputId = 'report'; role = 'researcher'; memberName = 'Original'; deliverableRoot = '.copilot-tracking/research' })
+            })
+        $copiedResume.status | Should -Be 'failed'
+        $copiedResume.reasons | Should -Contain 'connection-identity-drift'
+
         # RV-004: Rebinding member-a connections.json without -Force is blocked by in-flight task in .connector-drops/shared
         $rebindConnA = [ordered]@{
             schemaVersion = '1.0'
@@ -942,6 +1073,80 @@ Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
             Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath '.copilot-tracking/squad/connections.json' -ConnectionsObject $squadScopeConn -ExpectedScope 'squad'
         } | Should -Throw '*task-malformed-root*malformed task squadRoot*'
     }
+
+    It 'F06: scopes federation tasks before deduplicating duplicate task IDs across members and namespaces' {
+        $fx = New-ConnectionTestRepo
+        Import-Module (Join-Path $script:ScriptsRoot 'SquadConnectionBinding.psm1') -Force
+        $memberA = Join-Path $fx.SquadRoot 'members/member-a'
+        $memberB = Join-Path $fx.SquadRoot 'members/member-b'
+        [void][IO.Directory]::CreateDirectory($memberA)
+        [void][IO.Directory]::CreateDirectory($memberB)
+
+        $docA = [ordered]@{
+            schemaVersion = '1.0'; scope = 'member'
+            bindings = @([ordered]@{
+                    bindingId = 'shared-task-binding'; provider = 'azure-devops'; serverId = 'ado-shared'
+                    status = 'active'; target = [ordered]@{ organization = 'alpha'; project = 'Alpha' }
+                    authRef = 'env:ADO_ALPHA'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'strict'
+                })
+        }
+        $docB = [ordered]@{
+            schemaVersion = '1.0'; scope = 'member'
+            bindings = @([ordered]@{
+                    bindingId = 'shared-task-binding'; provider = 'azure-devops'; serverId = 'ado-shared'
+                    status = 'active'; target = [ordered]@{ organization = 'beta'; project = 'Beta' }
+                    authRef = 'env:ADO_BETA'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'strict'
+                })
+        }
+        $checkedA = Test-SquadConnectionBindingSchema -InputObject $docA -RepoRoot $fx.RepoRoot -ExpectedScope 'member'
+        $checkedB = Test-SquadConnectionBindingSchema -InputObject $docB -RepoRoot $fx.RepoRoot -ExpectedScope 'member'
+        $checkedA.valid | Should -BeTrue
+        $checkedB.valid | Should -BeTrue
+        Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $memberA 'connections.json') -ConnectionsObject $docA -ExpectedScope 'member' -Force | Out-Null
+        Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $memberB 'connections.json') -ConnectionsObject $docB -ExpectedScope 'member' -Force | Out-Null
+
+        $snapA = New-SquadConnectionDispatchSnapshot -Binding $checkedA.bindings[0] -Scope 'member' -RepoRoot $fx.RepoRoot -SquadRoot $memberA -SessionId 'member-a-session' -Role 'researcher' -Operation 'read'
+        $snapB = New-SquadConnectionDispatchSnapshot -Binding $checkedB.bindings[0] -Scope 'member' -RepoRoot $fx.RepoRoot -SquadRoot $memberB -SessionId 'member-b-session' -Role 'researcher' -Operation 'read'
+        $stateDir = Join-Path $fx.RepoRoot '.connector-drops/shared/.squad-connector'
+        $betaStateDir = Join-Path $stateDir 'partitions/beta'
+        [void][IO.Directory]::CreateDirectory($betaStateDir)
+        $collisionId = 'task-duplicate-members'
+        [ordered]@{
+            taskId = $collisionId; consumed = $false
+            state = 'awaiting'; status = 'awaiting'
+            squadRoot = '.copilot-tracking/squad/members/member-a'
+            namespaceKey = $snapA.namespaceKey
+            connectionSnapshotHash = $snapA.snapshotHash
+            connectionSnapshot = $snapA
+        } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $stateDir 'a.state.json') -Encoding utf8NoBOM
+        [ordered]@{
+            taskId = $collisionId; consumed = $false
+            state = 'awaiting'; status = 'awaiting'
+            squadRoot = '.copilot-tracking/squad/members/member-b'
+            namespaceKey = $snapB.namespaceKey
+            connectionSnapshotHash = $snapB.snapshotHash
+            connectionSnapshot = $snapB
+        } | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $betaStateDir 'zz.state.json') -Encoding utf8NoBOM
+
+        $changedB = [ordered]@{
+            schemaVersion = '1.0'; scope = 'member'
+            bindings = @([ordered]@{
+                    bindingId = 'shared-task-binding'; provider = 'azure-devops'; serverId = 'ado-shared'
+                    status = 'active'; target = [ordered]@{ organization = 'beta-drifted'; project = 'BetaChanged' }
+                    authRef = 'env:ADO_BETA'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'strict'
+                })
+        }
+        $newB = Test-SquadConnectionBindingSchema -InputObject $changedB -RepoRoot $fx.RepoRoot -ExpectedScope 'member'
+        $affected = @(Get-SquadInFlightConnectorTasksForBindingChange `
+                -RepoRoot $fx.RepoRoot `
+                -SquadRootFull $memberB `
+                -NewConnectionsObject $newB `
+                -DestinationFilePath (Join-Path $memberB 'connections.json'))
+        $affected | Should -Contain "$collisionId (binding 'shared-task-binding' target/authRef changed)"
+    }
 }
 
 Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Watch, and Workspace Path)' {
@@ -1084,6 +1289,396 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         }
     }
 
+Describe 'PR 355 blocking-issue regressions' {
+            It 'BR-F01: includes the complete session namespace in provider cache identity' {
+                $fx = New-ConnectionTestRepo
+                $leaseRoot = Join-Path $TestDrive ("cache-namespace-" + [guid]::NewGuid().ToString('N'))
+                $binding = [ordered]@{
+                    bindingId = 'shared'; provider = 'github'; serverId = 'github'
+                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef = 'env:GH_TOKEN'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'strict'
+                }
+                $first = New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'squad' -RepoRoot $fx.RepoRoot -SessionId 'session-a'
+                $second = New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'squad' -RepoRoot $fx.RepoRoot -SessionId 'session-b'
+                $first.namespaceKey | Should -Not -Be $second.namespaceKey
+                (Get-SquadConnectionCliCachePaths -Snapshot $first -LeaseRoot $leaseRoot).bindingCacheDir |
+                    Should -Not -Be (Get-SquadConnectionCliCachePaths -Snapshot $second -LeaseRoot $leaseRoot).bindingCacheDir
+            }
+
+            It 'BR-F02/BR-F04: blocks unbound external plans unless one adapter-proven target/auth pair is exact and read-only' {
+                $fx = New-InitializedConnectionTestRepo -Roles @('researcher', 'lead', 'developer', 'tester', 'challenger', 'backlog-executor', 'scribe')
+                $planScript = Join-Path $script:ScriptsRoot 'New-SquadDispatchPlan.ps1'
+                $runPlan = {
+                    param([hashtable]$Extra)
+                    $path = Join-Path $fx.RepoRoot ("plan-" + [guid]::NewGuid().ToString('N') + '.json')
+                    $input = [ordered]@{
+                        squadRoot = '.copilot-tracking/squad'
+                        units = @([ordered]@{ id = 'backlog'; role = 'backlog-executor'; provider = 'azure-devops' })
+                    }
+                    foreach ($key in $Extra.Keys) { $input[$key] = $Extra[$key] }
+                    $input | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+                    $raw = & pwsh -NoProfile -File $planScript -RepoRoot $fx.RepoRoot -InputPath $path 2>&1 | Out-String
+                    $LASTEXITCODE | Should -Be 0 -Because $raw
+                    $raw | ConvertFrom-Json
+                }
+
+                (& $runPlan @{}).connectionBlockers[0].reasonCode | Should -Be 'connection-binding-not-found'
+                (& $runPlan @{
+                    ambientProviderTargets = @(@{ organization = 'contoso'; project = 'Core' })
+                }).connectionBlockers[0].reasonCode | Should -Be 'legacy-target-unverifiable'
+
+                $proof = @{
+                    ambientProviderTargets = @(@{ organization = 'contoso'; project = 'Core' })
+                    activeTargetContext = @{
+                        organization = 'contoso'; project = 'Core'; authRef = 'host-ambient-legacy'
+                        verified = $true; proofSource = 'provider-adapter'; adapterVersion = '1.0'; provider = 'azure-devops'
+                    }
+                }
+                $read = & $runPlan $proof
+                @($read.connectionBlockers).Count | Should -Be 0
+                $read.units[0].endpoint.connectionSnapshot.isolationMode | Should -Be 'legacy-single-target'
+
+                (& $runPlan @{
+                    ambientProviderTargets = $proof.ambientProviderTargets
+                    activeTargetContext = $proof.activeTargetContext
+                    units = @(@{ id = 'backlog'; role = 'backlog-executor'; provider = 'azure-devops'; operation = 'write' })
+                }).connectionBlockers[0].reasonCode | Should -Be 'connection-binding-unauthorized-operation'
+            }
+
+            It 'BR-F05/BR-F12: applies role/provider defaults to configured external connectors and fails undeclared snapshot pinning' {
+                $fx = New-ConnectionTestRepo
+                . (Join-Path $script:ScriptsRoot 'Resolve-SquadConnectorDispatch.ps1')
+                [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot 'connectors'))
+                $manifestPath = Join-Path $fx.RepoRoot 'connectors/external.json'
+                $manifest = [ordered]@{
+                    connectorId = 'external-provider'; schemaVersion = '1.1'; endpointKind = 'agent'; transport = 'file'
+                    capabilities = @('External provider access'); roles = @('researcher')
+                    dropPath = '.connector-drops/external'; deadlineMinutesDefault = 30; retryCapDefault = 2
+                    contact = 'ops@example.test'; version = '1.0.0'
+                    connectionCapabilities = [ordered]@{}
+                }
+                $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+                @(
+                    '## Members'
+                    '| Role | Agent Name (Primary) | Member Name |'
+                    '| --- | --- | --- |'
+                    '| researcher | Squad Researcher | Original |'
+                    ''
+                    '## Connector Bindings'
+                    '| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |'
+                    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+                    '| external-binding | external-provider | connectors/external.json | agent | replace | role | role:researcher/Original | ExternalResearcher | - | - | connector |'
+                ) -join "`n" | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'team.md') -Encoding utf8NoBOM
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'squad'
+                        defaultBindings = [ordered]@{ roles = [ordered]@{ 'researcher' = 'ado-external' } }
+                        bindings = @([ordered]@{
+                            bindingId = 'ado-external'; provider = 'azure-devops'; serverId = 'ado-external'
+                            target = [ordered]@{ organization = 'contoso'; project = 'Core' }; authRef = 'env:ADO_TOKEN'
+                            allowedRoles = @('*'); allowedConnectors = @('*'); allowedOperations = @('read')
+                            isolationMode = 'strict'
+                        })
+                    }) -ExpectedScope 'squad' -Force | Out-Null
+
+                $unclaimed = Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher' -Execution 'connector:external-binding'
+                $unclaimed.Reason | Should -Be 'connection-isolation-unavailable'
+
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'squad'
+                        defaultBindings = [ordered]@{ providers = [ordered]@{ 'azure-devops' = 'ado-external' } }
+                        bindings = @([ordered]@{
+                            bindingId = 'ado-external'; provider = 'azure-devops'; serverId = 'ado-external'
+                            target = [ordered]@{ organization = 'contoso'; project = 'Core' }; authRef = 'env:ADO_TOKEN'
+                            allowedRoles = @('*'); allowedConnectors = @('*'); allowedOperations = @('read')
+                            isolationMode = 'strict'
+                        })
+                    }) -ExpectedScope 'squad' -Force | Out-Null
+                (Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher' `
+                    -Execution 'connector:external-binding' -Provider 'azure-devops').Reason |
+                    Should -Be 'connection-isolation-unavailable'
+
+                $manifest.connectionCapabilities.supportsSnapshotPin = $true
+                $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+                $claimed = Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher' -Execution 'connector:external-binding' -Provider 'azure-devops'
+                $claimed.Status | Should -Be 'ok' -Because $claimed.Reason
+                $claimed.ConnectionBindingId | Should -Be 'ado-external'
+            }
+
+            It 'BR-F06: denies a recognized direct-provider call when only another provider is configured' {
+                $fx = New-ConnectionTestRepo
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+                        bindings = @([ordered]@{
+                            bindingId = 'ado-only'; provider = 'azure-devops'; serverId = 'ado'
+                            target = [ordered]@{ organization = 'contoso'; project = 'Core' }; authRef = 'env:ADO_TOKEN'
+                            allowedRoles = @('*'); allowedOperations = @('read'); isolationMode = 'strict'
+                        })
+                    }) -ExpectedScope 'squad' -Force | Out-Null
+                $payload = [ordered]@{
+                    cwd = $fx.RepoRoot; toolName = 'github-mcp-server-get_issue'
+                    toolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; issue_number = 355 }
+                } | ConvertTo-Json -Depth 8 -Compress
+                $result = ($payload | & pwsh -NoProfile -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.ps1')) -join "`n" | ConvertFrom-Json
+                $result.permissionDecision | Should -Be 'deny'
+                $result.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+
+                $legacyRoot = New-ConnectionTestRepo
+                $legacyBinding = [ordered]@{
+                    bindingId = 'legacy-default'; provider = 'github'; serverId = 'github-legacy'
+                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef = 'host-ambient-legacy'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'legacy-single-target'
+                }
+                $legacySnapshot = New-SquadConnectionDispatchSnapshot -Binding $legacyBinding -Scope 'legacy-default' `
+                    -RepoRoot $legacyRoot.RepoRoot -SessionId 'legacy-session' -Role 'backlog-executor' -Operation 'read'
+                $legacyPayload = [ordered]@{
+                    cwd = $legacyRoot.RepoRoot
+                    sessionId = 'legacy-session'
+                    connectionSnapshot = $legacySnapshot
+                    toolName = 'github-mcp-server-get_issue'
+                    toolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; issue_number = 355 }
+                } | ConvertTo-Json -Depth 12 -Compress
+                $legacyResult = ($legacyPayload | & pwsh -NoProfile -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.ps1')) -join "`n" | ConvertFrom-Json
+                $legacyResult.permissionDecision | Should -Be 'allow'
+            }
+
+            It 'BR-F07/F09/F10: enforces purpose on selectors, member-root identity, and the sole wildcard-authorized role candidate' {
+                $fx = New-ConnectionTestRepo
+                $doc = [ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    defaultBindings = [ordered]@{
+                        connectors = [ordered]@{ 'external' = 'gh-work' }
+                    }
+                    bindings = @(
+                        [ordered]@{
+                            bindingId = 'gh-work'; provider = 'github'; serverId = 'gh-work'
+                            target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                            authRef = 'env:GH_TOKEN'; allowedRoles = @('*'); allowedConnectors = @('*')
+                            allowedOperations = @('read', 'approve'); isolationMode = 'strict'
+                        },
+                        [ordered]@{
+                            bindingId = 'gh-other-role'; provider = 'github'; serverId = 'gh-other'
+                            target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                            authRef = 'env:GH_OTHER_TOKEN'; allowedRoles = @('deployer'); allowedConnectors = @('*')
+                            allowedOperations = @('read', 'approve'); isolationMode = 'strict'
+                        }
+                    )
+                }
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject $doc -ExpectedScope 'squad' -Force | Out-Null
+                (Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -Role 'backlog-executor' -Provider 'github' -Purpose 'approval' -Operation 'approve' -RequestedConnectionBinding 'gh-work').reasonCode |
+                    Should -Be 'connection-target-verification-failed'
+                (Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -Role 'backlog-executor' -ConnectorId 'external' -Provider 'github' -Purpose 'approval' -Operation 'approve').reasonCode |
+                    Should -Be 'connection-target-verification-failed'
+                (Resolve-SquadConnectionBindingInternal -RepoRoot $fx.RepoRoot -Role 'backlog-executor' -Provider 'github' -Purpose 'work' -Operation 'read').binding.bindingId |
+                    Should -Be 'gh-work'
+
+                $alpha = Join-Path $fx.SquadRoot 'members/alpha'
+                $beta = Join-Path $fx.SquadRoot 'members/beta'
+                [void][IO.Directory]::CreateDirectory($alpha)
+                [void][IO.Directory]::CreateDirectory($beta)
+                        @(
+                            '# Squad Federation'
+                            '| Sub-squad | Kind | Location |'
+                            '| --- | --- | --- |'
+                            '| alpha | in-repo | members/alpha/ |'
+                        ) -join "`n" | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'federation.md') -Encoding utf8NoBOM
+                (Get-SquadConnectionHierarchyPaths -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad/members/alpha' -MemberName 'beta').isSafe |
+                    Should -BeFalse
+                (Get-SquadConnectionHierarchyPaths -RepoRoot $fx.RepoRoot -SquadRoot '.copilot-tracking/squad/members/beta').isSafe |
+                    Should -BeFalse
+            }
+
+            It 'BR-F11: derives an approval member only from trusted host context and fails conflicting or unpinnable context' {
+                $fx = New-ConnectionTestRepo
+                $memberRoot = Join-Path $fx.SquadRoot 'members/alpha'
+                [void][IO.Directory]::CreateDirectory($memberRoot)
+                        @(
+                            '# Squad Federation'
+                            '| Sub-squad | Kind | Location |'
+                            '| --- | --- | --- |'
+                            '| alpha | in-repo | members/alpha/ |'
+                        ) -join "`n" | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'federation.md') -Encoding utf8NoBOM
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $memberRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'member'; defaultBindings = [ordered]@{}
+                        bindings = @([ordered]@{
+                            bindingId = 'gh-alpha-approval'; provider = 'github'; serverId = 'gh-alpha'
+                            target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'approval' }
+                            authRef = 'env:GH_TOKEN'; allowedRoles = @('*'); allowedOperations = @('approve')
+                            isolationMode = 'strict'
+                        })
+                    }) -ExpectedScope 'member' -Force | Out-Null
+                $basePayload = [ordered]@{
+                    cwd = $fx.RepoRoot; squadRoot = '.copilot-tracking/squad/members/alpha'
+                    toolArgs = [ordered]@{ command = 'gh pr merge 355 --repo microsoft/hve-squad purpose=approval' }
+                }
+                $impactPowerShell = (Get-Command powershell.exe -ErrorAction SilentlyContinue).Source
+                if ([string]::IsNullOrWhiteSpace($impactPowerShell)) { $impactPowerShell = (Get-Process -Id $PID).Path }
+                $ask = ($basePayload | ConvertTo-Json -Depth 8 -Compress | & $impactPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1')) -join "`n" | ConvertFrom-Json
+                $ask.permissionDecision | Should -Be 'ask'
+                $ask.permissionDecisionReason | Should -Match 'member=alpha'
+                $ask.permissionDecisionReason | Should -Match 'bindingId=gh-alpha-approval'
+                $ask.permissionDecisionReason | Should -Match 'authRefDigest=sha256:[0-9a-f]{64}'
+
+                $basePayload['memberName'] = 'beta'
+                $denied = ($basePayload | ConvertTo-Json -Depth 8 -Compress | & $impactPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1')) -join "`n" | ConvertFrom-Json
+                $denied.permissionDecision | Should -Be 'deny'
+                $denied.permissionDecisionReason | Should -Match 'connection-member-context-invalid'
+            }
+
+            It 'BR-S04: accepts wildcard and alias role authorization and denies omitted or unauthorized roles' {
+                $fx = New-ConnectionTestRepo
+                $hook = Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.ps1'
+                $write = {
+                    param([string[]]$Roles)
+                    Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                            schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+                            bindings = @([ordered]@{
+                                bindingId = 'gh-hook'; provider = 'github'; serverId = 'gh'
+                                target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                                authRef = 'env:GH_TOKEN'; allowedRoles = $Roles; allowedOperations = @('read')
+                                isolationMode = 'strict'
+                            })
+                        }) -ExpectedScope 'squad' -Force | Out-Null
+                }
+                $dispatch = [ordered]@{
+                    cwd = $fx.RepoRoot; hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    tool_input = [ordered]@{ agent_type = 'Squad Backlog Executor'; prompt = 'binding=gh-hook Read backlog.' }
+                }
+                & $write @('*')
+                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).permissionDecision |
+                    Should -Be 'allow'
+                & $write @('squad-backlog-executor')
+                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).permissionDecision |
+                    Should -Be 'allow'
+                & $write @('deployer')
+                $denied = ($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json
+                $denied.permissionDecision | Should -Be 'deny'
+                $denied.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
+            }
+
+            It 'BR-F06/BR-S04: enforces provider and role authorization in the Node hook fallback' {
+                $bash = Get-Command bash -ErrorAction SilentlyContinue
+                if ($null -eq $bash) {
+                    Set-ItResult -Skipped -Because 'Bash is unavailable on this host.'
+                    return
+                }
+                $fx = New-ConnectionTestRepo
+                $hook = Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.sh'
+                $connectionPath = Join-Path $fx.SquadRoot 'connections.json'
+                $writeBinding = {
+                    param([string[]]$Roles)
+                    Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath $connectionPath -ConnectionsObject ([ordered]@{
+                            schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+                            bindings = @([ordered]@{
+                                bindingId = 'gh-hook'; provider = 'github'; serverId = 'gh'
+                                target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                                authRef = 'env:GH_TOKEN'; allowedRoles = $Roles; allowedOperations = @('read')
+                                isolationMode = 'strict'
+                            })
+                        }) -ExpectedScope 'squad' -Force | Out-Null
+                }
+                $invokeNode = {
+                    param([Collections.IDictionary]$Payload)
+                    $previous = [Environment]::GetEnvironmentVariable('HVE_SQUAD_HOOK_NO_PWSH')
+                    try {
+                        $env:HVE_SQUAD_HOOK_NO_PWSH = '1'
+                        $json = $Payload | ConvertTo-Json -Depth 10 -Compress
+                        return (($json | & $bash.Source $hook) -join "`n" | ConvertFrom-Json)
+                    }
+                    finally {
+                        if ($null -eq $previous) {
+                            Remove-Item Env:\HVE_SQUAD_HOOK_NO_PWSH -ErrorAction SilentlyContinue
+                        }
+                        else {
+                            $env:HVE_SQUAD_HOOK_NO_PWSH = $previous
+                        }
+                    }
+                }
+                $dispatch = [ordered]@{
+                    cwd = $fx.RepoRoot; hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    tool_input = [ordered]@{ agent_type = 'Squad Backlog Executor'; prompt = 'binding=gh-hook Read backlog.' }
+                }
+                & $writeBinding @('*')
+                $wildcard = & $invokeNode $dispatch
+                $wildcard.permissionDecision | Should -Be 'allow'
+                & $writeBinding @('squad-backlog-executor')
+                $alias = & $invokeNode $dispatch
+                $alias.permissionDecision | Should -Be 'allow'
+                & $writeBinding @('deployer')
+                $roleDenied = & $invokeNode $dispatch
+                $roleDenied.permissionDecision | Should -Be 'deny'
+                $roleDenied.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
+
+                $connectorDispatch = [ordered]@{
+                    cwd = $fx.RepoRoot; hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    tool_input = [ordered]@{ agent_type = 'Squad Connector'; prompt = 'binding=gh-hook Read connector task.' }
+                }
+                & $writeBinding @('*')
+                $connectorDenied = & $invokeNode $connectorDispatch
+                $connectorDenied.permissionDecision | Should -Be 'deny'
+                $connectorDenied.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
+
+                $providerMismatch = & $invokeNode ([ordered]@{
+                    cwd = $fx.RepoRoot
+                    toolName = 'azure-devops-repo_search_commits'
+                    toolArgs = [ordered]@{ project = 'Platform' }
+                })
+                $providerMismatch.permissionDecision | Should -Be 'deny'
+                $providerMismatch.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+
+                Remove-Item -LiteralPath $connectionPath -Force
+                $legacyBinding = [ordered]@{
+                    bindingId = 'legacy-default'; provider = 'azure-devops'; serverId = 'azure-devops-legacy'
+                    target = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                    authRef = 'host:azure-devops-single-target'; allowedRoles = @('*'); allowedConnectors = @()
+                    allowedOperations = @('read'); isolationMode = 'legacy-single-target'
+                }
+                $legacySnapshot = New-SquadConnectionDispatchSnapshot `
+                    -Binding $legacyBinding -Scope 'legacy-default' -RepoRoot $fx.RepoRoot `
+                    -SessionId 'node-legacy-session' -Role 'researcher' -Operation 'read'
+                $legacyRead = & $invokeNode ([ordered]@{
+                    cwd = $fx.RepoRoot; sessionId = 'node-legacy-session'; connectionSnapshot = $legacySnapshot
+                    toolName = 'azure-devops-repo_search_commits'
+                    toolArgs = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                })
+                $legacyRead.permissionDecision | Should -Be 'allow'
+                $legacyWrite = & $invokeNode ([ordered]@{
+                    cwd = $fx.RepoRoot; sessionId = 'node-legacy-session'; connectionSnapshot = $legacySnapshot
+                    toolName = 'azure-devops-wit_work_item_write'
+                    toolArgs = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                })
+                $legacyWrite.permissionDecision | Should -Be 'deny'
+                $legacyWrite.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+            }
+
+            It 'BR-S02/BR-S03: documents only closed-schema-valid targets and discloses phase-0 outbound root limits' {
+                $adoTemplate = [IO.File]::ReadAllText((Join-Path $script:SkillRoot 'mcp.template.json'))
+                $adoTemplate | Should -Match 'ado_org_alpha'
+                $adoTemplate | Should -Match '"\$\{input:ado_org_alpha\}"'
+                $adoTarget = [ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'; bindings = @([ordered]@{
+                        bindingId = 'ado'; provider = 'azure-devops'; serverId = 'ado-team-alpha'
+                        target = [ordered]@{ organization = 'contoso-alpha'; project = 'Platform'; tenant = 'alpha-tenant' }
+                        authRef = 'env:ADO_MCP_AUTH_TOKEN_ALPHA'; allowedRoles = @('*')
+                        allowedOperations = @('read'); isolationMode = 'strict'
+                    })
+                }
+                (Test-SquadConnectionBindingSchema -InputObject $adoTarget -ExpectedScope 'squad').valid | Should -BeTrue
+
+                $outbound = [IO.File]::ReadAllText((Join-Path $script:SkillRoot 'mcp-server.template.json'))
+                $outbound | Should -Match 'an outbound alias alone is not a connection'
+                $genericTarget = [ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'; bindings = @([ordered]@{
+                        bindingId = 'outbound'; provider = 'generic-mcp'; serverId = 'hve-squad'
+                        target = [ordered]@{ serverName = 'hve-squad'; endpointNamespace = 'hve-squad-alpha'; targetScope = 'repo/owner/name'; resourceId = 'squad/default' }
+                        authRef = 'host:local-squad'; allowedRoles = @('*'); allowedOperations = @('read'); isolationMode = 'strict'
+                    })
+                }
+                (Test-SquadConnectionBindingSchema -InputObject $genericTarget -ExpectedScope 'squad').valid | Should -BeTrue
+            }
+    }
+
     It 'accepts empty bindings and preserves unbound notifications under the packaged Windows PowerShell runtime' {
         $fx = New-ConnectionTestRepo
         $windowsPowerShell = Get-Command powershell.exe -ErrorAction SilentlyContinue
@@ -1112,7 +1707,8 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $impact = ($payload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
                 Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
             )) -join "`n" | ConvertFrom-Json
-        $impact.permissionDecision | Should -Be 'allow'
+        $impact.permissionDecision | Should -Be 'deny'
+        $impact.permissionDecisionReason | Should -Match 'connection-binding-not-found'
 
         $active = [ordered]@{
             schemaVersion = '1.0'
@@ -1153,7 +1749,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
 
     It 'RV-001: enforces disk-backed closed-schema connections.json in SquadWatch.Delivery.ps1' {
         $fx = New-ConnectionTestRepo
-        . (Join-Path $script:ScriptsRoot 'SquadWatch.Delivery.ps1')
+        Import-Module (Join-Path $script:ScriptsRoot 'SquadWatch.psm1') -Force
 
         $watchDoc = [ordered]@{
             schemaVersion   = '1.0'
@@ -1205,6 +1801,20 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $mismatchWatch.Authorized | Should -BeFalse
         $mismatchWatch.ConnectionTargetVerified | Should -BeFalse
         $mismatchWatch.ConnectionReasonCode | Should -Be 'connection-target-verification-failed'
+
+        $memberRoot = Join-Path $fx.SquadRoot 'members/broken-watch'
+        [void][IO.Directory]::CreateDirectory($memberRoot)
+        [ordered]@{
+            schemaVersion = '9.9'
+            scope = 'member'
+            bindings = @()
+        } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $memberRoot 'connections.json') -Encoding utf8NoBOM
+        $invalidHigherScope = Test-SquadWatchConnectionTarget `
+            -Owner 'microsoft' -Repo 'hve-squad' -Purpose 'work' -Operation 'write' `
+            -WorkspaceRoot $fx.RepoRoot -MemberRoot $memberRoot `
+            -RequestedConnectionBinding 'gh-watch' -OverrideSource 'workflow'
+        $invalidHigherScope.Ok | Should -BeFalse
+        $invalidHigherScope.ReasonCode | Should -Be 'connection-schema-invalid'
     }
 
     It 'enforces the admitted target and credential before push, PR update, approval, and notification commands' {

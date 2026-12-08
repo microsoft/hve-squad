@@ -743,11 +743,7 @@ try {
                 (-not [string]::IsNullOrWhiteSpace($unitBindingOverride)) -or
                 (-not [string]::IsNullOrWhiteSpace($expectedHash)) -or
                 ($ambientProviderTargets.Count -gt 0)
-            $isExternalRoleOrConnector = ($LegRole -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose')) -or
-                (-not [string]::IsNullOrWhiteSpace($LegConnectorId))
-            if (-not $explicitlyRequested -and -not $hasConnectionsFile) {
-                return $null
-            }
+            $isExternalRoleOrConnector = $LegRole -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose')
             $effectiveOp = if (-not [string]::IsNullOrWhiteSpace($req.operation)) {
                 $req.operation
             }
@@ -755,6 +751,10 @@ try {
             elseif ($req.capability -match '-notify$' -or $req.purpose -ceq 'notify') { 'notify' }
             elseif ($req.purpose -ceq 'approval') { 'approve' }
             else { 'read' }
+            $requiresConnectionAdmission = $isExternalRoleOrConnector -or $effectiveOp -in @('write', 'approve', 'notify')
+            if (-not $explicitlyRequested -and -not $hasConnectionsFile -and -not $requiresConnectionAdmission) {
+                return $null
+            }
 
             $effectiveOverrideSource = if ($unattendedPlanRun -and $connectionOverrideSource -cne 'workflow' -and -not [string]::IsNullOrWhiteSpace($unitBindingOverride)) {
                 'unattended-data'
@@ -762,13 +762,74 @@ try {
             else {
                 $connectionOverrideSource
             }
-            $legacyStatus = if ($ambientProviderTargets.Count -gt 1) { 'ambiguous' } elseif ($ambientProviderTargets.Count -eq 1) { 'single-verified' } else { 'none' }
-            $legacyTargetHash = if ($ambientProviderTargets.Count -eq 1 -and $ambientProviderTargets[0] -is [Collections.IDictionary]) {
-                $ht = @{}
-                foreach ($k in $ambientProviderTargets[0].Keys) { $ht[[string]$k] = $ambientProviderTargets[0][$k] }
-                $ht
+
+            $probedTargetContext = $null
+            if ($null -ne $activeTargetContext) {
+                $probedTargetContext = @{}
+                $nestedTarget = if ($activeTargetContext.Contains('target') -and $activeTargetContext['target'] -is [Collections.IDictionary]) {
+                    $activeTargetContext['target']
+                }
+                else {
+                    $null
+                }
+                if ($null -ne $nestedTarget) {
+                    foreach ($k in $nestedTarget.Keys) { $probedTargetContext[[string]$k] = $nestedTarget[$k] }
+                }
+                else {
+                    foreach ($k in $activeTargetContext.Keys) {
+                        if ([string]$k -notin @('provider', 'adapterVersion', 'verified', 'proofSource')) {
+                            $probedTargetContext[[string]$k] = $activeTargetContext[$k]
+                        }
+                    }
+                }
+                foreach ($k in @('authRef', 'authRefDigest')) {
+                    if ($activeTargetContext.Contains($k)) { $probedTargetContext[$k] = $activeTargetContext[$k] }
+                }
             }
-            else { $null }
+            $legacyStatus = 'none'
+            $legacyTargetHash = $null
+            $legacyAuthRef = ''
+            $proofProvider = ''
+            if ($ambientProviderTargets.Count -gt 1) {
+                $legacyStatus = 'ambiguous'
+            }
+            elseif ($ambientProviderTargets.Count -eq 1) {
+                $candidate = $ambientProviderTargets[0]
+                $candidateTarget = if ($candidate -is [Collections.IDictionary] -and $candidate.Contains('target') -and $candidate['target'] -is [Collections.IDictionary]) {
+                    $candidate['target']
+                }
+                else {
+                    $candidate
+                }
+                $proofProvider = if ($null -ne $activeTargetContext -and $activeTargetContext.Contains('provider')) {
+                    ([string]$activeTargetContext['provider']).Trim().ToLowerInvariant()
+                }
+                elseif (-not [string]::IsNullOrWhiteSpace([string]$req.provider)) {
+                    ([string]$req.provider).Trim().ToLowerInvariant()
+                }
+                else {
+                    ''
+                }
+                $legacyProof = if (-not [string]::IsNullOrWhiteSpace($proofProvider) -and $null -ne $activeTargetContext) {
+                    Test-SquadProviderLegacyTargetProof `
+                        -Provider $proofProvider `
+                        -CandidateTarget $candidateTarget `
+                        -ProbedTarget $activeTargetContext `
+                        -Operation $(if ($effectiveOp -eq 'diagnose') { 'diagnose' } else { 'read' })
+                }
+                else {
+                    $null
+                }
+                if ($null -ne $legacyProof -and $legacyProof.verified) {
+                    $legacyStatus = 'single-verified'
+                    $legacyTargetHash = @{}
+                    foreach ($k in $legacyProof.target.Keys) { $legacyTargetHash[[string]$k] = $legacyProof.target[$k] }
+                    $legacyAuthRef = [string]$legacyProof.authRef
+                }
+                else {
+                    $legacyStatus = 'unverifiable'
+                }
+            }
 
             $resolvedLeg = $null
             $selectionSnapshot = $null
@@ -801,7 +862,7 @@ try {
                     -MemberName $LegMemberName `
                     -Role $LegRole `
                     -ConnectorId $LegConnectorId `
-                    -Provider $req.provider `
+                    -Provider $(if ([string]::IsNullOrWhiteSpace([string]$req.provider) -and -not [string]::IsNullOrWhiteSpace($proofProvider)) { $proofProvider } else { $req.provider }) `
                     -Capability $req.capability `
                     -Operation $effectiveOp `
                     -Purpose $req.purpose `
@@ -809,11 +870,12 @@ try {
                     -OverrideSource $effectiveOverrideSource `
                     -SessionId $sessionId `
                     -LegacyTargetStatus $legacyStatus `
-                    -LegacyTarget $legacyTargetHash
+                    -LegacyTarget $legacyTargetHash `
+                    -LegacyAuthRef $legacyAuthRef
             }
 
             if ($resolvedLeg.status -ceq 'blocked') {
-                if ($resolvedLeg.reasonCode -cin @('connection-binding-not-found', 'connection-binding-missing') -and -not $explicitlyRequested -and -not $isExternalRoleOrConnector) {
+                if ($resolvedLeg.reasonCode -cin @('connection-binding-not-found', 'connection-binding-missing') -and -not $explicitlyRequested -and -not $requiresConnectionAdmission) {
                     return $null
                 }
                 return [ordered]@{
@@ -843,8 +905,8 @@ try {
                     remediation = (@($isoCheck.errors) -join ' ')
                 }
             }
-            if ($null -ne $activeTargetContext -and $activeTargetContext.Count -gt 0) {
-                $targetCheck = Test-SquadProviderTargetContext -Snapshot $snap -ProbedTarget $activeTargetContext
+            if ($null -ne $probedTargetContext -and $probedTargetContext.Count -gt 0) {
+                $targetCheck = Test-SquadProviderTargetContext -Snapshot $snap -ProbedTarget $probedTargetContext
                 if ($targetCheck.status -ceq 'blocked') {
                     return [ordered]@{
                         status      = 'blocked'

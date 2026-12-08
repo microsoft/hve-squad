@@ -1,6 +1,6 @@
 ---
 title: hve-squad
-description: A GitHub Copilot plugin composing HVE Core and HVE Squad agents, skills, rules, and hooks.
+description: A GitHub Copilot plugin composing HVE Core and HVE Squad, including an opt-in preview-before-confirm connection setup agent.
 ---
 
 <p align="center">
@@ -11,8 +11,9 @@ description: A GitHub Copilot plugin composing HVE Core and HVE Squad agents, sk
 
 <p align="center">
   A GitHub Copilot plugin that bundles the pinned HVE Core cast with HVE Squad agents, skills, rules,
-  and hooks, and ships a Squad Coordinator that routes your request to agents in parallel.
-  The APM package remains available as a repository-local fallback.
+  and hooks, and ships a Squad Coordinator that routes your request to agents in parallel. The
+  opt-in Squad Connection Setup agent previews external binding writes and applies them only after
+  explicit confirmation. The APM package remains available as a repository-local fallback.
 </p>
 
 <!-- markdownlint-disable MD013 MD033 -->
@@ -101,7 +102,7 @@ Full documentation lives on the project site:
 | Page                                                                          | What it covers                                                           |
 |-------------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | [Concepts](https://microsoft.github.io/hve-squad/concepts.html)               | The vocabulary in one place: teams, federations, profiles, packs, `init`, `promote`, autopilot, and where state lives |
-| [Getting Started](https://microsoft.github.io/hve-squad/getting-started.html) | Plugin install and updates, Squad Coach, HVE Squad Studio, preview testing, APM fallback, first run |
+| [Getting Started](https://microsoft.github.io/hve-squad/getting-started.html) | Plugin install and updates, Squad Coach, HVE Squad Studio, preview-confirm connection setup, APM fallback, first run |
 | [Usage](https://microsoft.github.io/hve-squad/usage.html)                     | Profiles, autonomy modes, cost ceilings, remote approval, and Init Mode  |
 | [Ecosystem](https://microsoft.github.io/hve-squad/ecosystem.html)             | The plugin, APM fallback, MCP server, MAF host, and which surface to use |
 | [Maintaining](https://microsoft.github.io/hve-squad/maintaining.html)         | Dependency generation, author workflow, customization, release process   |

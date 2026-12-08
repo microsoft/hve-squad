@@ -135,7 +135,7 @@ flowchart LR
           </thead>
           <tbody>
             <tr><td><strong>Squad Coach</strong></td><td>Understand HVE Squad, choose a setup, and get the next messages to send.</td><td>No. It is advice only and works before anything is initialized.</td></tr>
-            <tr><td><strong>Squad Connection Setup</strong></td><td>Create or update validated workspace, squad, or federation-member external connections.</td><td>Yes, after it previews the exact target and you confirm.</td></tr>
+            <tr><td><strong>Squad Connection Setup</strong></td><td>Opt in to create or update validated workspace, squad, or federation-member external connections.</td><td>Preview only until you confirm the exact target; it then has bounded script-based mutation authority.</td></tr>
             <tr><td><strong>Squad Coordinator</strong></td><td>Create a team (<code>init</code>) and send it work requests.</td><td>Yes: it dispatches the team and writes its state.</td></tr>
             <tr><td><strong>Squad Federation Coordinator</strong></td><td>Create or grow a federation, promote a single team, and send work to one of its teams.</td><td>Yes, at federation level and inside each team.</td></tr>
           </tbody>

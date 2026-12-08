@@ -33,7 +33,7 @@ return the missing-input blocker before invoking; do not reconstruct it.
   classification selected a specific original member. `targetKind` is `role`;
   `executionChoice` is `connector:<binding-id>` or coordinator-approved `both`.
   First dispatch also requires the exact `allowedOutputs` objects.
-* Optional: `deadline`, `retryCap`, `connectionSnapshot` (immutable binding snapshot pinned in `<taskId>.snapshot.json` and verified on resume), and legacy `memberName`.
+* Optional: `deadline`, `retryCap`, `connectionSnapshot` (immutable admission evidence supplied by the coordinator and re-resolved before use), and legacy `memberName`.
 * Resume: include the existing `taskId` and unchanged identity inputs above.
   Omit optional `task`, `allowedOutputs`, `deadline`, and `retryCap`: the wrapper
   reloads them from its hash-pinned request. If explicitly supplied, their exact
@@ -42,10 +42,16 @@ return the missing-input blocker before invoking; do not reconstruct it.
   reconstruct its baseline.
 
 The script validates the registered manifest/binding, writes the collision
-snapshot before publishing the request, and returns `awaiting` without polling.
-On resume it checks the original request/snapshot hashes, retry/deadline bounds,
-result and delivered files, then durably consumes a validated terminal result.
-It never invokes anything named by a manifest or envelope. The separate
+`<taskId>.snapshot.json` before publishing `<taskId>.request.json`, and returns
+`awaiting` without polling. That file is the collision baseline
+(`taskId`, `deliverableRoot`, `preExistingPaths`, `createdAt`); it never stores
+connection admission. On first dispatch the private
+`.squad-connector/<taskId>.state.json` pins the re-resolved `connectionSnapshot`,
+its `connectionSnapshotHash`, and `dispatchIdentityDigest` for resume. On resume
+it checks the original request/snapshot hashes and separately verifies the
+connection pin, retry/deadline bounds, result, and delivered files, then
+durably consumes a validated terminal result. It never invokes anything named
+by a manifest or envelope. The separate
 `Resolve-SquadConnectorDispatch.ps1` remains a side-effect-free validator.
 
 ## Boundaries and Handoff

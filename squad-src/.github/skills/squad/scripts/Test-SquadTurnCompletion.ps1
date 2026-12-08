@@ -24,6 +24,8 @@ param(
     [Parameter(Mandatory)][string]$SquadRoot,
     [Parameter(Mandatory)][string]$ProofPath,
     [Parameter(Mandatory)][ValidateRange(1, 2147483647)][int]$ExpectedTurn,
+    [Alias('AdmissionPlanPath', 'DispatchPlanPath')]
+    [string]$ConnectionAdmissionPath = '',
     [string]$RepoRoot = (Get-Location).ProviderPath
 )
 $ErrorActionPreference = 'Stop'
@@ -122,6 +124,120 @@ function Get-Decision {
     Get-SquadDecision -RepoRoot $RepoRoot -SquadRoot $Root -Reference $Reference
 }
 
+function Get-ConnectionAdmissionRecord {
+    param([Parameter(Mandatory)][Collections.IDictionary]$Admission)
+    $descriptors = [Collections.Generic.List[object]]::new()
+    $admittedUnits = if ($Admission.Contains('admittedUnits') -and @($Admission['admittedUnits']).Count -gt 0) {
+        $set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($unitId in @($Admission['admittedUnits'])) { $null = $set.Add([string]$unitId) }
+        $set
+    }
+    else {
+        $null
+    }
+    foreach ($unit in @($Admission['units'])) {
+        if ($unit -isnot [Collections.IDictionary] -or -not $unit.Contains('endpoint') -or $unit.endpoint -isnot [Collections.IDictionary]) {
+            continue
+        }
+        if ($null -ne $admittedUnits -and -not $admittedUnits.Contains([string]$unit['id'])) {
+            continue
+        }
+        $endpoint = $unit.endpoint
+        if ($endpoint.Contains('squadRoot') -and -not [string]::IsNullOrWhiteSpace([string]$endpoint['squadRoot']) -and
+            (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $endpoint['squadRoot']) -cne $SquadRoot) {
+            throw "Admission unit '$($unit['id'])' belongs to a different squad root."
+        }
+        if ($endpoint.Contains('connectionSnapshot') -and $endpoint.connectionSnapshot -is [Collections.IDictionary]) {
+            $descriptors.Add([pscustomobject][ordered]@{
+                UnitId = [string]$unit['id']
+                Role = [string]$endpoint['role']
+                Agent = [string]$endpoint['agent']
+                MemberName = [string]$endpoint['memberName']
+                Snapshot = $endpoint.connectionSnapshot
+            })
+        }
+        if ($endpoint.Contains('connectorConnectionSnapshot') -and $endpoint.connectorConnectionSnapshot -is [Collections.IDictionary]) {
+            $connectorMember = ''
+            if ($endpoint.Contains('connectorSelection') -and $endpoint.connectorSelection -is [Collections.IDictionary]) {
+                $connectorMember = [string]$endpoint.connectorSelection['ConnectorMemberName']
+                if ([string]::IsNullOrWhiteSpace($connectorMember)) { $connectorMember = [string]$endpoint.connectorSelection['MemberName'] }
+            }
+            $descriptors.Add([pscustomobject][ordered]@{
+                UnitId = [string]$unit['id']
+                Role = [string]$endpoint['role']
+                Agent = 'Squad Connector'
+                MemberName = $connectorMember
+                Snapshot = $endpoint.connectorConnectionSnapshot
+            })
+        }
+    }
+    if ($Admission.Contains('connectionSnapshot') -and $Admission['connectionSnapshot'] -is [Collections.IDictionary]) {
+        $descriptors.Add([pscustomobject][ordered]@{
+            UnitId = ''
+            Role = [string]$Admission['role']
+            Agent = [string]$Admission['agent']
+            MemberName = [string]$Admission['memberName']
+            Snapshot = $Admission.connectionSnapshot
+        })
+    }
+    return @($descriptors)
+}
+
+function Test-IsExternalDispatchRecord {
+    param([Collections.IDictionary]$Record)
+    $agent = [string]$Record['agent']
+    $role = if ($Record.Contains('role')) { ([string]$Record['role']).Trim().ToLowerInvariant() } else { '' }
+    return ($agent -in @(
+        'Squad Backlog Executor',
+        'ADO Backlog Executor',
+        'GitHub Backlog Executor',
+        'Jira Backlog Executor',
+        'Squad Deployer',
+        'Squad Azure Diagnose',
+        'Squad As-Built Author',
+        'Squad Connector'
+    ) -or $role -in @('backlog-executor', 'deployer', 'azure-diagnose', 'asbuilt-author'))
+}
+
+function Assert-ConnectionAdmissionMatch {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Snapshot,
+        [Parameter(Mandatory)][Collections.IDictionary]$ExpectedSnapshot,
+        [Parameter(Mandatory)][string]$ContextLabel
+    )
+    $expectedHash = [string]$ExpectedSnapshot['snapshotHash']
+    $actualHash = [string]$Snapshot['snapshotHash']
+    $expectedDispatch = [string]$ExpectedSnapshot['dispatchIdentityDigest']
+    $actualDispatch = [string]$Snapshot['dispatchIdentityDigest']
+    if ([string]::IsNullOrWhiteSpace($expectedHash) -or [string]::IsNullOrWhiteSpace($expectedDispatch)) {
+        throw "$ContextLabel has no independently sealed snapshotHash/dispatchIdentityDigest in the admitted plan."
+    }
+    if ([string]::IsNullOrWhiteSpace($actualHash) -or [string]::IsNullOrWhiteSpace($actualDispatch)) {
+        throw "$ContextLabel bound dispatch is missing canonical snapshotHash/dispatchIdentityDigest."
+    }
+    foreach ($field in @('bindingId', 'provider', 'scope', 'targetFingerprint', 'snapshotHash', 'dispatchIdentityDigest')) {
+        if ([string]$Snapshot[$field] -cne [string]$ExpectedSnapshot[$field]) {
+            throw "$ContextLabel connection field '$field' drifted from the independently admitted plan."
+        }
+    }
+    $snapshotCheck = Test-SquadConnectionDispatchSnapshot -Snapshot $Snapshot -ExpectedSnapshotHash $expectedHash
+    if (-not $snapshotCheck.valid) {
+        throw "$ContextLabel connection snapshot is invalid ($($snapshotCheck.errors -join '; '))."
+    }
+    if ($Snapshot.Contains('workspaceRootDigest') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot['workspaceRootDigest'])) {
+        $expectedWorkspaceDigest = Get-SquadConnectionSha256 -Text ([IO.Path]::GetFullPath($RepoRoot).Replace('\', '/').TrimEnd('/'))
+        if ([string]$Snapshot['workspaceRootDigest'] -cne $expectedWorkspaceDigest) {
+            throw "$ContextLabel connection snapshot belongs to a different workspace."
+        }
+    }
+    if ($Snapshot.Contains('squadRootRel') -and -not [string]::IsNullOrWhiteSpace([string]$Snapshot['squadRootRel'])) {
+        $expectedSquadRootRel = ([IO.Path]::GetRelativePath($RepoRoot, $SquadRoot) -replace '\\', '/').Trim('/')
+        if ([string]$Snapshot['squadRootRel'] -cne $expectedSquadRootRel) {
+            throw "$ContextLabel connection snapshot belongs to a different squad root."
+        }
+    }
+}
+
 function Get-RecordActiveSet {
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Record,
@@ -150,6 +266,33 @@ try {
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot
     $proof = Get-Content -LiteralPath $ProofPath -Raw | ConvertFrom-Json -AsHashtable
     if ($proof -isnot [Collections.IDictionary]) { throw 'Proof must be a JSON object.' }
+    if ([string]::IsNullOrWhiteSpace($ConnectionAdmissionPath)) {
+        foreach ($pathKey in @('connectionAdmissionPath', 'admissionPlanPath', 'dispatchPlanPath', 'admissionReceiptPath')) {
+            if ($proof.Contains($pathKey) -and -not [string]::IsNullOrWhiteSpace([string]$proof[$pathKey])) {
+                $ConnectionAdmissionPath = [string]$proof[$pathKey]
+                break
+            }
+        }
+    }
+    $connectionAdmission = $null
+    $connectionAdmissionDescriptors = @()
+    if (-not [string]::IsNullOrWhiteSpace($ConnectionAdmissionPath)) {
+        $connectionAdmissionFullPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $ConnectionAdmissionPath
+        if (-not (Test-Path -LiteralPath $connectionAdmissionFullPath -PathType Leaf)) {
+            throw 'The independent connection admission plan or receipt is missing.'
+        }
+        $connectionAdmission = Get-Content -LiteralPath $connectionAdmissionFullPath -Raw | ConvertFrom-Json -AsHashtable
+        if ($connectionAdmission -isnot [Collections.IDictionary] -or
+            [string]$connectionAdmission['status'] -ne 'ok' -or
+            @($connectionAdmission['connectionBlockers']).Count -gt 0) {
+            throw 'The independent connection admission plan is not an admitted successful plan.'
+        }
+        if ($connectionAdmission.Contains('units') -and
+            (-not $connectionAdmission.Contains('dispatchReady') -or $connectionAdmission['dispatchReady'] -isnot [bool] -or -not [bool]$connectionAdmission['dispatchReady'])) {
+            throw 'The independent dispatch plan was not sealed dispatch-ready.'
+        }
+        $connectionAdmissionDescriptors = @(Get-ConnectionAdmissionRecord -Admission $connectionAdmission)
+    }
     if ($proof.Contains('squadRoot') -and
         (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $proof.squadRoot) -ne $SquadRoot) { throw 'Proof belongs to a different squad root.' }
     if ($proof.Contains('turn') -and $proof.turn -ne $ExpectedTurn) { throw 'Proof turn does not match the expected writer turn.' }
@@ -320,9 +463,36 @@ try {
             if ($occurrences.Count -ne 1) { throw 'Admission slot was recorded more than once.' }
         }
         $recordConn = if ($record.Contains('connectionSnapshot') -and $null -ne $record.connectionSnapshot) { $record.connectionSnapshot } elseif ($record.Contains('connectionProvenance') -and $null -ne $record.connectionProvenance) { $record.connectionProvenance } else { $null }
+        $externalDispatch = Test-IsExternalDispatchRecord -Record $record
+        $recordMember = if ($record.Contains('memberName')) { [string]$record.memberName } else { '' }
+        $matchingAdmission = @()
+        if ($null -ne $connectionAdmission) {
+            $matchingAdmission = @($connectionAdmissionDescriptors | Where-Object {
+                    ([string]$_.Agent -ceq [string]$record.agent -or [string]::IsNullOrWhiteSpace([string]$_.Agent)) -and
+                    ([string]::IsNullOrWhiteSpace($recordMember) -or [string]$_.MemberName -ceq $recordMember -or [string]::IsNullOrWhiteSpace([string]$_.MemberName))
+                })
+            if ($null -ne $recordConn -and $matchingAdmission.Count -gt 1) {
+                $matchingAdmission = @($matchingAdmission | Where-Object {
+                    [string]$_.Snapshot['snapshotHash'] -ceq [string]$recordConn['snapshotHash']
+                })
+            }
+        }
+        $admissionBound = $matchingAdmission.Count -gt 0
+        if (($externalDispatch -or $admissionBound -or $null -ne $recordConn) -and $null -eq $connectionAdmission) {
+            throw "Bound or external dispatch '$($record.agent)' requires an independent admitted connection plan or receipt."
+        }
         if ($null -ne $recordConn) {
             if ($recordConn -isnot [Collections.IDictionary]) { throw "Dispatch '$($record.agent)' connectionSnapshot must be a JSON object." }
             Assert-ConnectionSnapshotMatch -Snapshot $recordConn -EntryBody $body -ContextLabel "dispatch '$($record.agent)'"
+        }
+        if (($externalDispatch -or $admissionBound) -and $null -eq $recordConn) {
+            throw "External dispatch '$($record.agent)' is missing its admitted connectionSnapshot."
+        }
+        if ($null -ne $recordConn) {
+            if ($matchingAdmission.Count -ne 1) {
+                throw "Dispatch '$($record.agent)' does not map to one independently admitted connection snapshot."
+            }
+            Assert-ConnectionAdmissionMatch -Snapshot $recordConn -ExpectedSnapshot $matchingAdmission[0].Snapshot -ContextLabel "dispatch '$($record.agent)'"
         }
         $verified.Add([ordered]@{ agent = $record.agent; turn = $turn; artifact = $artifact; history = $historyPath; heading = $entry.Groups['heading'].Value })
     }

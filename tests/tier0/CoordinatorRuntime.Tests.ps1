@@ -14,6 +14,7 @@ BeforeAll {
     $script:Helpers = Join-Path $SourceRoot 'squad-src' '.github' 'skills' 'squad' 'scripts'
     $script:References = Join-Path (Split-Path -Parent $script:Helpers) 'references'
     Import-Module (Join-Path $script:Helpers 'SquadCoordinator.psm1') -Force
+    Import-Module (Join-Path $script:Helpers 'SquadConnectionBinding.psm1') -Force
 
     function Write-FixtureText {
         param([string]$Path, [string]$Text)
@@ -1849,6 +1850,66 @@ Describe 'Actual completion evidence (COORD-07)' {
         $receipt.dispatchEntries | Should -Be 1
         $receipt.ledgerCheck | Should -Be 'PASS'
         Get-FixtureHash $script:ProofFixture.Root | Should -BeExactly $before
+    }
+
+    It 'BR-F08 requires a bound completion snapshot and compares it with an independently admitted plan' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo
+        $relative = '.copilot-tracking/changes/bound-result.md'
+        Write-FixtureText (Join-Path $repo $relative) "# Bound result`n"
+        $binding = [ordered]@{
+            bindingId = 'ado-bound'; provider = 'azure-devops'; serverId = 'ado-bound'
+            target = [ordered]@{ organization = 'contoso'; project = 'Core' }
+            authRef = 'env:ADO_BOUND_TOKEN'; allowedRoles = @('developer'); allowedConnectors = @()
+            allowedOperations = @('read'); isolationMode = 'strict'
+        }
+        $snapshot = New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'squad' -RepoRoot $repo -SessionId 'completion-session' -Role 'developer' -Operation 'read'
+        $planPath = Join-Path $repo 'connection-admission.json'
+        Write-FixtureJson $planPath @{
+            status = 'ok'; kind = 'squad'; dispatchReady = $true; connectionBlockers = @(); admittedUnits = @('bound-work')
+            units = @(@{
+                id = 'bound-work'
+                endpoint = @{ role = 'developer'; agent = 'Squad Implementor'; memberName = ''; connectionSnapshot = $snapshot }
+            })
+        }
+        $payloadPath = Join-Path $repo 'bound-proof.json'
+        $payload = @{
+            runId = 'fixture-run'
+            connectionAdmissionPath = 'connection-admission.json'
+            historyRecords = @(@{
+                agent = 'Squad Implementor'; request = 'Implement bound fixture'; deliverable = $relative
+                outcome = 'Wrote the admitted result.'; connectionSnapshot = $snapshot
+            })
+            stateAdvance = @{ activeRoles = @('developer') }
+        }
+        Write-FixtureJson $payloadPath $payload
+        $written = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath, '-Quiet')
+        $written.ExitCode | Should -Be 0 -Because $written.Output
+
+        $turn = ($written.Output.Trim().Split("`n") | Where-Object { $_ -match '^\{' } | Select-Object -Last 1 | ConvertFrom-Json).turn
+        $verified = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @(
+            '-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', [string]$turn
+        )
+        $verified.ExitCode | Should -Be 0 -Because $verified.Output
+
+        $otherSnapshot = New-SquadConnectionDispatchSnapshot -Binding ([ordered]@{
+                bindingId = 'ado-other'; provider = 'azure-devops'; serverId = 'ado-other'
+                target = [ordered]@{ organization = 'other'; project = 'Other' }
+                authRef = 'env:ADO_OTHER_TOKEN'; allowedRoles = @('developer'); allowedConnectors = @()
+                allowedOperations = @('read'); isolationMode = 'strict'
+            }) -Scope 'squad' -RepoRoot $repo -SessionId 'completion-session' -Role 'developer' -Operation 'read'
+        Write-FixtureJson $planPath @{
+            status = 'ok'; kind = 'squad'; dispatchReady = $true; connectionBlockers = @(); admittedUnits = @('bound-work')
+            units = @(@{
+                id = 'bound-work'
+                endpoint = @{ role = 'developer'; agent = 'Squad Implementor'; memberName = ''; connectionSnapshot = $otherSnapshot }
+            })
+        }
+        $drift = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @(
+            '-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', [string]$turn
+        )
+        $drift.ExitCode | Should -Be 1
+        $drift.Output | Should -Match 'drifted from the independently admitted plan'
     }
 
     It 'accepts the canonical roster role id in activeRoles for its mapped agent dispatch' {

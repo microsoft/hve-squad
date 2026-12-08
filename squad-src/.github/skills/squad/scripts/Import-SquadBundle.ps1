@@ -367,6 +367,111 @@ function New-PortableStubTargetForProvider {
     $target
 }
 
+function ConvertTo-PortableNormalizedBindingMap {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$BindingMap,
+        [Parameter(Mandatory)][Collections.IDictionary]$BindingIdMemberCounts,
+        [Parameter(Mandatory)][string]$Topology
+    )
+
+    $normalized = [ordered]@{}
+    foreach ($k in @($BindingMap.Keys | Sort-Object)) {
+        $rawKey = [string]$k
+        $candidateBinding = $BindingMap[$k]
+        if ($candidateBinding -isnot [Collections.IDictionary]) {
+            throw "ConnectionBindingMap['$rawKey'] must be a binding object."
+        }
+        $qualifiedMember = ''
+        $effectiveBindId = $rawKey
+        if ($rawKey -match '^(?:member:)?(?<member>[a-z0-9]+(?:-[a-z0-9]+)*)[/:](?<bindId>[a-z0-9]+(?:-[a-z0-9]+)*)$') {
+            $qualifiedMember = [string]$Matches['member']
+            $effectiveBindId = [string]$Matches['bindId']
+        }
+        elseif ($rawKey -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+            throw "ConnectionBindingMap key '$rawKey' is invalid; use a lower-kebab bindingId or <member>/<bindingId>."
+        }
+        elseif ($BindingIdMemberCounts.Contains($rawKey) -and [int]$BindingIdMemberCounts[$rawKey] -gt 1) {
+            throw "ConnectionBindingMap['$rawKey'] is ambiguous because multiple federation members reuse bindingId '$rawKey'; qualify keys by member ('<member>/$rawKey')."
+        }
+
+        $candidateCopy = [ordered]@{}
+        foreach ($ck in $candidateBinding.Keys) {
+            $candidateCopy[[string]$ck] = $candidateBinding[$ck]
+        }
+        if ($candidateCopy.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$candidateCopy['bindingId'])) {
+            $declaredId = [string]$candidateCopy['bindingId']
+            if ($declaredId -cne $effectiveBindId -and $declaredId -cne $rawKey) {
+                throw "ConnectionBindingMap['$rawKey'] bindingId '$declaredId' does not match key '$effectiveBindId'."
+            }
+        }
+        $candidateCopy['bindingId'] = $effectiveBindId
+        $expectedScope = if ($Topology -in @('member', 'federation') -or $qualifiedMember) { 'member' } else { 'squad' }
+        $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope         = $expectedScope
+                bindings      = @($candidateCopy)
+            }) -ExpectedScope $expectedScope
+        if ($syntheticCheck.status -cne 'ok') {
+            throw "ConnectionBindingMap['$rawKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
+        }
+        $normalizedKey = if ($qualifiedMember) { "$qualifiedMember/$effectiveBindId" } else { $effectiveBindId }
+        $normalized[$normalizedKey] = $syntheticCheck.document['bindings'][0]
+    }
+    $normalized
+}
+
+function Assert-PortableBindingMapMatchesPlan {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Planned,
+        [Parameter(Mandatory)][Collections.IDictionary]$Applied
+    )
+
+    if ($Planned.Count -ne $Applied.Count) {
+        throw 'Apply-time ConnectionBindingMap conflicts with the reviewed import plan; create and approve a new plan.'
+    }
+    foreach ($key in @($Planned.Keys | Sort-Object)) {
+        if (-not $Applied.Contains($key)) {
+            throw "Apply-time ConnectionBindingMap is missing reviewed key '$key'; create and approve a new plan."
+        }
+        $plannedJson = [Text.UTF8Encoding]::new($false).GetString(
+            (ConvertTo-SquadPortableJsonByteArray -Value $Planned[$key])
+        )
+        $appliedJson = [Text.UTF8Encoding]::new($false).GetString(
+            (ConvertTo-SquadPortableJsonByteArray -Value $Applied[$key])
+        )
+        if ($plannedJson -cne $appliedJson) {
+            throw "Apply-time ConnectionBindingMap['$key'] conflicts with the reviewed import plan; create and approve a new plan."
+        }
+    }
+}
+
+function Test-PortableBindingTargetAuthIdentity {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Existing,
+        [Parameter(Mandatory)][Collections.IDictionary]$Imported
+    )
+
+    $existingIdentity = [ordered]@{
+        provider = [string]$Existing['provider']
+        serverId = [string]$Existing['serverId']
+        target   = $Existing['target']
+        authRef  = [string]$Existing['authRef']
+    }
+    $importedIdentity = [ordered]@{
+        provider = [string]$Imported['provider']
+        serverId = [string]$Imported['serverId']
+        target   = $Imported['target']
+        authRef  = [string]$Imported['authRef']
+    }
+    $existingJson = [Text.UTF8Encoding]::new($false).GetString(
+        (ConvertTo-SquadPortableJsonByteArray -Value $existingIdentity)
+    )
+    $importedJson = [Text.UTF8Encoding]::new($false).GetString(
+        (ConvertTo-SquadPortableJsonByteArray -Value $importedIdentity)
+    )
+    $existingJson -ceq $importedJson
+}
+
 function ConvertTo-PortableConnectionsDocument {
     param(
         [Parameter(Mandatory)]$Projection,
@@ -589,49 +694,25 @@ try {
             $bindingIdMemberCounts[$bId] = if ($bindingIdMemberCounts.ContainsKey($bId)) { [int]$bindingIdMemberCounts[$bId] + 1 } else { 1 }
         }
     }
-    $effectiveBindingMap = [ordered]@{}
-    if ($plan.Contains('connectionBindingMap') -and $plan.connectionBindingMap -is [Collections.IDictionary]) {
-        foreach ($k in $plan.connectionBindingMap.Keys) {
-            $effectiveBindingMap[[string]$k] = $plan.connectionBindingMap[$k]
-        }
+    if ($plan.Contains('connectionBindingMap') -and $plan.connectionBindingMap -isnot [Collections.IDictionary]) {
+        throw 'Reviewed import plan connectionBindingMap is malformed.'
     }
-    foreach ($k in @($ConnectionBindingMap.Keys | Sort-Object)) {
-        $rawKey = [string]$k
-        $candidateBinding = $ConnectionBindingMap[$k]
-        if ($candidateBinding -isnot [Collections.IDictionary]) {
-            throw "ConnectionBindingMap['$rawKey'] must be a binding object."
-        }
-        $qualifiedMember = ''
-        $effectiveBindId = $rawKey
-        if ($rawKey -match '^(?:member:)?(?<member>[a-z0-9][a-z0-9-]*)[/:](?<bindId>[a-z0-9][a-z0-9-]*)$') {
-            $qualifiedMember = [string]$Matches['member']
-            $effectiveBindId = [string]$Matches['bindId']
-        }
-        elseif ($bindingIdMemberCounts.ContainsKey($rawKey) -and [int]$bindingIdMemberCounts[$rawKey] -gt 1) {
-            throw "ConnectionBindingMap['$rawKey'] is ambiguous because multiple federation members reuse bindingId '$rawKey'; qualify keys by member ('<member>/$rawKey')."
-        }
-        $candidateCopy = [ordered]@{}
-        foreach ($ck in $candidateBinding.Keys) {
-            $candidateCopy[[string]$ck] = $candidateBinding[$ck]
-        }
-        if ($candidateCopy.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$candidateCopy['bindingId'])) {
-            $declaredId = [string]$candidateCopy['bindingId']
-            if ($declaredId -cne $effectiveBindId -and $declaredId -cne $rawKey) {
-                throw "ConnectionBindingMap['$rawKey'] bindingId '$declaredId' does not match key '$effectiveBindId'."
-            }
-        }
-        $candidateCopy['bindingId'] = $effectiveBindId
-        $expectedScope = if ([string]$plan.topology -eq 'member' -or [string]$plan.topology -eq 'federation' -or $qualifiedMember) { 'member' } else { 'squad' }
-        $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
-                schemaVersion = '1.0'
-                scope         = $expectedScope
-                bindings      = @($candidateCopy)
-            }) -ExpectedScope $expectedScope
-        if ($syntheticCheck.status -cne 'ok') {
-            throw "ConnectionBindingMap['$rawKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
-        }
-        $normalizedKey = if ($qualifiedMember) { "$qualifiedMember/$effectiveBindId" } else { $effectiveBindId }
-        $effectiveBindingMap[$normalizedKey] = $syntheticCheck.document['bindings'][0]
+    $plannedBindingMapSource = if ($plan.Contains('connectionBindingMap')) {
+        $plan.connectionBindingMap
+    }
+    else {
+        [ordered]@{}
+    }
+    $effectiveBindingMap = ConvertTo-PortableNormalizedBindingMap `
+        -BindingMap $plannedBindingMapSource `
+        -BindingIdMemberCounts $bindingIdMemberCounts `
+        -Topology ([string]$plan.topology)
+    if ($ConnectionBindingMap.Count -gt 0) {
+        $applyTimeBindingMap = ConvertTo-PortableNormalizedBindingMap `
+            -BindingMap $ConnectionBindingMap `
+            -BindingIdMemberCounts $bindingIdMemberCounts `
+            -Topology ([string]$plan.topology)
+        Assert-PortableBindingMapMatchesPlan -Planned $effectiveBindingMap -Applied $applyTimeBindingMap
     }
     $remainingUnresolved = @($plan.unresolvedTargetInputs | Where-Object {
             $bRef = [string]$_.bindingReference
@@ -840,27 +921,58 @@ try {
             }
             $connectorScope = if ([string]$plan.topology -eq 'member') { 'member' } else { 'squad' }
             $connectorConnDoc = ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope $connectorScope -EffectiveBindingMap $effectiveBindingMap
+            $connectorConnectionRefsActivated = $false
             if ($null -ne $connectorConnDoc) {
                 $targetConnPath = Join-Path $targetRoot 'connections.json'
+                $importedBindings = @($connectorConnDoc['bindings'])
                 if (Test-Path -LiteralPath $targetConnPath -PathType Leaf) {
                     $existingConnCheck = Test-SquadConnectionBindingSchema -Path $targetConnPath -RepoRoot $RepoRoot
                     if ($existingConnCheck.status -cne 'ok') {
                         throw "Existing target connections.json is invalid: $($existingConnCheck.errors -join '; ')"
                     }
                     $mergedBindings = [Collections.Generic.List[object]]::new()
-                    $seenBindIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                    $existingBindingsById = @{}
                     foreach ($eb in @($existingConnCheck.document['bindings'])) {
-                        [void]$seenBindIds.Add([string]$eb['bindingId'])
+                        $existingBindingsById[[string]$eb['bindingId']] = $eb
                         $mergedBindings.Add($eb)
                     }
-                    foreach ($nb in @($connectorConnDoc['bindings'])) {
-                        if ($seenBindIds.Add([string]$nb['bindingId'])) {
+                    if ($existingConnCheck.document.Contains('defaultBindings')) {
+                        $connectorConnDoc['defaultBindings'] = $existingConnCheck.document['defaultBindings']
+                    }
+                    foreach ($nb in $importedBindings) {
+                        $newId = [string]$nb['bindingId']
+                        if ($existingBindingsById.ContainsKey($newId)) {
+                            if (-not (Test-PortableBindingTargetAuthIdentity -Existing $existingBindingsById[$newId] -Imported $nb)) {
+                                throw "Connection binding ID collision for '$newId': existing and imported target/auth identities differ; create a new target binding ID or a new reviewed map."
+                            }
+                        }
+                        else {
+                            $existingBindingsById[$newId] = $nb
                             $mergedBindings.Add($nb)
                         }
                     }
                     $connectorConnDoc['bindings'] = [object[]]$mergedBindings.ToArray()
                 }
                 [IO.File]::WriteAllText($targetConnPath, (($connectorConnDoc | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
+                $connectionReadback = Test-SquadConnectionBindingSchema -Path $targetConnPath -RepoRoot $RepoRoot -ExpectedScope $connectorScope
+                if ($connectionReadback.status -cne 'ok') {
+                    throw "Imported target connections.json failed read-back validation: $($connectionReadback.errors -join '; ')"
+                }
+                $readbackBindingsById = @{}
+                foreach ($rb in @($connectionReadback.document['bindings'])) {
+                    $readbackBindingsById[[string]$rb['bindingId']] = $rb
+                }
+                foreach ($nb in $importedBindings) {
+                    $newId = [string]$nb['bindingId']
+                    if (-not $readbackBindingsById.ContainsKey($newId) -or
+                        -not (Test-PortableBindingTargetAuthIdentity -Existing $readbackBindingsById[$newId] -Imported $nb)) {
+                        throw "Connection binding '$newId' was not activated with the exact reviewed target/auth identity."
+                    }
+                }
+                $connectorConnectionRefsActivated = (
+                    $importedBindings.Count -gt 0 -and
+                    $remainingUnresolved.Count -eq 0
+                )
             }
             $ledger = Invoke-PortableHelper -Name 'Measure-SquadLedger.ps1' -Arguments @(
                 '-SquadRoot', $targetRoot, '-Check'
@@ -900,7 +1012,7 @@ try {
                 targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot
                 dependencyDisclosures = @($plan.dependencyDisclosures)
                 pendingConnectionRefs = @($remainingUnresolved)
-                connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
+                connectionRefsActivated = $connectorConnectionRefsActivated
                 validations = [ordered]@{
                     ledger = 'PASS'
                     doctor = if ($doctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }

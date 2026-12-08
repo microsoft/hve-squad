@@ -9,18 +9,18 @@ Licensed under the MIT license.
 
 # Squad MCP Capability Conventions
 
-These conventions tell the Squad Coordinator and every dispatched role how to choose between a Model Context Protocol (MCP) server and a non-MCP default for a given capability. Dispatched roles do not assume an MCP is present. They name the capability they need, check whether a preferred MCP is configured in the workspace, and either use it or fall back to the named default without breaking the flow.
+These conventions tell the Squad Coordinator and every dispatched role how to choose between a Model Context Protocol (MCP) server and a non-MCP default for a given capability. Dispatched roles do not assume an MCP is present. A missing MCP never authorizes an ambient host target: use the preferred MCP, a target-admitted fallback, or return `blocked`.
 
 The hve-squad package ships a small reference template at `.github/skills/squad/mcp.template.json` (alongside the squad skill `SKILL.md`) that the consumer may merge into their own `.vscode/mcp.json`. The package never reads or writes the consumer's `.vscode/mcp.json`.
 
 ## Capability Map
 
-The coordinator passes a capability hint to each dispatched role when the role needs a tool that varies by workspace configuration. The role consults the capability map below, prefers the listed MCP when present, and otherwise uses the named fallback.
+The coordinator passes a capability hint to each dispatched role when the role needs a tool that varies by workspace configuration. The role consults the map below, prefers the listed MCP when present, and otherwise evaluates the named fallback under the target-admission contract.
 
 | Capability         | Preferred MCP                                | Non-MCP Fallback                                                                |
 |--------------------|----------------------------------------------|---------------------------------------------------------------------------------|
 | diagram-rendering  | A draw.io MCP server when one is configured  | Render Mermaid in chat; or author Mermaid in repository markdown                |
-| ADO query          | `@azure-devops/mcp` (Microsoft official)     | Squad Researcher against the Azure DevOps REST API with a user-supplied PAT  |
+| ADO query          | `@azure-devops/mcp` (Microsoft official)     | Squad Researcher through target-admitted Azure DevOps REST reads with a managed `authRef`; never accept a raw PAT |
 | tracker-write      | `@azure-devops/mcp` (ADO), `github` MCP (GitHub), or the `jira` skill (Jira) | **None.** The role returns `blocked` — see *No Fallback for Writes* below   |
 | Azure-pricing      | `msftnadavbh/AzurePricingMCP` community server | Squad Researcher against the Azure Retail Prices REST API (`https://prices.azure.com/api/retail/prices`) |
 | azure-resource     | `@azure/mcp` (official Azure MCP server)      | Squad Researcher against the Azure CLI (`az`) and the Azure Resource Graph / Resource Manager REST APIs using the user's `az login` context |
@@ -30,17 +30,17 @@ The coordinator passes a capability hint to each dispatched role when the role n
 
 Power Platform, Dataverse, and Agents SDK MCPs are used only if the consumer already installed them. Otherwise author files or escalate. Never install, consent, or provision.
 
-The "Preferred MCP" column names the server the role tries first. The "Non-MCP Fallback" column is what the role does when the preferred MCP is not configured, is unreachable, or returns an error during the dispatched turn.
+The "Preferred MCP" column names the server the role tries first. The "Non-MCP Fallback" column is conditional, not an ambient escape hatch. A fallback that accesses a consumer-owned host target needs an admitted `connectionSnapshot`; an unbound read fallback needs the exact legacy proof defined in *Capability Hint Contract* below.
 
-The `github-issue` capability backs the remote approval channel in `.github/instructions/squad/squad-notifications.instructions.md`. Its fallback chain is `github` MCP → `gh` CLI → in-chat: on a headless VM an authenticated `gh` CLI is sufficient and the MCP is not required, and when neither is available the squad degrades to an in-chat approval (the user simply cannot approve remotely).
+The `github-issue` capability backs the remote approval channel in `.github/instructions/squad/squad-notifications.instructions.md`. Its fallback chain is `github` MCP → target-admitted `gh` CLI → in-chat: on a headless VM an admitted authenticated `gh` target is sufficient; when neither is available the squad degrades to in-chat approval.
 
-The `azure-resource` capability backs the squad's Azure governance discovery, as-built inventory, and diagnose roles. It reads Azure control-plane data such as policy assignments, Resource Graph results, and Azure Monitor logs through `@azure/mcp`, and falls back to the `az` CLI and the Azure Resource Graph and Resource Manager REST APIs under the user's `az login` context when that MCP is absent. All reads on this path are non-destructive.
+The `azure-resource` capability backs Azure governance discovery, as-built inventory, and diagnose roles. It reads policy, Resource Graph, and Monitor data through `@azure/mcp`; any `az`/REST fallback needs the same target admission. All reads are non-destructive.
 
 ### No Fallback for Writes
 
-`tracker-write` is the one capability with no fallback, and the exception is deliberate. Every other row in the map is a **read**, so a fallback that reaches the same data by another route is strictly better than blocking. A write is not: falling back would mean creating real work items in a real team's backlog through a path the user never configured, and the failure mode of guessing wrong is unrecallable rather than merely unhelpful.
+`tracker-write` is the one capability with no fallback, deliberately. Other rows are **reads**, but their fallback still needs target admission; an unproven ambient route is not better than blocking. A write would create real work items through a path the user never configured, and guessing wrong is unrecallable.
 
-So when the ADO MCP is absent for `tracker=ado`, or the `jira` skill is unavailable for `tracker=jira`, the role returns `blocked` naming the missing capability. It does not fall back to the Azure DevOps REST API with a user-supplied PAT, even though the `ADO query` row permits exactly that for reads. Read access and write access are separate grants, and the squad never promotes one into the other.
+So a missing ADO MCP for `tracker=ado`, or unavailable `jira` skill, returns `blocked`. It never falls back to Azure DevOps REST with a raw PAT. Read and write are separate grants; the squad never promotes one into the other.
 
 The *Graceful Degradation* rule below therefore does not apply to `tracker-write`; the escalation path in its last paragraph does.
 
@@ -49,15 +49,15 @@ The *Graceful Degradation* rule below therefore does not apply to `tracker-write
 The Squad Coordinator includes `capability=<name>` and any resolved `connectionSnapshot` when a dispatched role needs a configurable tool:
 
 1. Check that the preferred MCP is configured in the active workspace and matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
-2. When configured, reachable, and matching any `connectionSnapshot`, use it for the turn. Never fall back to an unbound ambient target when a `connectionSnapshot` is pinned or when writing/deploying.
-3. When the MCP is absent or errors on a read path without a conflicting binding, use the named fallback in the capability map without pausing the turn.
-4. Record the choice (`used: <preferred-mcp>` or `used: <fallback-name>`) and any `connectionSnapshot` fingerprint for `history/<agent>.md`.
+2. When configured, reachable, and matching the pin, use it for the turn. Never replace a pinned target with an unbound ambient target or use an unpinned fallback for a mutating operation.
+3. For an unbound read or diagnose fallback, the provider adapter must prove exactly one authorized host target (`LegacyTargetStatus: single-verified`). Proceed only when resolution returns `scope: legacy-default` and `warningCode: warn:legacy-unisolated-single-target`. Missing, ambiguous, unauthorized, or unverifiable proof blocks the fallback.
+4. Record the choice (`used: <preferred-mcp>` or `used: <fallback-name>`), `connectionSnapshot.targetFingerprint`, and any legacy warning for `history/<agent>.md`.
 
 ## Graceful Degradation
 
-Dispatched roles never block the squad on a missing MCP. When the preferred MCP for a capability is unavailable, the role uses the named fallback in the capability map and continues. The role surfaces the fallback choice in its response so the user and the Scribe both see which tool produced the result.
+Dispatched roles continue without the MCP only when the named fallback is target-admitted. A pinned read path keeps the `connectionSnapshot` unchanged. An unbound read path may continue only with the adapter's exactly-one authorized-target proof and legacy warning; otherwise the role returns `blocked` instead of guessing.
 
-When neither the preferred MCP nor the named fallback can satisfy the capability (for example, the workspace has no internet for a REST fallback), the role escalates to the coordinator with a `blocked` status and names the capability and the failed paths. The coordinator then escalates to the user per the routing escalation rules.
+When neither path is admitted (for example, the target is ambiguous, authorization is unproven, or a REST host is unreachable), the role names the capability and failed paths in a `blocked` response. The coordinator then escalates under the routing rules.
 
 ## Out-of-Band Fallbacks
 
@@ -78,6 +78,6 @@ The consumer owns every write to `.vscode/mcp.json`. The hve-squad APM package s
 * Adopt the template verbatim by copying its `inputs` and `servers` entries into their `.vscode/mcp.json`.
 * Merge only selected entries from the template with servers they already have configured.
 * Add servers the template does not include (for example, a community draw.io MCP, an Azure Cost MCP when one ships, or any other server they trust).
-* Remove servers from their own `.vscode/mcp.json` at any time; dispatched roles will fall back per the capability map.
+* Remove servers from their own `.vscode/mcp.json` at any time; dispatched roles evaluate a target-admitted fallback per the capability map.
 
 The HVE Core installer follows the same boundary. For the canonical merge pattern that consumers may reuse when seeding `.vscode/mcp.json` from multiple templates, see `apm_modules/microsoft/hve-core/.github/skills/installer/hve-core-installer/SKILL.md`. Treat that skill as a reference; do not duplicate its content into the squad package.

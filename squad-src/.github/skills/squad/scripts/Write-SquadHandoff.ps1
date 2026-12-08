@@ -62,7 +62,8 @@
       runId, handoff (optional, only `script`: the deterministic hand-off marker),
       route (optional, requires decision),
       turn (derived: state turn + 1), timestamp (derived: the current UTC time),
-      mode (derived: the state.json mode),
+      mode (derived: the state.json mode), connectionAdmissionPath? (independent
+      New-SquadDispatchPlan output retained for completion verification),
       since (optional ISO time: the dispatch start; a parallel wave passes it),
       decision {title, rationale, adrNoted} (optional),
       historyRecords [ {agent, title?, request, deliverable, outcome, memberName?,
@@ -302,6 +303,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
+Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 $connectionBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
 if (Test-Path -LiteralPath $connectionBindingModulePath -PathType Leaf) {
     Import-Module $connectionBindingModulePath -Force
@@ -1106,7 +1108,7 @@ catch { Write-Verbose "state.json pre-read failed; the state validation below re
 
 # --- Payload validation ------------------------------------------------------------------------
 Test-NodeStrings -Node $payload -Where 'payload'
-$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration') -Where 'payload'
+$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath') -Where 'payload'
 if ($problems.Count -gt 0) { Stop-Handoff 1 ("invalid payload: " + ($problems -join ' ')) }
 if ($null -ne $payload['handoff'] -and (Get-NodeString $payload['handoff']) -ne 'script') { $problems.Add("payload.handoff must be 'script' (economy-mode.md) when present.") }
 
@@ -1130,6 +1132,23 @@ $since = $null
 if ($null -ne $payload['since']) {
     $since = Get-NodeString $payload['since']
     if ($null -eq $since -or $since -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$') { $problems.Add('payload.since must be ISO 8601 (when this turn''s dispatch began).'); $since = $null }
+}
+if ($null -ne $payload['connectionAdmissionPath']) {
+    $connectionAdmissionPathText = Get-NodeString $payload['connectionAdmissionPath']
+    if ([string]::IsNullOrWhiteSpace($connectionAdmissionPathText) -or -not $RepoBase) {
+        $problems.Add('payload.connectionAdmissionPath must name an existing independent dispatch-plan file inside the repository.')
+    }
+    else {
+        try {
+            $connectionAdmissionFullPath = Resolve-SquadRepositoryPath -RepoRoot $RepoBase -Path $connectionAdmissionPathText
+            if (-not (Test-Path -LiteralPath $connectionAdmissionFullPath -PathType Leaf)) {
+                $problems.Add('payload.connectionAdmissionPath must name an existing independent dispatch-plan file inside the repository.')
+            }
+        }
+        catch {
+            $problems.Add("payload.connectionAdmissionPath is invalid: $($_.Exception.Message)")
+        }
+    }
 }
 $route = $null
 if ($null -ne $payload['route']) {
@@ -1618,7 +1637,7 @@ else {
         if ($null -ne $connKey) {
             $connWhere = "$where.$connKey"
             $connRequired = @('bindingId', 'provider', 'scope', 'targetFingerprint')
-            $connOptional = @('isolationStatus', 'isolationMode', 'status', 'snapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'serverId', 'target', 'authRef', 'authRefDigest', 'allowedRoles', 'allowedConnectors', 'allowedOperations', 'sessionId', 'workspaceRootDigest', 'squadRootRel', 'memberName', 'schemaVersion')
+            $connOptional = @('connectionBindingId', 'sourceScope', 'purpose', 'operation', 'isolationStatus', 'isolationMode', 'status', 'snapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'serverId', 'target', 'authRef', 'authRefDigest', 'allowedRoles', 'allowedConnectors', 'allowedOperations', 'sessionId', 'workspaceRootDigest', 'squadRootRel', 'memberName', 'schemaVersion')
             if (Get-Command -Name Test-SquadConnectionSecretContent -ErrorAction SilentlyContinue) {
                 $secretScan = Test-SquadConnectionSecretContent -InputObject ($node[$connKey].ToJsonString()) -FieldPath $connWhere
                 if (-not $secretScan.isClean) {
@@ -1637,19 +1656,19 @@ else {
                 $connSnapshotHash = Get-TextField -Node $node[$connKey] -Key 'snapshotHash' -Where $connWhere -Optional
                 $connDispatchDigest = Get-TextField -Node $node[$connKey] -Key 'dispatchIdentityDigest' -Where $connWhere -Optional
                 $connNamespaceKey = Get-TextField -Node $node[$connKey] -Key 'namespaceKey' -Where $connWhere -Optional
-                if ($connBindingId -and $connBindingId -notmatch '^(?:[a-z0-9][a-z0-9._-]{1,63}|legacy-default-[a-z0-9._-]+)$') {
+                if ($connBindingId -and ($connBindingId.Length -gt 64 -or $connBindingId -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$')) {
                     $problems.Add("$connWhere.bindingId '$connBindingId' must match lowercase slug syntax.")
                 }
                 if ($connProvider -and $connProvider -cnotin @('azure-devops', 'github', 'jira', 'azure', 'webhook', 'custom-connector', 'generic-mcp', 'reference-mock')) {
                     $problems.Add("$connWhere.provider '$connProvider' is not an allowed provider.")
                 }
-                if ($connScope -and $connScope -cnotin @('request', 'session', 'connector', 'member', 'squad', 'workspace', 'legacy-default')) {
+                if ($connScope -and $connScope -cnotin @('request-override', 'connector', 'member', 'squad', 'workspace', 'legacy-default')) {
                     $problems.Add("$connWhere.scope '$connScope' is not an allowed binding scope.")
                 }
                 if ($connTargetFingerprint -and $connTargetFingerprint -notmatch '^(?:sha256:[0-9a-f]{64}|legacy-unisolated-single-target)$') {
                     $problems.Add("$connWhere.targetFingerprint '$connTargetFingerprint' must be 'sha256:<64hex>' or 'legacy-unisolated-single-target'.")
                 }
-                if ($connIsolation -and $connIsolation -cnotin @('strict', 'best-effort', 'legacy-default', 'verified', 'blocked', 'degraded', 'warn:legacy-unisolated-single-target')) {
+                if ($connIsolation -and $connIsolation -cnotin @('strict', 'legacy-single-target', 'warn:legacy-unisolated-single-target')) {
                     $problems.Add("$connWhere.isolationStatus '$connIsolation' is not an allowed isolation status.")
                 }
                 if ($connSnapshotHash -and $connSnapshotHash -notmatch '^sha256:[0-9a-f]{64}$') {
@@ -1660,6 +1679,17 @@ else {
                 }
                 if ($connNamespaceKey -and $connNamespaceKey -notmatch '^ns-[0-9a-f]{16}$') {
                     $problems.Add("$connWhere.namespaceKey '$connNamespaceKey' must be 'ns-<16hex>'.")
+                }
+                if (Get-Command -Name Test-SquadConnectionDispatchSnapshot -ErrorAction SilentlyContinue) {
+                    $connSnapshotDictionary = $node[$connKey].ToJsonString() | ConvertFrom-Json -AsHashtable
+                    $connSnapshotKeys = @($connSnapshotDictionary.Keys)
+                    $canonicalSnapshotFields = @(@('target', 'serverId', 'authRef', 'snapshotHash') | Where-Object { $_ -in $connSnapshotKeys })
+                    if ($canonicalSnapshotFields.Count -eq 4) {
+                        $snapshotCheck = Test-SquadConnectionDispatchSnapshot -Snapshot $connSnapshotDictionary
+                        if (-not $snapshotCheck.valid) {
+                            $problems.Add("$connWhere does not satisfy the canonical connection snapshot contract ($($snapshotCheck.errors -join '; ')).")
+                        }
+                    }
                 }
                 if ($connBindingId -and $connProvider -and $connScope -and $connTargetFingerprint -and $connIsolation) {
                     $connParts = [System.Collections.Generic.List[string]]::new()

@@ -124,6 +124,14 @@ function Get-SquadConnectionCliCachePaths {
 
         [string]$TargetFingerprint = '',
 
+        [string]$SessionId = '',
+
+        [string]$NamespaceKey = '',
+
+        [string]$NamespaceDigest = '',
+
+        [string]$AdapterVersion = $script:AdapterContractVersion,
+
         [string]$LeaseRoot = ''
     )
 
@@ -135,6 +143,28 @@ function Get-SquadConnectionCliCachePaths {
         if ([string]::IsNullOrWhiteSpace($SquadRootRel)) { $SquadRootRel = [string]$Snapshot.squadRootRel }
         if ([string]::IsNullOrWhiteSpace($MemberName)) { $MemberName = [string]$Snapshot.memberName }
         if ([string]::IsNullOrWhiteSpace($TargetFingerprint)) { $TargetFingerprint = [string]$Snapshot.targetFingerprint }
+        if ([string]::IsNullOrWhiteSpace($SessionId)) { $SessionId = [string]$Snapshot.sessionId }
+        if ([string]::IsNullOrWhiteSpace($NamespaceKey)) { $NamespaceKey = [string]$Snapshot.namespaceKey }
+        $snapshotAdapterVersion = if ($Snapshot -is [Collections.IDictionary]) {
+            if ($Snapshot.Contains('adapterVersion')) { $Snapshot['adapterVersion'] } else { $null }
+        }
+        else {
+            $property = $Snapshot.PSObject.Properties['adapterVersion']
+            if ($null -ne $property) { $property.Value } else { $null }
+        }
+        if (-not [string]::IsNullOrWhiteSpace([string]$snapshotAdapterVersion)) {
+            $AdapterVersion = [string]$snapshotAdapterVersion
+        }
+        $snapshotNamespaceDigest = if ($Snapshot -is [Collections.IDictionary]) {
+            if ($Snapshot.Contains('namespaceDigest')) { $Snapshot['namespaceDigest'] } else { $null }
+        }
+        else {
+            $property = $Snapshot.PSObject.Properties['namespaceDigest']
+            if ($null -ne $property) { $property.Value } else { $null }
+        }
+        if ([string]::IsNullOrWhiteSpace($NamespaceDigest) -and -not [string]::IsNullOrWhiteSpace([string]$snapshotNamespaceDigest)) {
+            $NamespaceDigest = [string]$snapshotNamespaceDigest
+        }
     }
 
     $baseRoot = Get-SquadConnectionLeaseRoot -LeaseRoot $LeaseRoot
@@ -143,20 +173,43 @@ function Get-SquadConnectionCliCachePaths {
         $null = New-Item -Path $cacheRoot -ItemType Directory -Force
     }
 
-    $shortAuth = ($AuthRefDigest -replace '^sha256:', '')
-    if ($shortAuth.Length -gt 12) {
-        $shortAuth = $shortAuth.Substring(0, 12)
+    if ([string]::IsNullOrWhiteSpace($NamespaceDigest) -and
+        -not [string]::IsNullOrWhiteSpace($SessionId) -and
+        -not [string]::IsNullOrWhiteSpace($WorkspaceRootDigest) -and
+        -not [string]::IsNullOrWhiteSpace($BindingId) -and
+        -not [string]::IsNullOrWhiteSpace($TargetFingerprint) -and
+        -not [string]::IsNullOrWhiteSpace($AuthRefDigest)) {
+        $namespace = Get-SquadConnectionNamespaceKey `
+            -SessionId $SessionId `
+            -WorkspaceRootDigest $WorkspaceRootDigest `
+            -SquadRootRel $SquadRootRel `
+            -MemberName $MemberName `
+            -BindingId $BindingId `
+            -TargetFingerprint $TargetFingerprint `
+            -AuthRefDigest $AuthRefDigest `
+            -AdapterVersion $AdapterVersion
+        if ([string]::IsNullOrWhiteSpace($NamespaceKey)) { $NamespaceKey = [string]$namespace.namespaceKey }
+        $NamespaceDigest = [string]$namespace.namespaceDigest
+    }
+    if ([string]::IsNullOrWhiteSpace($NamespaceKey) -or [string]::IsNullOrWhiteSpace($NamespaceDigest)) {
+        throw 'CLI cache isolation requires a complete session namespace identity (namespaceKey and namespaceDigest).'
     }
 
     $safeBinding = ($BindingId -replace '[^a-zA-Z0-9_-]', '-')
-    $scopeParts = @($WorkspaceRootDigest, $SquadRootRel, $MemberName, $TargetFingerprint) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    $cacheKeyHex = if ($scopeParts.Count -gt 0) {
-        $scopeSeed = "$AuthRefDigest|$WorkspaceRootDigest|$SquadRootRel|$MemberName|$TargetFingerprint"
-        (Get-SquadConnectionSha256 -Text $scopeSeed -BareHex).Substring(0, 12)
+    $cacheIdentity = [ordered]@{
+        adapterVersion     = $AdapterVersion
+        authRefDigest      = $AuthRefDigest
+        bindingId          = $BindingId
+        memberName         = $MemberName
+        namespaceDigest    = $NamespaceDigest
+        namespaceKey       = $NamespaceKey
+        provider           = $Provider
+        sessionId          = $SessionId
+        squadRootRel       = $SquadRootRel
+        targetFingerprint  = $TargetFingerprint
+        workspaceRootDigest = $WorkspaceRootDigest
     }
-    else {
-        $shortAuth
-    }
+    $cacheKeyHex = (Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $cacheIdentity) -BareHex).Substring(0, 12)
     $bindingCacheDir = Join-Path $cacheRoot "$Provider-$safeBinding-$cacheKeyHex"
     $azureConfigDir = Join-Path $bindingCacheDir 'azure-config'
     $ghConfigDir = Join-Path $bindingCacheDir 'gh-config'
@@ -174,6 +227,8 @@ function Get-SquadConnectionCliCachePaths {
         azureConfigDir    = $azureConfigDir
         azureExtensionDir = $sharedAzureExtDir
         ghConfigDir       = $ghConfigDir
+        namespaceKey      = $NamespaceKey
+        namespaceDigest   = $NamespaceDigest
     }
 }
 
@@ -818,6 +873,123 @@ function Get-SquadProviderAdapterCapabilities {
     }
 }
 
+function Test-SquadProviderLegacyTargetProof {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet('azure-devops', 'github', 'jira', 'azure', 'webhook', 'custom-connector', 'generic-mcp', 'reference-mock')]
+        [string]$Provider,
+
+        [Parameter(Mandatory)]
+        $CandidateTarget,
+
+        [Parameter(Mandatory)]
+        $ProbedTarget,
+
+        [ValidateSet('read', 'diagnose')]
+        [string]$Operation = 'read'
+    )
+
+    $errors = [System.Collections.Generic.List[string]]::new()
+    $capabilities = Get-SquadProviderAdapterCapabilities -Provider $Provider
+    if ($ProbedTarget -isnot [Collections.IDictionary]) {
+        return [pscustomobject]@{
+            status = 'blocked'; reasonCode = 'legacy-target-unverifiable'; verified = $false
+            provider = $Provider; target = $null; authRef = ''; errors = @('Adapter target proof must be an object.')
+        }
+    }
+    if (-not $ProbedTarget.Contains('verified') -or $ProbedTarget['verified'] -isnot [bool] -or -not [bool]$ProbedTarget['verified']) {
+        $errors.Add('Adapter target proof does not attest verified=true.')
+    }
+    if (-not $ProbedTarget.Contains('proofSource') -or [string]$ProbedTarget['proofSource'] -cne 'provider-adapter') {
+        $errors.Add("Adapter target proofSource must be 'provider-adapter'.")
+    }
+    if (-not $ProbedTarget.Contains('adapterVersion') -or [string]$ProbedTarget['adapterVersion'] -cne [string]$capabilities.adapterVersion) {
+        $errors.Add("Adapter target proof adapterVersion must be '$($capabilities.adapterVersion)'.")
+    }
+    if ($ProbedTarget.Contains('provider') -and [string]$ProbedTarget['provider'] -cne $Provider) {
+        $errors.Add("Adapter target proof provider '$($ProbedTarget['provider'])' does not match '$Provider'.")
+    }
+
+    $targetProof = if ($ProbedTarget.Contains('target') -and $ProbedTarget['target'] -is [Collections.IDictionary]) {
+        $ProbedTarget['target']
+    }
+    else {
+        $targetProofNode = [ordered]@{}
+        foreach ($k in $ProbedTarget.Keys) {
+            if ([string]$k -notin @('verified', 'proofSource', 'adapterVersion', 'provider', 'authRef', 'authRefDigest')) {
+                $targetProofNode[[string]$k] = $ProbedTarget[$k]
+            }
+        }
+        $targetProofNode
+    }
+    $candidateNode = if ($CandidateTarget -is [Collections.IDictionary]) {
+        ConvertTo-SquadConnectionCanonicalNode -Value $CandidateTarget
+    }
+    else {
+        $null
+    }
+    if ($null -eq $candidateNode -or $candidateNode.Count -eq 0) {
+        $errors.Add('Adapter target proof candidate target is empty or invalid.')
+    }
+    else {
+        $proofNode = ConvertTo-SquadConnectionCanonicalNode -Value $targetProof
+        $sameKeys = $candidateNode.Keys.Count -eq $proofNode.Keys.Count
+        if ($sameKeys) {
+            foreach ($key in $candidateNode.Keys) {
+                if (-not $proofNode.Contains($key) -or [string]$proofNode[$key] -cne [string]$candidateNode[$key]) {
+                    $sameKeys = $false
+                    break
+                }
+            }
+        }
+        if (-not $sameKeys) {
+            $errors.Add('Adapter-produced target does not exactly match the sole ambient candidate.')
+        }
+    }
+
+    $authRef = if ($ProbedTarget.Contains('authRef')) { ([string]$ProbedTarget['authRef']).Trim() } else { '' }
+    if ([string]::IsNullOrWhiteSpace($authRef)) {
+        $errors.Add('Adapter target proof is missing exact authRef.')
+    }
+    elseif ($ProbedTarget.Contains('authRefDigest') -and
+        [string]$ProbedTarget['authRefDigest'] -cne (Get-SquadConnectionAuthRefDigest -Provider $Provider -AuthRef $authRef)) {
+        $errors.Add('Adapter target proof authRefDigest does not match authRef.')
+    }
+
+    if ($null -ne $candidateNode) {
+        $validation = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope = 'squad'
+                bindings = @([ordered]@{
+                    bindingId = 'legacy-default'
+                    provider = $Provider
+                    serverId = "$Provider-legacy"
+                    target = $candidateNode
+                    authRef = $authRef
+                    allowedRoles = @('*')
+                    allowedConnectors = @('*')
+                    allowedOperations = @($Operation)
+                    isolationMode = 'legacy-single-target'
+                })
+            }) -ExpectedScope 'squad'
+        if (-not $validation.valid) {
+            $errors.AddRange([string[]]@($validation.errors))
+        }
+    }
+
+    return [pscustomobject][ordered]@{
+        status = if ($errors.Count -eq 0) { 'ok' } else { 'blocked' }
+        reasonCode = if ($errors.Count -eq 0) { 'ok' } else { 'legacy-target-unverifiable' }
+        verified = ($errors.Count -eq 0)
+        provider = $Provider
+        target = $candidateNode
+        authRef = $authRef
+        errors = @($errors)
+    }
+}
+
 function Assert-SquadConnectionIsolationCapability {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -992,15 +1164,7 @@ function New-SquadIsolatedLaunchSpec {
     $bindingId = [string]$Snapshot.bindingId
     $nsKey = [string]$Snapshot.namespaceKey
     $nsShort = ($nsKey -replace '^ns-', '').Substring(0, 8)
-    $cliCache = Get-SquadConnectionCliCachePaths `
-        -Provider $provider `
-        -BindingId $bindingId `
-        -AuthRefDigest ([string]$Snapshot.authRefDigest) `
-        -WorkspaceRootDigest ([string]$Snapshot.workspaceRootDigest) `
-        -SquadRootRel ([string]$Snapshot.squadRootRel) `
-        -MemberName ([string]$Snapshot.memberName) `
-        -TargetFingerprint ([string]$Snapshot.targetFingerprint) `
-        -LeaseRoot $LeaseRoot
+    $cliCache = Get-SquadConnectionCliCachePaths -Snapshot $Snapshot -LeaseRoot $LeaseRoot
     $ops = @($Snapshot.allowedOperations | ForEach-Object { [string]$_ })
 
     switch ($provider) {
@@ -1493,6 +1657,7 @@ Export-ModuleMember -Function @(
     'Exit-SquadConnectionNamespaceLease',
     'Get-SquadConnectionLeaseDiagnostics',
     'Get-SquadProviderAdapterCapabilities',
+    'Test-SquadProviderLegacyTargetProof',
     'Assert-SquadConnectionIsolationCapability',
     'Test-SquadProviderTargetContext',
     'New-SquadIsolatedLaunchSpec',

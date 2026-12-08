@@ -472,7 +472,8 @@ Describe 'Multi-Session Lease Concurrency, Connector Resume Drift, and Doctor Re
         } | Should -Throw '*connection-identity-drift*'
     }
 
-    It 'isolates two concurrent same-alias ADO hosts by session and resumes unchanged after one host restarts' {
+    It 'isolates two controlled script hosts on one ADO alias and resumes unchanged after restart (offline, not provider-authenticated)' {
+        # This proves the script and hook path, not an authenticated @azure-devops/mcp destination.
         $repo = Join-Path $script:TempRoot ("host-restart-{0}" -f [guid]::NewGuid().ToString('N'))
         $squad = Join-Path $repo '.copilot-tracking/squad'
         $leaseRoot = Join-Path $repo 'leases'
@@ -866,6 +867,79 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
             }
             $resume.status | Should -Be 'awaiting'
 
+            $artifactRoot = Join-Path $repo '.copilot-tracking/research'
+            [void][IO.Directory]::CreateDirectory($artifactRoot)
+            '# Restart-safe bound result' | Set-Content -LiteralPath (Join-Path $artifactRoot 'report.md') -Encoding utf8NoBOM
+            [ordered]@{
+                taskId = $publish.taskId
+                connectorId = 'host-file'
+                bindingId = 'host-connector-binding'
+                role = 'researcher'
+                status = 'completed'
+                artifacts = @([ordered]@{ path = 'report.md'; type = 'md' })
+                narrative = 'Restart-safe controlled completion.'
+                createdAt = [DateTimeOffset]::UtcNow.ToString('o')
+            } | ConvertTo-Json -Depth 12 |
+                Set-Content -LiteralPath (Join-Path $repo ".connector-drops/host-restart/$($publish.taskId).result.json") -Encoding utf8NoBOM
+            $completed = Invoke-HostCommand -ControlRoot $controlA2 -Command @{
+                action = 'connector'
+                input = [ordered]@{
+                    workspaceRoot = $repo
+                    squadRoot     = '.copilot-tracking/squad'
+                    teamPath      = '.copilot-tracking/squad/team.md'
+                    manifestPath  = 'connectors/host-file.json'
+                    connectorId   = 'host-file'
+                    bindingId     = 'host-connector-binding'
+                    role          = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    taskId        = $publish.taskId
+                    sessionId     = 'host-session-a'
+                    connectionBindingId = 'ado-alpha'
+                }
+            }
+            $completed.status | Should -Be 'completed' -Because ($completed | ConvertTo-Json -Depth 16)
+            @($completed.artifacts) | Should -Be @('.copilot-tracking/research/report.md')
+            $completedState = Get-Content -LiteralPath (Join-Path $repo ".connector-drops/host-restart/.squad-connector/$($publish.taskId).state.json") -Raw | ConvertFrom-Json
+            $completedState.consumed | Should -BeTrue
+            $replay = Invoke-HostCommand -ControlRoot $controlA2 -Command @{
+                action = 'connector'
+                input = [ordered]@{
+                    workspaceRoot = $repo
+                    squadRoot     = '.copilot-tracking/squad'
+                    teamPath      = '.copilot-tracking/squad/team.md'
+                    manifestPath  = 'connectors/host-file.json'
+                    connectorId   = 'host-file'
+                    bindingId     = 'host-connector-binding'
+                    role          = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    taskId        = $publish.taskId
+                    sessionId     = 'host-session-a'
+                    connectionBindingId = 'ado-alpha'
+                }
+            }
+            $replay.status | Should -Be 'failed'
+            $replay.reasons | Should -Contain 'replayed-task-id'
+
+            $driftPublish = Invoke-HostCommand -ControlRoot $controlA2 -Command @{
+                action = 'connector'
+                input = [ordered]@{
+                    workspaceRoot   = $repo
+                    squadRoot       = '.copilot-tracking/squad'
+                    teamPath        = '.copilot-tracking/squad/team.md'
+                    manifestPath    = 'connectors/host-file.json'
+                    connectorId     = 'host-file'
+                    bindingId       = 'host-connector-binding'
+                    executionChoice = 'connector:host-connector-binding'
+                    role            = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research-drift'
+                    task            = 'Remain pending until binding drift.'
+                    allowedOutputs  = @([ordered]@{ outputId = 'report'; role = 'researcher'; memberName = 'Original'; deliverableRoot = '.copilot-tracking/research-drift' })
+                    sessionId       = 'host-session-a'
+                    connectionBindingId = 'ado-alpha'
+                }
+            }
+            $driftPublish.status | Should -Be 'awaiting'
+
             $rotated = Get-Content -LiteralPath (Join-Path $squad 'connections.json') -Raw | ConvertFrom-Json -AsHashtable
             $rotated.bindings = @(
                 $rotated.bindings | ForEach-Object {
@@ -884,8 +958,8 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                     connectorId   = 'host-file'
                     bindingId     = 'host-connector-binding'
                     role          = 'researcher'
-                    deliverableRoot = '.copilot-tracking/research'
-                    taskId        = $publish.taskId
+                    deliverableRoot = '.copilot-tracking/research-drift'
+                    taskId        = $driftPublish.taskId
                     sessionId     = 'host-session-a'
                     connectionBindingId = 'ado-alpha'
                 }

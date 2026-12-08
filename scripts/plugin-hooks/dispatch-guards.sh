@@ -26,6 +26,16 @@ const allow = () => {
   process.exit(0);
 };
 const sha256Hex = (txt) => "sha256:" + crypto.createHash("sha256").update(String(txt), "utf8").digest("hex");
+const canonicalNode = (value) => {
+  if (Array.isArray(value)) return value.map(canonicalNode);
+  if (value && typeof value === "object") {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) sorted[key] = canonicalNode(value[key]);
+    return sorted;
+  }
+  return value;
+};
+const canonicalJson = (value) => JSON.stringify(canonicalNode(value));
 const targetFingerprint = (b) => {
   if (b && b.targetFingerprint) return String(b.targetFingerprint);
   const target = {};
@@ -37,6 +47,37 @@ const targetFingerprint = (b) => {
     serverId: String((b && b.serverId) || "").trim(),
     target,
   }));
+};
+const normalizeRole = (value) =>
+  String(value || "").trim().toLowerCase().replace(/^squad-/, "");
+const roleAuthorized = (role, allowedRoles) => {
+  const normalized = normalizeRole(role);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)) return false;
+  if (!Array.isArray(allowedRoles) || allowedRoles.length === 0) return false;
+  const aliases = new Set([normalized, `squad-${normalized}`]);
+  if (allowedRoles.includes("*")) return true;
+  for (const rawAllowed of allowedRoles) {
+    const allowed = String(rawAllowed || "").trim().toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(allowed)) return false;
+    if (aliases.has(allowed) || normalizeRole(allowed) === normalized) return true;
+  }
+  return false;
+};
+const inferDispatchRole = (agent) => {
+  const name = String(agent || "").toLowerCase().replace(/\s+/g, "-");
+  if (name.includes("backlog-executor")) return "backlog-executor";
+  if (name.includes("deployer")) return "deployer";
+  if (name.includes("azure-diagnose")) return "azure-diagnose";
+  if (name.includes("asbuilt-author")) return "asbuilt-author";
+  return "";
+};
+const requiredOperation = (provider, toolName, toolArgs) => {
+  const norm = String(toolName || "").replace(/^(?:(?:mcp_)?azure[-_]devops[-_]|ado[-_]|github-mcp-server-|mcp_github_|gh[-_]|(?:mcp_)?jira[-_]|(?:mcp_)?azure[-_]|(?:mcp_)?webhook[-_])/, "");
+  let operation = String((toolArgs && toolArgs.operation) || "read");
+  if (provider === "webhook") operation = "notify";
+  else if (provider === "github" && /(?:approve|review_approve|pr_review_approve)/i.test(norm)) operation = "approve";
+  else if (/(?:_write$|^write_|create|update|edit|close|delete|comment|merge|label|upsert|upload|pipelines_run|repo_create_branch)/i.test(norm)) operation = "write";
+  return operation;
 };
 let raw = "";
 try {
@@ -103,6 +144,108 @@ const checkHostProof = () => {
   const auth = typeof caps.isolatedAuthRefResolution === "boolean" ? caps.isolatedAuthRefResolution : (typeof caps.isolatedAuth === "boolean" ? caps.isolatedAuth : false);
   return { provided: true, verified: Boolean(proc && auth) };
 };
+const legacyReadSnapshotMatches = (provider, operation, hookObj, toolArgs, repoRoot) => {
+  if (!["read", "diagnose"].includes(operation)) return false;
+  const snapshot = hookObj && hookObj.connectionSnapshot;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
+  if (
+    snapshot.schemaVersion !== "1.0" ||
+    snapshot.bindingId !== "legacy-default" ||
+    snapshot.provider !== provider ||
+    snapshot.scope !== "legacy-default" ||
+    snapshot.isolationMode !== "legacy-single-target" ||
+    !snapshot.target ||
+    typeof snapshot.target !== "object" ||
+    !Array.isArray(snapshot.allowedOperations) ||
+    !snapshot.allowedOperations.includes(operation) ||
+    !snapshot.authRef ||
+    !/^sha256:[0-9a-f]{64}$/.test(String(snapshot.targetFingerprint || "")) ||
+    !/^sha256:[0-9a-f]{64}$/.test(String(snapshot.authRefDigest || "")) ||
+    !/^sha256:[0-9a-f]{64}$/.test(String(snapshot.snapshotHash || "")) ||
+    !/^sha256:[0-9a-f]{64}$/.test(String(snapshot.dispatchIdentityDigest || "")) ||
+    !/^ns-[0-9a-f]{16}$/.test(String(snapshot.namespaceKey || ""))
+  ) return false;
+
+  const targetFp = sha256Hex(canonicalJson({
+    provider: String(snapshot.provider || "").trim().toLowerCase(),
+    serverId: String(snapshot.serverId || "").trim(),
+    target: snapshot.target,
+  }));
+  const authDigest = sha256Hex(`authRef:${String(snapshot.provider || "").trim().toLowerCase()}:${String(snapshot.authRef || "")}`);
+  const squadRootRel = String(snapshot.squadRootRel || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const namespace = "ns-" + crypto.createHash("sha256").update([
+    String(snapshot.sessionId || "").trim(),
+    String(snapshot.workspaceRootDigest || "").trim(),
+    squadRootRel,
+    String(snapshot.memberName || "").trim(),
+    String(snapshot.bindingId || "").trim(),
+    targetFp,
+    authDigest,
+    "1.0",
+  ].join("|"), "utf8").digest("hex").slice(0, 16);
+  const canonicalRepoRoot = path.resolve(repoRoot).replace(/\\/g, "/").replace(/\/+$/, "");
+  if (
+    targetFp !== String(snapshot.targetFingerprint || "") ||
+    authDigest !== String(snapshot.authRefDigest || "") ||
+    namespace !== String(snapshot.namespaceKey || "") ||
+    sha256Hex(canonicalRepoRoot) !== String(snapshot.workspaceRootDigest || "")
+  ) return false;
+
+  const coreSnapshot = {
+    schemaVersion: snapshot.schemaVersion,
+    bindingId: snapshot.bindingId,
+    provider: snapshot.provider,
+    serverId: snapshot.serverId,
+    scope: snapshot.scope,
+    target: snapshot.target,
+    targetFingerprint: targetFp,
+    authRef: snapshot.authRef,
+    authRefDigest: authDigest,
+    allowedRoles: Array.isArray(snapshot.allowedRoles) ? snapshot.allowedRoles.map(String) : [],
+    allowedConnectors: Array.isArray(snapshot.allowedConnectors) ? snapshot.allowedConnectors.map(String) : [],
+    allowedOperations: snapshot.allowedOperations.map(String),
+    isolationMode: snapshot.isolationMode,
+    sessionId: String(snapshot.sessionId || ""),
+    workspaceRootDigest: String(snapshot.workspaceRootDigest || ""),
+    squadRootRel: String(snapshot.squadRootRel || ""),
+    memberName: String(snapshot.memberName || ""),
+    namespaceKey: namespace,
+  };
+  if (sha256Hex(canonicalJson(coreSnapshot)) !== String(snapshot.snapshotHash || "")) return false;
+  const hookSession = String(hookObj.sessionId || hookObj.session_id || "").trim();
+  if (hookSession && hookSession !== String(snapshot.sessionId || "")) return false;
+  if (toolArgs.authRef && String(toolArgs.authRef) !== String(snapshot.authRef)) return false;
+  if (toolArgs.authRefDigest && String(toolArgs.authRefDigest) !== String(snapshot.authRefDigest)) return false;
+
+  const target = snapshot.target;
+  if (provider === "azure-devops") {
+    if (!toolArgs.project || String(toolArgs.project) !== String(target.project || "")) return false;
+    if (toolArgs.organization && String(toolArgs.organization) !== String(target.organization || "")) return false;
+    const repository = toolArgs.repository || toolArgs.repositoryId || toolArgs.repositoryNameOrId || "";
+    if (target.repository && repository && String(repository) !== String(target.repository)) return false;
+  } else if (provider === "github") {
+    const owner = toolArgs.owner || toolArgs.account || "";
+    const repo = toolArgs.repo || toolArgs.repository || toolArgs.repo_full_name || "";
+    if (owner && String(owner).toLowerCase() !== String(target.account || "").toLowerCase()) return false;
+    if (repo) {
+      const expected = `${String(target.account || "")}/${String(target.repository || "")}`.toLowerCase();
+      if (![String(target.repository || "").toLowerCase(), expected].includes(String(repo).toLowerCase())) return false;
+    }
+    if (toolArgs.host && String(toolArgs.host).toLowerCase() !== String(target.host || "").toLowerCase()) return false;
+  } else if (provider === "jira") {
+    const project = toolArgs.projectKey || toolArgs.project || "";
+    if (!project || String(project) !== String(target.projectKey || "")) return false;
+    if (toolArgs.site && String(toolArgs.site).toLowerCase() !== String(target.site || "").toLowerCase()) return false;
+  } else if (provider === "azure") {
+    if (!toolArgs.subscriptionId || String(toolArgs.subscriptionId) !== String(target.subscriptionId || "")) return false;
+    if (toolArgs.tenantId && String(toolArgs.tenantId).toLowerCase() !== String(target.tenantId || "").toLowerCase()) return false;
+  } else if (provider === "custom-connector" || provider === "generic-mcp" || provider === "reference-mock") {
+    for (const key of Object.keys(target)) {
+      if (toolArgs[key] !== undefined && String(toolArgs[key]) !== String(target[key])) return false;
+    }
+  }
+  return true;
+};
 const readAllBindings = (files) => {
   const all = [];
   for (const cf of files) {
@@ -162,9 +305,12 @@ if (topToolName !== "task" && topToolName !== "Agent") {
     }
   }
   const existingFiles = Array.from(new Set(cands)).filter((p) => fs.existsSync(p));
-  if (existingFiles.length === 0) allow();
-  const pBindings = readAllBindings(existingFiles).filter((b) => String(b.provider || "") === provider);
-  if (pBindings.length === 0) allow();
+  const allBindings = readAllBindings(existingFiles);
+  const pBindings = allBindings.filter((b) => String(b.provider || "") === provider);
+  if (pBindings.length === 0) {
+    if (allBindings.length === 0 && legacyReadSnapshotMatches(provider, requiredOperation(provider, topToolName, args), data, args, cwd)) allow();
+    deny(`Connection-Isolation Gate: provider "${provider}" has no exact active binding or adapter-proven legacy snapshot for this operation (connection-binding-not-found).`);
+  }
   const hp = checkHostProof();
   if (hp.provided && !hp.verified) deny(`Connection-Isolation Gate: unverifiable host isolation proof for '\''${topToolName}'\'' (connection-isolation-unavailable).`);
   const sessionId = String(data.sessionId || data.session_id || process.env.HVE_SQUAD_SESSION_ID || "").trim();
@@ -215,11 +361,7 @@ if (topToolName !== "task" && topToolName !== "Agent") {
   if (args.authRefDigest && selAuthDigest && String(args.authRefDigest) !== selAuthDigest) {
     deny("Connection-Isolation Gate: tool invocation authRefDigest drifted from pinned binding (connection-identity-drift).");
   }
-  const norm = topToolName.replace(/^(?:(?:mcp_)?azure[-_]devops[-_]|ado[-_]|github-mcp-server-|mcp_github_|gh[-_]|(?:mcp_)?jira[-_]|(?:mcp_)?azure[-_]|(?:mcp_)?webhook[-_])/, "");
-  let reqOp = String(args.operation || "read");
-  if (provider === "webhook") reqOp = "notify";
-  else if (provider === "github" && /(?:approve|review_approve|pr_review_approve)/i.test(norm)) reqOp = "approve";
-  else if (/(?:_write$|^write_|create|update|edit|close|delete|comment|merge|label|upsert|upload|pipelines_run|repo_create_branch)/i.test(norm)) reqOp = "write";
+  const reqOp = requiredOperation(provider, topToolName, args);
   if (isoMode === "legacy-single-target" && ["write", "approve", "notify"].includes(reqOp)) {
     deny(`Connection-Isolation Gate: mutating operation '\''${reqOp}'\'' is blocked under legacy-single-target mode (connection-isolation-unavailable).`);
   }
@@ -309,6 +451,22 @@ for (const d of dispatches) {
       if (matched.length !== 1) deny(`Connection-Isolation Gate: dispatch connection binding '\''${boundId}'\'' is duplicated across scopes; provide a host-owned lease that identifies the exact target and credential reference.`);
     }
     const selB = matched[0];
+    let dispatchRole = inferDispatchRole(agent);
+    for (const field of ["role", "targetRole", "target_role"]) {
+      if (typeof d[field] === "string" && d[field].trim()) {
+        dispatchRole = d[field].trim();
+        break;
+      }
+    }
+    if (!dispatchRole) {
+      const roleMatch = String(d.prompt || "").match(
+        /\b(?:target[ _-]?role|role)\s*(?:=|:)\s*`?([a-z0-9]+(?:-[a-z0-9]+)*)/im
+      );
+      if (roleMatch) dispatchRole = roleMatch[1];
+    }
+    if (externalRe.test(agent) && !roleAuthorized(dispatchRole, selB.allowedRoles)) {
+      deny(`Connection-Isolation Gate: role "${dispatchRole}" is not authorized by allowedRoles for binding "${boundId}" (connection-binding-unauthorized-role).`);
+    }
     const statusVal = String(selB.status || "active");
     if (statusVal !== "active" || selB.targetFingerprint === "target-specific-pending-298" || boundId === "pending-connection-binding-298") {
       deny(`Connection-Isolation Gate: dispatch connection binding '\''${boundId}'\'' has non-active status '\''${statusVal}'\''.`);

@@ -11,8 +11,7 @@ Licensed under the MIT license.
 
 Success: helper `status`, `rosterCheck`, `ledgerCheck` all `PASS`.
 Init is outside admission; serialize writers. With `pwsh` 7.4+ read only this
-brief. The helper reads templates; do not read the charter, procedure, schemas,
-catalog or templates.
+brief; do not read the charter, procedure, schemas, catalog, or templates.
 
 ## Confirmed input
 
@@ -122,7 +121,7 @@ may reuse prepared input only with observed evidence that no state was published
 Success or ambiguous publication forbids repeat Init until resolved. Disclose
 interrupted unreported usage as unknown, excluded from successful setup estimates.
 
-Explicit roster refresh, memory, promotion, expansion, and federation-root Init
-retain the full cold path. A host without the required shell/runtime uses that
-path too; it does not silently drop validation. With `pwsh` available, rate
+Explicit roster refresh, memory, promotion, expansion, federation-root Init,
+and a host without the required shell/runtime retain the full cold path. With
+`pwsh` available, rate
 seeding always uses `Initialize-SquadConsumptionRates.ps1`, never model copies.

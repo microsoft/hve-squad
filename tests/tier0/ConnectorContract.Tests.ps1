@@ -471,6 +471,19 @@ Describe 'CONN-09 squad-connector.agent.md frontmatter' {
     It 'does not declare disable-model-invocation' {
         $script:AgentRaw | Should -Not -Match '(?m)^disable-model-invocation:'
     }
+
+    It 'separates the collision snapshot from the private connection resume pin (DEL-S03)' {
+        $script:AgentRaw | Should -Match ([regex]::Escape('`<taskId>.snapshot.json`'))
+        $script:AgentRaw | Should -Match ([regex]::Escape('collision'))
+        $script:AgentRaw | Should -Match ([regex]::Escape('`connectionSnapshot`'))
+        $script:AgentRaw | Should -Match ([regex]::Escape('`connectionSnapshotHash`'))
+        $script:AgentRaw | Should -Match ([regex]::Escape('`dispatchIdentityDigest`'))
+        $script:AgentRaw | Should -Match ([regex]::Escape('`.squad-connector/<taskId>.state.json`'))
+        $script:AgentRaw | Should -Match 'That file is the collision baseline'
+        $script:AgentRaw | Should -Match ([regex]::Escape('`preExistingPaths`'))
+        $script:AgentRaw | Should -Match 'never stores\s+connection admission'
+        $script:AgentRaw | Should -Not -Match 'connectionSnapshot.*pinned in `<taskId>\.snapshot\.json`'
+    }
 }
 
 Describe 'CONN-10 the untrusted-data guard is stated in both the contract and the connector agent' {

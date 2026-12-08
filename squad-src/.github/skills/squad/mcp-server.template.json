@@ -49,11 +49,18 @@
 //
 // Credentials & Workspace Isolation (Issue #298)
 //   None. stdio inherits the local user's trust; no token, secret, or API key
-//   is stored in this file. When running multiple workspace roots or
-//   federated squads, bind each outbound server alias via a `generic-mcp`
-//   binding (`serverPackage: "@hve-squad/mcp"`, explicit `workspaceRoot`,
-//   and optional `squadRoot`) in `connections.json` so tool dispatches stay
-//   pinned to the intended repository and squad root.
+//   is stored in this file. Phase 0 does not expose or enforce workspaceRoot
+//   or squadRoot arguments, so an outbound alias alone is not a connection
+//   isolation boundary. Do not add unsupported `serverPackage`,
+//   `workspaceRoot`, or `squadRoot` fields to a generic-mcp target; the
+//   closed schema requires `serverName`, `endpointNamespace`, `targetScope`,
+//   and optional `resourceId`. A consumer may add a generic-mcp binding only
+//   when its server/adapter actually produces and enforces those exact target
+//   values. Otherwise keep the connection unbound and run this local stdio
+//   server from the one intended workspace.
+//   A contract-valid example for an adapter that provides those proofs is:
+//   {"serverName":"hve-squad","endpointNamespace":"hve-squad-alpha",
+//    "targetScope":"repo/owner/name","resourceId":"squad/default"}.
 {
   "servers": {
     "hve-squad": {

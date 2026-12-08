@@ -1,5 +1,6 @@
 {
   "name": "hve-squad-documentation",
+  "description": "Documentation build for HVE Squad, including its opt-in preview-before-confirm connection setup workflow.",
   "private": true,
   "type": "module",
   "scripts": {

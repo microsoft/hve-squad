@@ -68,6 +68,47 @@ async function readSmallText(repoRoot, relativePath) {
     }
 }
 
+async function readConnectionTextState(repoRoot, relativePath) {
+    const lexicalPath = path.resolve(repoRoot, String(relativePath).replace(/\//g, path.sep));
+    let resolvedPath = lexicalPath;
+    try {
+        const resolved = await resolveSafeWorkspacePath(repoRoot, relativePath);
+        resolvedPath = resolved.fullPath;
+    } catch {
+        const linked = await statSafe(lexicalPath);
+        return {
+            present: Boolean(linked),
+            raw: null,
+            reasonCode: linked ? 'connection-binding-unreadable-file' : '',
+        };
+    }
+
+    const st = await statSafe(resolvedPath);
+    if (!st) {
+        return { present: false, raw: null, reasonCode: '' };
+    }
+    if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_READ_BYTES) {
+        return {
+            present: true,
+            raw: null,
+            reasonCode: 'connection-binding-unreadable-file',
+        };
+    }
+    try {
+        return {
+            present: true,
+            raw: await fs.readFile(resolvedPath, 'utf8'),
+            reasonCode: '',
+        };
+    } catch {
+        return {
+            present: true,
+            raw: null,
+            reasonCode: 'connection-binding-unreadable-file',
+        };
+    }
+}
+
 /**
  * Saves an uploaded requirement/input document safely into `.copilot-tracking/studio-inputs/`
  * so HVE Squad can run its Intake Gate against it without polluting `.copilot-tracking/squad/`.
@@ -198,15 +239,63 @@ export function computeTargetFingerprint(provider, serverIdOrTarget, maybeTarget
  * @param {{ memberName?: string, sourcePath?: string }} [meta]
  */
 export function parseConnectionsJson(connectionsRaw, fallbackScope = 'squad', meta = {}) {
-    if (!connectionsRaw) {
-        return { configured: false, scope: fallbackScope, bindings: [] };
+    const inventory = {
+        present: connectionsRaw !== null && connectionsRaw !== undefined,
+        valid: false,
+        status: 'invalid',
+        configured: false,
+        scope: fallbackScope,
+        bindings: [],
+    };
+    if (meta?.memberName) {
+        inventory.memberName = redactSecretText(meta.memberName).trim();
+    }
+    if (meta?.sourcePath) {
+        inventory.sourcePath = redactSecretText(meta.sourcePath).trim();
+    }
+    if (!inventory.present) {
+        return {
+            ...inventory,
+            valid: true,
+            status: 'missing',
+            reasonCode: '',
+            errors: [],
+        };
     }
     try {
         const parsed = JSON.parse(connectionsRaw);
-        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.bindings)) {
-            return { configured: false, scope: fallbackScope, bindings: [] };
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return {
+                ...inventory,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory must be a JSON object.'],
+            };
         }
-        const docScope = redactSecretText(parsed.scope || fallbackScope) || fallbackScope;
+        if (!Array.isArray(parsed.bindings)) {
+            return {
+                ...inventory,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory bindings must be an array.'],
+            };
+        }
+        const parsedScope = String(parsed.scope || fallbackScope).trim().toLowerCase();
+        if (!['workspace', 'squad', 'member'].includes(parsedScope) || parsedScope !== fallbackScope) {
+            return {
+                ...inventory,
+                scope: fallbackScope,
+                reasonCode: 'connection-binding-scope-mismatch',
+                errors: [`Connection inventory scope does not match its ${fallbackScope} location.`],
+            };
+        }
+        const docScope = parsedScope;
+        if (String(parsed.schemaVersion || '') !== '1.0') {
+            return {
+                ...inventory,
+                scope: docScope,
+                reasonCode: 'connection-binding-invalid-schema',
+                errors: ['Connection inventory schemaVersion must be 1.0.'],
+            };
+        }
         const bindings = [];
         for (const item of parsed.bindings.slice(0, 32)) {
             if (!item || typeof item !== 'object') continue;
@@ -231,13 +320,30 @@ export function parseConnectionsJson(connectionsRaw, fallbackScope = 'squad', me
             }
             bindings.push(entry);
         }
+        if (parsed.bindings.length > 0 && bindings.length === 0) {
+            return {
+                ...inventory,
+                scope: docScope,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory contains no readable binding identities.'],
+            };
+        }
         return {
+            ...inventory,
+            valid: true,
+            status: 'valid',
             configured: bindings.length > 0,
             scope: docScope,
             bindings,
+            reasonCode: '',
+            errors: [],
         };
     } catch {
-        return { configured: false, scope: fallbackScope, bindings: [] };
+        return {
+            ...inventory,
+            reasonCode: 'connection-binding-malformed-json',
+            errors: ['Connection inventory is not valid JSON.'],
+        };
     }
 }
 
@@ -554,7 +660,17 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
                 spending: { estCostUsd: 0, ceilingUsd: null, remainingUsd: null },
                 members: [],
             },
-            connections: { configured: false, scope: 'squad', bindings: [] },
+            connections: {
+                configured: false,
+                scope: 'squad',
+                effectiveScope: null,
+                scopesConfigured: [],
+                bindings: [],
+                effectiveBindings: [],
+                inventories: [],
+                invalidScopes: [],
+                blockedByInvalid: false,
+            },
             intakeCheckup: null,
             councilCheckup: null,
             milestones: [],
@@ -566,11 +682,17 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const stateRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/state.json');
     const teamRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/team.md');
     const decisionsRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/decisions.md');
-    const squadConnectionsRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/connections.json');
-    const workspaceCanonicalRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/workspace-connections.json');
-    const workspaceLegacyRaw = workspaceCanonicalRaw
+    const squadConnectionFile = await readConnectionTextState(
+        repoRoot,
+        '.copilot-tracking/squad/connections.json',
+    );
+    const workspaceCanonicalFile = await readConnectionTextState(
+        repoRoot,
+        '.copilot-tracking/squad/workspace-connections.json',
+    );
+    const workspaceLegacyFile = workspaceCanonicalFile.present
         ? null
-        : await readSmallText(repoRoot, '.copilot-tracking/connections.json');
+        : await readConnectionTextState(repoRoot, '.copilot-tracking/connections.json');
 
     let parsedState = null;
     if (stateRaw) {
@@ -584,6 +706,30 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const teamInfo = parseTeamMarkdown(teamRaw);
     const combinedBindings = [];
     const scopesConfigured = [];
+    const inventories = [];
+
+    const addInventory = (fileState, fallbackScope, meta) => {
+        if (fileState.reasonCode) {
+            const unreadable = parseConnectionsJson(null, fallbackScope, meta);
+            return {
+                ...unreadable,
+                present: true,
+                valid: false,
+                status: 'invalid',
+                reasonCode: fileState.reasonCode,
+                errors: ['Connection inventory could not be safely read.'],
+            };
+        }
+        return parseConnectionsJson(fileState.raw, fallbackScope, meta);
+    };
+    const recordInventory = (inventory) => {
+        inventories.push(inventory);
+        if (inventory.valid && inventory.configured) {
+            if (!scopesConfigured.includes(inventory.scope)) scopesConfigured.push(inventory.scope);
+            combinedBindings.push(...inventory.bindings);
+        }
+        return inventory;
+    };
 
     const membersRoot = path.join(repoRoot, '.copilot-tracking', 'squad', 'members');
     const membersStat = await statSafe(membersRoot);
@@ -594,48 +740,50 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
                 continue;
             }
             const relMemberPath = `.copilot-tracking/squad/members/${entry.name}/connections.json`;
-            const memberConnRaw = await readSmallText(repoRoot, relMemberPath);
-            if (!memberConnRaw) continue;
-            const parsedMember = parseConnectionsJson(memberConnRaw, 'member', {
+            const memberFile = await readConnectionTextState(repoRoot, relMemberPath);
+            if (!memberFile.present) continue;
+            recordInventory(addInventory(memberFile, 'member', {
                 memberName: entry.name,
                 sourcePath: relMemberPath,
-            });
-            if (parsedMember.bindings.length > 0) {
-                if (!scopesConfigured.includes('member')) scopesConfigured.push('member');
-                combinedBindings.push(...parsedMember.bindings);
-            }
+            }));
         }
     }
 
-    if (squadConnectionsRaw) {
-        const parsedSquad = parseConnectionsJson(squadConnectionsRaw, 'squad', {
-            sourcePath: '.copilot-tracking/squad/connections.json',
-        });
-        if (parsedSquad.bindings.length > 0) {
-            if (!scopesConfigured.includes('squad')) scopesConfigured.push('squad');
-            combinedBindings.push(...parsedSquad.bindings);
-        }
-    }
+    recordInventory(addInventory(squadConnectionFile, 'squad', {
+        sourcePath: '.copilot-tracking/squad/connections.json',
+    }));
 
-    const workspaceRaw = workspaceCanonicalRaw ?? workspaceLegacyRaw;
-    if (workspaceRaw) {
-        const wsPath = workspaceCanonicalRaw
-            ? '.copilot-tracking/squad/workspace-connections.json'
-            : '.copilot-tracking/connections.json';
-        const parsedWorkspace = parseConnectionsJson(workspaceRaw, 'workspace', {
-            sourcePath: wsPath,
-        });
-        if (parsedWorkspace.bindings.length > 0) {
-            if (!scopesConfigured.includes('workspace')) scopesConfigured.push('workspace');
-            combinedBindings.push(...parsedWorkspace.bindings);
-        }
-    }
+    const workspaceFile = workspaceCanonicalFile.present
+        ? workspaceCanonicalFile
+        : (workspaceLegacyFile ?? { present: false, raw: null, reasonCode: '' });
+    const workspacePath = workspaceCanonicalFile.present || !workspaceLegacyFile?.present
+        ? '.copilot-tracking/squad/workspace-connections.json'
+        : '.copilot-tracking/connections.json';
+    recordInventory(addInventory(workspaceFile, 'workspace', {
+        sourcePath: workspacePath,
+    }));
 
+    const invalidScopes = inventories
+        .filter((inventory) => inventory.present && !inventory.valid)
+        .map((inventory) => ({
+            scope: inventory.scope,
+            memberName: inventory.memberName ?? '',
+            sourcePath: inventory.sourcePath ?? '',
+            status: inventory.status,
+            reasonCode: inventory.reasonCode,
+        }));
+    const blockedByInvalid = invalidScopes.length > 0;
+    const effectiveBindings = blockedByInvalid ? [] : combinedBindings;
     const connectionsInfo = {
-        configured: combinedBindings.length > 0,
-        scope: scopesConfigured[0] ?? 'squad',
+        configured: !blockedByInvalid && combinedBindings.length > 0,
+        scope: blockedByInvalid ? invalidScopes[0].scope : (scopesConfigured[0] ?? 'squad'),
+        effectiveScope: blockedByInvalid ? null : (scopesConfigured[0] ?? null),
         scopesConfigured,
-        bindings: combinedBindings,
+        bindings: effectiveBindings,
+        effectiveBindings,
+        inventories,
+        invalidScopes,
+        blockedByInvalid,
     };
     const decisions = parseDecisionsMarkdown(decisionsRaw);
     const { intakeCheckup, councilCheckup } = parseStructuredVerdicts(decisionsRaw);

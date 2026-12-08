@@ -21,9 +21,12 @@ Title convention: type(scope): short description
 ## Change fragment
 
 <!--
-Do NOT edit CHANGELOG.md and do NOT bump `version:` in apm.yml. Both are
-release outputs assembled on main, and editing them here is exactly what makes
-concurrent pull requests conflict. CI rejects a PR that touches either.
+Do NOT edit CHANGELOG.md and do NOT bump the `version:` line in apm.yml. Those
+two release outputs are assembled on main, and editing them here is exactly what
+makes concurrent pull requests conflict. CI rejects a PR that touches either
+output. Adding, removing, or regenerating `apm.yml` dependency entries is valid
+when the shipped package contents change; do not claim the whole manifest stayed
+unchanged when only its `version:` line stayed unchanged.
 
 Run `apm run change` to create your fragment. See .changes/README.md.
 -->
@@ -31,7 +34,7 @@ Run `apm run change` to create your fragment. See .changes/README.md.
 - [ ] Added a fragment under `.changes/unreleased/` (`apm run change`)
 - [ ] Its `bump` tracks ideas, not artifacts: `patch` unless this introduces a genuinely new idea (`minor`) or breaks consumers (`major`)
 - [ ] Its body reads as final release notes, not as a commit message
-- [ ] I did not edit `CHANGELOG.md` or `apm.yml` `version:`
+- [ ] I did not edit `CHANGELOG.md` or the `apm.yml` `version:` line; any manifest dependency entries reflect actual package-content changes
 
 <!--
 A new agent, skill, or role that extends something already shipping is a patch,

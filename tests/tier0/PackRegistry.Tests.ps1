@@ -53,6 +53,47 @@ BeforeAll {
     }
 }
 
+Describe 'External connection delivery contracts' -Tag 'Unit' {
+    It 'keeps specialist connection snapshots on the canonical dispatch shape and provider targets (DEL-S01)' {
+        $targetKeys = @{
+            'squad-backlog-executor.agent.md' = @('organization', 'project', 'host', 'account', 'repository', 'purpose', 'site', 'projectKey')
+            'squad-deployer.agent.md' = @('tenantId', 'subscriptionId', 'resourceGroup', 'environment')
+            'squad-azure-diagnose.agent.md' = @('tenantId', 'subscriptionId', 'resourceGroup', 'environment')
+            'squad-asbuilt-author.agent.md' = @('tenantId', 'subscriptionId', 'resourceGroup', 'environment')
+        }
+        foreach ($entry in $targetKeys.GetEnumerator()) {
+            $charter = Get-Content -LiteralPath (Join-Path $SourceRoot "squad-src/.github/agents/squad/$($entry.Key)") -Raw
+            foreach ($field in @('bindingId', 'provider', 'serverId', 'scope', 'target', 'targetFingerprint', 'authRefDigest', 'isolationMode', 'snapshotHash', 'dispatchIdentityDigest')) {
+                $charter | Should -Match ([regex]::Escape('`' + $field + '`')) -Because "$($entry.Key) must document $field"
+            }
+            foreach ($field in $entry.Value) {
+                $charter | Should -Match ("(?<![A-Za-z0-9]){0}(?![A-Za-z0-9])" -f [regex]::Escape($field)) -Because "$($entry.Key) must name target key $field"
+            }
+            foreach ($obsolete in @('connectionId', 'fingerprint', 'transportMode', 'mcpServerAlias', 'capabilityLevel')) {
+                $charter | Should -Not -Match ([regex]::Escape('`' + $obsolete + '`')) -Because "$($entry.Key) must not teach the obsolete snapshot field $obsolete"
+            }
+        }
+    }
+
+    It 'requires exact legacy-target proof before an unbound MCP read fallback (DEL-S02)' {
+        $instructions = Get-Content -LiteralPath (
+            Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md'
+        ) -Raw
+        $instructions | Should -Match ([regex]::Escape('exactly one authorized host target'))
+        $instructions | Should -Match ([regex]::Escape('LegacyTargetStatus: single-verified'))
+        $instructions | Should -Match ([regex]::Escape('warningCode: warn:legacy-unisolated-single-target'))
+        $instructions | Should -Match 'unbound read path may continue only'
+        $instructions | Should -Match 'otherwise the role returns `blocked`'
+        $instructions | Should -Not -Match 'use the named fallback without pausing the turn'
+        $instructions | Should -Not -Match 'user-supplied PAT'
+        foreach ($name in @('squad-deployer', 'squad-azure-diagnose', 'squad-asbuilt-author')) {
+            $charter = Get-Content -LiteralPath (Join-Path $SourceRoot "squad-src/.github/agents/squad/$name.agent.md") -Raw
+            $charter | Should -Match 'otherwise block'
+            $charter | Should -Not -Match 'without pausing (the turn)?'
+        }
+    }
+}
+
 Describe 'Registered pack consistency' -Tag 'Unit' {
     It 'keeps every pack aligned across roster, guidance, routing, prompt, federation, and docs' {
         $rosterRows = @(Get-MarkdownTableRows -Body $script:RosterBody -HeaderCell 'Pack')

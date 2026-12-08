@@ -598,6 +598,8 @@ function Get-ActiveConnectionsIndexLocal {
     $activeBindings = @{}
     $pendingBindings = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $connectorDefaultRefs = @{}
+    $roleDefaultRefs = @{}
+    $providerDefaultRefs = @{}
     $teamDir = Split-Path -Parent ([System.IO.Path]::GetFullPath($TeamPath))
     $candidatePaths = [System.Collections.Generic.List[string]]::new()
     if ($teamDir) {
@@ -626,6 +628,20 @@ function Get-ActiveConnectionsIndexLocal {
                     foreach ($cKey in $db['connectors'].Keys) {
                         if (-not $connectorDefaultRefs.ContainsKey([string]$cKey)) {
                             $connectorDefaultRefs[[string]$cKey] = [string]$db['connectors'][$cKey]
+                        }
+                    }
+                }
+                if ($db.Contains('roles') -and $db['roles'] -is [System.Collections.IDictionary]) {
+                    foreach ($rKey in $db['roles'].Keys) {
+                        if (-not $roleDefaultRefs.ContainsKey([string]$rKey)) {
+                            $roleDefaultRefs[[string]$rKey] = [string]$db['roles'][$rKey]
+                        }
+                    }
+                }
+                if ($db.Contains('providers') -and $db['providers'] -is [System.Collections.IDictionary]) {
+                    foreach ($pKey in $db['providers'].Keys) {
+                        if (-not $providerDefaultRefs.ContainsKey([string]$pKey)) {
+                            $providerDefaultRefs[[string]$pKey] = [string]$db['providers'][$pKey]
                         }
                     }
                 }
@@ -666,6 +682,8 @@ function Get-ActiveConnectionsIndexLocal {
         ActiveBindings       = $activeBindings
         PendingBindings      = @($pendingBindings)
         ConnectorDefaultRefs = $connectorDefaultRefs
+        RoleDefaultRefs      = $roleDefaultRefs
+        ProviderDefaultRefs  = $providerDefaultRefs
     }
 }
 
@@ -794,7 +812,8 @@ function Resolve-ConnectorBoundConnectionLocal {
 
     $requiresConn = $false
     $supportedProviders = @()
-    $supportsSnapshotPin = $true
+    $supportsSnapshotPin = $false
+    $transport = ''
     $manifestPath = ([string]$Binding.ManifestPath).Trim()
     $resolvedManifestPath = $manifestPath
     if ($manifestPath -and -not [System.IO.Path]::IsPathRooted($manifestPath)) {
@@ -825,6 +844,9 @@ function Resolve-ConnectorBoundConnectionLocal {
                     $supportsSnapshotPin = [bool]$caps['supportsSnapshotPin']
                 }
             }
+            if ($manifestObj -is [System.Collections.IDictionary] -and $manifestObj.Contains('transport') -and $null -ne $manifestObj['transport']) {
+                $transport = ([string]$manifestObj['transport']).Trim().ToLowerInvariant()
+            }
         }
         catch {
             Write-Verbose "Failed to read connectionCapabilities from '$resolvedManifestPath': $($_.Exception.Message)"
@@ -833,8 +855,8 @@ function Resolve-ConnectorBoundConnectionLocal {
 
     $effectiveRequested = ([string]$ConnectionBinding).Trim()
     $effectiveOverrideSource = if ($Unattended -and $OverrideSource -ceq 'interactive') { 'unattended-data' } else { $OverrideSource }
+    $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath $TeamPath -ProjectRoot $projectRoot
     if (-not $effectiveRequested) {
-        $connIndex = Get-ActiveConnectionsIndexLocal -TeamPath $TeamPath -ProjectRoot $projectRoot
         if ($Binding.BindingId -and $connIndex.ConnectorDefaultRefs.ContainsKey($Binding.BindingId)) {
             $effectiveRequested = [string]$connIndex.ConnectorDefaultRefs[$Binding.BindingId]
             $effectiveOverrideSource = 'workflow'
@@ -892,7 +914,17 @@ function Resolve-ConnectorBoundConnectionLocal {
         }
     }
 
-    if (-not $requiresConn -and [string]::IsNullOrWhiteSpace($effectiveRequested)) {
+    $effectiveProvider = ([string]$Provider).Trim().ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($effectiveProvider) -and $supportedProviders.Count -eq 1) {
+        $effectiveProvider = [string]$supportedProviders[0]
+    }
+    $roleKey = ([string]$Role).Trim().ToLowerInvariant()
+    $shortRoleKey = $roleKey -replace '^squad-', ''
+    $configuredRoleDefault = $connIndex.RoleDefaultRefs.ContainsKey($roleKey) -or $connIndex.RoleDefaultRefs.ContainsKey($shortRoleKey)
+    $configuredProviderDefault = -not [string]::IsNullOrWhiteSpace($effectiveProvider) -and $connIndex.ProviderDefaultRefs.ContainsKey($effectiveProvider)
+    $externalConnector = $requiresConn -or $supportedProviders.Count -gt 0 -or
+        ($transport -and $transport -notin @('file', 'local')) -or $configuredRoleDefault -or $configuredProviderDefault
+    if (-not $externalConnector -and [string]::IsNullOrWhiteSpace($effectiveRequested)) {
         return $null
     }
 
@@ -901,7 +933,7 @@ function Resolve-ConnectorBoundConnectionLocal {
         -SquadRoot $squadRootRel `
         -MemberName $memberScope `
         -Role $Role `
-        -Provider $Provider `
+        -Provider $effectiveProvider `
         -Purpose $Purpose `
         -Operation $Operation `
         -ConnectorId ([string]$Binding.ConnectorId) `
@@ -911,7 +943,16 @@ function Resolve-ConnectorBoundConnectionLocal {
 
     if (($connRes.status -eq 'unbound') -or ($connRes.status -eq 'blocked' -and $connRes.reasonCode -eq 'connection-binding-not-found')) {
         if (-not $requiresConn -and [string]::IsNullOrWhiteSpace($effectiveRequested)) {
-            return $null
+            if (-not $externalConnector) { return $null }
+            return [pscustomobject]@{
+                Status               = 'error'
+                Reason               = 'connection-binding-missing'
+                Role                 = $Role
+                MemberName           = $Binding.MemberName
+                BindingId            = $Binding.BindingId
+                ConnectorId          = $Binding.ConnectorId
+                ConnectionResolution = $connRes
+            }
         }
         $errReason = if (-not [string]::IsNullOrWhiteSpace($effectiveRequested)) { 'connection-binding-not-found' } else { 'connection-binding-missing' }
         return [pscustomobject]@{

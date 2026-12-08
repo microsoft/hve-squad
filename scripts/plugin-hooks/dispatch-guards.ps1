@@ -178,6 +178,31 @@ function Test-GuardHostIsolationProof {
     return [pscustomobject]@{ Provided = $true; Verified = ($procOk -and $authOk) }
 }
 
+function Get-GuardNormalizedRole {
+    param([string]$Role)
+    ([string]$Role).Trim().ToLowerInvariant() -replace '^squad-', ''
+}
+
+function Test-GuardRoleAuthorization {
+    param(
+        [string]$Role,
+        [AllowNull()]$AllowedRoles
+    )
+    $normalizedRole = Get-GuardNormalizedRole -Role $Role
+    $roleAliases = @($normalizedRole, "squad-$normalizedRole") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+    $roles = @($AllowedRoles | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ([string]::IsNullOrWhiteSpace($normalizedRole) -or $roles.Count -eq 0) { return $false }
+    if ($roles -contains '*') { return $true }
+    foreach ($allowed in $roles) {
+        if ($allowed -notmatch '^(?:\*)$|^[a-z0-9]+(?:-[a-z0-9]+)*$') { return $false }
+        $normalizedAllowed = Get-GuardNormalizedRole -Role $allowed
+        if ($normalizedAllowed -ceq $normalizedRole -or $allowed -cin $roleAliases -or "squad-$normalizedAllowed" -cin $roleAliases) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Read-GuardConnectionBindings {
     param([string[]]$ConnFiles)
     $allBindings = [System.Collections.Generic.List[object]]::new()
@@ -240,6 +265,81 @@ function Resolve-GuardProviderFromTool {
     return ''
 }
 
+function Get-GuardRequiredOperation {
+    param(
+        [string]$Provider,
+        [string]$ToolName,
+        [Collections.IDictionary]$ToolArgs
+    )
+    $reqOp = if ($ToolArgs.ContainsKey('operation') -and -not [string]::IsNullOrWhiteSpace([string]$ToolArgs['operation'])) {
+        [string]$ToolArgs['operation']
+    }
+    else {
+        'read'
+    }
+    $normTool = $ToolName -replace '^(?:(?:mcp_)?azure[-_]devops[-_]|ado[-_]|github-mcp-server-|mcp_github_|gh[-_]|(?:mcp_)?jira[-_]|(?:mcp_)?azure[-_]|(?:mcp_)?webhook[-_])', ''
+    if ($Provider -ceq 'webhook') { $reqOp = 'notify' }
+    elseif ($Provider -ceq 'github' -and $normTool -match '(?i)(?:approve|review_approve|pr_review_approve)') { $reqOp = 'approve' }
+    elseif ($normTool -match '(?i)(?:_write$|^write_|create|update|edit|close|delete|comment|merge|label|upsert|upload|pipelines_run|repo_create_branch)') { $reqOp = 'write' }
+    $reqOp
+}
+
+function Test-GuardLegacyReadSnapshot {
+    param(
+        [string]$Provider,
+        [string]$Operation,
+        [Collections.IDictionary]$HookObj,
+        [string]$ToolName = '',
+        [Collections.IDictionary]$ToolArgs = @{}
+    )
+    if ($Operation -cnotin @('read', 'diagnose') -or
+        -not $HookObj.ContainsKey('connectionSnapshot') -or
+        $HookObj['connectionSnapshot'] -isnot [Collections.IDictionary]) {
+        return $false
+    }
+    $snapshot = $HookObj['connectionSnapshot']
+    if ([string]$snapshot['provider'] -cne $Provider -or
+        [string]$snapshot['bindingId'] -cne 'legacy-default' -or
+        [string]$snapshot['scope'] -cne 'legacy-default' -or
+        [string]$snapshot['isolationMode'] -cne 'legacy-single-target' -or
+        [string]$snapshot['targetFingerprint'] -notmatch '^sha256:[0-9a-f]{64}$' -or
+        [string]$snapshot['authRefDigest'] -notmatch '^sha256:[0-9a-f]{64}$' -or
+        [string]$snapshot['snapshotHash'] -notmatch '^sha256:[0-9a-f]{64}$' -or
+        [string]$snapshot['dispatchIdentityDigest'] -notmatch '^sha256:[0-9a-f]{64}$' -or
+        [string]$snapshot['namespaceKey'] -notmatch '^ns-[0-9a-f]{16}$') {
+        return $false
+    }
+    if ($snapshot['target'] -isnot [Collections.IDictionary] -or [string]::IsNullOrWhiteSpace([string]$snapshot['authRef'])) {
+        return $false
+    }
+    $modulePaths = @(
+        (Join-Path $PSScriptRoot '../../skills/squad/scripts/SquadConnectionBinding.psm1'),
+        (Join-Path $PSScriptRoot '../../squad-src/.github/skills/squad/scripts/SquadConnectionBinding.psm1'),
+        (Join-Path $PSScriptRoot 'runtime/SquadConnectionBinding.psm1')
+    )
+    $moduleMatches = @($modulePaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1)
+    if ($moduleMatches.Count -eq 0 -or [string]::IsNullOrWhiteSpace([string]$moduleMatches[0])) {
+        return $false
+    }
+    $modulePath = [string]$moduleMatches[0]
+    Import-Module $modulePath -Force
+    $snapshotCheck = Test-SquadConnectionDispatchSnapshot -Snapshot $snapshot
+    if (-not $snapshotCheck.valid) {
+        return $false
+    }
+    $adapterModulePath = $modulePath.Replace('SquadConnectionBinding.psm1', 'SquadProviderAdapter.psm1')
+    if (-not (Test-Path -LiteralPath $adapterModulePath -PathType Leaf)) {
+        return $false
+    }
+    Import-Module $adapterModulePath -Force
+    $invocation = Test-SquadProviderInvocation -Snapshot $snapshot -ToolName $ToolName -ToolParameters $ToolArgs -Operation $Operation
+    if ($invocation.status -ne 'ok') {
+        return $false
+    }
+    $hookSession = if ($HookObj.ContainsKey('sessionId')) { [string]$HookObj['sessionId'] } elseif ($HookObj.ContainsKey('session_id')) { [string]$HookObj['session_id'] } else { '' }
+    return ([string]::IsNullOrWhiteSpace($hookSession) -or [string]$snapshot['sessionId'] -ceq $hookSession)
+}
+
 function Invoke-DirectProviderToolGuard {
     param(
         [string]$RepoRoot,
@@ -249,6 +349,7 @@ function Invoke-DirectProviderToolGuard {
     )
     $provider = Resolve-GuardProviderFromTool -ToolName $ToolName -ToolArgs $ToolArgs
     if ([string]::IsNullOrWhiteSpace($provider)) { return }
+    $reqOp = Get-GuardRequiredOperation -Provider $provider -ToolName $ToolName -ToolArgs $ToolArgs
 
     $squadBase = Join-Path -Path $RepoRoot -ChildPath '.copilot-tracking' -AdditionalChildPath 'squad'
     $candidateFiles = [System.Collections.Generic.List[string]]::new()
@@ -266,11 +367,17 @@ function Invoke-DirectProviderToolGuard {
         }
     }
     $connFiles = @($candidateFiles | Select-Object -Unique)
-    if ($connFiles.Count -eq 0) { return }
+    if ($connFiles.Count -eq 0) {
+        if (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs) { return }
+        Deny-Dispatch "Connection-Isolation Gate: provider '$provider' has no adapter-proven single-target legacy snapshot for operation '$reqOp' (connection-binding-not-found)."
+    }
 
     $allBindings = @(Read-GuardConnectionBindings -ConnFiles $connFiles)
     $providerBindings = @($allBindings | Where-Object { [string]$_['provider'] -ceq $provider })
-    if ($providerBindings.Count -eq 0) { return }
+    if ($providerBindings.Count -eq 0) {
+        if ($allBindings.Count -eq 0 -and (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs)) { return }
+        Deny-Dispatch "Connection-Isolation Gate: provider '$provider' has no exact active binding in configured connections.json scopes (connection-binding-not-found)."
+    }
 
     $callerSessionId = if ($HookObj.ContainsKey('sessionId') -and -not [string]::IsNullOrWhiteSpace([string]$HookObj['sessionId'])) {
         [string]$HookObj['sessionId']
@@ -392,12 +499,6 @@ function Invoke-DirectProviderToolGuard {
     }
 
     # Determine required operation
-    $reqOp = if ($ToolArgs.ContainsKey('operation') -and -not [string]::IsNullOrWhiteSpace([string]$ToolArgs['operation'])) { [string]$ToolArgs['operation'] } else { 'read' }
-    $normTool = $ToolName -replace '^(?:(?:mcp_)?azure[-_]devops[-_]|ado[-_]|github-mcp-server-|mcp_github_|gh[-_]|(?:mcp_)?jira[-_]|(?:mcp_)?azure[-_]|(?:mcp_)?webhook[-_])', ''
-    if ($provider -ceq 'webhook') { $reqOp = 'notify' }
-    elseif ($provider -ceq 'github' -and $normTool -match '(?i)(?:approve|review_approve|pr_review_approve)') { $reqOp = 'approve' }
-    elseif ($normTool -match '(?i)(?:_write$|^write_|create|update|edit|close|delete|comment|merge|label|upsert|upload|pipelines_run|repo_create_branch)') { $reqOp = 'write' }
-
     $allowedOps = @($selectedBinding['allowedOperations'] | ForEach-Object { [string]$_ })
     if ($allowedOps.Count -gt 0 -and $reqOp -cnotin $allowedOps) {
         Deny-Dispatch "Connection-Isolation Gate: tool '$ToolName' requires operation '$reqOp', which is not allowed by binding '$bindId' (connection-binding-unauthorized-operation)."
@@ -639,6 +740,32 @@ try {
                 ''
             }
             $externalAgents = @('Squad Backlog Executor', 'ADO Backlog Executor', 'GitHub Backlog Executor', 'Jira Backlog Executor', 'Squad Deployer', 'Squad Azure Diagnose', 'Squad As-Built Author', 'Squad Connector')
+            $agentRoleMap = @{
+                'Squad Backlog Executor'  = 'backlog-executor'
+                'ADO Backlog Executor'    = 'backlog-executor'
+                'GitHub Backlog Executor' = 'backlog-executor'
+                'Jira Backlog Executor'   = 'backlog-executor'
+                'Squad Deployer'          = 'deployer'
+                'Squad Azure Diagnose'    = 'azure-diagnose'
+                'Squad As-Built Author'   = 'asbuilt-author'
+            }
+            $dispatchRole = ''
+            if ($agentRoleMap.ContainsKey($agentName)) {
+                $dispatchRole = [string]$agentRoleMap[$agentName]
+            }
+            foreach ($roleField in @('role', 'targetRole', 'target_role')) {
+                if ($dispatch.ContainsKey($roleField) -and -not [string]::IsNullOrWhiteSpace([string]$dispatch[$roleField])) {
+                    $dispatchRole = ([string]$dispatch[$roleField]).Trim()
+                    break
+                }
+            }
+            if ([string]::IsNullOrWhiteSpace($dispatchRole)) {
+                $promptRole = [regex]::Match(
+                    [string]$dispatch['prompt'],
+                    '(?im)\b(?:target[ _-]?role|role)\s*(?:=|:)\s*`?(?<role>[a-z0-9]+(?:-[a-z0-9]+)*)'
+                )
+                if ($promptRole.Success) { $dispatchRole = $promptRole.Groups['role'].Value }
+            }
             $activeBindings = @($allBindings | Where-Object { (-not $_.ContainsKey('status')) -or [string]$_['status'] -ceq 'active' })
             $pendingBindings = @($allBindings | Where-Object { $_.ContainsKey('status') -and [string]$_['status'] -cin @('target-specific-pending-298', 'pending-connection-binding-298') })
             if ($agentName -cin $externalAgents -or $writes.Count -gt 0) {
@@ -656,6 +783,9 @@ try {
                 }
                 if ([string]::IsNullOrWhiteSpace($boundId) -and $activeBindings.Count -eq 1) {
                     $boundId = [string]($activeBindings[0]['bindingId'] ?? $activeBindings[0]['id'])
+                }
+                if (-not [string]::IsNullOrWhiteSpace($boundId) -and $agentName -eq 'Squad Connector' -and [string]::IsNullOrWhiteSpace($dispatchRole)) {
+                    Deny-Dispatch "Connection-Isolation Gate: external connector dispatch requires an exact role before binding '$boundId' can be authorized (connection-binding-unauthorized-role)."
                 }
             }
             if (-not [string]::IsNullOrWhiteSpace($boundId)) {
@@ -703,19 +833,10 @@ try {
                 if ($statusVal -cne 'active' -or [string]$selectedBinding['targetFingerprint'] -ceq 'target-specific-pending-298' -or $boundId -ceq 'pending-connection-binding-298') {
                     Deny-Dispatch "Connection-Isolation Gate: dispatch connection binding '$boundId' has non-active status '$statusVal'."
                 }
-                $agentRoleMap = @{
-                    'Squad Backlog Executor'  = 'backlog-executor'
-                    'ADO Backlog Executor'    = 'backlog-executor'
-                    'GitHub Backlog Executor' = 'backlog-executor'
-                    'Jira Backlog Executor'   = 'backlog-executor'
-                    'Squad Deployer'          = 'deployer'
-                    'Squad Azure Diagnose'    = 'azure-diagnose'
-                    'Squad As-Built Author'   = 'asbuilt-author'
-                }
-                if ($agentRoleMap.ContainsKey($agentName) -and $selectedBinding.ContainsKey('allowedRoles')) {
-                    $allowedRoles = @($selectedBinding['allowedRoles'] | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-                    if ($allowedRoles.Count -gt 0 -and $agentRoleMap[$agentName] -cnotin $allowedRoles) {
-                        Deny-Dispatch "Connection-Isolation Gate: role '$($agentRoleMap[$agentName])' is not in allowedRoles for binding '$boundId' (connection-binding-unauthorized-role)."
+                if ($agentName -cin $externalAgents) {
+                    $allowedRoles = if ($selectedBinding.ContainsKey('allowedRoles')) { $selectedBinding['allowedRoles'] } else { $null }
+                    if (-not (Test-GuardRoleAuthorization -Role $dispatchRole -AllowedRoles $allowedRoles)) {
+                        Deny-Dispatch "Connection-Isolation Gate: role '$dispatchRole' is not authorized by allowedRoles for binding '$boundId' (connection-binding-unauthorized-role)."
                     }
                 }
                 $isoMode = if ($selectedBinding.ContainsKey('isolationMode') -and -not [string]::IsNullOrWhiteSpace([string]$selectedBinding['isolationMode'])) { [string]$selectedBinding['isolationMode'] } else { 'strict' }

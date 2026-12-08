@@ -929,6 +929,22 @@ function Test-SquadWatchConnectionTarget {
 
     $binding = $ConnectionBinding
     if ($null -eq $binding) {
+        if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
+            try {
+                Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force -ErrorAction Stop
+            }
+            catch {
+                return [pscustomobject]@{
+                    Ok                = $false
+                    ReasonCode        = 'connection-validator-unavailable'
+                    BindingId         = ''
+                    TargetFingerprint = ''
+                    Owner             = $Owner
+                    Repo              = $Repo
+                    Purpose           = $Purpose
+                }
+            }
+        }
         $candidateEntries = [System.Collections.Generic.List[pscustomobject]]::new()
         if (-not [string]::IsNullOrWhiteSpace($MemberRoot)) {
             $candidateEntries.Add([pscustomobject]@{ Path = (Join-Path $MemberRoot 'connections.json'); Scope = 'member' })
@@ -941,11 +957,10 @@ function Test-SquadWatchConnectionTarget {
             $candidatePath = $entry.Path
             if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) { continue }
             try {
-                $rawText = Get-Content -LiteralPath $candidatePath -Raw -Encoding UTF8
-                if ($rawText -match '(?i)(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|Basic\s+[A-Za-z0-9+/=]{16,})') {
+                if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
                     return [pscustomobject]@{
                         Ok                = $false
-                        ReasonCode        = 'connection-secret-detected'
+                        ReasonCode        = 'connection-validator-unavailable'
                         BindingId         = ''
                         TargetFingerprint = ''
                         Owner             = $Owner
@@ -953,22 +968,20 @@ function Test-SquadWatchConnectionTarget {
                         Purpose           = $Purpose
                     }
                 }
-                $doc = $rawText | ConvertFrom-Json -Depth 16
-                if (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue) {
-                    $schemaRes = Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope $entry.Scope
-                    if (-not $schemaRes.valid) {
-                        $code = if (@($schemaRes.errors) -join ' ' -match 'secret|inline credential') { 'connection-secret-detected' } else { 'connection-schema-invalid' }
-                        return [pscustomobject]@{
-                            Ok                = $false
-                            ReasonCode        = $code
-                            BindingId         = ''
-                            TargetFingerprint = ''
-                            Owner             = $Owner
-                            Repo              = $Repo
-                            Purpose           = $Purpose
-                        }
+                $schemaRes = Test-SquadConnectionBindingSchema -Path $candidatePath -RepoRoot $WorkspaceRoot -ExpectedScope $entry.Scope
+                if (-not $schemaRes.valid) {
+                    $code = if (@($schemaRes.errors) -join ' ' -match 'secret|inline credential') { 'connection-secret-detected' } else { 'connection-schema-invalid' }
+                    return [pscustomobject]@{
+                        Ok                = $false
+                        ReasonCode        = $code
+                        BindingId         = ''
+                        TargetFingerprint = ''
+                        Owner             = $Owner
+                        Repo              = $Repo
+                        Purpose           = $Purpose
                     }
                 }
+                $doc = $schemaRes.document
                 $providerFilter = if (-not [string]::IsNullOrWhiteSpace($EndpointHost)) { @('webhook', 'github') } else { @('github') }
                 $ghBindings = @($doc.bindings | Where-Object { $null -ne $_ -and [string]$_.provider -in $providerFilter })
                 if (-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding)) {

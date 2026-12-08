@@ -1414,6 +1414,15 @@ function Get-SquadConnectionHierarchyPaths {
     $normalizedRel = $squadFull.Substring($repoFull.Length).TrimStart('\', '/').Replace('\', '/')
     if ($normalizedRel -match '^(?<fedRoot>.+?)/members/(?<memberSlug>[a-z0-9]+(?:-[a-z0-9]+)*)$') {
         $squadRootForConn = Join-Path $repoFull ($Matches['fedRoot'] -replace '/', [System.IO.Path]::DirectorySeparatorChar)
+        if (-not [string]::IsNullOrWhiteSpace($effectiveMember) -and $effectiveMember -cne $Matches['memberSlug']) {
+            return [pscustomobject]@{
+                isSafe    = $false
+                error     = "SquadRoot member '$($Matches['memberSlug'])' does not match MemberName '$effectiveMember'."
+                member    = $null
+                squad     = $null
+                workspace = $null
+            }
+        }
         if ([string]::IsNullOrWhiteSpace($effectiveMember)) {
             $effectiveMember = $Matches['memberSlug']
         }
@@ -1442,6 +1451,29 @@ function Get-SquadConnectionHierarchyPaths {
             }
         }
         $memberConnPath = $memberCheck.fullPath
+
+        $federationPath = Join-Path $squadRootForConn 'federation.md'
+        if (Test-Path -LiteralPath $federationPath -PathType Leaf) {
+            $memberRegistered = $false
+            foreach ($line in @([IO.File]::ReadAllLines($federationPath))) {
+                if ($line -match '^\|\s*(?<member>[a-z0-9]+(?:-[a-z0-9]+)*)\s*\|(?:[^|]*\|)*\s*in-repo\s*\|\s*(?<location>members/[a-z0-9]+(?:-[a-z0-9]+)*/?)\s*\|') {
+                    if ($Matches['member'] -ceq $effectiveMember -and
+                        ($Matches['location'] -replace '\\', '/').TrimEnd('/') -ceq "members/$effectiveMember") {
+                        $memberRegistered = $true
+                        break
+                    }
+                }
+            }
+            if (-not $memberRegistered) {
+                return [pscustomobject]@{
+                    isSafe    = $false
+                    error     = "Member '$effectiveMember' is not registered as an in-repository federation member."
+                    member    = $null
+                    squad     = $null
+                    workspace = $null
+                }
+            }
+        }
     }
 
     $squadConnCandidate = Join-Path $squadRootForConn 'connections.json'
@@ -1662,11 +1694,18 @@ function Select-BindingFromScopeDocument {
     )
 
     if ($roleFiltered.Count -eq 1 -and (-not [string]::IsNullOrWhiteSpace($Role) -or -not [string]::IsNullOrWhiteSpace($ConnectorId))) {
+        return [pscustomobject]@{ matched = $true; blocked = $false; binding = $roleFiltered[0]; reasonCode = 'ok'; error = $null }
+    }
+
+    if ($roleFiltered.Count -gt 1 -and (-not [string]::IsNullOrWhiteSpace($Role) -or -not [string]::IsNullOrWhiteSpace($ConnectorId))) {
         $specificRoleMatches = @(
             $candidates | Where-Object {
                 if (-not [string]::IsNullOrWhiteSpace($Role)) {
                     $shortRole = $Role -replace '^squad-', ''
                     return ($_.allowedRoles -contains $Role) -or ($_.allowedRoles -contains $shortRole) -or ($_.allowedRoles -contains "squad-$shortRole")
+                }
+                if (-not [string]::IsNullOrWhiteSpace($ConnectorId)) {
+                    return ($_.allowedConnectors -contains $ConnectorId)
                 }
                 return $false
             }
@@ -1781,6 +1820,8 @@ function Resolve-SquadConnectionBindingInternal {
         [string]$LegacyTargetStatus = 'none',
 
         [hashtable]$LegacyTarget = $null,
+
+        [string]$LegacyAuthRef = '',
 
         [switch]$RequireStrictIsolation
     )
@@ -1941,6 +1982,21 @@ function Resolve-SquadConnectionBindingInternal {
                 }
             }
 
+            if (-not [string]::IsNullOrWhiteSpace($Purpose)) {
+                $bPurpose = [string](Get-ObjectPropertyValue -Object $matchedBinding.target -Name 'purpose')
+                if (-not [string]::IsNullOrWhiteSpace($bPurpose) -and $bPurpose -ne $Purpose) {
+                    return [pscustomobject][ordered]@{
+                        status      = 'blocked'
+                        reasonCode  = 'connection-target-verification-failed'
+                        warningCode = $null
+                        scope       = 'request-override'
+                        binding     = $matchedBinding
+                        snapshot    = $null
+                        errors      = @("Binding '$($matchedBinding.bindingId)' selected by request override has purpose '$bPurpose', expected '$Purpose'.")
+                    }
+                }
+            }
+
             $authz = Test-SquadBindingAuthorization -Binding $matchedBinding -Scope 'request-override' -Role $Role -ConnectorId $ConnectorId -Operation $Operation
             if (-not $authz.authorized) {
                 return [pscustomobject][ordered]@{
@@ -2040,6 +2096,33 @@ function Resolve-SquadConnectionBindingInternal {
                 binding     = $null
                 snapshot    = $null
                 errors      = @("Connector connectionBindingId '$explicitConnectorBindingId' was not found in active member, squad, or workspace scopes.")
+            }
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($effectiveProvider) -and $matchedBinding.provider -ne $effectiveProvider) {
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-target-verification-failed'
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $matchedBinding
+                snapshot    = $null
+                errors      = @("Connector binding '$($matchedBinding.bindingId)' has provider '$($matchedBinding.provider)', which does not match required provider '$effectiveProvider'.")
+            }
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($Purpose)) {
+            $bPurpose = [string](Get-ObjectPropertyValue -Object $matchedBinding.target -Name 'purpose')
+            if (-not [string]::IsNullOrWhiteSpace($bPurpose) -and $bPurpose -ne $Purpose) {
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-target-verification-failed'
+                    warningCode = $null
+                    scope       = 'connector'
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @("Connector binding '$($matchedBinding.bindingId)' has purpose '$bPurpose', expected '$Purpose'.")
+                }
             }
         }
 
@@ -2249,16 +2332,30 @@ function Resolve-SquadConnectionBindingInternal {
             }
         }
 
-        $legacyProv = if (-not [string]::IsNullOrWhiteSpace($effectiveProvider)) { $effectiveProvider } else { 'azure-devops' }
-        $legacyTargetNode = if ($null -ne $LegacyTarget -and $LegacyTarget.Count -gt 0) {
-            ConvertTo-SquadConnectionCanonicalNode -Value $LegacyTarget
+        if ($null -eq $LegacyTarget -or $LegacyTarget.Count -eq 0 -or [string]::IsNullOrWhiteSpace($LegacyAuthRef)) {
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @('Adapter-produced exact target and authRef proof is required for legacy-default.')
+            }
         }
-        elseif ($legacyProv -eq 'azure-devops') {
-            [ordered]@{ organization = 'legacy-single-org'; project = 'legacy-single-project' }
+        $legacyProv = if (-not [string]::IsNullOrWhiteSpace($effectiveProvider)) { $effectiveProvider } else { '' }
+        if ([string]::IsNullOrWhiteSpace($legacyProv)) {
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @('Adapter-produced legacy target proof is missing an exact provider.')
+            }
         }
-        else {
-            [ordered]@{ targetId = 'legacy-single-target' }
-        }
+        $legacyTargetNode = ConvertTo-SquadConnectionCanonicalNode -Value $LegacyTarget
 
         $legacyBinding = [pscustomobject][ordered]@{
             bindingId         = 'legacy-default'
@@ -2266,14 +2363,43 @@ function Resolve-SquadConnectionBindingInternal {
             serverId          = "$legacyProv-legacy"
             target            = [pscustomobject]$legacyTargetNode
             targetFingerprint = Get-SquadConnectionTargetFingerprint -Provider $legacyProv -ServerId "$legacyProv-legacy" -Target $legacyTargetNode
-            authRef           = 'host-ambient-legacy'
-            authRefDigest     = Get-SquadConnectionAuthRefDigest -Provider $legacyProv -AuthRef 'host-ambient-legacy'
+            authRef           = $LegacyAuthRef
+            authRefDigest     = Get-SquadConnectionAuthRefDigest -Provider $legacyProv -AuthRef $LegacyAuthRef
             allowedRoles      = @('*')
             allowedConnectors = @()
             allowedOperations = @('read', 'diagnose')
             isolationMode     = 'legacy-single-target'
             status            = 'active'
             metadata          = [pscustomobject][ordered]@{ description = 'Unbound single-target legacy fallback' }
+        }
+
+        $legacyValidation = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope = 'squad'
+                bindings = @([ordered]@{
+                    bindingId = $legacyBinding.bindingId
+                    provider = $legacyBinding.provider
+                    serverId = $legacyBinding.serverId
+                    target = $legacyBinding.target
+                    authRef = $legacyBinding.authRef
+                    allowedRoles = $legacyBinding.allowedRoles
+                    allowedConnectors = $legacyBinding.allowedConnectors
+                    allowedOperations = $legacyBinding.allowedOperations
+                    isolationMode = $legacyBinding.isolationMode
+                    status = $legacyBinding.status
+                    metadata = $legacyBinding.metadata
+                })
+            }) -RepoRoot $RepoRoot -ExpectedScope 'squad'
+        if (-not $legacyValidation.valid) {
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @($legacyValidation.errors)
+            }
         }
 
         $snapshot = New-SquadConnectionDispatchSnapshot `
@@ -2639,19 +2765,17 @@ function Get-SquadInFlightConnectorTasksForBindingChange {
     }
 
     $pathCmp = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
-    $seenTaskIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $seenTaskIdentities = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($sDir in $stateDirs) {
         $files = @(Get-ChildItem -LiteralPath $sDir -Filter '*.state.json' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length }, FullName)
         foreach ($file in $files) {
             try {
                 $stateObj = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction Stop | ConvertFrom-Json -Depth 16 -ErrorAction Stop
                 $taskId = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'taskId')
-                if (-not [string]::IsNullOrWhiteSpace($taskId) -and $seenTaskIds.Contains($taskId)) { continue }
                 $consumed = [bool](Get-ObjectPropertyValue -Object $stateObj -Name 'consumed')
                 $stateVal = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'state')
                 $statusVal = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'status')
                 if ($consumed -or $stateVal -in @('completed', 'failed', 'quarantined-connection-drift') -or $statusVal -in @('completed', 'failed', 'quarantined')) {
-                    if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                     continue
                 }
 
@@ -2714,46 +2838,49 @@ function Get-SquadInFlightConnectorTasksForBindingChange {
                             (-not [string]::IsNullOrWhiteSpace($bId) -and ($existingBindingsById.ContainsKey($bId) -or $newBindingsById.ContainsKey($bId)))
                         if (-not $matchesThisMember) { continue }
                     }
-                    if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
+                    $malformedNamespace = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'namespaceKey')
+                    if ([string]::IsNullOrWhiteSpace($malformedNamespace)) {
+                        $malformedNamespace = [string](Get-ObjectPropertyValue -Object $pinnedSnapshot -Name 'namespaceKey')
+                    }
+                    $malformedIdentity = @(
+                        if ($callerRootInfo.isValid) { $callerRootInfo.relative } else { 'malformed-root' }
+                        $snapMemberName
+                        $malformedNamespace
+                        if ([string]::IsNullOrWhiteSpace($taskId)) { $file.FullName } else { $taskId }
+                    ) -join '|'
+                    if (-not $seenTaskIdentities.Add($malformedIdentity)) { continue }
                     $affectedTasks.Add("$taskId (malformed task squadRoot '$stateSquadRoot')")
                     continue
                 }
                 elseif ($taskRootInfo.hasValue -and $taskRootInfo.isValid) {
                     if ($targetScope -eq 'member' -or $callerIsMemberRoot) {
                         if ($taskRootInfo.relative -cne $callerRootInfo.relative) {
-                            if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                             continue
                         }
                     }
                     elseif ($targetScope -eq 'squad') {
                         if (-not $taskRootInfo.isMember) {
                             if (-not [string]::IsNullOrWhiteSpace($callerRootInfo.relative) -and $taskRootInfo.relative -cne $callerRootInfo.relative) {
-                                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                                 continue
                             }
                         }
                         else {
                             if (-not [string]::IsNullOrWhiteSpace($callerRootInfo.relative) -and $taskRootInfo.fedRoot -cne $callerRootInfo.relative) {
-                                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                                 continue
                             }
                             if ([string]::IsNullOrWhiteSpace($pinnedHash) -or $null -eq $pinnedSnapshot) {
-                                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                                 continue
                             }
                             if ($effectivePinnedScope -cne 'squad' -and -not $existingBindingsById.ContainsKey($bId) -and -not $newBindingsById.ContainsKey($bId)) {
-                                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                                 continue
                             }
                         }
                     }
                     elseif ($targetScope -eq 'workspace') {
                         if ($taskRootInfo.isMember -and ([string]::IsNullOrWhiteSpace($pinnedHash) -or $null -eq $pinnedSnapshot)) {
-                            if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                             continue
                         }
                         if (-not [string]::IsNullOrWhiteSpace($pinnedHash) -and $null -ne $pinnedSnapshot -and $effectivePinnedScope -cne 'workspace' -and -not $existingBindingsById.ContainsKey($bId) -and -not $newBindingsById.ContainsKey($bId)) {
-                            if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
                             continue
                         }
                     }
@@ -2767,7 +2894,32 @@ function Get-SquadInFlightConnectorTasksForBindingChange {
                     }
                 }
 
-                if (-not [string]::IsNullOrWhiteSpace($taskId)) { [void]$seenTaskIds.Add($taskId) }
+                $namespaceIdentity = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'namespaceKey')
+                if ([string]::IsNullOrWhiteSpace($namespaceIdentity) -and $null -ne $pinnedSnapshot) {
+                    $namespaceIdentity = [string](Get-ObjectPropertyValue -Object $pinnedSnapshot -Name 'namespaceKey')
+                }
+                if ([string]::IsNullOrWhiteSpace($namespaceIdentity)) {
+                    $namespaceIdentity = [string](Get-ObjectPropertyValue -Object $stateObj -Name 'dispatchIdentityDigest')
+                }
+                if ([string]::IsNullOrWhiteSpace($namespaceIdentity)) {
+                    $namespaceIdentity = $pinnedHash
+                }
+                $memberIdentity = if ($taskRootInfo.isValid -and $taskRootInfo.isMember) {
+                    $taskRootInfo.memberName
+                }
+                elseif (-not [string]::IsNullOrWhiteSpace($snapMemberName)) {
+                    $snapMemberName
+                }
+                else {
+                    ''
+                }
+                $taskIdentity = @(
+                    if ($taskRootInfo.isValid) { $taskRootInfo.relative } else { $callerRootInfo.relative }
+                    $memberIdentity
+                    $namespaceIdentity
+                    if ([string]::IsNullOrWhiteSpace($taskId)) { $file.FullName } else { $taskId }
+                ) -join '|'
+                if (-not $seenTaskIdentities.Add($taskIdentity)) { continue }
                 if (-not [string]::IsNullOrWhiteSpace($pinnedHash) -and $null -ne $pinnedSnapshot) {
                     if (-not $newBindingsById.ContainsKey($bId)) {
                         if ($effectivePinnedScope -ceq $targetScope -or $existingBindingsById.ContainsKey($bId)) {

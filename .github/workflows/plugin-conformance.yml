@@ -92,6 +92,75 @@ jobs:
               -HostName $hostName
           }
 
+      - name: Verify connection identity vectors
+        shell: pwsh
+        env:
+          PLUGIN_ROOT: ${{ steps.build.outputs.root }}
+        run: |
+          Import-Module (Join-Path $env:PLUGIN_ROOT 'skills/squad/scripts/SquadProviderAdapter.psm1') -Force
+          $target = [ordered]@{
+            tenant = '11111111-2222-3333-4444-555555555555'
+            project = 'Platform'
+            organization = 'contoso-vector'
+          }
+          $targetFingerprint = Get-SquadConnectionTargetFingerprint `
+            -Provider 'azure-devops' -ServerId 'ado-vector' -Target $target
+          $authRefDigest = Get-SquadConnectionAuthRefDigest `
+            -Provider 'azure-devops' -AuthRef 'env:ADO_VECTOR'
+          if ($targetFingerprint -cne 'sha256:3211fce2066d07db3ca7fce31bf89968f15feaf5bdcc1d001318cb366f3a89e0') {
+            throw "Target fingerprint golden vector changed: $targetFingerprint"
+          }
+          if ($authRefDigest -cne 'sha256:8767ae9a36cd44ecc7f0757a067128f819d2ce041ad75dd2a54ea944e18b1ef2') {
+            throw "Auth-reference digest golden vector changed: $authRefDigest"
+          }
+          $workspaceDigest = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+          $namespace = Get-SquadConnectionNamespaceKey `
+            -SessionId 'session-vector' -WorkspaceRootDigest $workspaceDigest `
+            -SquadRootRel '.copilot-tracking/squad/members/vector' -MemberName 'vector' `
+            -BindingId 'ado-vector' -TargetFingerprint $targetFingerprint -AuthRefDigest $authRefDigest
+          if ($namespace.namespaceKey -cne 'ns-26a179637b321d79' -or
+              $namespace.namespaceDigest -cne 'sha256:26a179637b321d79fa491bf7695d3a952217717578dce8058b4711cb6fc314a0') {
+            throw 'Namespace golden vector changed.'
+          }
+          $core = [ordered]@{
+            schemaVersion = '1.0'; bindingId = 'ado-vector'; provider = 'azure-devops'
+            serverId = 'ado-vector'; scope = 'member'; target = $target
+            targetFingerprint = $targetFingerprint; authRef = 'env:ADO_VECTOR'
+            authRefDigest = $authRefDigest; allowedRoles = @('backlog-executor')
+            allowedConnectors = @('vector-connector'); allowedOperations = @('read', 'write')
+            isolationMode = 'strict'; sessionId = 'session-vector'
+            workspaceRootDigest = $workspaceDigest
+            squadRootRel = '.copilot-tracking/squad/members/vector'; memberName = 'vector'
+            namespaceKey = $namespace.namespaceKey
+          }
+          $snapshotHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $core)
+          if ($snapshotHash -cne 'sha256:991654fb5bb8ad34dd2f4c5352f5d0a15f16c6c68e293555ba5c5aa4ab4ce0a9') {
+            throw "Snapshot golden vector changed: $snapshotHash"
+          }
+          $dispatchHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
+            snapshotHash = $snapshotHash; role = 'backlog-executor'; stage = 'implement'
+            capability = 'tracker-write'; operation = 'write'; connectorId = 'vector-connector'
+          }))
+          if ($dispatchHash -cne 'sha256:e065fbae84a5115546f42f9b863ce0512cfdebb180301bc8faeebcf2fd7e01ee') {
+            throw "Dispatch identity golden vector changed: $dispatchHash"
+          }
+          $repoRoot = Join-Path $env:RUNNER_TEMP 'connection-vector-repo'
+          [void][IO.Directory]::CreateDirectory($repoRoot)
+          $binding = [ordered]@{
+            bindingId = 'ado-vector'; provider = 'azure-devops'; serverId = 'ado-vector'; target = $target
+            authRef = 'env:ADO_VECTOR'; allowedRoles = @('backlog-executor')
+            allowedConnectors = @('vector-connector'); allowedOperations = @('read', 'write')
+            isolationMode = 'strict'
+          }
+          $separator = [IO.Path]::DirectorySeparatorChar
+          $hashes = @($repoRoot, "$repoRoot$separator.", "$repoRoot$separator") | ForEach-Object {
+            (New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'member' -RepoRoot $_ `
+              -SquadRoot '.copilot-tracking/squad/members/vector' -MemberName 'vector' `
+              -SessionId 'session-vector' -Role 'backlog-executor' -Stage 'implement' `
+              -Capability 'tracker-write' -Operation 'write' -ConnectorId 'vector-connector').snapshotHash
+          } | Sort-Object -Unique
+          if ($hashes.Count -ne 1) { throw 'Equivalent workspace path aliases produced different snapshot hashes.' }
+
       - name: Exercise session-start hook through its manifest
         shell: pwsh
         env:

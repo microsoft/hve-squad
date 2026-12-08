@@ -64,6 +64,86 @@ const SECURITY_HEADERS = Object.freeze({
 const MAX_JSON_BYTES = 32 * 1024;
 const MAX_UPLOAD_JSON_BYTES = 12 * 1024 * 1024;
 const HEARTBEAT_MS = 15000;
+const STUDIO_SQUAD_ROOT = '.copilot-tracking/squad';
+const MEMBER_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function normalizeStudioRelativePath(value) {
+    return String(value ?? '')
+        .trim()
+        .replace(/\\/g, '/')
+        .replace(/^\.\/+/, '');
+}
+
+function resolveStudioConnectionDestination(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-schema',
+            errors: ['Connection request body must be a JSON object.'],
+        };
+    }
+
+    const scope = String(body.expectedScope ?? body.connections?.scope ?? 'squad').trim().toLowerCase();
+    if (!['workspace', 'squad', 'member'].includes(scope)) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-schema',
+            errors: [`Invalid scope '${scope}'; expected workspace, squad, or member.`],
+        };
+    }
+
+    const memberName = scope === 'member' ? String(body.memberName ?? '').trim() : '';
+    if (scope === 'member' && (!memberName || !MEMBER_NAME_PATTERN.test(memberName))) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-schema',
+            scope,
+            errors: ['Member-scoped connections require a valid lower-kebab memberName.'],
+        };
+    }
+    if (scope !== 'member' && body.memberName !== undefined && String(body.memberName).trim()) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-destination',
+            scope,
+            errors: [`memberName is not valid for ${scope}-scoped connections.`],
+        };
+    }
+
+    const destinationPath = scope === 'workspace'
+        ? `${STUDIO_SQUAD_ROOT}/workspace-connections.json`
+        : scope === 'member'
+            ? `${STUDIO_SQUAD_ROOT}/members/${memberName}/connections.json`
+            : `${STUDIO_SQUAD_ROOT}/connections.json`;
+    const suppliedSquadRoot = normalizeStudioRelativePath(body.squadRoot);
+    if (body.squadRoot !== undefined && suppliedSquadRoot !== STUDIO_SQUAD_ROOT) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-destination',
+            scope,
+            errors: [`Studio connections must be written under ${STUDIO_SQUAD_ROOT}.`],
+        };
+    }
+    if (
+        body.destinationPath !== undefined
+        && normalizeStudioRelativePath(body.destinationPath) !== destinationPath
+    ) {
+        return {
+            ok: false,
+            reasonCode: 'connection-binding-invalid-destination',
+            scope,
+            errors: [`Studio derived destination is ${destinationPath}; caller-selected destinations are rejected.`],
+        };
+    }
+
+    return {
+        ok: true,
+        squadRoot: STUDIO_SQUAD_ROOT,
+        scope,
+        memberName,
+        destinationPath,
+    };
+}
 
 function sendJson(res, status, payload) {
     const body = JSON.stringify(payload);
@@ -390,13 +470,30 @@ export async function createStudioServer(deps) {
                 }
 
                 if (pathname === '/api/connections') {
+                    const destination = resolveStudioConnectionDestination(body);
+                    if (!destination.ok) {
+                        const validation = {
+                            status: 'blocked',
+                            valid: false,
+                            reasonCode: destination.reasonCode,
+                            scope: destination.scope,
+                            errors: destination.errors,
+                        };
+                        const state = await assembleFullViewModel();
+                        sendJson(res, 400, {
+                            validation,
+                            error: validation.errors[0],
+                            state,
+                        });
+                        return;
+                    }
                     const validation = await validateAndWriteStudioConnections({
                         repoRoot: deps.getRepoRoot(),
-                        squadRoot: body.squadRoot ?? '.copilot-tracking/squad',
-                        memberName: body.memberName ?? '',
-                        destinationPath: body.destinationPath ?? '',
+                        squadRoot: destination.squadRoot,
+                        memberName: destination.memberName,
+                        destinationPath: destination.destinationPath,
                         connections: body.connections,
-                        expectedScope: body.expectedScope ?? body.connections?.scope ?? 'squad',
+                        expectedScope: destination.scope,
                         forceBindingChange: Boolean(body.forceBindingChange || body.force),
                     });
                     const state = await assembleFullViewModel();

@@ -445,7 +445,40 @@ Describe 'GATE-48 Repository Watch Mode and Sync-and-Adapt workflows enforce ful
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('Restore-SquadWatchRuntimeOverlay'))
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('New-SquadWatchBaseline'))
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('ExpectedBaselineHash'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('SOURCE_SHA: ${{ steps.source.outputs.sha }}'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('& $pinModule -ApmFile $manifestPath -Ref $sourceHead'))
+        $pinAt = $script:RepoSquadWatch.IndexOf('& $pinModule -ApmFile $manifestPath -Ref $sourceHead')
+        $installAt = $script:RepoSquadWatch.IndexOf('Install-SquadPackage -Destination $staging -SourceRoot .')
+        $pinAt | Should -BeGreaterOrEqual 0
+        $installAt | Should -BeGreaterThan $pinAt
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('[System.IO.File]::WriteAllBytes($manifestPath, $manifestBytes)'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('Failed to restore apm.yml after PR-head self-reference provisioning.'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('scripts/Set-SquadSelfRefPin.ps1'))
         $script:RepoSquadWatch | Should -Not -Match ([regex]::Escape("'.agents', 'apm_modules', 'install.log'"))
+    }
+
+    It 'uses base-compatible escalation routes without importing head-only Watch helpers' {
+        $unauthorized = [regex]::Match(
+            $script:RepoSquadWatch,
+            '(?ms)^  escalate-unauthorized:\r?\n.*?(?=^  escalate-failure:|\z)'
+        ).Value
+        $failure = [regex]::Match(
+            $script:RepoSquadWatch,
+            '(?ms)^  escalate-failure:\r?\n.*?(?=^  [A-Za-z0-9_-]+:|\z)'
+        ).Value
+        $unauthorized | Should -Not -BeNullOrEmpty
+        $failure | Should -Not -BeNullOrEmpty
+        foreach ($job in @($unauthorized, $failure)) {
+            $job | Should -Not -Match 'SquadWatch\.psm1'
+            $job | Should -Not -Match 'SquadWatch\.Delivery\.ps1'
+            $job | Should -Not -Match 'Test-SquadWatchConnectionTarget'
+            $job | Should -Not -Match 'continue-on-error:\s*true'
+            $job | Should -Match 'github\.rest\.repos\.getContent'
+            $job | Should -Match 'SOURCE_SHA:'
+            $job | Should -Match 'github\.rest\.issues\.createComment'
+        }
+        $unauthorized | Should -Match 'uses:\s+actions/github-script@[0-9a-f]{40}'
+        $failure | Should -Match 'uses:\s+actions/github-script@[0-9a-f]{40}'
     }
 
     It 'pins a Watch CLI version compatible with the Haiku 5.5 subagent smoke test' {
@@ -1088,31 +1121,68 @@ const activeBinding = {
   allowedOperations: ['approve'],
   isolationMode: 'strict',
 };
-const markers = '\nTarget: org/app\nConnection Purpose: approval\nConnection Binding: gh-approval\nConnection Auth Ref: env:GH_TOKEN';
+const activeState = {
+  schemaVersion: '1.4',
+  notify: {
+    approvalChannel: 'github-issue',
+    enabled: true,
+    github: { handle: 'alice', repo: 'org/app' },
+  },
+};
+const workRef = '1111111111111111111111111111111111111111';
+const markers = `
+Work Squad Repository: build/work
+Work Squad Ref: ${workRef}
+Work Squad Connection Path: .copilot-tracking/squad/connections.json
+Target: org/app
+Connection Purpose: approval
+Connection Binding: gh-approval
+Connection Auth Ref: env:GH_TOKEN`;
 
 async function runCase(c) {
   const outputs = {};
   const comments = [];
+  const warnings = [];
   const core = {
     info: () => {},
+    warning: (message) => { warnings.push(String(message)); },
     setOutput: (k, v) => { outputs[k] = v; },
+  };
+  const pinnedDocuments = {
+    '.copilot-tracking/squad/connections.json': {
+      schemaVersion: '1.0',
+      scope: 'squad',
+      bindings: [c.binding || activeBinding],
+    },
+    '.copilot-tracking/squad/state.json': c.state || activeState,
   };
   const github = {
     rest: {
       repos: {
         getCollaboratorPermissionLevel: async () => ({ data: { permission: c.perm || 'read' } }),
+        getContent: async (req) => {
+          if (c.unavailable) throw new Error('pinned work repository unavailable');
+          if (req.owner !== 'build' || req.repo !== 'work' || req.ref !== workRef) {
+            throw new Error('unexpected work repository identity');
+          }
+          const doc = pinnedDocuments[req.path];
+          if (!doc) throw new Error(`unexpected work path ${req.path}`);
+          return {
+            data: {
+              type: 'file',
+              encoding: 'base64',
+              content: Buffer.from(JSON.stringify(doc), 'utf8').toString('base64'),
+            },
+          };
+        },
       },
       issues: {
         createComment: async (req) => { comments.push(req.body); },
       },
     },
   };
-  fs.writeFileSync(
-    path.join(configDir, 'connections.json'),
-    JSON.stringify({ schemaVersion: '1.0', scope: 'squad', bindings: [c.binding || activeBinding] }),
-  );
   await fn(c.context, github, core, require, process);
-  return { name: c.name, outputs, comments };
+  return { name: c.name, outputs, comments, warnings };
 }
 
 (async () => {
@@ -1211,6 +1281,44 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'accepts a pinned binding from a distinct work repository',
+      perm: 'read',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 46, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'fails visibly when the distinct work repository is unavailable',
+      unavailable: true,
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 47, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects an existing issue with duplicate binding markers',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 48, body: '- Approver: @alice\nConnection Binding: other-binding\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
   for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
@@ -1248,6 +1356,14 @@ async function runCase(c) {
         @($results[5].comments).Count | Should -Be 0
         $results[6].outputs.decision | Should -Be 'ignored-target-mismatch'
         @($results[6].comments).Count | Should -Be 0
+        $results[7].outputs.decision | Should -Be 'approve'
+        @($results[7].comments).Count | Should -Be 1
+        $results[8].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[8].comments).Count | Should -Be 0
+        @($results[8].warnings).Count | Should -BeGreaterThan 0
+        $results[8].warnings[0] | Should -Match 'remains blocked'
+        $results[9].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[9].comments).Count | Should -Be 0
     }
 }
 

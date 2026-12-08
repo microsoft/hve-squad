@@ -88,6 +88,23 @@ When resolving a connection binding for a capability, provider, role, or connect
 
 **No silent descent**: If a higher applicable scope file exists and is malformed (`connection-binding-invalid-schema`), contains secret material (`connection-binding-secret-rejected`), names an unknown or pending binding (`connection-binding-not-found`, `pending-connection-binding-298`), has multiple matching candidate bindings without an explicit default (`connection-binding-ambiguous`), or denies the active role/connector/operation (`connection-binding-unauthorized-role`, `connection-binding-unauthorized-connector`, `connection-binding-unauthorized-operation`), resolution **stops immediately and fails closed** at that scope without falling back to a lower scope.
 
+### 3.1 Remote Approval Issue Binding
+
+Before mutating a `github-issue` approval issue, resolve one active GitHub binding in the initiating work checkout for `target.purpose: approval` and operation `approve`. Reuse an open issue only when its complete marker identity below already matches; otherwise create a new issue and preserve the old issue unchanged.
+
+```text
+Work Squad Repository: <owner/repo>
+Work Squad Ref: <full-commit-sha>
+Work Squad Connection Path: <validated-connections-json-path>
+Target: <approval-owner/repo>
+Connection Purpose: approval
+Connection Binding: <bindingId>
+Connection Auth Ref: <validated-authRef>
+Approver: @<handle>
+```
+
+The watcher reads the pinned work repository/ref/path, validates that exact binding and the work squad's notification state, then checks actor authorization. The approval repository is never the configuration authority. Missing markers, path/ref drift, disabled or unauthorized bindings, unavailable cross-repository reads, and credential-reference drift block the relay; retain the in-chat gate. Marker values are identity references, never credentials or authorization by themselves.
+
 ## 4. Fingerprints, Session Identity, and Immutable Dispatch Snapshots
 
 * **`targetFingerprint`**: Deterministic `sha256:<64hex>` over canonical UTF-8 JSON `{ provider, serverId, target }` with keys sorted ordinal-asciibetical.
@@ -104,7 +121,7 @@ When resolving a connection binding for a capability, provider, role, or connect
 * **`hostRuntimeRequired`**: `perNamespaceProcessLaunch`, `isolatedAuthRefResolution`, `liveTargetIdentityProbe`.
 * **Direct Host MCP vs Adapter Mediation**: `.vscode/mcp.json` server aliases alone do not isolate OS processes or credential caches. When `isolationMode: "strict"` (or multi-target/write isolation) is active, direct unmediated host MCP calls without verified hook/adapter isolation fail closed with `connection-isolation-unavailable`.
 * **Temp-Scoped Caller-Owned Namespace Leases**: Lease files (`hve-squad-conn-ns-<16hex>.lock` and `.lease.json`) live under `[IO.Path]::GetTempPath()/hve-squad-conn-leases/` (or an explicit test `-LeaseRoot`), never inside `<squadRoot>`. Leases record caller `ownerPid`, `ownerStartTimeUtc`, `acquiredAtUtc`, and mandatory bounded `expiresAtUtc` (`-LeaseTtlSeconds`, default `900`). A live OS PID whose `StartTime` is unreadable (`AccessDenied`) is treated as active; only confirmed dead or expired leases are reclaimed.
-* **Bounded Provider Config Caches**: Isolated CLI config directories (`AZURE_CONFIG_DIR`, `GH_CONFIG_DIR`) are derived deterministically per `(workspaceOrSquadHash, bindingId)` while preserving read-only shared `AZURE_EXTENSION_DIR` so CLI extensions are never re-downloaded per session.
+* **Bounded Provider Config Caches**: Isolated CLI config directories (`AZURE_CONFIG_DIR`, `GH_CONFIG_DIR`) are derived from the complete per-session namespace identity while preserving read-only shared `AZURE_EXTENSION_DIR` so concurrent sessions cannot share credential/profile state and CLI extensions are not re-downloaded.
 
 ## 6. Fail-Closed Reason Codes
 

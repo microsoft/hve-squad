@@ -2,7 +2,7 @@
 # Licensed under the MIT license.
 name: hve-squad
 version: 0.22.0
-description: APM package for hve-core and squad together
+description: HVE Core and HVE Squad with an opt-in Squad Connection Setup agent for preview-before-confirm connection binding writes
 author: Microsoft
 # Which agent platforms to deploy to.
 # Resolution order: --target flag > this field > auto-detect from filesystem.

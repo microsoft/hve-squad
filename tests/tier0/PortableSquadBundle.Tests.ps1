@@ -21,6 +21,41 @@ BeforeAll {
         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
     }
 
+    function Invoke-PortableImportWithBindingMap {
+        param(
+            [string]$RepoRoot,
+            [string]$PlanPath,
+            [string]$ExpectedPlanSha256,
+            [hashtable]$BindingMap
+        )
+        $id = [guid]::NewGuid().ToString('N')
+        $mapPath = Join-Path $script:TempRoot "$id-binding-map.json"
+        $driverPath = Join-Path $script:TempRoot "$id-import.ps1"
+        $BindingMap | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $mapPath -Encoding utf8NoBOM
+        @'
+param(
+    [string]$ImportScript,
+    [string]$RepoRoot,
+    [string]$PlanPath,
+    [string]$ExpectedPlanSha256,
+    [string]$MapPath
+)
+$map = Get-Content -LiteralPath $MapPath -Raw | ConvertFrom-Json -AsHashtable -Depth 30
+& $ImportScript `
+    -RepoRoot $RepoRoot `
+    -PlanPath $PlanPath `
+    -ExpectedPlanSha256 $ExpectedPlanSha256 `
+    -ConnectionBindingMap $map `
+    -Confirmed
+exit $LASTEXITCODE
+'@ | Set-Content -LiteralPath $driverPath -Encoding utf8NoBOM
+        $output = & pwsh -NoProfile -File $driverPath `
+            -ImportScript (Join-Path $script:Scripts 'Import-SquadBundle.ps1') `
+            -RepoRoot $RepoRoot -PlanPath $PlanPath `
+            -ExpectedPlanSha256 $ExpectedPlanSha256 -MapPath $mapPath 2>&1 | Out-String
+        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+    }
+
     function Initialize-TestSquadRepository {
         param([string]$Name = [guid]::NewGuid().ToString('N'))
         $repo = Join-Path $script:TempRoot $Name
@@ -436,6 +471,168 @@ Describe 'Portable Squad bundle contract' {
         (Get-Content -LiteralPath (Join-Path $target '.copilot-tracking/squad/team.md') -Raw) |
             Should -Match '\| acme-port \| acme-port \| connectors/acme-port\.json \|'
     }
+
+    It 'pins apply-time maps and requires exact target/auth reuse for connector binding IDs' {
+        $source = Initialize-TestSquadRepository -Name 'connector-identity-source'
+        $built = Invoke-PortableCli -Name 'New-SquadConnector.ps1' -Arguments @(
+            '-WorkspaceRoot', $source, '-ConnectorId', 'acme-bound',
+            '-EndpointKind', 'agent', '-Capabilities', 'research',
+            '-Roles', 'researcher', '-Contact', 'acme@example.invalid'
+        )
+        $built.ExitCode | Should -Be 0
+        $registered = Invoke-PortableCli -Name 'Register-SquadConnector.ps1' -Arguments @(
+            '-RepoRoot', $source, '-SquadRoot', '.copilot-tracking/squad',
+            '-ManifestPath', 'connectors/acme-bound.json', '-BindingId', 'acme-bound',
+            '-RoleMode', 'replace', '-TargetRole', 'researcher',
+            '-MemberName', 'Acme Research', '-DefaultExecution', 'connector',
+            '-RunId', 'connector-bound-source', '-Confirmed'
+        )
+        $registered.ExitCode | Should -Be 0
+        [ordered]@{
+            schemaVersion = '1.0'; scope = 'squad'
+            defaultBindings = [ordered]@{
+                connectors = [ordered]@{ 'acme-bound' = 'portable-ado' }
+            }
+            bindings = @([ordered]@{
+                    bindingId = 'portable-ado'; provider = 'azure-devops'; serverId = 'ado-portable'
+                    status = 'active'; target = [ordered]@{ organization = 'source-org'; project = 'Source' }
+                    authRef = 'env:ADO_SOURCE'; allowedRoles = @('*')
+                    allowedConnectors = @('acme-bound'); allowedOperations = @('read', 'write')
+                    isolationMode = 'strict'
+                })
+        } | ConvertTo-Json -Depth 20 |
+            Set-Content -LiteralPath (Join-Path $source '.copilot-tracking/squad/connections.json') -Encoding utf8NoBOM
+        $ownershipPath = Join-Path $source 'connectors/acme-bound.ownership.json'
+        $ownership = Get-Content -LiteralPath $ownershipPath -Raw | ConvertFrom-Json -AsHashtable -Depth 20
+        $ownership.connectionBindingRefs = @('portable-ado')
+        $ownership | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ownershipPath -Encoding utf8NoBOM
+
+        $exportPlan = Join-Path $script:TempRoot 'connector-identity-export-plan.json'
+        $bundle = Join-Path $script:TempRoot 'connector-identity.zip'
+        $exportPreview = Invoke-PortableCli -Name 'Get-SquadExportPlan.ps1' -Arguments @(
+            '-RepoRoot', $source, '-SquadRoot', '.copilot-tracking/squad',
+            '-Scope', 'connector', '-ConnectorPolicy', 'selected',
+            '-ConnectorIds', 'acme-bound', '-ConnectorDepth', 'all',
+            '-ExportedAtUtc', '2026-11-30T12:00:00Z', '-PlanPath', $exportPlan
+        )
+        $exportPreview.ExitCode | Should -Be 0 -Because $exportPreview.Output
+        $exportReceipt = $exportPreview.Output | ConvertFrom-Json
+        $exported = Invoke-PortableCli -Name 'Export-SquadBundle.ps1' -Arguments @(
+            '-RepoRoot', $source, '-PlanPath', $exportPlan,
+            '-ExpectedPlanSha256', $exportReceipt.planSha256,
+            '-DestinationPath', $bundle, '-Confirmed'
+        )
+        $exported.ExitCode | Should -Be 0 -Because $exported.Output
+        $archive = [IO.Compression.ZipFile]::OpenRead($bundle)
+        try {
+            @($archive.Entries | Where-Object FullName -eq 'squad-bundle.json').Count | Should -Be 1
+            @($archive.Entries | Where-Object FullName -match '(^|/)connections\.json$').Count | Should -Be 0
+            foreach ($entry in @($archive.Entries | Where-Object Length -gt 0)) {
+                $reader = [IO.StreamReader]::new($entry.Open(), [Text.UTF8Encoding]::new($false), $true)
+                try {
+                    $entryText = $reader.ReadToEnd()
+                }
+                finally {
+                    $reader.Dispose()
+                }
+                $entryText | Should -Not -Match 'source-org|env:ADO_SOURCE' -Because $entry.FullName
+            }
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        $reviewedBinding = @{
+            bindingId = 'portable-ado'; provider = 'azure-devops'; serverId = 'ado-portable'
+            status = 'active'; target = @{ organization = 'reviewed-org'; project = 'Reviewed' }
+            authRef = 'env:ADO_REVIEWED'; allowedRoles = @('*')
+            allowedConnectors = @('acme-bound'); allowedOperations = @('read', 'write')
+            isolationMode = 'strict'
+        }
+        $reviewedMap = @{ 'portable-ado' = $reviewedBinding }
+
+        $newTarget = {
+            param([string]$Name, [string]$Organization, [string]$AuthRef)
+            $repo = Initialize-TestSquadRepository -Name $Name
+            [ordered]@{
+                schemaVersion = '1.0'; scope = 'squad'
+                defaultBindings = [ordered]@{
+                    connectors = [ordered]@{ 'acme-bound' = 'portable-ado' }
+                }
+                bindings = @([ordered]@{
+                        bindingId = 'portable-ado'; provider = 'azure-devops'; serverId = 'ado-portable'
+                        status = 'active'; target = [ordered]@{ organization = $Organization; project = 'Reviewed' }
+                        authRef = $AuthRef; allowedRoles = @('*')
+                        allowedConnectors = @('acme-bound'); allowedOperations = @('read', 'write')
+                        isolationMode = 'strict'
+                    })
+            } | ConvertTo-Json -Depth 20 |
+                Set-Content -LiteralPath (Join-Path $repo '.copilot-tracking/squad/connections.json') -Encoding utf8NoBOM
+            $repo
+        }
+
+        $mapTarget = & $newTarget 'connector-map-conflict-target' 'reviewed-org' 'env:ADO_REVIEWED'
+        $mapPlan = Join-Path $script:TempRoot 'connector-map-conflict-plan.json'
+        $mapPreviewText = & (Join-Path $script:Scripts 'Get-SquadImportPlan.ps1') `
+            -RepoRoot $mapTarget -BundlePath $bundle -PlanPath $mapPlan `
+            -ConnectionBindingMap $reviewedMap 2>&1 | Out-String
+        $mapPreview = $mapPreviewText | ConvertFrom-Json
+        @($mapPreview).Count | Should -Be 1
+        $mapBeforeTeam = Get-FileHash -LiteralPath (Join-Path $mapTarget '.copilot-tracking/squad/team.md') -Algorithm SHA256
+        $changedMap = @{
+            'portable-ado' = @{
+                bindingId = 'portable-ado'; provider = 'azure-devops'; serverId = 'ado-portable'
+                status = 'active'; target = @{ organization = 'unreviewed-org'; project = 'Reviewed' }
+                authRef = 'env:ADO_REVIEWED'; allowedRoles = @('*')
+                allowedConnectors = @('acme-bound'); allowedOperations = @('read', 'write')
+                isolationMode = 'strict'
+            }
+        }
+        $mapConflict = Invoke-PortableImportWithBindingMap `
+            -RepoRoot $mapTarget -PlanPath $mapPlan `
+            -ExpectedPlanSha256 $mapPreview.planSha256 -BindingMap $changedMap
+        $mapConflict.ExitCode | Should -Be 1
+        $mapConflict.Output | Should -Match 'conflicts with the reviewed import plan'
+        (Get-FileHash -LiteralPath (Join-Path $mapTarget '.copilot-tracking/squad/team.md') -Algorithm SHA256).Hash |
+            Should -Be $mapBeforeTeam.Hash
+
+        $collisionTarget = & $newTarget 'connector-id-collision-target' 'other-org' 'env:ADO_OTHER'
+        $collisionPlan = Join-Path $script:TempRoot 'connector-id-collision-plan.json'
+        $collisionPreviewText = & (Join-Path $script:Scripts 'Get-SquadImportPlan.ps1') `
+            -RepoRoot $collisionTarget -BundlePath $bundle -PlanPath $collisionPlan `
+            -ConnectionBindingMap $reviewedMap 2>&1 | Out-String
+        $collisionPreview = $collisionPreviewText | ConvertFrom-Json
+        $collisionTeamBefore = Get-FileHash -LiteralPath (Join-Path $collisionTarget '.copilot-tracking/squad/team.md') -Algorithm SHA256
+        $collisionConnBefore = Get-FileHash -LiteralPath (Join-Path $collisionTarget '.copilot-tracking/squad/connections.json') -Algorithm SHA256
+        $collision = Invoke-PortableCli -Name 'Import-SquadBundle.ps1' -Arguments @(
+            '-RepoRoot', $collisionTarget, '-PlanPath', $collisionPlan,
+            '-ExpectedPlanSha256', $collisionPreview.planSha256, '-Confirmed'
+        )
+        $collision.ExitCode | Should -Be 1
+        $collision.Output | Should -Match 'Connection binding ID collision'
+        (Get-FileHash -LiteralPath (Join-Path $collisionTarget '.copilot-tracking/squad/team.md') -Algorithm SHA256).Hash |
+            Should -Be $collisionTeamBefore.Hash
+        (Get-FileHash -LiteralPath (Join-Path $collisionTarget '.copilot-tracking/squad/connections.json') -Algorithm SHA256).Hash |
+            Should -Be $collisionConnBefore.Hash
+        Test-Path -LiteralPath (Join-Path $collisionTarget 'connectors/acme-bound.json') | Should -BeFalse
+
+        $reuseTarget = & $newTarget 'connector-id-reuse-target' 'reviewed-org' 'env:ADO_REVIEWED'
+        $reusePlan = Join-Path $script:TempRoot 'connector-id-reuse-plan.json'
+        $reusePreviewText = & (Join-Path $script:Scripts 'Get-SquadImportPlan.ps1') `
+            -RepoRoot $reuseTarget -BundlePath $bundle -PlanPath $reusePlan `
+            -ConnectionBindingMap $reviewedMap 2>&1 | Out-String
+        $reusePreview = $reusePreviewText | ConvertFrom-Json
+        $reused = Invoke-PortableCli -Name 'Import-SquadBundle.ps1' -Arguments @(
+            '-RepoRoot', $reuseTarget, '-PlanPath', $reusePlan,
+            '-ExpectedPlanSha256', $reusePreview.planSha256, '-Confirmed'
+        )
+        $reused.ExitCode | Should -Be 0 -Because $reused.Output
+        $reusePlanObj = Get-Content -LiteralPath $reusePlan -Raw | ConvertFrom-Json -AsHashtable -Depth 50
+        $receipt = Get-Content -LiteralPath (Join-Path $reuseTarget $reusePlanObj.receiptPath) -Raw | ConvertFrom-Json
+        $receipt.connectionRefsActivated | Should -BeTrue
+        $reuseConnections = Get-Content -LiteralPath (Join-Path $reuseTarget '.copilot-tracking/squad/connections.json') -Raw | ConvertFrom-Json
+        $reuseConnections.defaultBindings.connectors.'acme-bound' | Should -Be 'portable-ado'
+    }
 }
 
 Describe 'Portable Squad import transaction' {
@@ -578,6 +775,45 @@ Describe 'Portable Squad import transaction' {
         finally { $archive.Dispose() }
 
         Import-Module (Join-Path $script:Scripts 'SquadPortability.psm1') -Force
+
+        $badPortableRefs = @(
+            [ordered]@{
+                bindingId = 'ado--broken'; provider = 'azure-devops'; serverId = 'ado-mcp'
+                requiredTargetKeys = @('organization', 'project'); allowedRoles = @('*')
+                allowedOperations = @('read'); isolationMode = 'strict'
+            },
+            [ordered]@{
+                bindingId = 'ado-broken-provider'; provider = 'unknown-provider'; serverId = 'ado-mcp'
+                requiredTargetKeys = @('organization', 'project'); allowedRoles = @('*')
+                allowedOperations = @('read'); isolationMode = 'strict'
+            },
+            [ordered]@{
+                bindingId = 'ado-broken-server'; provider = 'azure-devops'; serverId = 'ado/mcp'
+                requiredTargetKeys = @('organization', 'project'); allowedRoles = @('*')
+                allowedOperations = @('read'); isolationMode = 'strict'
+            },
+            [ordered]@{
+                bindingId = 'ado-broken-target'; provider = 'azure-devops'; serverId = 'ado-mcp'
+                requiredTargetKeys = @('organization', 'unknownTarget'); allowedRoles = @('*')
+                allowedOperations = @('read'); isolationMode = 'strict'
+            },
+            [ordered]@{
+                bindingId = 'ado-broken-role'; provider = 'azure-devops'; serverId = 'ado-mcp'
+                requiredTargetKeys = @('organization', 'project'); allowedRoles = @('broken--role')
+                allowedOperations = @('read'); isolationMode = 'strict'
+            },
+            [ordered]@{
+                bindingId = 'ado-broken-operation'; provider = 'azure-devops'; serverId = 'ado-mcp'
+                requiredTargetKeys = @('organization', 'project'); allowedRoles = @('*')
+                allowedOperations = @('deploy'); isolationMode = 'strict'
+            }
+        )
+        foreach ($badRef in $badPortableRefs) {
+            $badConnectionContract = $baseJson | ConvertFrom-Json -AsHashtable -Depth 100
+            $badConnectionContract.roster[0]['connectionBindingRefs'] = @($badRef)
+            { Assert-SquadPortableManifest -Manifest $badConnectionContract } |
+                Should -Throw '*connectionBindingRef*'
+        }
 
         $agentShadow = $baseJson | ConvertFrom-Json -AsHashtable -Depth 100
         $agentShadow.inventory = @(
