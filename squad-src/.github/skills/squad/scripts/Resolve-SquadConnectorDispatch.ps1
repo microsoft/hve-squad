@@ -1009,23 +1009,21 @@ function Resolve-ConnectorBoundConnectionLocal {
         if ([string]::IsNullOrWhiteSpace($resolvedSourceScope)) {
             $resolvedSourceScope = [string]$connRes.snapshot.scope
         }
-        $snapDict = [ordered]@{
-            connectionBindingId    = [string]$connRes.snapshot.bindingId
-            bindingId              = [string]$connRes.snapshot.bindingId
-            provider               = [string]$connRes.snapshot.provider
-            serverId               = [string]$connRes.snapshot.serverId
-            scope                  = [string]$connRes.snapshot.scope
-            sourceScope            = $resolvedSourceScope
-            purpose                = [string](Get-ConnectorInputValueLocal -Object $connRes.binding.target -Name 'purpose' -Default '')
-            operation              = [string]$Operation
-            isolationMode          = [string]$connRes.snapshot.isolationMode
-            targetFingerprint      = [string]$connRes.snapshot.targetFingerprint
-            authRefDigest          = [string]$connRes.snapshot.authRefDigest
-            sessionId              = [string]$connRes.snapshot.sessionId
-            snapshotHash           = [string]$connRes.snapshot.snapshotHash
-            dispatchIdentityDigest = [string]$connRes.snapshot.dispatchIdentityDigest
-            namespaceKey           = [string]$connRes.snapshot.namespaceKey
+        $snapDict = [ordered]@{}
+        if ($connRes.snapshot -is [Collections.IDictionary]) {
+            foreach ($propertyName in @($connRes.snapshot.Keys)) {
+                $snapDict[[string]$propertyName] = $connRes.snapshot[$propertyName]
+            }
         }
+        else {
+            foreach ($property in @($connRes.snapshot.PSObject.Properties)) {
+                $snapDict[[string]$property.Name] = $property.Value
+            }
+        }
+        $snapDict['connectionBindingId'] = [string]$connRes.snapshot.bindingId
+        $snapDict['sourceScope'] = $resolvedSourceScope
+        $snapDict['purpose'] = [string](Get-ConnectorInputValueLocal -Object $connRes.binding.target -Name 'purpose' -Default '')
+        $snapDict['operation'] = [string]$Operation
         return [pscustomobject]@{
             Status                 = 'ok'
             ConnectionBindingId    = [string]$connRes.snapshot.bindingId

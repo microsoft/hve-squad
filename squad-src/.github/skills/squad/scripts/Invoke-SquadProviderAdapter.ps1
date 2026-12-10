@@ -9,7 +9,8 @@
     Invokes the Squad Provider Adapter contract for external connection isolation, target verification, namespace leasing, and invocation validation.
 .DESCRIPTION
     Supports provider-neutral adapter operations (discover-capabilities, resolve-auth-ref, verify-target,
-    acquire-namespace-lease, prepare-isolated-launch, validate-invocation, release-namespace-lease, check-isolation)
+    acquire-namespace-lease, prepare-isolated-launch, launch-isolated-host, validate-invocation,
+    release-namespace-lease, check-isolation)
     for azure-devops, github, jira, azure, webhook, custom-connector, generic-mcp, and reference-mock.
 #>
 [CmdletBinding()]
@@ -21,6 +22,7 @@ param(
         'verify-target',
         'acquire-namespace-lease',
         'prepare-isolated-launch',
+        'launch-isolated-host',
         'validate-invocation',
         'release-namespace-lease',
         'check-isolation'
@@ -60,6 +62,26 @@ param(
 
     [switch]$MultiBindingActive,
 
+    [string]$RepoRoot = '',
+
+    [string]$SquadRoot = '.copilot-tracking/squad',
+
+    [string]$MemberName = '',
+
+    [string]$ConnectionBindingId = '',
+
+    [string]$ServerAlias = '',
+
+    [string]$SessionId = '',
+
+    [string]$Role = '',
+
+    [string]$Stage = '',
+
+    [string]$Capability = '',
+
+    [string]$Purpose = '',
+
     [string]$LeaseRoot = '',
 
     [int]$OwnerPid = $PID,
@@ -93,6 +115,53 @@ function Write-AdapterOutput {
         Write-Output $Payload
     }
     exit $ExitCode
+}
+
+function Stop-IsolatedHost {
+    param([Parameter(Mandatory)][string]$Reason)
+
+    [Console]::Error.WriteLine("squad-mcp-host: $Reason")
+    exit 1
+}
+
+function Get-ConfiguredConnectionEnvironmentNames {
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$SquadRoot,
+        [string]$MemberName = ''
+    )
+
+    $hierarchy = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
+    if (-not $hierarchy.isSafe) {
+        throw $hierarchy.error
+    }
+
+    $environmentComparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $names = [System.Collections.Generic.HashSet[string]]::new($environmentComparer)
+    foreach ($entry in @(
+        @{ Scope = 'member'; Path = $hierarchy.member },
+        @{ Scope = 'squad'; Path = $hierarchy.squad },
+        @{ Scope = 'workspace'; Path = $hierarchy.workspace }
+    )) {
+        if ([string]::IsNullOrWhiteSpace([string]$entry.Path) -or
+            -not (Test-Path -LiteralPath ([string]$entry.Path) -PathType Leaf)) {
+            continue
+        }
+        $validation = Test-SquadConnectionBindingSchema `
+            -Path ([string]$entry.Path) `
+            -RepoRoot $RepoRoot `
+            -ExpectedScope ([string]$entry.Scope)
+        if (-not $validation.valid) {
+            throw (($validation.errors | ForEach-Object { [string]$_ }) -join ' ')
+        }
+        foreach ($binding in @($validation.bindings)) {
+            $authRef = [string]$binding.authRef
+            if ($authRef -match '^(?i)env:(?<name>.+)$') {
+                [void]$names.Add($Matches.name)
+            }
+        }
+    }
+    return @($names)
 }
 
 if (-not [string]::IsNullOrWhiteSpace($SnapshotJson) -and $null -eq $Snapshot) {
@@ -156,6 +225,145 @@ switch ($Action) {
         $res = New-SquadIsolatedLaunchSpec -Snapshot $Snapshot -LeaseRoot $LeaseRoot
         $code = if ($res.status -eq 'ok') { 0 } else { 1 }
         Write-AdapterOutput -Payload $res -ExitCode $code
+    }
+    'launch-isolated-host' {
+        if ($null -ne $Snapshot -or -not [string]::IsNullOrWhiteSpace($SnapshotJson)) {
+            Stop-IsolatedHost 'A caller-supplied snapshot is not host authorization; launch-isolated-host resolves connections.json at process start.'
+        }
+        if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+            Stop-IsolatedHost 'RepoRoot is required.'
+        }
+        if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
+            Stop-IsolatedHost 'RepoRoot is not a directory.'
+        }
+        if ([string]::IsNullOrWhiteSpace($ConnectionBindingId)) {
+            Stop-IsolatedHost 'ConnectionBindingId is required.'
+        }
+        if ([string]::IsNullOrWhiteSpace($ServerAlias)) {
+            Stop-IsolatedHost 'ServerAlias is required.'
+        }
+        if ([string]::IsNullOrWhiteSpace($Provider)) {
+            Stop-IsolatedHost 'Provider is required.'
+        }
+
+        $repoFull = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+        $effectiveSessionId = if (-not [string]::IsNullOrWhiteSpace($SessionId)) {
+            $SessionId
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:HVE_SQUAD_SESSION_ID)) {
+            $env:HVE_SQUAD_SESSION_ID
+        }
+        else {
+            ''
+        }
+        $resolved = Resolve-SquadConnectionBindingInternal `
+            -RepoRoot $repoFull `
+            -SquadRoot $SquadRoot `
+            -MemberName $MemberName `
+            -Role $Role `
+            -Stage $Stage `
+            -Capability $Capability `
+            -Provider $Provider `
+            -Purpose $Purpose `
+            -Operation $Operation `
+            -RequestedConnectionBinding $ConnectionBindingId `
+            -OverrideSource 'workflow' `
+            -SessionId $effectiveSessionId `
+            -RequireStrictIsolation
+        if ($resolved.status -ne 'resolved' -or $null -eq $resolved.snapshot) {
+            Stop-IsolatedHost "$($resolved.reasonCode): $($resolved.errors -join ' ')"
+        }
+        $hostSnapshot = $resolved.snapshot
+        if ([string]$hostSnapshot.provider -cne $Provider) {
+            Stop-IsolatedHost 'connection-target-verification-failed: resolved provider drifted from the requested provider.'
+        }
+        if ([string]$hostSnapshot.serverId -cne $ServerAlias) {
+            Stop-IsolatedHost "connection-identity-drift: binding serverId '$($hostSnapshot.serverId)' does not match host alias '$ServerAlias'."
+        }
+        $selectedAuthRef = [string]$hostSnapshot.authRef
+        if ($selectedAuthRef -notmatch '^(?i)env:(?<name>.+)$') {
+            Stop-IsolatedHost 'connection-binding-authref-unavailable: launch-isolated-host requires an env:<name> authRef.'
+        }
+        $selectedEnvironmentName = $Matches.name
+        $auth = Resolve-SquadProviderAuthRefMetadata -Snapshot $hostSnapshot -RequirePresentInEnvironment
+        if ($auth.status -ne 'ok') {
+            Stop-IsolatedHost "$($auth.reasonCode): $($auth.errors -join ' ')"
+        }
+
+        try {
+            $configuredEnvironmentNames = @(Get-ConfiguredConnectionEnvironmentNames `
+                -RepoRoot $repoFull `
+                -SquadRoot $SquadRoot `
+                -MemberName $MemberName)
+        }
+        catch {
+            Stop-IsolatedHost "connection-binding-invalid-schema: $($_.Exception.Message)"
+        }
+        foreach ($environmentName in $configuredEnvironmentNames) {
+            $environmentEqualsSelected = [string]::Equals(
+                [string]$environmentName,
+                [string]$selectedEnvironmentName,
+                $(if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal })
+            )
+            if (-not $environmentEqualsSelected) {
+                [Environment]::SetEnvironmentVariable($environmentName, $null, [EnvironmentVariableTarget]::Process)
+            }
+        }
+
+        $isolation = Assert-SquadConnectionIsolationCapability `
+            -Snapshot $hostSnapshot `
+            -Operation $Operation `
+            -HostSupportsIsolatedProcess `
+            -HostSupportsIsolatedAuth
+        if ($isolation.status -ne 'ok') {
+            Stop-IsolatedHost "$($isolation.reasonCode): $($isolation.errors -join ' ')"
+        }
+        $lease = Enter-SquadConnectionNamespaceLease `
+            -Snapshot $hostSnapshot `
+            -LeaseRoot $LeaseRoot `
+            -OwnerPid $PID `
+            -LeaseTtlSeconds $LeaseTtlSeconds `
+            -HostSupportsIsolatedProcess `
+            -HostSupportsIsolatedAuth
+        if ($lease.status -ne 'acquired') {
+            Stop-IsolatedHost "$($lease.reasonCode): $($lease.errors -join ' ')"
+        }
+        try {
+            $launch = New-SquadIsolatedLaunchSpec -Snapshot $hostSnapshot -LeaseRoot $LeaseRoot
+            if ($launch.status -ne 'ok' -or $null -eq $launch.launchSpec) {
+                Stop-IsolatedHost "$($launch.reasonCode): $($launch.errors -join ' ')"
+            }
+            foreach ($environmentName in @($launch.launchSpec.environmentRefs.Keys)) {
+                $value = [string]$launch.launchSpec.environmentRefs[$environmentName]
+                [Environment]::SetEnvironmentVariable([string]$environmentName, $value, [EnvironmentVariableTarget]::Process)
+                if ([string]$environmentName -like '*_DIR' -and -not [string]::IsNullOrWhiteSpace($value)) {
+                    [void][System.IO.Directory]::CreateDirectory($value)
+                }
+            }
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_SESSION_ID', [string]$hostSnapshot.sessionId, [EnvironmentVariableTarget]::Process)
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_CONNECTION_BINDING', [string]$hostSnapshot.bindingId, [EnvironmentVariableTarget]::Process)
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_NAMESPACE_KEY', [string]$hostSnapshot.namespaceKey, [EnvironmentVariableTarget]::Process)
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_MCP_SERVER_ALIAS', [string]$launch.launchSpec.serverAlias, [EnvironmentVariableTarget]::Process)
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_TARGET_FINGERPRINT', [string]$hostSnapshot.targetFingerprint, [EnvironmentVariableTarget]::Process)
+            [Environment]::SetEnvironmentVariable('HVE_SQUAD_AUTH_REF_DIGEST', [string]$hostSnapshot.authRefDigest, [EnvironmentVariableTarget]::Process)
+
+            Push-Location -LiteralPath $repoFull
+            try {
+                $launchCommand = [string]$launch.launchSpec.command
+                if ($IsWindows -and $launchCommand -ceq 'npx' -and (Get-Command 'npx.cmd' -ErrorAction SilentlyContinue)) {
+                    $launchCommand = 'npx.cmd'
+                }
+                & $launchCommand @($launch.launchSpec.args)
+                $hostExitCode = if ($LASTEXITCODE -is [int]) { $LASTEXITCODE } else { 0 }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+        finally {
+            [void](Exit-SquadConnectionNamespaceLease -Snapshot $hostSnapshot -LeaseRoot $LeaseRoot)
+        }
+        exit $hostExitCode
     }
     'validate-invocation' {
         $res = Test-SquadProviderInvocation `

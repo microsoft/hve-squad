@@ -505,6 +505,181 @@ Describe 'Provider Adapter Contract and Azure DevOps Conformance (FR-005, FR-006
         $wrongTenant.status | Should -Be 'blocked'
         $wrongTenant.reasonCode | Should -Be 'connection-target-verification-failed'
     }
+
+    It 'launches same-alias ADO host processes with isolated targets and credentials and preserves a stable restart namespace' {
+        $fx = New-ConnectionTestRepo
+        $mcpTemplate = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'mcp.template.json') -Raw
+        $mcpTemplate | Should -Match 'launch-isolated-host'
+        $mcpTemplate | Should -Match '"-ServerAlias"'
+        $leaseRoot = Join-Path $TestDrive ("mcp-host-leases-" + [guid]::NewGuid().ToString('N'))
+        $receiptRoot = Join-Path $TestDrive ("mcp-host-receipts-" + [guid]::NewGuid().ToString('N'))
+        $fakeRoot = Join-Path $TestDrive ("fake-npx-" + [guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($leaseRoot)
+        [void][IO.Directory]::CreateDirectory($receiptRoot)
+        [void][IO.Directory]::CreateDirectory($fakeRoot)
+
+        Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+            -ConnectionsObject ([ordered]@{
+                schemaVersion = '1.0'
+                scope = 'squad'
+                bindings = @(
+                    [ordered]@{
+                        bindingId = 'ado-alpha'; provider = 'azure-devops'; serverId = 'shared-ado-alias'
+                        target = [ordered]@{ organization = 'contoso-alpha'; project = 'AlphaProject' }
+                        authRef = 'env:ADO_HOST_ALPHA_TOKEN'; allowedRoles = @('backlog-executor')
+                        allowedConnectors = @('*'); allowedOperations = @('read', 'write')
+                        isolationMode = 'strict'
+                    },
+                    [ordered]@{
+                        bindingId = 'ado-beta'; provider = 'azure-devops'; serverId = 'shared-ado-alias'
+                        target = [ordered]@{ organization = 'contoso-beta'; project = 'BetaProject' }
+                        authRef = 'env:ADO_HOST_BETA_TOKEN'; allowedRoles = @('backlog-executor')
+                        allowedConnectors = @('*'); allowedOperations = @('read', 'write')
+                        isolationMode = 'strict'
+                    }
+                )
+            }) -ExpectedScope 'squad' -Force | Out-Null
+
+        $fakeNode = Join-Path $fakeRoot 'fake-npx.js'
+        @'
+const fs = require('fs');
+const path = require('path');
+const root = process.env.HVE_SQUAD_TEST_RECEIPT_ROOT;
+const session = process.env.HVE_SQUAD_SESSION_ID;
+fs.mkdirSync(root, { recursive: true });
+fs.writeFileSync(path.join(root, `${session}.json`), JSON.stringify({
+  pid: process.pid,
+  session,
+  serverAlias: process.env.HVE_SQUAD_MCP_SERVER_ALIAS,
+  bindingId: process.env.HVE_SQUAD_CONNECTION_BINDING,
+  namespaceKey: process.env.HVE_SQUAD_NAMESPACE_KEY,
+  targetFingerprint: process.env.HVE_SQUAD_TARGET_FINGERPRINT,
+  authRefDigest: process.env.HVE_SQUAD_AUTH_REF_DIGEST,
+  azureConfigDir: process.env.AZURE_CONFIG_DIR,
+  alphaToken: process.env.ADO_HOST_ALPHA_TOKEN || null,
+  betaToken: process.env.ADO_HOST_BETA_TOKEN || null,
+  args: process.argv.slice(2)
+}), 'utf8');
+const stopPath = path.join(root, `${session}.stop`);
+setInterval(() => {
+  if (fs.existsSync(stopPath)) {
+    fs.unlinkSync(stopPath);
+    process.exit(0);
+  }
+}, 50);
+'@ | Set-Content -LiteralPath $fakeNode -Encoding utf8NoBOM
+        if ($IsWindows) {
+            Set-Content -LiteralPath (Join-Path $fakeRoot 'npx.cmd') -Encoding ascii -Value @'
+@echo off
+node "%HVE_SQUAD_FAKE_NPX_SCRIPT%" %*
+'@
+        }
+        else {
+            $fakeExecutable = Join-Path $fakeRoot 'npx'
+            "#!/usr/bin/env node`n" + (Get-Content -LiteralPath $fakeNode -Raw) |
+                Set-Content -LiteralPath $fakeExecutable -Encoding utf8NoBOM
+            & chmod 700 $fakeExecutable
+            $LASTEXITCODE | Should -Be 0
+        }
+
+        $adapter = Join-Path $script:ScriptsRoot 'Invoke-SquadProviderAdapter.ps1'
+        $pwshPath = (Get-Process -Id $PID).Path
+        $oldPath = $env:PATH
+        $oldAlpha = $env:ADO_HOST_ALPHA_TOKEN
+        $oldBeta = $env:ADO_HOST_BETA_TOKEN
+        $oldFake = $env:HVE_SQUAD_FAKE_NPX_SCRIPT
+        $oldReceipts = $env:HVE_SQUAD_TEST_RECEIPT_ROOT
+        $processes = [System.Collections.Generic.List[Diagnostics.Process]]::new()
+        function Start-HostLocal {
+            param([string]$BindingId, [string]$SessionId)
+            $stdout = Join-Path $receiptRoot "$SessionId.out"
+            $stderr = Join-Path $receiptRoot "$SessionId.err"
+            $proc = Start-Process -FilePath $pwshPath -ArgumentList @(
+                '-NoProfile', '-File', $adapter,
+                '-Action', 'launch-isolated-host',
+                '-Provider', 'azure-devops',
+                '-RepoRoot', $fx.RepoRoot,
+                '-SquadRoot', '.copilot-tracking/squad',
+                '-ConnectionBindingId', $BindingId,
+                '-ServerAlias', 'shared-ado-alias',
+                '-SessionId', $SessionId,
+                '-Role', 'backlog-executor',
+                '-Operation', 'read',
+                '-LeaseRoot', $leaseRoot,
+                '-LeaseTtlSeconds', '120'
+            ) -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+            $processes.Add($proc)
+            $proc
+        }
+        function Wait-ReceiptLocal {
+            param([Diagnostics.Process]$Process, [string]$SessionId)
+            $receiptPath = Join-Path $receiptRoot "$SessionId.json"
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            while (-not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
+                if ([DateTime]::UtcNow -ge $deadline -or $Process.HasExited) {
+                    $errPath = Join-Path $receiptRoot "$SessionId.err"
+                    $err = if (Test-Path -LiteralPath $errPath -PathType Leaf) { Get-Content -LiteralPath $errPath -Raw } else { '' }
+                    throw "MCP host '$SessionId' did not start. $err"
+                }
+                Start-Sleep -Milliseconds 100
+            }
+            Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+        }
+
+        try {
+            $env:PATH = "$fakeRoot$([IO.Path]::PathSeparator)$oldPath"
+            $env:HVE_SQUAD_FAKE_NPX_SCRIPT = $fakeNode
+            $env:HVE_SQUAD_TEST_RECEIPT_ROOT = $receiptRoot
+            $env:ADO_HOST_ALPHA_TOKEN = 'alpha-host-credential'
+            $env:ADO_HOST_BETA_TOKEN = 'beta-host-credential'
+
+            $hostA = Start-HostLocal -BindingId 'ado-alpha' -SessionId 'host-session-a'
+            $hostB = Start-HostLocal -BindingId 'ado-beta' -SessionId 'host-session-b'
+            $receiptA = Wait-ReceiptLocal -Process $hostA -SessionId 'host-session-a'
+            $receiptB = Wait-ReceiptLocal -Process $hostB -SessionId 'host-session-b'
+
+            $receiptA.serverAlias | Should -Be 'shared-ado-alias'
+            $receiptB.serverAlias | Should -Be 'shared-ado-alias'
+            $receiptA.args | Should -Contain 'contoso-alpha'
+            $receiptB.args | Should -Contain 'contoso-beta'
+            $receiptA.alphaToken | Should -Be 'alpha-host-credential'
+            $receiptA.betaToken | Should -BeNullOrEmpty
+            $receiptB.betaToken | Should -Be 'beta-host-credential'
+            $receiptB.alphaToken | Should -BeNullOrEmpty
+            $receiptA.azureConfigDir | Should -Not -Be $receiptB.azureConfigDir
+            $receiptA.namespaceKey | Should -Not -Be $receiptB.namespaceKey
+
+            Set-Content -LiteralPath (Join-Path $receiptRoot 'host-session-a.stop') -Value 'stop' -Encoding utf8NoBOM
+            $hostA.WaitForExit(15000) | Should -BeTrue
+            Remove-Item -LiteralPath (Join-Path $receiptRoot 'host-session-a.json') -Force
+            $restartedA = Start-HostLocal -BindingId 'ado-alpha' -SessionId 'host-session-a'
+            $receiptA2 = Wait-ReceiptLocal -Process $restartedA -SessionId 'host-session-a'
+            $receiptA2.pid | Should -Not -Be $receiptA.pid
+            $receiptA2.bindingId | Should -Be $receiptA.bindingId
+            $receiptA2.targetFingerprint | Should -Be $receiptA.targetFingerprint
+            $receiptA2.authRefDigest | Should -Be $receiptA.authRefDigest
+            $receiptA2.namespaceKey | Should -Be $receiptA.namespaceKey
+            $receiptA2.azureConfigDir | Should -Be $receiptA.azureConfigDir
+        }
+        finally {
+            foreach ($session in @('host-session-a', 'host-session-b')) {
+                Set-Content -LiteralPath (Join-Path $receiptRoot "$session.stop") -Value 'stop' -Encoding utf8NoBOM -ErrorAction SilentlyContinue
+            }
+            foreach ($process in $processes) {
+                if (-not $process.HasExited) {
+                    [void]$process.WaitForExit(5000)
+                }
+                if (-not $process.HasExited) {
+                    Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+                }
+            }
+            $env:PATH = $oldPath
+            $env:ADO_HOST_ALPHA_TOKEN = $oldAlpha
+            $env:ADO_HOST_BETA_TOKEN = $oldBeta
+            $env:HVE_SQUAD_FAKE_NPX_SCRIPT = $oldFake
+            $env:HVE_SQUAD_TEST_RECEIPT_ROOT = $oldReceipts
+        }
+    }
 }
 
 Describe 'Mandatory Council Gap Regressions (AC-GAP-01 through AC-GAP-06)' {
@@ -1347,7 +1522,7 @@ Describe 'PR 355 blocking-issue regressions' {
             }
 
             It 'BR-F05/BR-F12: applies role/provider defaults to configured external connectors and fails undeclared snapshot pinning' {
-                $fx = New-ConnectionTestRepo
+                $fx = New-InitializedConnectionTestRepo -Roles @('researcher', 'lead', 'developer', 'tester', 'challenger', 'backlog-executor', 'scribe')
                 . (Join-Path $script:ScriptsRoot 'Resolve-SquadConnectorDispatch.ps1')
                 [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot 'connectors'))
                 $manifestPath = Join-Path $fx.RepoRoot 'connectors/external.json'
@@ -1403,6 +1578,68 @@ Describe 'PR 355 blocking-issue regressions' {
                 $claimed = Resolve-SquadConnectorExecution -TeamPath (Join-Path $fx.SquadRoot 'team.md') -Role 'researcher' -Execution 'connector:external-binding' -Provider 'azure-devops'
                 $claimed.Status | Should -Be 'ok' -Because $claimed.Reason
                 $claimed.ConnectionBindingId | Should -Be 'ado-external'
+                $claimed.ConnectionSnapshot.target.organization | Should -Be 'contoso'
+                $claimed.ConnectionSnapshot.target.project | Should -Be 'Core'
+                $claimed.ConnectionSnapshot.authRef | Should -Be 'env:ADO_TOKEN'
+
+                $planPath = Join-Path $fx.RepoRoot 'provider-default-plan.json'
+                [ordered]@{
+                    squadRoot = '.copilot-tracking/squad'
+                    sessionId = 'provider-default-session'
+                    hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    activeTargetContext = [ordered]@{
+                        organization = 'contoso'; project = 'Core'; authRef = 'env:ADO_TOKEN'
+                    }
+                    units = @([ordered]@{
+                        id = 'provider-default'; role = 'researcher'
+                        execution = 'connector:external-binding'; provider = 'azure-devops'
+                    })
+                } | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $planPath -Encoding utf8NoBOM
+                $planRaw = & pwsh -NoProfile -File (Join-Path $script:ScriptsRoot 'New-SquadDispatchPlan.ps1') `
+                    -RepoRoot $fx.RepoRoot -InputPath $planPath 2>&1 | Out-String
+                $LASTEXITCODE | Should -Be 0 -Because $planRaw
+                $plan = $planRaw | ConvertFrom-Json -Depth 32
+                @($plan.connectionBlockers).Count | Should -Be 0
+                $planSnapshot = $plan.units[0].endpoint.connectionSnapshot
+                $planSnapshot.scope | Should -Be 'squad'
+                $planSnapshot.sourceScope | Should -Be 'squad'
+                $planSnapshot.target.organization | Should -Be 'contoso'
+
+                . (Join-Path $script:ScriptsRoot 'Invoke-SquadConnectorDispatch.ps1')
+                $publish = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                    workspaceRoot = $fx.RepoRoot
+                    squadRoot = '.copilot-tracking/squad'
+                    teamPath = '.copilot-tracking/squad/team.md'
+                    manifestPath = 'connectors/external.json'
+                    connectorId = 'external-provider'
+                    bindingId = 'external-binding'
+                    executionChoice = 'connector:external-binding'
+                    role = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    task = 'Exercise provider-default admission and publication.'
+                    allowedOutputs = @([ordered]@{
+                        outputId = 'report'; role = 'researcher'; memberName = 'Original'
+                        deliverableRoot = '.copilot-tracking/research'
+                    })
+                    sessionId = 'provider-default-session'
+                    provider = 'azure-devops'
+                    operation = 'read'
+                    connectionSnapshot = $planSnapshot
+                })
+                $publish.status | Should -Be 'awaiting' -Because ($publish | ConvertTo-Json -Depth 12)
+                $resume = Invoke-SquadConnectorDispatch -InputObject ([ordered]@{
+                    workspaceRoot = $fx.RepoRoot
+                    squadRoot = '.copilot-tracking/squad'
+                    teamPath = '.copilot-tracking/squad/team.md'
+                    manifestPath = 'connectors/external.json'
+                    connectorId = 'external-provider'
+                    bindingId = 'external-binding'
+                    role = 'researcher'
+                    deliverableRoot = '.copilot-tracking/research'
+                    taskId = $publish.taskId
+                    sessionId = 'provider-default-session'
+                })
+                $resume.status | Should -Be 'awaiting' -Because ($resume | ConvertTo-Json -Depth 12)
             }
 
             It 'BR-F06: denies a recognized direct-provider call when only another provider is configured' {
@@ -1659,8 +1896,10 @@ Describe 'PR 355 blocking-issue regressions' {
 
             It 'BR-S02/BR-S03: documents only closed-schema-valid targets and discloses phase-0 outbound root limits' {
                 $adoTemplate = [IO.File]::ReadAllText((Join-Path $script:SkillRoot 'mcp.template.json'))
-                $adoTemplate | Should -Match 'ado_org_alpha'
-                $adoTemplate | Should -Match '"\$\{input:ado_org_alpha\}"'
+                $adoTemplate | Should -Match 'ado_binding_alpha'
+                $adoTemplate | Should -Match '"\$\{input:ado_binding_alpha\}"'
+                $adoTemplate | Should -Match 'launch-isolated-host'
+                $adoTemplate | Should -Match '"-ServerAlias"'
                 $adoTarget = [ordered]@{
                     schemaVersion = '1.0'; scope = 'squad'; bindings = @([ordered]@{
                         bindingId = 'ado'; provider = 'azure-devops'; serverId = 'ado-team-alpha'

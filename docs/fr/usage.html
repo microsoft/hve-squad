@@ -642,7 +642,9 @@ admission cost USD = projected cost USD × 3.0</code></pre>
           issues d'approbation, puis créez un commit. Il transmet votre réponse <code>/approve</code>,
           <code>/approve-all</code>, <code>/changes:</code> ou <code>/stop</code> pour que
           l'exécution reprenne — et seul un mot-clé reconnu provenant d'un identifiant autorisé produit un effet (le texte libre d'un commentaire
-          n'est jamais exécuté comme une commande).
+          n'est jamais exécuté comme une commande). Avant toute transmission, il valide l'identité
+          d'admission épinglée par l'issue, puis recharge la liaison et la politique de notification
+          fiables actuelles du dépôt de travail ; désactiver ou révoquer l'une d'elles bloque la transmission.
         </li>
         <li>
           <strong>Choisissez <code>github-issue</code> lors de la création</strong> et indiquez au coordinateur
@@ -3151,6 +3153,15 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
         Les écritures sont enregistrées élément par élément dans un fichier journal à côté de votre transmission : un lot qui échoue
         en cours de route reprend donc au premier élément non écrit, au lieu de créer des doublons. Rien n'est
         annulé automatiquement &mdash; tout ce qui a effectivement été écrit vous est signalé.
+      </p>
+      <p>
+        Pour une isolation Azure DevOps stricte, utilisez l'entrée <code>ado</code> dans
+        <code>.github/skills/squad/mcp.template.json</code>. Elle démarre
+        <code>Invoke-SquadProviderAdapter.ps1 -Action launch-isolated-host</code>, afin que chaque session
+        sélectionne un <code>connectionBindingId</code> exact, utilise la référence d'informations
+        d'identification <code>env:&lt;name&gt;</code> de cette liaison et reçoive un processus, un bail
+        d'espace de noms et un cache CLI distincts. Réutilisez le même identifiant de session fiable après
+        un redémarrage sans modification.
       </p>
       <p>
         Deux limites sont volontaires. L'écriture exige que le serveur MCP Azure DevOps (ou, pour Jira, le

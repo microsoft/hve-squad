@@ -164,18 +164,13 @@ function Invoke-SquadConnectorDispatch {
         $isResumeCall = -not [string]::IsNullOrEmpty($taskIdInput)
         $requestedConnId = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBindingId' -Default '')
         $explicitSnapshotInput = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionSnapshot' -Default $null
+        # A snapshot's bindingId is admission evidence; only an explicit input field can create an override.
         if (-not $requestedConnId) {
             $cbInput = Get-ConnectorInputValueLocal -Object $InputObject -Name 'connectionBinding' -Default $null
             if ($cbInput -is [string]) { $requestedConnId = ([string]$cbInput).Trim() }
             elseif ($cbInput -is [System.Collections.IDictionary] -and $cbInput.Contains('connectionBindingId')) {
                 $requestedConnId = ([string]$cbInput['connectionBindingId']).Trim()
             }
-        }
-        if (-not $requestedConnId -and $null -ne $explicitSnapshotInput -and
-            $explicitSnapshotInput -is [System.Collections.IDictionary]) {
-            $requestedConnId = [string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput `
-                -Name 'connectionBindingId' `
-                -Default ([string](Get-ConnectorInputValueLocal -Object $explicitSnapshotInput -Name 'bindingId' -Default '')))
         }
         $sessionIdInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'sessionId' -Default '')
         $providerInput = [string](Get-ConnectorInputValueLocal -Object $InputObject -Name 'provider' -Default '')

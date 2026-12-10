@@ -1130,6 +1130,7 @@ const activeState = {
   },
 };
 const workRef = '1111111111111111111111111111111111111111';
+const currentRef = '2222222222222222222222222222222222222222';
 const markers = `
 Work Squad Repository: build/work
 Work Squad Ref: ${workRef}
@@ -1152,20 +1153,31 @@ async function runCase(c) {
     '.copilot-tracking/squad/connections.json': {
       schemaVersion: '1.0',
       scope: 'squad',
-      bindings: [c.binding || activeBinding],
+      bindings: [c.pinnedBinding || c.binding || activeBinding],
     },
     '.copilot-tracking/squad/state.json': c.state || activeState,
+  };
+  const currentDocuments = {
+    '.copilot-tracking/squad/connections.json': {
+      schemaVersion: '1.0',
+      scope: 'squad',
+      bindings: [c.currentBinding || c.binding || activeBinding],
+    },
+    '.copilot-tracking/squad/state.json': c.currentState || c.state || activeState,
   };
   const github = {
     rest: {
       repos: {
+        get: async () => ({ data: { default_branch: 'main' } }),
+        getBranch: async () => ({ data: { commit: { sha: currentRef } } }),
         getCollaboratorPermissionLevel: async () => ({ data: { permission: c.perm || 'read' } }),
         getContent: async (req) => {
           if (c.unavailable) throw new Error('pinned work repository unavailable');
-          if (req.owner !== 'build' || req.repo !== 'work' || req.ref !== workRef) {
+          if (req.owner !== 'build' || req.repo !== 'work' || ![workRef, currentRef].includes(req.ref)) {
             throw new Error('unexpected work repository identity');
           }
-          const doc = pinnedDocuments[req.path];
+          const docs = req.ref === workRef ? pinnedDocuments : currentDocuments;
+          const doc = docs[req.path];
           if (!doc) throw new Error(`unexpected work path ${req.path}`);
           return {
             data: {
@@ -1319,6 +1331,64 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'rejects a binding disabled after issue creation',
+      currentBinding: { ...activeBinding, status: 'disabled' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 49, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects notification policy disabled after issue creation',
+      currentState: {
+        ...activeState,
+        notify: { ...activeState.notify, enabled: false },
+      },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 50, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects current target drift after issue creation',
+      currentBinding: {
+        ...activeBinding,
+        target: { ...activeBinding.target, repository: 'other' },
+      },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 51, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects current auth reference drift after issue creation',
+      currentBinding: { ...activeBinding, authRef: 'env:GH_REPLACEMENT_TOKEN' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 52, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
   for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
@@ -1364,6 +1434,14 @@ async function runCase(c) {
         $results[8].warnings[0] | Should -Match 'remains blocked'
         $results[9].outputs.decision | Should -Be 'ignored-target-mismatch'
         @($results[9].comments).Count | Should -Be 0
+        $results[10].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[10].comments).Count | Should -Be 0
+        $results[11].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[11].comments).Count | Should -Be 0
+        $results[12].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[12].comments).Count | Should -Be 0
+        $results[13].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[13].comments).Count | Should -Be 0
     }
 }
 

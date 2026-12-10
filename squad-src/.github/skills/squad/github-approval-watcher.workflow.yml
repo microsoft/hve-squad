@@ -21,8 +21,9 @@
 #      collaborator with write access). Unauthorized actors are ignored.
 #   3. Parses ONLY the recognized keyword/label as the control signal; free-form
 #      prose is never treated as a command (prompt-injection guard).
-#   4. Verifies the four binding markers against a connection file and state
-#      from the pinned initiating work repository, not the approval checkout.
+#   4. Verifies the admission markers against the pinned initiating work commit,
+#      then requires the current trusted work-repository policy to authorize
+#      the relay. The approval checkout is never the policy authority.
 #   5. Records the decision back on the issue and as a workflow output your
 #      squad host (poll loop or a follow-on job) consumes to resume the run.
 #
@@ -305,20 +306,20 @@ jobs:
               return;
             }
 
-            async function readPinnedJson(repoSlug, ref, filePath) {
+            async function readWorkJson(repoSlug, ref, filePath) {
               const slash = repoSlug.indexOf('/');
               const owner = repoSlug.slice(0, slash);
               const repo = repoSlug.slice(slash + 1);
               const response = await github.rest.repos.getContent({ owner, repo, path: filePath, ref });
               const data = response && response.data;
               if (!data || data.type !== 'file' || data.encoding !== 'base64' || typeof data.content !== 'string') {
-                throw new Error(`Pinned work-squad path is not a file: ${filePath}`);
+                throw new Error(`Work-squad path is not a file at ref '${ref}': ${filePath}`);
               }
               const bytes = Buffer.from(data.content.replace(/\s+/g, ''), 'base64');
-              if (bytes.byteLength > 128 * 1024) throw new Error(`Pinned work-squad file is too large: ${filePath}`);
+              if (bytes.byteLength > 128 * 1024) throw new Error(`Work-squad file is too large at ref '${ref}': ${filePath}`);
               const text = bytes.toString('utf8');
               if (/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{10,})\b|\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@)/i.test(text)) {
-                throw new Error(`Pinned work-squad file contains credential-like content: ${filePath}`);
+                throw new Error(`Work-squad file contains credential-like content at ref '${ref}': ${filePath}`);
               }
               return JSON.parse(text);
             }
@@ -331,13 +332,35 @@ jobs:
             const statePath = memberPath
               ? `.copilot-tracking/squad/members/${memberPath[1]}/state.json`
               : '.copilot-tracking/squad/state.json';
-            let trustedDocument;
-            let trustedState;
+            let pinnedDocument;
+            let pinnedState;
+            let currentDocument;
+            let currentState;
+            let currentRef;
             try {
-              trustedDocument = await readPinnedJson(workRepo, workRef, connectionPath);
-              trustedState = await readPinnedJson(workRepo, workRef, statePath);
+              pinnedDocument = await readWorkJson(workRepo, workRef, connectionPath);
+              pinnedState = await readWorkJson(workRepo, workRef, statePath);
+              const repoResponse = await github.rest.repos.get({
+                owner: workRepo.slice(0, workRepo.indexOf('/')),
+                repo: workRepo.slice(workRepo.indexOf('/') + 1),
+              });
+              const currentBranch = String(repoResponse && repoResponse.data && repoResponse.data.default_branch || '').trim();
+              if (!currentBranch || !/^[A-Za-z0-9._/-]{1,255}$/.test(currentBranch)) {
+                throw new Error('Work repository default branch is unavailable or invalid');
+              }
+              const branchResponse = await github.rest.repos.getBranch({
+                owner: workRepo.slice(0, workRepo.indexOf('/')),
+                repo: workRepo.slice(workRepo.indexOf('/') + 1),
+                branch: currentBranch,
+              });
+              currentRef = String(branchResponse && branchResponse.data && branchResponse.data.commit && branchResponse.data.commit.sha || '').toLowerCase();
+              if (!/^[0-9a-f]{40}$/.test(currentRef)) {
+                throw new Error('Work repository default-branch HEAD is unavailable or invalid');
+              }
+              currentDocument = await readWorkJson(workRepo, currentRef, connectionPath);
+              currentState = await readWorkJson(workRepo, currentRef, statePath);
             } catch (error) {
-              core.warning(`Approval relay remains blocked because the pinned work-squad identity is unavailable or invalid: ${String(error && error.message || error)}`);
+              core.warning(`Approval relay remains blocked because the pinned or current work-squad policy is unavailable or invalid: ${String(error && error.message || error)}`);
               core.setOutput('decision', 'ignored-target-mismatch');
               return;
             }
@@ -347,62 +370,88 @@ jobs:
             )
               ? 'workspace'
               : (memberPath ? 'member' : 'squad');
+            let pinnedBinding;
             let binding;
             try {
-              binding = validatePinnedConnectionDocument(trustedDocument, expectedScope, expectedBindingId);
+              pinnedBinding = validatePinnedConnectionDocument(pinnedDocument, expectedScope, expectedBindingId);
+              binding = validatePinnedConnectionDocument(currentDocument, expectedScope, expectedBindingId);
             } catch (error) {
-              core.warning(`Ignoring approval relay because the pinned work-squad connections document is invalid: ${String(error && error.message || error)}`);
+              core.warning(`Ignoring approval relay because the pinned or current work-squad connections document is invalid: ${String(error && error.message || error)}`);
               core.setOutput('decision', 'ignored-target-mismatch');
               return;
             }
 
             const registered = approverMatch[1].toLowerCase();
             const expectedRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
-            const trustedTarget = binding.target || {};
-            const trustedTargetKeys = Object.keys(trustedTarget).sort().join(',');
-            const trustedHost = String(trustedTarget.host || '').toLowerCase();
-            const trustedOwner = String(trustedTarget.account || trustedTarget.owner || '').toLowerCase();
-            const trustedRepo = String(trustedTarget.repository || '').toLowerCase();
-            const trustedPurpose = String(trustedTarget.purpose || '').toLowerCase();
-            const trustedStatus = String(binding.status || 'active').toLowerCase();
-            const trustedAuthRef = String(binding.authRef || '');
-            const trustedOperations = Array.isArray(binding.allowedOperations)
-              ? binding.allowedOperations.map((operation) => String(operation).toLowerCase())
-              : [];
-            const trustedRoles = Array.isArray(binding.allowedRoles)
-              ? binding.allowedRoles.map((role) => String(role))
-              : [];
-            const notify = trustedState && trustedState.notify;
-            const notifyGithub = notify && notify.github;
             let eventHost = '';
             try {
               eventHost = new URL(String(process.env.GITHUB_SERVER_URL || '')).hostname.toLowerCase();
             } catch {
               eventHost = '';
             }
+            function bindingPolicyMatches(candidate, candidateState) {
+              const trustedTarget = candidate.target || {};
+              const trustedTargetKeys = Object.keys(trustedTarget).sort().join(',');
+              const trustedHost = String(trustedTarget.host || '').toLowerCase();
+              const trustedOwner = String(trustedTarget.account || trustedTarget.owner || '').toLowerCase();
+              const trustedRepo = String(trustedTarget.repository || '').toLowerCase();
+              const trustedPurpose = String(trustedTarget.purpose || '').toLowerCase();
+              const trustedStatus = String(candidate.status || 'active').toLowerCase();
+              const trustedAuthRef = String(candidate.authRef || '');
+              const trustedOperations = Array.isArray(candidate.allowedOperations)
+                ? candidate.allowedOperations.map((operation) => String(operation).toLowerCase())
+                : [];
+              const trustedRoles = Array.isArray(candidate.allowedRoles)
+                ? candidate.allowedRoles.map((role) => String(role))
+                : [];
+              const notify = candidateState && candidateState.notify;
+              const notifyGithub = notify && notify.github;
+              return (
+                String(candidate.provider || '').toLowerCase() === 'github' &&
+                String(candidate.serverId || '').match(/^[A-Za-z0-9._:-]{1,128}$/) &&
+                trustedStatus === 'active' &&
+                String(candidate.isolationMode || 'strict') === 'strict' &&
+                trustedTargetKeys === 'account,host,purpose,repository' &&
+                eventHost &&
+                trustedHost === eventHost &&
+                `${trustedOwner}/${trustedRepo}` === expectedRepo &&
+                targetMatch[1].toLowerCase() === expectedRepo &&
+                trustedPurpose === 'approval' &&
+                purposeMatch[1].toLowerCase() === 'approval' &&
+                trustedAuthRef === authRefMatch[1] &&
+                trustedRoles.length > 0 &&
+                trustedOperations.includes('approve') &&
+                notify &&
+                notify.approvalChannel === 'github-issue' &&
+                notify.enabled === true &&
+                notifyGithub &&
+                String(notifyGithub.repo || '').toLowerCase() === expectedRepo &&
+                String(notifyGithub.handle || '').toLowerCase() === registered
+              );
+            }
+            function canonicalTarget(target) {
+              return Object.fromEntries(
+                Object.keys(target || {}).sort().map((key) => [key, String(target[key])]),
+              );
+            }
+            const pinnedIdentity = JSON.stringify({
+              provider: String(pinnedBinding.provider || ''),
+              serverId: String(pinnedBinding.serverId || ''),
+              target: canonicalTarget(pinnedBinding.target),
+              authRef: String(pinnedBinding.authRef || ''),
+            });
+            const currentIdentity = JSON.stringify({
+              provider: String(binding.provider || ''),
+              serverId: String(binding.serverId || ''),
+              target: canonicalTarget(binding.target),
+              authRef: String(binding.authRef || ''),
+            });
             if (
-              String(binding.provider || '').toLowerCase() !== 'github' ||
-              !String(binding.serverId || '').match(/^[A-Za-z0-9._:-]{1,128}$/) ||
-              trustedStatus !== 'active' ||
-              String(binding.isolationMode || 'strict') !== 'strict' ||
-              trustedTargetKeys !== 'account,host,purpose,repository' ||
-              !eventHost ||
-              trustedHost !== eventHost ||
-              `${trustedOwner}/${trustedRepo}` !== expectedRepo ||
-              targetMatch[1].toLowerCase() !== expectedRepo ||
-              trustedPurpose !== 'approval' ||
-              purposeMatch[1].toLowerCase() !== 'approval' ||
-              trustedAuthRef !== authRefMatch[1] ||
-              trustedRoles.length === 0 ||
-              !trustedOperations.includes('approve') ||
-              !notify ||
-              notify.approvalChannel !== 'github-issue' ||
-              notify.enabled !== true ||
-              !notifyGithub ||
-              String(notifyGithub.repo || '').toLowerCase() !== expectedRepo ||
-              String(notifyGithub.handle || '').toLowerCase() !== registered
+              !bindingPolicyMatches(pinnedBinding, pinnedState) ||
+              !bindingPolicyMatches(binding, currentState) ||
+              pinnedIdentity !== currentIdentity
             ) {
-              core.warning(`Approval relay remains blocked because pinned binding '${expectedBindingId}' is disabled, drifted, disallowed, or not attached to this work-squad notification contract.`);
+              core.warning(`Approval relay remains blocked because binding '${expectedBindingId}' is disabled, drifted, revoked, disallowed, or not attached to both pinned identity and current trusted policy at ref '${currentRef}'.`);
               core.setOutput('decision', 'ignored-target-mismatch');
               return;
             }

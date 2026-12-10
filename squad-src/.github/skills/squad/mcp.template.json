@@ -31,17 +31,19 @@
 //   for the capability-aware fallbacks and out-of-band options.
 //
 // Credentials and per-squad / per-session connection isolation (Issue #298)
-//   The Azure DevOps server uses VS Code's managed Entra OAuth via the
-//   `inputs` mechanism below. No Personal Access Token, secret, or
-//   API key is stored in this file. Never commit secrets to
-//   `.vscode/mcp.json`; rely on `inputs` and the system credential
-//   store instead.
+//   The Azure DevOps server is started through
+//   `Invoke-SquadProviderAdapter.ps1 -Action launch-isolated-host`.
+//   The wrapper resolves the selected connections.json binding, requires
+//   its env:<name> authRef, isolates the process/cache namespace, acquires
+//   the lease, and then launches the official MCP package. No credential
+//   value is stored in this file. Populate the selected env:<name> in the
+//   host process environment and never put the value in `.vscode/mcp.json`.
 //
 //   When multiple squads, federation members, or sessions share one
 //   workspace and target different Azure DevOps organizations/projects,
 //   GitHub repositories, Jira sites, Azure subscriptions, or generic MCP
-//   endpoints, define a parameterized server alias per binding
-//   (for example `ado-team-alpha`) and pair it with a `1.0`
+//   endpoints, keep the same MCP alias in each isolated host/session and
+//   select the exact binding through `ado_binding`. Pair it with a `1.0`
 //   `connections.json` file under `.copilot-tracking/squad/workspace-connections.json`,
 //   `.copilot-tracking/squad/connections.json`, or
 //   `.copilot-tracking/squad/members/<member>/connections.json`.
@@ -49,79 +51,101 @@
 {
   "inputs": [
     {
-      "id": "ado_org",
+      "id": "ado_binding",
       "type": "promptString",
-      "description": "Azure DevOps organization name (for example, 'contoso')",
+      "description": "connections.json Azure DevOps bindingId for this host session",
       "default": ""
     },
     {
-      "id": "ado_tenant",
+      "id": "ado_session",
       "type": "promptString",
-      "description": "Microsoft Entra tenant ID (required for multi-tenant scenarios)",
+      "description": "Stable trusted Squad session ID; reuse it if this session restarts",
       "default": ""
     },
     {
-      "id": "ado_org_alpha",
+      "id": "ado_role",
       "type": "promptString",
-      "description": "Independent Azure DevOps organization for the ado-team-alpha binding",
+      "description": "Squad role that owns this Azure DevOps session",
+      "default": "backlog-executor"
+    },
+    {
+      "id": "ado_binding_alpha",
+      "type": "promptString",
+      "description": "Azure DevOps bindingId for the ado-team-alpha example",
       "default": ""
     },
     {
-      "id": "ado_tenant_alpha",
+      "id": "ado_session_alpha",
       "type": "promptString",
-      "description": "Microsoft Entra tenant ID for the ado-team-alpha binding",
+      "description": "Stable trusted session ID for the ado-team-alpha example",
       "default": ""
     }
   ],
   "servers": {
     "ado": {
-      // Official Microsoft Azure DevOps MCP server (npm: @azure-devops/mcp).
-      // Single-target baseline entry. Authenticates with managed Entra OAuth
-      // via the `inputs` above; no PAT is embedded in this template.
+      // Official Microsoft Azure DevOps MCP server (npm: @azure-devops/mcp)
+      // behind the package-owned isolated stdio host. Adjust the script path
+      // if your package root is not .github/skills/squad. The selected
+      // binding's serverId must be "ado" to match this host alias.
       "type": "stdio",
-      "command": "npx",
+      "command": "pwsh",
       "args": [
-        "-y",
-        "@azure-devops/mcp",
-        "${input:ado_org}",
-        "--tenant",
-        "${input:ado_tenant}",
-        "-d",
-        "core",
-        "work",
-        "work-items",
-        "search",
-        "repositories",
-        "pipelines"
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/.github/skills/squad/scripts/Invoke-SquadProviderAdapter.ps1",
+        "-Action",
+        "launch-isolated-host",
+        "-Provider",
+        "azure-devops",
+        "-RepoRoot",
+        "${workspaceFolder}",
+        "-ConnectionBindingId",
+        "${input:ado_binding}",
+        "-ServerAlias",
+        "ado",
+        "-SessionId",
+        "${input:ado_session}",
+        "-Role",
+        "${input:ado_role}",
+        "-Operation",
+        "read"
       ]
     },
     "ado-team-alpha": {
       // Example per-binding parameterized Azure DevOps MCP server alias
       // (`ado-<bindingId>`). Pair `serverId: "ado-team-alpha"` in your
       // squad or member `connections.json` with a dedicated `authRef`
-      // (`env:ADO_MCP_AUTH_TOKEN_ALPHA` or `secret:ado-alpha`) and
+      // (`env:ADO_MCP_AUTH_TOKEN_ALPHA`; the isolated host requires env
+      // references so it can prove per-process credential resolution) and
       // a closed-schema target (`organization`, `project`, and optional
       // `tenant`/`repository`). Do not use `organizationUrl` or
       // `allowedDomains`: the connection-binding contract rejects them.
       // Example: {"organization":"contoso-alpha","project":"Platform",
-      // "tenant":"alpha-tenant"}. The dedicated inputs below keep the
-      // concurrent binding's organization and tenant independent.
-      // This alias alone does not isolate the CLI credential cache or
-      // Entra login. Strict use also requires a host-proven per-namespace
-      // process/auth boundary; otherwise treat this as an unisolated
-      // illustration and use only the exact eligible legacy read path.
+      // "tenant":"alpha-tenant"}. The isolated host resolves that target
+      // and the exact authRef from trusted configuration; the alias itself
+      // is not authorization evidence.
       "type": "stdio",
-      "command": "npx",
+      "command": "pwsh",
       "args": [
-        "-y",
-        "@azure-devops/mcp",
-        "${input:ado_org_alpha}",
-        "--tenant",
-        "${input:ado_tenant_alpha}",
-        "-d",
-        "core",
-        "work",
-        "work-items"
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/.github/skills/squad/scripts/Invoke-SquadProviderAdapter.ps1",
+        "-Action",
+        "launch-isolated-host",
+        "-Provider",
+        "azure-devops",
+        "-RepoRoot",
+        "${workspaceFolder}",
+        "-ConnectionBindingId",
+        "${input:ado_binding_alpha}",
+        "-ServerAlias",
+        "ado-team-alpha",
+        "-SessionId",
+        "${input:ado_session_alpha}",
+        "-Role",
+        "backlog-executor",
+        "-Operation",
+        "read"
       ]
     },
     "azure": {

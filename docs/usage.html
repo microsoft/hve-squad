@@ -638,7 +638,9 @@ admission cost USD = projected cost USD × 3.0</code></pre>
           approval issues, then commit it. It relays your <code>/approve</code>,
           <code>/approve-all</code>, <code>/changes:</code>, or <code>/stop</code> reply back so the
           run resumes — and only an authorized handle's recognized keyword acts (free-form comment
-          text is never executed as a command).
+          text is never executed as a command). Before relaying, it validates the issue's pinned
+          admission identity and reloads the work repository's current trusted binding and
+          notification policy; disabling or revoking either stops the relay.
         </li>
         <li>
           <strong>Pick <code>github-issue</code> at build time</strong> and give the coordinator the
@@ -3060,6 +3062,14 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
         Writes are recorded item by item in a log file next to your handoff, so a batch that fails
         partway through resumes from the first unwritten item instead of creating duplicates. Nothing is
         rolled back automatically &mdash; whatever landed is reported back to you.
+      </p>
+      <p>
+        For strict Azure DevOps isolation, use the <code>ado</code> entry in
+        <code>.github/skills/squad/mcp.template.json</code>. It starts
+        <code>Invoke-SquadProviderAdapter.ps1 -Action launch-isolated-host</code>, so each session
+        selects an exact <code>connectionBindingId</code>, uses that binding's <code>env:&lt;name&gt;</code>
+        credential reference, and receives a distinct process, namespace lease, and CLI cache.
+        Reuse the same trusted session ID after an unchanged restart.
       </p>
       <p>
         Two limits are deliberate. Writing needs the Azure DevOps MCP server (or, for Jira, the
