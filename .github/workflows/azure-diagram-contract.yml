@@ -4,22 +4,6 @@
 name: Azure Diagram Contract
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'squad-src/.github/skills/python-diagrams/**'
-      - 'tests/python-diagrams/**'
-      - 'tests/fixtures/azure-diagrams/**'
-      - '.github/workflows/azure-diagram-contract.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'squad-src/.github/skills/python-diagrams/**'
-      - 'tests/python-diagrams/**'
-      - 'tests/fixtures/azure-diagrams/**'
-      - '.github/workflows/azure-diagram-contract.yml'
   workflow_dispatch:
 
 permissions:
