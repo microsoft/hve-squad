@@ -1,0 +1,18 @@
+{
+  "repo": "microsoft/hve-core",
+  "fromRef": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "fromCommit": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "toRef": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "toCommit": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "hasDelta": false,
+  "isBreaking": false,
+  "added": [],
+  "removed": [],
+  "dispatchFlips": [],
+  "skillsAdded": [],
+  "skillsRemoved": [],
+  "skillFlips": [],
+  "promptsAdded": [],
+  "promptsRemoved": [],
+  "squadAtRisk": []
+}

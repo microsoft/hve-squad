@@ -39,7 +39,9 @@
     because a SHA move can silently break roster rows. Falls back to 'main' when
     ApmFile holds no pin yet.
 .PARAMETER IncludeRoots
-    Repository-relative roots under which files are discovered.
+    Repository-relative roots under which files are discovered. Includes
+    '.github/plugins' so agents, skills, and prompts relocated into plugin
+    bundles (.github/plugins/<plugin>/{agents,skills,prompts,instructions}/) are discovered.
 .PARAMETER IncludeRegex
     Regex used to keep matching file paths.
 .PARAMETER SquadSourceRoot
@@ -102,7 +104,8 @@ param(
         '.github/agents',
         '.github/prompts',
         '.github/skills',
-        '.github/instructions'
+        '.github/instructions',
+        '.github/plugins'
     ),
 
     [Parameter(Mandatory = $false)]
@@ -266,21 +269,24 @@ function Build-DependencyList {
     # Skills should be referenced as subdirectory packages (no file extension).
     $agentDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/agents/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_.StartsWith('.github/agents/', [StringComparison]::OrdinalIgnoreCase) -or
+            $_ -match '^\.github/plugins/[^/]+/agents/') -and
             ($_ -match '\.agent\.md$')
         }
     )
 
     $promptDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/prompts/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_.StartsWith('.github/prompts/', [StringComparison]::OrdinalIgnoreCase) -or
+            $_ -match '^\.github/plugins/[^/]+/prompts/') -and
             (($_ -match '\.prompt\.md$') -or ($_ -match '\.chatmode\.md$'))
         }
     )
 
     $instructionDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/instructions/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_.StartsWith('.github/instructions/', [StringComparison]::OrdinalIgnoreCase) -or
+            $_ -match '^\.github/plugins/[^/]+/instructions/') -and
             ($_ -match '\.instructions\.md$')
         }
     )
@@ -288,7 +294,8 @@ function Build-DependencyList {
     $skillDeps = @(
         $Paths |
             Where-Object {
-                $_.StartsWith('.github/skills/', [StringComparison]::OrdinalIgnoreCase) -and
+                ($_.StartsWith('.github/skills/', [StringComparison]::OrdinalIgnoreCase) -or
+                $_ -match '^\.github/plugins/[^/]+/skills/') -and
                 ([string]::Equals([System.IO.Path]::GetFileName($_), 'SKILL.md', [StringComparison]::OrdinalIgnoreCase))
             } |
             ForEach-Object { (Split-Path -Path $_ -Parent).Replace('\', '/') } |

@@ -1,0 +1,1289 @@
+{
+  "repo": "microsoft/hve-core",
+  "fromRef": "dd4aafb1368195376e4722d6b64fc916987f9c60",
+  "fromCommit": "dd4aafb1368195376e4722d6b64fc916987f9c60",
+  "toRef": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "toCommit": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "hasDelta": true,
+  "isBreaking": true,
+  "added": [],
+  "removed": [
+    {
+      "Name": "Accessibility Framework Assessor",
+      "Path": ".github/agents/accessibility/subagents/accessibility-framework-assessor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Accessibility Planner",
+      "Path": ".github/agents/accessibility/accessibility-planner.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Accessibility Reviewer",
+      "Path": ".github/agents/accessibility/accessibility-reviewer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Accessibility Surface Inventory",
+      "Path": ".github/agents/accessibility/subagents/accessibility-surface-inventory.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "ADO Backlog Executor",
+      "Path": ".github/agents/project-planning/subagents/ado-backlog-executor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "ADR Creator",
+      "Path": ".github/agents/project-planning/adr-creation.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Backlog Manager",
+      "Path": ".github/agents/project-planning/backlog-manager.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "BRD Builder",
+      "Path": ".github/agents/project-planning/brd-builder.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "BRD Quality Reviewer",
+      "Path": ".github/agents/project-planning/subagents/brd-quality-reviewer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Code Review",
+      "Path": ".github/agents/coding-standards/code-review.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Codebase Profiler",
+      "Path": ".github/agents/security/subagents/codebase-profiler.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "CVE Analyzer",
+      "Path": ".github/agents/security/subagents/cve-analyzer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Documentation",
+      "Path": ".github/agents/hve-core/documentation.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Experiment Designer",
+      "Path": ".github/agents/experimental/experiment-designer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Finding Deep Verifier",
+      "Path": ".github/agents/security/subagents/finding-deep-verifier.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Functional Planner",
+      "Path": ".github/agents/project-planning/functional-planner.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "GitHub Backlog Executor",
+      "Path": ".github/agents/project-planning/subagents/github-backlog-executor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "HVE Builder Reviewer",
+      "Path": ".github/agents/hve-core/subagents/hve-builder-review.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Jira Backlog Executor",
+      "Path": ".github/agents/project-planning/subagents/jira-backlog-executor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Meeting Analyst",
+      "Path": ".github/agents/project-planning/meeting-analyst.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Network ISA-95 Planner",
+      "Path": ".github/agents/project-planning/network-isa95-planner.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "PRD Builder",
+      "Path": ".github/agents/project-planning/prd-builder.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "PRD Quality Reviewer",
+      "Path": ".github/agents/project-planning/subagents/prd-quality-reviewer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Privacy Planner",
+      "Path": ".github/agents/privacy/privacy-planner.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Privacy Reviewer",
+      "Path": ".github/agents/privacy/privacy-reviewer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "RAI Planner",
+      "Path": ".github/agents/rai-planning/rai-planner.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "RAI Reviewer",
+      "Path": ".github/agents/rai-planning/rai-reviewer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "RAI Skill Assessor",
+      "Path": ".github/agents/rai-planning/subagents/rai-skill-assessor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Report Generator",
+      "Path": ".github/agents/security/subagents/report-generator.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "RPI Agent",
+      "Path": ".github/agents/hve-core/rpi-agent.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "RPI Plan Critic",
+      "Path": ".github/agents/hve-core/subagents/rpi-plan-critic.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "RPI Researcher",
+      "Path": ".github/agents/hve-core/subagents/rpi-researcher.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "RPI Reviewer",
+      "Path": ".github/agents/hve-core/subagents/rpi-reviewer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Security Planner",
+      "Path": ".github/agents/security/security-planner.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Security Reviewer",
+      "Path": ".github/agents/security/security-reviewer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Skill Assessor",
+      "Path": ".github/agents/security/subagents/skill-assessor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "SSSC Planner",
+      "Path": ".github/agents/security/sssc-planner.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "SSSC Reviewer",
+      "Path": ".github/agents/security/sssc-reviewer.agent.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "Supply Chain Skill Assessor",
+      "Path": ".github/agents/security/subagents/supply-chain-skill-assessor.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "System Architecture Reviewer",
+      "Path": ".github/agents/project-planning/system-architecture-reviewer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "UX UI Designer",
+      "Path": ".github/agents/project-planning/ux-ui-designer.agent.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "Vally Test Author",
+      "Path": ".github/agents/hve-core/subagents/vally-test-author.agent.md",
+      "Dispatchable": true
+    }
+  ],
+  "dispatchFlips": [],
+  "skillsAdded": [
+    {
+      "Name": "setup-local-dev",
+      "Path": ".github/skills/setup-local-dev/SKILL.md",
+      "Dispatchable": false
+    }
+  ],
+  "skillsRemoved": [
+    {
+      "Name": "accessibility",
+      "Path": ".github/skills/accessibility/accessibility/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "accessibility-coverage-matrix",
+      "Path": ".github/skills/accessibility/accessibility-coverage-matrix/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "adr-author",
+      "Path": ".github/skills/project-planning/adr-author/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "architecture-diagrams",
+      "Path": ".github/skills/hve-core/architecture-diagrams/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "architecture-review",
+      "Path": ".github/skills/project-planning/architecture-review/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "backlog-execute",
+      "Path": ".github/skills/project-planning/backlog-execute/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "backlog-management",
+      "Path": ".github/skills/project-planning/backlog-management/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "backlog-plan",
+      "Path": ".github/skills/project-planning/backlog-plan/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "c4-architecture",
+      "Path": ".github/skills/hve-core/c4-architecture/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "causal-evidence-likelihood",
+      "Path": ".github/skills/root-cause-analysis/causal-evidence-likelihood/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "code-review",
+      "Path": ".github/skills/coding-standards/code-review/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "documentation",
+      "Path": ".github/skills/hve-core/documentation/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "experiment-design",
+      "Path": ".github/skills/project-planning/experiment-design/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "functional-planner",
+      "Path": ".github/skills/project-planning/functional-planner/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "gh-code-scanning",
+      "Path": ".github/skills/security/gh-code-scanning/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "git-commit",
+      "Path": ".github/skills/hve-core/git-commit/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "git-merge",
+      "Path": ".github/skills/hve-core/git-merge/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "git-setup",
+      "Path": ".github/skills/hve-core/git-setup/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "gitlab",
+      "Path": ".github/skills/project-planning/gitlab/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "hve-artifact-authoring",
+      "Path": ".github/skills/coding-standards/hve-artifact-authoring/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "hve-builder",
+      "Path": ".github/skills/hve-core/hve-builder/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "incident-response",
+      "Path": ".github/skills/security/incident-response/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "jira",
+      "Path": ".github/skills/project-planning/jira/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "mcsb",
+      "Path": ".github/skills/security/mcsb/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "outcome-hypothesis",
+      "Path": ".github/skills/project-planning/outcome-hypothesis/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-agentic",
+      "Path": ".github/skills/security/owasp-agentic/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-cicd",
+      "Path": ".github/skills/security/owasp-cicd/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-infrastructure",
+      "Path": ".github/skills/security/owasp-infrastructure/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-llm",
+      "Path": ".github/skills/security/owasp-llm/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-mcp",
+      "Path": ".github/skills/security/owasp-mcp/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "owasp-top-10",
+      "Path": ".github/skills/security/owasp-top-10/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "performance-slo-planner",
+      "Path": ".github/skills/project-planning/performance-slo-planner/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "pr-reference",
+      "Path": ".github/skills/shared/pr-reference/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "privacy-by-design",
+      "Path": ".github/skills/project-planning/privacy-by-design/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "privacy-standards",
+      "Path": ".github/skills/project-planning/privacy-standards/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "proposal-response",
+      "Path": ".github/skills/project-planning/proposal-response/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "pull-request",
+      "Path": ".github/skills/hve-core/pull-request/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "python-foundational",
+      "Path": ".github/skills/coding-standards/python-foundational/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rai-planner",
+      "Path": ".github/skills/project-planning/rai-planner/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rai-standards",
+      "Path": ".github/skills/rai/rai-standards/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "requirements-author",
+      "Path": ".github/skills/project-planning/requirements-author/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "risk-register",
+      "Path": ".github/skills/security/risk-register/SKILL.md",
+      "Dispatchable": false
+    },
+    {
+      "Name": "root-cause-analysis",
+      "Path": ".github/skills/root-cause-analysis/root-cause-analysis/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi",
+      "Path": ".github/skills/rpi/rpi/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-challenger",
+      "Path": ".github/skills/rpi/rpi-challenger/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-implement",
+      "Path": ".github/skills/rpi/rpi-implement/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-plan",
+      "Path": ".github/skills/rpi/rpi-plan/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-plan-critique",
+      "Path": ".github/skills/rpi/rpi-plan-critique/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-refine",
+      "Path": ".github/skills/rpi/rpi-refine/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-research",
+      "Path": ".github/skills/rpi/rpi-research/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-review",
+      "Path": ".github/skills/rpi/rpi-review/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rpi-walkthrough",
+      "Path": ".github/skills/rpi/rpi-walkthrough/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "secure-by-design",
+      "Path": ".github/skills/security/secure-by-design/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "security-planning",
+      "Path": ".github/skills/project-planning/security-planning/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "security-reviewer-formats",
+      "Path": ".github/skills/security/security-reviewer-formats/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "statistical-hypothesis-testing",
+      "Path": ".github/skills/root-cause-analysis/statistical-hypothesis-testing/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "supply-chain-security",
+      "Path": ".github/skills/security/supply-chain-security/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "vally-tests",
+      "Path": ".github/skills/hve-core/vally-tests/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "vex",
+      "Path": ".github/skills/security/vex/SKILL.md",
+      "Dispatchable": true
+    }
+  ],
+  "skillFlips": [],
+  "promptsAdded": [],
+  "promptsRemoved": [],
+  "squadAtRisk": [
+    {
+      "Name": "Accessibility Framework Assessor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Accessibility Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Accessibility Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Accessibility Surface Inventory",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "ADO Backlog Executor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md"
+      ]
+    },
+    {
+      "Name": "ADR Creator",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 9,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-asbuilt-author.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-azure-architect.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-cost-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-deployer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-iac-author.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Backlog Manager",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 3,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "BRD Builder",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 6,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "BRD Quality Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Code Review",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Codebase Profiler",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "CVE Analyzer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-vulnerability-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Documentation",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 10,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-technical-writer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Experiment Designer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 6,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Finding Deep Verifier",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Functional Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 6,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/coordinator-legacy.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "GitHub Backlog Executor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md"
+      ]
+    },
+    {
+      "Name": "Jira Backlog Executor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md"
+      ]
+    },
+    {
+      "Name": "Meeting Analyst",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 3,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md"
+      ]
+    },
+    {
+      "Name": "Network ISA-95 Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "PRD Builder",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 8,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "PRD Quality Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Privacy Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Privacy Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md"
+      ]
+    },
+    {
+      "Name": "RAI Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 11,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "RAI Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md"
+      ]
+    },
+    {
+      "Name": "RAI Skill Assessor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 9,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Report Generator",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 3,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md"
+      ]
+    },
+    {
+      "Name": "RPI Agent",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "RPI Researcher",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 10,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-researcher.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Security Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 16,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/azure-migrate-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Security Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Skill Assessor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md"
+      ]
+    },
+    {
+      "Name": "SSSC Planner",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 9,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-routing.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "SSSC Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-vulnerability-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "Supply Chain Skill Assessor",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-routing.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "System Architecture Reviewer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 10,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-azure-architect.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/azure-migrate-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "UX UI Designer",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-federation-coordinator.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/seed-templates.md"
+      ]
+    },
+    {
+      "Name": "Vally Test Author",
+      "Kind": "agent",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "accessibility",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 11,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-federation.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-routing.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/prompts/squad/squad.prompt.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/coordinator-legacy.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/economy-mode.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/model-routing.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/profiles-and-packs.md"
+      ]
+    },
+    {
+      "Name": "adr-author",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 17,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-asbuilt-author.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-azure-architect.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-cost-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-deployer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-iac-author.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-state.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/operating-procedure.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/scribe-cold-charter.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/scribe-procedure.md"
+      ]
+    },
+    {
+      "Name": "architecture-diagrams",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-azure-architect.agent.md"
+      ]
+    },
+    {
+      "Name": "backlog-execute",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md"
+      ]
+    },
+    {
+      "Name": "backlog-management",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md"
+      ]
+    },
+    {
+      "Name": "code-review",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 6,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-reviewer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "documentation",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 10,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-technical-writer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/ai-infra-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "gh-code-scanning",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "gitlab",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-routing.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "hve-builder",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 11,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-prompt-engineer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "incident-response",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-azure-diagnose.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "jira",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 4,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-backlog-executor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md"
+      ]
+    },
+    {
+      "Name": "owasp-agentic",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 3,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "performance-slo-planner",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-performance-planner.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "pull-request",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-blueprint.md"
+      ]
+    },
+    {
+      "Name": "python-foundational",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md"
+      ]
+    },
+    {
+      "Name": "rai-standards",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/foundry-blueprint.md"
+      ]
+    },
+    {
+      "Name": "requirements-author",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 2,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/requirements-quality.md"
+      ]
+    },
+    {
+      "Name": "risk-register",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-risk-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/azure-migrate-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-challenger",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 6,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-challenger.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-implement",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 9,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-implementor.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-plan",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-lead.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-plan-critique",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-challenger.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-research",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 7,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-researcher.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "rpi-review",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 5,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-reviewer.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md"
+      ]
+    },
+    {
+      "Name": "security-planning",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 1,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    },
+    {
+      "Name": "vex",
+      "Kind": "skill",
+      "Reason": "removed from hve-core",
+      "Hits": 8,
+      "Files": [
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/agents/squad/squad-vulnerability-manager.agent.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/instructions/squad/squad-roster.instructions.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/cloud-native-platform-options.md",
+        "/home/runner/work/hve-squad/hve-squad/squad-src/.github/skills/squad/references/roster-catalog.md"
+      ]
+    }
+  ]
+}

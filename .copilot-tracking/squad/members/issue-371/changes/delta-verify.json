@@ -1,0 +1,64 @@
+{
+  "repo": "microsoft/hve-core",
+  "fromRef": "dd4aafb1368195376e4722d6b64fc916987f9c60",
+  "fromCommit": "dd4aafb1368195376e4722d6b64fc916987f9c60",
+  "toRef": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "toCommit": "6ea1a7e3e6bc83a985006df5bf2696972bb61bd3",
+  "hasDelta": true,
+  "isBreaking": false,
+  "added": [],
+  "removed": [],
+  "dispatchFlips": [],
+  "skillsAdded": [
+    {
+      "Name": "ado-backlog",
+      "Path": ".github/plugins/sdlc-azure-devops/skills/azure-devops/ado-backlog/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "ado-build-info",
+      "Path": ".github/plugins/sdlc-azure-devops/skills/azure-devops/ado-build-info/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "ado-pull-request",
+      "Path": ".github/plugins/sdlc-azure-devops/skills/azure-devops/ado-pull-request/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "github-backlog",
+      "Path": ".github/plugins/sdlc-git/skills/git/github-backlog/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "privacy-disclaimers",
+      "Path": ".github/plugins/sdlc-security/skills/privacy/privacy-disclaimers/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "project-planning-disclaimers",
+      "Path": ".github/plugins/project-planning/skills/project-planning/project-planning-disclaimers/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "rai-disclaimers",
+      "Path": ".github/plugins/sdlc-security/skills/rai/rai-disclaimers/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "security-disclaimers",
+      "Path": ".github/plugins/sdlc-security/skills/project-planning/security-disclaimers/SKILL.md",
+      "Dispatchable": true
+    },
+    {
+      "Name": "setup-local-dev",
+      "Path": ".github/skills/setup-local-dev/SKILL.md",
+      "Dispatchable": false
+    }
+  ],
+  "skillsRemoved": [],
+  "skillFlips": [],
+  "promptsAdded": [],
+  "promptsRemoved": [],
+  "squadAtRisk": []
+}

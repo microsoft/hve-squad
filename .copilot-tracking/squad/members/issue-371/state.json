@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.4",
+  "updated": "2026-12-10T06:49:03Z",
+  "turn": 7,
+  "mode": "autopilot",
+  "activeRoles": [],
+  "openEscalations": [],
+  "currentRun": {
+    "sessionModel": "claude-sonnet-5",
+    "modelOverrides": {},
+    "estCostUsd": 9.3825,
+    "estCreditsTotal": 938.25,
+    "costPreflight": {
+      "runId": "",
+      "roundId": "",
+      "ceilingUsd": null,
+      "evaluatedSpendUsd": 0,
+      "remainingUsd": null,
+      "plannedDispatches": 0,
+      "projectedCostUsd": 0,
+      "reserveMultiplier": 3.0,
+      "admissionCostUsd": 0,
+      "confidence": "not-applicable",
+      "basis": "not-requested",
+      "decision": "not-requested",
+      "reason": "No cost ceiling configured."
+    }
+  },
+  "notify": {
+    "approvalChannel": "in-chat",
+    "enabled": false,
+    "email": "",
+    "github": {
+      "handle": "",
+      "repo": ""
+    }
+  },
+  "trigger": {
+    "source": "issue",
+    "ref": "microsoft/hve-squad#371",
+    "eventId": "issues:6913710703:labeled",
+    "actor": "Peter-N91",
+    "receivedAt": "2026-12-10T06:23:09.792Z",
+    "runId": "autopilot-run-48486893654"
+  }
+}

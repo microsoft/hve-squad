@@ -20,7 +20,8 @@
     same way and just as silently, so the script covers all three surfaces.
 
     For each ref the script collects:
-      - every `.github/agents/**/*.agent.md`: its exact `name:` value, and whether it is
+      - every `.github/agents/**/*.agent.md` (and `.github/plugins/*/agents/**`; skills and
+        prompts likewise under `.github/plugins/*/`): its exact `name:` value, and whether it is
         dispatchable (it is NOT when `disable-model-invocation: true`)
       - every `.github/skills/**/SKILL.md`: its skill id, and whether a model may invoke it
         (it may NOT when `disable-model-invocation: true`)
@@ -147,7 +148,7 @@ function Get-AgentCastAtRef {
                 throw "git could not resolve a commit for '$Repository@$GitRef'."
             }
 
-            $paths = & git ls-tree -r --name-only FETCH_HEAD -- '.github/agents' '.github/skills' '.github/prompts' 2>&1
+            $paths = & git ls-tree -r --name-only FETCH_HEAD -- '.github/agents' '.github/skills' '.github/prompts' '.github/plugins' 2>&1
             if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for the hve-core surface paths." }
 
             $agents = [System.Collections.Generic.List[pscustomobject]]::new()
