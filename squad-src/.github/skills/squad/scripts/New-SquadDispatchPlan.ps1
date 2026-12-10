@@ -383,6 +383,18 @@ try {
         $wantsParallel = $unit.Contains('parallel') -and $unit.parallel
         $readOnly = $unit.Contains('readOnly') -and $unit.readOnly
         if ($preSkippedIds.Contains([string]$unit.id)) { continue }
+        $unitPurpose = if ($unit.Contains('purpose')) {
+            ([string]$unit.purpose).Trim().ToLowerInvariant()
+        }
+        else {
+            ''
+        }
+        if ([string]::IsNullOrWhiteSpace($unitPurpose) -and
+            (($unit.Contains('provider') -and -not [string]::IsNullOrWhiteSpace([string]$unit.provider)) -or
+                ($unit.Contains('capability') -and -not [string]::IsNullOrWhiteSpace([string]$unit.capability)) -or
+                ($unit.Contains('role') -and [string]$unit.role -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose')))) {
+            $unitPurpose = 'work'
+        }
         $endpoint = [ordered]@{}
         if ($federation) {
             if (-not $unit.Contains('squad') -or $unit.Contains('role')) { throw 'A federation unit selects squad, not role.' }
@@ -439,10 +451,10 @@ try {
             $selectionOperation = if ($unit.Contains('operation') -and -not [string]::IsNullOrWhiteSpace([string]$unit.operation)) {
                 ([string]$unit.operation).Trim().ToLowerInvariant()
             }
-            elseif ($unit.Contains('purpose') -and ([string]$unit.purpose).Trim().ToLowerInvariant() -eq 'approval') {
+            elseif ($unitPurpose -ceq 'approval') {
                 'approve'
             }
-            elseif ($unit.Contains('purpose') -and ([string]$unit.purpose).Trim().ToLowerInvariant() -eq 'notify') {
+            elseif ($unitPurpose -ceq 'notify') {
                 'notify'
             }
             else {
@@ -457,7 +469,7 @@ try {
                 -AdmissionApproved:($inputData.Contains('admissionApproved') -and $inputData.admissionApproved) `
                 -ConnectionBinding $selectionConnectionBinding -SessionId $sessionId `
                 -Provider $(if ($unit.Contains('provider')) { ([string]$unit.provider).Trim() } else { '' }) `
-                -Purpose $(if ($unit.Contains('purpose')) { ([string]$unit.purpose).Trim().ToLowerInvariant() } else { 'work' }) `
+                -Purpose $unitPurpose `
                 -Operation $selectionOperation `
                 -OverrideSource $(if ($state.mode -ne 'interactive' -and $connectionOverrideSource -cne 'workflow' -and $selectionConnectionBinding) { 'unattended-data' } else { $connectionOverrideSource })
             $nodeConnectionSelectionError = $null
@@ -590,7 +602,7 @@ try {
             provider                       = $(if ($unit.Contains('provider')) { ([string]$unit.provider).Trim() } else { '' })
             connectionBindingId            = $(if ($unit.Contains('connectionBindingId')) { ([string]$unit.connectionBindingId).Trim() } else { '' })
             operation                      = $(if ($unit.Contains('operation')) { ([string]$unit.operation).Trim().ToLowerInvariant() } else { '' })
-            purpose                        = $(if ($unit.Contains('purpose')) { ([string]$unit.purpose).Trim().ToLowerInvariant() } else { 'work' })
+            purpose                        = $unitPurpose
             expectedConnectionSnapshotHash = $(if ($unit.Contains('expectedConnectionSnapshotHash')) { ([string]$unit.expectedConnectionSnapshotHash).Trim() } else { '' })
         }
         $nodes.Add([pscustomobject]@{
@@ -709,9 +721,6 @@ try {
     $connectionBlockers = [Collections.Generic.List[object]]::new()
     $connectionWarnings = [Collections.Generic.List[string]]::new()
     if (-not $federation) {
-        $squadConnectionsPath = Join-Path $root 'connections.json'
-        $workspaceConnectionsPath = Join-Path $RepoRoot '.copilot-tracking/squad/workspace-connections.json'
-        $hasConnectionsFile = (Test-Path -LiteralPath $squadConnectionsPath -PathType Leaf) -or (Test-Path -LiteralPath $workspaceConnectionsPath -PathType Leaf)
         $unattendedPlanRun = ($state.Contains('trigger') -and $state['trigger'] -is [Collections.IDictionary]) -or ([string]$state.mode -ne 'interactive')
 
         function Resolve-PlanUnitConnectionLegLocal {
@@ -738,12 +747,20 @@ try {
                 if ($expectedConnectionSnapshotHashes.Contains($Node.id)) { $expectedHash = ([string]$expectedConnectionSnapshotHashes[$Node.id]).Trim() }
                 elseif ($expectedConnectionSnapshotHashes.Contains($LegRole)) { $expectedHash = ([string]$expectedConnectionSnapshotHashes[$LegRole]).Trim() }
             }
+            $selectionSnapshot = $null
+            if (-not [string]::IsNullOrWhiteSpace($LegConnectorId) -and
+                $Node.endpoint.Contains('connectorSelection') -and
+                $null -ne $Node.endpoint.connectorSelection -and
+                $Node.endpoint.connectorSelection.PSObject.Properties['ConnectionSnapshot']) {
+                $selectionSnapshot = $Node.endpoint.connectorSelection.ConnectionSnapshot
+            }
             $explicitlyRequested = (-not [string]::IsNullOrWhiteSpace($req.capability)) -or
                 (-not [string]::IsNullOrWhiteSpace($req.provider)) -or
                 (-not [string]::IsNullOrWhiteSpace($unitBindingOverride)) -or
                 (-not [string]::IsNullOrWhiteSpace($expectedHash)) -or
-                ($ambientProviderTargets.Count -gt 0)
-            $isExternalRoleOrConnector = $LegRole -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose')
+                ($null -ne $selectionSnapshot)
+            $isExternalRoleOrConnector = $LegRole -cin @('backlog-executor', 'deployer', 'asbuilt-author', 'azure-diagnose') -or
+                ($null -ne $selectionSnapshot)
             $effectiveOp = if (-not [string]::IsNullOrWhiteSpace($req.operation)) {
                 $req.operation
             }
@@ -752,7 +769,7 @@ try {
             elseif ($req.purpose -ceq 'approval') { 'approve' }
             else { 'read' }
             $requiresConnectionAdmission = $isExternalRoleOrConnector -or $effectiveOp -in @('write', 'approve', 'notify')
-            if (-not $explicitlyRequested -and -not $hasConnectionsFile -and -not $requiresConnectionAdmission) {
+            if (-not $explicitlyRequested -and -not $requiresConnectionAdmission) {
                 return $null
             }
 
@@ -832,12 +849,7 @@ try {
             }
 
             $resolvedLeg = $null
-            $selectionSnapshot = $null
-            if (-not [string]::IsNullOrWhiteSpace($LegConnectorId) -and
-                $Node.endpoint.Contains('connectorSelection') -and
-                $null -ne $Node.endpoint.connectorSelection -and
-                $Node.endpoint.connectorSelection.PSObject.Properties['ConnectionSnapshot']) {
-                $selectionSnapshot = $Node.endpoint.connectorSelection.ConnectionSnapshot
+            if ($null -ne $selectionSnapshot) {
                 if ($unitBindingOverride -and
                     [string]$selectionSnapshot.bindingId -cne $unitBindingOverride) {
                     return [ordered]@{

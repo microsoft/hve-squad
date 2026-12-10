@@ -1481,6 +1481,51 @@ Describe 'PR 355 blocking-issue regressions' {
                     Should -Not -Be (Get-SquadConnectionCliCachePaths -Snapshot $second -LeaseRoot $leaseRoot).bindingCacheDir
             }
 
+            It 'BR-F13: skips unrelated connection admission for internal roles' {
+                $fx = New-InitializedConnectionTestRepo -Roles @('researcher', 'lead', 'developer', 'tester', 'challenger', 'backlog-executor', 'scribe')
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+                        bindings = @(
+                            [ordered]@{
+                                bindingId = 'ado-alpha'; provider = 'azure-devops'; serverId = 'ado-shared'
+                                target = [ordered]@{ organization = 'alpha'; project = 'Alpha' }
+                                authRef = 'env:ADO_ALPHA_TOKEN'; allowedRoles = @('backlog-executor')
+                                allowedConnectors = @('*'); allowedOperations = @('read'); isolationMode = 'strict'
+                            },
+                            [ordered]@{
+                                bindingId = 'ado-beta'; provider = 'azure-devops'; serverId = 'ado-shared'
+                                target = [ordered]@{ organization = 'beta'; project = 'Beta' }
+                                authRef = 'env:ADO_BETA_TOKEN'; allowedRoles = @('backlog-executor')
+                                allowedConnectors = @('*'); allowedOperations = @('read'); isolationMode = 'strict'
+                            }
+                        )
+                    }) -ExpectedScope 'squad' -Force | Out-Null
+
+                $planScript = Join-Path $script:ScriptsRoot 'New-SquadDispatchPlan.ps1'
+                $runPlan = {
+                    param([string]$Role)
+                    $path = Join-Path $fx.RepoRoot ("internal-plan-$Role.json")
+                    [ordered]@{
+                        squadRoot = '.copilot-tracking/squad'
+                        units = @([ordered]@{ id = "unit-$Role"; role = $Role })
+                    } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+                    $raw = & pwsh -NoProfile -File $planScript -RepoRoot $fx.RepoRoot -InputPath $path 2>&1 | Out-String
+                    $LASTEXITCODE | Should -Be 0 -Because $raw
+                    $raw | ConvertFrom-Json -Depth 32
+                }
+
+                $internal = & $runPlan 'researcher'
+                $internal.admission | Should -Be 'not-requested'
+                @($internal.connectionBlockers).Count | Should -Be 0
+                $internal.dispatchReady | Should -BeTrue
+                $internal.units[0].endpoint.PSObject.Properties.Name |
+                    Should -Not -Contain 'connectionSnapshot'
+
+                $external = & $runPlan 'backlog-executor'
+                $external.admission | Should -Be 'blocked-by-connection'
+                $external.connectionBlockers[0].reasonCode | Should -Be 'connection-binding-ambiguous'
+            }
+
             It 'BR-F02/BR-F04: blocks unbound external plans unless one adapter-proven target/auth pair is exact and read-only' {
                 $fx = New-InitializedConnectionTestRepo -Roles @('researcher', 'lead', 'developer', 'tester', 'challenger', 'backlog-executor', 'scribe')
                 $planScript = Join-Path $script:ScriptsRoot 'New-SquadDispatchPlan.ps1'
