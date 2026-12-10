@@ -39,14 +39,21 @@ BeforeAll {
 
 Describe 'CI-01 Release-state checks compare the tested merge parent' {
     It '<Case>' -Skip:($IsWindows -or -not (Get-Command bash -ErrorAction SilentlyContinue)) -ForEach @(
-        @{ Case = 'accepts an upstream-only pin update despite a stale event base'; ChangePin = $false; ExpectedExit = 0 }
-        @{ Case = 'still rejects a real PR pin update'; ChangePin = $true; ExpectedExit = 1 }
+        @{ Case = 'accepts an upstream-only pin update despite a stale event base'; ChangePin = $false; SameRepository = $false; IsBreaking = $false; ExpectedExit = 0 }
+        @{ Case = 'rejects a fork PR pin update'; ChangePin = $true; SameRepository = $false; IsBreaking = $false; ExpectedExit = 1 }
+        @{ Case = 'accepts a reviewed same-repository pin update'; ChangePin = $true; SameRepository = $true; IsBreaking = $false; ExpectedExit = 0 }
+        @{ Case = 'rejects a breaking same-repository pin update'; ChangePin = $true; SameRepository = $true; IsBreaking = $true; ExpectedExit = 1 }
     ) {
         $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $repo | Out-Null
         Push-Location $repo
         $oldBase = $env:BASE_SHA
         $oldOutput = $env:GITHUB_OUTPUT
+        $oldHeadRepository = $env:HEAD_REPOSITORY
+        $oldRepository = $env:REPOSITORY
+        $oldRunnerTemp = $env:RUNNER_TEMP
+        $oldPath = $env:PATH
+        $oldBreaking = $env:HVE_CORE_CAST_IS_BREAKING
         try {
             Invoke-FixtureGit init --quiet --initial-branch=main
             Invoke-FixtureGit config user.email fixture@example.invalid
@@ -70,6 +77,30 @@ Describe 'CI-01 Release-state checks compare the tested merge parent' {
                 Invoke-FixtureGit add apm.yml
                 Invoke-FixtureGit -c core.editor=true commit --quiet --amend --no-edit
             }
+            $env:RUNNER_TEMP = $repo
+            $env:HEAD_REPOSITORY = if ($SameRepository) { 'microsoft/hve-squad' } else { 'contributor/hve-squad' }
+            $env:REPOSITORY = 'microsoft/hve-squad'
+            $env:HVE_CORE_CAST_IS_BREAKING = if ($IsBreaking) { 'true' } else { 'false' }
+            $stubDir = Join-Path $repo 'bin'
+            New-Item -ItemType Directory -Path $stubDir | Out-Null
+            $pwshStub = Join-Path $stubDir 'pwsh'
+            [IO.File]::WriteAllText($pwshStub, @'
+#!/usr/bin/env bash
+set -eu
+json_path=
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "-JsonPath" ]]; then
+        json_path=$2
+        shift 2
+    else
+        shift
+    fi
+done
+[[ -n "$json_path" ]]
+printf '{"isBreaking":%s}\n' "$HVE_CORE_CAST_IS_BREAKING" > "$json_path"
+'@, [Text.UTF8Encoding]::new($false))
+            & chmod +x $pwshStub
+            $env:PATH = "$stubDir$([IO.Path]::PathSeparator)$oldPath"
             $env:GITHUB_OUTPUT = Join-Path $repo 'output.txt'
             $script = Join-Path $repo 'check.sh'
             [IO.File]::WriteAllText($script, "set -eu`n$compute`n$guard", [Text.UTF8Encoding]::new($false))
@@ -80,7 +111,12 @@ Describe 'CI-01 Release-state checks compare the tested merge parent' {
             $changed | Should -Contain 'candidate.txt'
             if ($ChangePin) {
                 $changed | Should -Contain 'apm.yml'
-                $output | Should -Match 'Only the Sync and Adapt workflow'
+                if (-not $SameRepository) {
+                    $output | Should -Match 'Fork pull requests cannot move'
+                }
+                elseif ($IsBreaking) {
+                    $output | Should -Match 'breaking cast delta'
+                }
             }
             else {
                 $changed | Should -Not -Contain 'apm.yml'
@@ -90,6 +126,11 @@ Describe 'CI-01 Release-state checks compare the tested merge parent' {
         finally {
             $env:BASE_SHA = $oldBase
             $env:GITHUB_OUTPUT = $oldOutput
+            $env:HEAD_REPOSITORY = $oldHeadRepository
+            $env:REPOSITORY = $oldRepository
+            $env:RUNNER_TEMP = $oldRunnerTemp
+            $env:PATH = $oldPath
+            $env:HVE_CORE_CAST_IS_BREAKING = $oldBreaking
             Pop-Location
         }
     }
@@ -315,8 +356,9 @@ print(json.dumps({
             $script:PrValidationRaw | Should -Match '- name: Validate Sync and Adapt pull request scope'
             $script:PrValidationRaw | Should -Match '- name: Validate External Cast sync pull request scope'
             $pinStep = Get-WorkflowStepBlock -Body $script:PrValidationRaw -Name 'Reject an unreviewed hve-core pin move'
-            $pinStep | Should -Match 'github\.event\.pull_request\.head\.repo\.full_name == github\.repository'
-            $pinStep | Should -Match "github\.head_ref == 'chore/sync-hve-core'"
+            $pinStep | Should -Match 'HEAD_REPOSITORY: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name \}\}'
+            $pinStep | Should -Match 'Get-HveCoreCastDelta\.ps1'
+            $pinStep | Should -Match 'isBreaking'
         }
 
         It 'apm.yml sets Microsoft package authorship' {
