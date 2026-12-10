@@ -186,16 +186,70 @@ function Get-SourceFileList {
         [string]$RelativeDir
     )
 
+    $bytecodePattern = '(?:^|/)__pycache__(?:/|$)|\.(?:pyc|pyo|pyd)$'
+
     if ($Source.Mode -eq 'Source') {
         $absDir = Join-Path $Source.SourceRoot $RelativeDir
         if (-not (Test-Path -LiteralPath $absDir)) { return @() }
         return @(Get-ChildItem -LiteralPath $absDir -Recurse -File |
-                ForEach-Object { ($_.FullName.Substring($Source.SourceRoot.Length + 1)) -replace '\\', '/' })
+                ForEach-Object { ($_.FullName.Substring($Source.SourceRoot.Length + 1)) -replace '\\', '/' } |
+                Where-Object { $_ -notmatch $bytecodePattern })
     }
 
     $listing = git -C $RepoRoot ls-tree -r --name-only $Source.Ref -- $RelativeDir 2>$null
     if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for '$RelativeDir' at ref '$($Source.Ref)'." }
-    return @($listing | Where-Object { $_ })
+    return @($listing | Where-Object { $_ -and ($_ -notmatch $bytecodePattern) })
+}
+
+function Get-SourceFileBytes {
+    <#
+    .SYNOPSIS
+        Reads one file's raw bytes from either a git ref or a working copy,
+        preserving exact blob bytes and trailing newlines without line splitting.
+    #>
+    [CmdletBinding()]
+    [OutputType([byte[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Source,
+
+        [Parameter(Mandatory = $true)]
+        [string]$RepoRoot,
+
+        [Parameter(Mandatory = $true)]
+        [string]$RelativePath
+    )
+
+    if ($Source.Mode -eq 'Source') {
+        return [IO.File]::ReadAllBytes((Join-Path $Source.SourceRoot $RelativePath))
+    }
+
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = 'git'
+    $psi.ArgumentList.Add('-C')
+    $psi.ArgumentList.Add($RepoRoot)
+    $psi.ArgumentList.Add('cat-file')
+    $psi.ArgumentList.Add('blob')
+    $psi.ArgumentList.Add("$($Source.Ref):$RelativePath")
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $ms = [System.IO.MemoryStream]::new()
+    try {
+        $proc.StandardOutput.BaseStream.CopyTo($ms)
+        $stderr = $proc.StandardError.ReadToEnd()
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) {
+            throw "git cat-file blob failed for '$RelativePath' at ref '$($Source.Ref)': $stderr"
+        }
+        return $ms.ToArray()
+    }
+    finally {
+        $ms.Dispose()
+        $proc.Dispose()
+    }
 }
 
 function Get-SourceFileContent {
@@ -217,13 +271,11 @@ function Get-SourceFileContent {
         [string]$RelativePath
     )
 
-    if ($Source.Mode -eq 'Source') {
-        return Get-Content -LiteralPath (Join-Path $Source.SourceRoot $RelativePath) -Raw
+    [byte[]]$bytes = Get-SourceFileBytes -Source $Source -RepoRoot $RepoRoot -RelativePath $RelativePath
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3)
     }
-
-    $content = git -C $RepoRoot show "$($Source.Ref):$RelativePath" 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "git show failed for '$RelativePath' at ref '$($Source.Ref)'." }
-    return ($content -join "`n")
+    return [System.Text.Encoding]::UTF8.GetString($bytes)
 }
 
 function Get-HveCorePin {
@@ -716,10 +768,17 @@ function Assert-PluginTreeConformance {
         foreach ($m in [regex]::Matches($text, '\.github/instructions/squad/[a-z0-9-]+\.instructions\.md')) {
             $problems.Add("$rel cites '$($m.Value)', which the plugin does not ship.") | Out-Null
         }
-        foreach ($m in [regex]::Matches($text, 'skills/squad/references/[A-Za-z0-9/._-]+\.md')) {
+        foreach ($m in [regex]::Matches($text, 'skills/(?:squad|python-diagrams)/references/[A-Za-z0-9/._-]+\.md')) {
             if (-not $generated.Contains($m.Value)) {
                 $problems.Add("$rel cites '$($m.Value)', which no generator step authored.") | Out-Null
             }
+        }
+    }
+
+    $diagramSkillRoot = Join-Path $OutputRoot 'skills/python-diagrams'
+    if (Test-Path -LiteralPath $diagramSkillRoot -PathType Container) {
+        foreach ($asset in Get-ChildItem -LiteralPath $diagramSkillRoot -Recurse -File -Include '*.svg', '*.png', '*.zip', '*.pyc', '*.pyo', '*.pyd') {
+            $problems.Add("$(Resolve-OutputRelativePath -Path $asset.FullName) ships raw icon, image, or bytecode assets under skills/python-diagrams/.") | Out-Null
         }
     }
 
@@ -1294,22 +1353,31 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-Host "Skill:   $($skillPaths.Count) files under skills/squad/" -ForegroundColor Cyan
         foreach ($relPath in $skillPaths) {
             $subPath = $relPath -replace '^squad-src/\.github/skills/squad/', ''
+            $targetSkillPath = Join-Path $OutputRoot "skills/squad/$subPath"
+
+            if ($subPath -like 'extensions/*') {
+                [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+                Write-BinaryFile -Path $targetSkillPath -Content $rawBytes -DryRun:$DryRun
+                continue
+            }
+
             $content = Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+            $rewritten = $content
 
             if ($subPath -eq 'SKILL.md') {
-                $content = $content -replace `
+                $rewritten = $rewritten -replace `
                     'the eleven companion instruction files that auto-apply when squad state is touched are catalogued in', `
                     'the companion hook rules and reference files it depends on are catalogued in'
-                $content = $content.Replace(
+                $rewritten = $rewritten.Replace(
                     ', and `squad-task.issue-template.yml` — keep their existing paths.',
                     ', `squad-task.issue-template.yml`, and `invocations/` (the prompt-derived invocation skills) — keep their existing paths.'
                 )
             }
             elseif ($subPath -eq 'references/00-index.md') {
-                $content = $content -replace `
+                $rewritten = $rewritten -replace `
                     '## Companion instruction files', `
                     '## Companion hook rules and reference files'
-                $content = $content -replace `
+                $rewritten = $rewritten -replace `
                     'The `squad` skill complements eleven instruction files that auto-apply when squad state is touched\. Their `applyTo` globs only fire in a host that loads modular instructions, so a rule that must hold unconditionally belongs in a reference file above, not only here\.', `
                     'In the plugin distribution these rules do not ship as `.instructions.md` files, because the plugin surface has no instructions channel to apply them. Their full text is ported verbatim under `references/rules/` and remains authoritative even when a host does not execute plugin hooks. `hooks.json` supplies optional runtime backstops, and `squad-init-hooks` can install repository-owned backstops for CLI or cloud use. The distilled reference files above remain the curated entry points — read those first, and read `references/rules/` when you need the complete rule.'
             }
@@ -1317,12 +1385,39 @@ if ($MyInvocation.InvocationName -ne '.') {
             # Skill files cite the instruction files too (00-index.md names them by path),
             # so skill assets outside extensions/ get the same rewrite the agents do —
             # otherwise workflow/template files point at files the plugin does not ship,
-            # while extension assets copy byte-identically.
-            if ($subPath -notlike 'extensions/*') {
-                $content = Convert-AgentCitations -FileName $subPath -Content $content
-            }
+            # while files with no citation rewrite copy byte-identically.
+            $rewritten = Convert-AgentCitations -FileName $subPath -Content $rewritten
 
-            Write-TextFile -Path (Join-Path $OutputRoot "skills/squad/$subPath") -Content $content -DryRun:$DryRun
+            if ([string]::Equals($rewritten, $content, [StringComparison]::Ordinal)) {
+                [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+                Write-BinaryFile -Path $targetSkillPath -Content $rawBytes -DryRun:$DryRun
+            }
+            else {
+                Write-TextFile -Path $targetSkillPath -Content $rewritten -DryRun:$DryRun
+            }
+        }
+
+        # ── Python Diagrams skill: verbatim port + citation rewrite on Markdown ──
+        $diagramSkillPaths = @(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/skills/python-diagrams')
+        Write-Host "Diagrams: $($diagramSkillPaths.Count) files under skills/python-diagrams/" -ForegroundColor Cyan
+        foreach ($relPath in $diagramSkillPaths) {
+            $subPath = $relPath -replace '^squad-src/\.github/skills/python-diagrams/', ''
+            $targetDiagramPath = Join-Path $OutputRoot "skills/python-diagrams/$subPath"
+            if ($subPath -like '*.md') {
+                $content = Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+                $rewritten = Convert-AgentCitations -FileName $subPath -Content $content
+                if ([string]::Equals($rewritten, $content, [StringComparison]::Ordinal)) {
+                    [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+                    Write-BinaryFile -Path $targetDiagramPath -Content $rawBytes -DryRun:$DryRun
+                }
+                else {
+                    Write-TextFile -Path $targetDiagramPath -Content $rewritten -DryRun:$DryRun
+                }
+            }
+            else {
+                [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
+                Write-BinaryFile -Path $targetDiagramPath -Content $rawBytes -DryRun:$DryRun
+            }
         }
 
         # ── Prompt-derived invocation skills ──
@@ -1334,8 +1429,8 @@ if ($MyInvocation.InvocationName -ne '.') {
 
         # Canonical dispatch guard; unrelated hook scripts remain distribution-owned.
         foreach ($path in (Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'scripts/plugin-hooks')) {
-            $content = Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath $path
-            Write-TextFile -Path (Join-Path -Path $OutputRoot -ChildPath 'hooks/scripts' -AdditionalChildPath (Split-Path -Leaf $path)) -Content $content -DryRun:$DryRun
+            [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $path
+            Write-BinaryFile -Path (Join-Path -Path $OutputRoot -ChildPath 'hooks/scripts' -AdditionalChildPath (Split-Path -Leaf $path)) -Content $rawBytes -DryRun:$DryRun
         }
 
         # ── hooks.json (plugin-root-qualified) ──
@@ -1363,6 +1458,10 @@ if ($MyInvocation.InvocationName -ne '.') {
         else {
             @()
         }
+        $squadSkills = @(
+            'skills/squad/'
+            if ($diagramSkillPaths.Count -gt 0) { 'skills/python-diagrams/' }
+        )
         $pluginManifest = [ordered]@{
             name        = 'hve-squad'
             version     = $source.PluginVersion
@@ -1378,7 +1477,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             agents      = @((@('agents/squad/') + $hveCoreAgents) | Sort-Object -Unique)
             commands    = @($hveCoreCommands | Sort-Object -Unique)
             rules       = @($hveCoreRules | Sort-Object -Unique)
-            skills      = @((@('skills/squad/') + $hveCoreSkills) | Sort-Object -Unique)
+            skills      = @((@($squadSkills) + $hveCoreSkills) | Sort-Object -Unique)
             hooks       = 'hooks.json'
             extensions  = @((@($squadExtensions) + $hveCoreExtensions) | Sort-Object -Unique)
         }

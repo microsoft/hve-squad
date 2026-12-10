@@ -1,22 +1,11 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
-"""Azure internal web app LLD diagram (reference template).
+"""Thin compatibility adapter for the App Service internal web app LLD template.
 
-Renders a low-level design diagram with real Azure icons for an internal
-web app baseline: two App Service apps (frontend + backend), private Azure
-SQL and Storage, Key Vault via managed identity, a VNet with integration
-and private-endpoint subnets, and Log Analytics diagnostics.
-
-This file is a documentation-only reference template. Copy it into a
-consumer repo (for example ``docs/architecture/azure_webapp_lld.py``),
-adjust the nodes and edges to match that project's Bicep or Terraform
-modules, then run it to emit paired PNG + SVG output::
-
-    python azure-webapp-lld.py
-
-Prerequisites:
-    * ``pip install -r requirements.txt`` (the ``diagrams`` package).
-    * Graphviz ``dot`` on PATH (``winget install Graphviz.Graphviz``).
+Committed Azure diagrams in ``python-diagrams`` are authored declaratively in
+``app-service/views/azure-webapp-lld.diagram.json`` and validated or rendered
+through ``scripts/diagram.py``. This module intentionally contains zero inline
+topology definitions so ``.diagram.json`` remains the single authoritative source.
 """
 
 from __future__ import annotations
@@ -24,58 +13,29 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Make the shared diagram_io helper importable whether this file runs from
-# the skill's templates/ folder or from a copy placed beside scripts/.
-_SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
-if _SCRIPTS.is_dir():
-    sys.path.insert(0, str(_SCRIPTS))
-else:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+_SKILL_ROOT = Path(__file__).resolve().parent.parent
+_SCRIPTS_DIR = _SKILL_ROOT / "scripts"
+_DEFAULT_INDEX = Path(__file__).resolve().parent / "app-service" / "diagram-index.json"
 
-from diagrams import Cluster, Diagram, Edge  # noqa: E402
-from diagrams.azure.analytics import LogAnalyticsWorkspaces  # noqa: E402
-from diagrams.azure.compute import AppServices  # noqa: E402
-from diagrams.azure.database import SQLDatabases  # noqa: E402
-from diagrams.azure.network import PrivateEndpoint, VirtualNetworks  # noqa: E402
-from diagrams.azure.security import KeyVaults  # noqa: E402
-from diagrams.azure.storage import StorageAccounts  # noqa: E402
-from diagrams.onprem.client import Users  # noqa: E402
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from diagram_io import diagram_kwargs  # noqa: E402
+from diagram import main as diagram_main  # noqa: E402
 
 
-def main() -> None:
-    """Render the LLD diagram into the directory containing this script."""
-    outdir = Path(__file__).resolve().parent
-    with Diagram(
-        "Azure Internal Web App - LLD (West Europe)",
-        **diagram_kwargs("azure-webapp-lld", direction="LR", outdir=outdir),
-    ):
-        user = Users("Internal user")
-        logs = LogAnalyticsWorkspaces("Log Analytics")
-
-        with Cluster("VNet"):
-            with Cluster("Integration subnet"):
-                frontend = AppServices("Frontend App Service\n(Entra ID)")
-                backend = AppServices("Backend App Service\n(Managed identity)")
-            with Cluster("Private-endpoints subnet"):
-                sql_pe = PrivateEndpoint("SQL PE")
-                storage_pe = PrivateEndpoint("Storage PE")
-                kv_pe = PrivateEndpoint("Key Vault PE")
-
-        sql = SQLDatabases("Azure SQL (Basic)")
-        storage = StorageAccounts("Storage")
-        keyvault = KeyVaults("Key Vault")
-
-        user >> Edge(label="HTTPS / Entra ID") >> frontend
-        frontend >> Edge(label="HTTPS") >> backend
-        backend >> Edge(label="Managed identity") >> kv_pe >> keyvault
-        backend >> Edge(label="Private link") >> sql_pe >> sql
-        backend >> Edge(label="Private link") >> storage_pe >> storage
-
-        for node in (frontend, backend, sql, storage, keyvault):
-            node >> Edge(style="dotted", label="diagnostics") >> logs
+def main(argv: list[str] | None = None) -> int:
+    """Delegate execution to ``diagram.py`` for the App Service reference fixture."""
+    forwarded = list(argv) if argv is not None else sys.argv[1:]
+    if not forwarded:
+        forwarded = [
+            "check",
+            "--index",
+            str(_DEFAULT_INDEX),
+            "--structural-only",
+            "--allow-missing-outputs",
+        ]
+    return diagram_main(forwarded)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

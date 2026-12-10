@@ -121,4 +121,30 @@ Describe 'Selected-source replacement' {
         Test-Path (Join-Path $Install '.github/agents/new.agent.md') | Should -BeTrue
         Test-Path (Join-Path $Install '.agents/skills/new-skill/SKILL.md') | Should -BeTrue
     }
+
+    It 'rewrites squad instruction citations inside python-diagrams Markdown during NativeCli preparation' {
+        $Repo = Join-Path $TestDrive 'native-cli-repo'
+        $Source = Join-Path $Repo 'squad-src'
+        $Install = Join-Path $TestDrive 'native-cli-install'
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../scripts/Build-SquadPlugin.ps1') -Destination (Join-Path (New-Item -ItemType Directory -Path (Join-Path $Repo 'scripts') -Force).FullName 'Build-SquadPlugin.ps1') -Force
+        Write-InstallFixture $Repo 'apm.yml' "name: hve-squad`nversion: 1.0.0"
+        Write-InstallFixture $Source '.github/agents/squad/squad-azure-architect.agent.md' '# Architect'
+        Write-InstallFixture $Source '.github/instructions/squad/squad-floor.instructions.md' "---`ndescription: floor`napplyTo: '**'`n---`n# Floor`n"
+        Write-InstallFixture $Source '.github/instructions/squad/squad-mcp-capability.instructions.md' "---`ndescription: mcp`napplyTo: '**'`n---`n# MCP`n"
+        Write-InstallFixture $Source '.github/skills/squad/SKILL.md' '# Squad'
+        Write-InstallFixture $Source '.github/skills/python-diagrams/SKILL.md' 'Routed by `.github/instructions/squad/squad-mcp-capability.instructions.md`.'
+        Write-InstallFixture $Source '.github/skills/python-diagrams/scripts/diagram.py' '# diagram'
+        Write-InstallFixture $Source '.github/skills/python-diagrams/scripts/__pycache__/diagram.cpython-312.pyc' 'bytecode'
+        Write-InstallFixture $Source '.github/skills/python-diagrams/scripts/stale.pyo' 'bytecode'
+        Write-InstallFixture $Source '.github/skills/python-diagrams/scripts/native.pyd' 'bytecode'
+        Copy-SquadSource -From $Source -To $Install -NativeCli
+        $rewritten = Get-Content -LiteralPath (Join-Path $Install '.agents/skills/python-diagrams/SKILL.md') -Raw
+        $rewritten | Should -Match '\.agents/skills/squad/references/rules/squad-mcp-capability\.md'
+        $rewritten | Should -Not -Match '\.github/instructions/squad/'
+        Test-Path -LiteralPath (Join-Path $Install '.agents/skills/python-diagrams/scripts/diagram.py') | Should -BeTrue
+        @(Get-ChildItem -LiteralPath (Join-Path $Install '.agents/skills/python-diagrams') -Recurse -File -Include '*.pyc', '*.pyo', '*.pyd' -Force) |
+            Should -BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath (Join-Path $Install '.agents/skills/python-diagrams') -Recurse -Directory -Filter '__pycache__' -Force) |
+            Should -BeNullOrEmpty
+    }
 }

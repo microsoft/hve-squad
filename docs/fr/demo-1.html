@@ -89,7 +89,7 @@ Licensed under the MIT license.
         </thead>
         <tbody>
           <tr><td>Estimation des coûts / tarification</td><td>Squad Cost Manager</td><td>MCP de tarification lorsqu'il est configuré, sinon repli sur l'API REST Azure Retail Prices.</td></tr>
-          <tr><td>Architecture (HLD / LLD)</td><td>Squad Azure Architect</td><td>Modules AVM + modèles de landing zone, Mermaid par défaut.</td></tr>
+          <tr><td>Architecture (HLD / LLD)</td><td>Squad Azure Architect</td><td data-release-change="20261208-azure-diagram-defaults">Modules AVM + modèles de landing zone ; ensembles de vues <code>python-diagrams</code> enregistrés dans Git (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code>, <code>views/&lt;id&gt;.render.json</code>) par défaut, avec Mermaid <code>mode: inline</code> et <code>mode: drawio</code> sur demande explicite.</td></tr>
           <tr><td>Génération de code IaC (Bicep / Terraform)</td><td>Squad IaC Author</td><td>Convertit le LLD dans <code>infra/{track}/{project}</code> ; ne déploie jamais.</td></tr>
           <tr><td>Contrôle préalable de gouvernance + déploiement</td><td>Squad Deployer</td><td>Contrôle préalable Azure Policy en lecture seule <em>avant</em> la validation des actions à conséquences (Impactful-Action Gate).</td></tr>
           <tr><td>Documentation de l'existant</td><td>Squad As-Built Author</td><td>Inventaire des ressources, matrice de conformité, guide d'exploitation, plan de reprise après sinistre — en lecture seule.</td></tr>
@@ -113,7 +113,7 @@ Licensed under the MIT license.
           <tr><td>Abonnement Azure + <code>az login</code></td><td>Lectures réelles pour les coûts, la documentation de l'existant et le diagnostic ; déploiement facultatif.</td><td><code>az account show</code></td></tr>
           <tr><td>Node.js + <code>npx</code></td><td>Exécute le serveur facultatif <code>@azure/mcp</code>.</td><td><code>node -v</code></td></tr>
           <tr><td>VS Code + Copilot (mode agent)</td><td>La squad délègue aux sous-agents.</td><td>—</td></tr>
-          <tr><td>uv (ou Python) + Graphviz <small>(facultatif)</small></td><td>Uniquement pour les diagrammes d'architecture avec icônes Azure enregistrés dans Git via la compétence <code>python-diagrams</code> ; sans ces outils, la squad se replie sur Mermaid.</td><td><code>dot -V</code></td></tr>
+          <tr data-release-change="20261208-azure-diagram-defaults"><td>Python <code>3.12</code> + Graphviz + archive d'icônes V25 <small>(pour les rendus locaux)</small></td><td>Requis pour générer localement les livrables <code>python-diagrams</code> (<code>.venv-diagrams</code> avec <code>--require-hashes</code>, Graphviz <code>dot</code> — <code>16.</code> + <code>Segoe UI</code> + <code>msedge-headless</code> avec <code>--scratch</code> en aperçu Windows ou <code>2.43.</code> avec Cairo + <code>rsvg-convert</code> issu de <code>librsvg2-bin</code> + <code>DejaVu Sans</code> en CI Linux canonique — et l'archive non fournie <code>Azure_Public_Service_Icons_V25.zip</code> vérifiée par rapport aux <code>24</code> empreintes SHA-256 des membres dans <code>config/azure-icons-v25.lock.json</code>, <code>member_hashes_verified: true</code>) ; sans ces prérequis, les vues enregistrées renvoient <code>pending</code> (uniquement avec un job CI canonique autorisé) ou <code>blocked</code>, sans repli silencieux sur Mermaid.</td><td><code>dot -V</code></td></tr>
         </tbody>
       </table>
 
@@ -160,28 +160,20 @@ Licensed under the MIT license.
         prêt pour la démo.
       </p>
 
-      <h3 id="icon-diagrams">Facultatif — Diagrammes d'architecture avec icônes Azure</h3>
-      <p>
-        Par défaut, Azure Architect produit le HLD en Mermaid. Si vous souhaitez plutôt un diagramme
-        avec <strong>icônes</strong> enregistré dans Git (PNG/SVG avec les véritables icônes des produits
-        Azure), l'architecte utilise la compétence <code>python-diagrams</code>, qui effectue le rendu
-        avec la bibliothèque Python <code>diagrams</code> et le moteur Graphviz. Cette option nécessite
-        une demande explicite et deux outils locaux :
+      <h3 id="icon-diagrams" data-release-change="20261208-azure-diagram-defaults">Diagrammes d'architecture avec icônes Azure enregistrés dans Git (par défaut)</h3>
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Les demandes en langage simple de diagrammes d'architecture Azure enregistrés dans Git (<code>HLD</code>, <code>LLD</code>, <code>landing-zone</code>, <code>operations</code>, <code>recovery</code>) sélectionnent par défaut <code>mode: committed</code> (<code>renderer: python-diagrams</code>) avant toute détection d'outils, et écrivent un ensemble de quatre fichiers de même radical sous <code>docs/architecture/views/</code> (<code>views/&lt;id&gt;.diagram.json</code>, le fichier autonome <code>views/&lt;id&gt;.svg</code>, l'image matricielle <code>views/&lt;id&gt;.png</code> et le reçu cryptographique <code>views/&lt;id&gt;.render.json</code>) référencé dans <code>docs/architecture/diagram-index.json</code>. Mermaid intégré (<code>mode: inline</code>) n'est utilisé que lorsque vous demandez explicitement une esquisse dans la conversation ou une PR, et draw.io (<code>mode: drawio</code>) uniquement sur demande explicite. Le rendu local exige une confirmation explicite de l'utilisateur et trois prérequis :
       </p>
-      <ul>
-        <li><strong>uv (ou Python)</strong> — exécute le générateur : <code>winget install astral-sh.uv</code>.</li>
-        <li><strong>Graphviz</strong> — le moteur de rendu, un binaire système : <code>winget install Graphviz.Graphviz</code> (exécutez avec élévation de privilèges, puis rouvrez le terminal pour que <code>dot</code> soit dans le PATH).</li>
+      <ul data-release-change="20261208-azure-diagram-defaults">
+        <li><strong>Environnement virtuel Python <code>3.12</code> vérifié par hachages</strong> — créez <code>.venv-diagrams</code> et installez les wheels épinglés avec <code>python -m pip install --require-hashes -r "$skill/requirements.txt"</code>.</li>
+        <li><strong>Graphviz + polices et convertisseur SVG-vers-PNG du profil</strong> — en aperçu Windows (<code>azure-diagrams-windows-v1</code>, non canonique, exige <code>--scratch</code>), installez explicitement Graphviz <code>16.</code> (<code>winget install --id Graphviz.Graphviz -e</code>, puis rouvrez le terminal pour que <code>dot</code> figure dans <code>PATH</code>) et assurez-vous que <code>Segoe UI</code> et le convertisseur déclaré dans le profil <code>msedge-headless</code> (chemin Microsoft Edge préinstallé/actuel, vérifié lors du contrôle préalable et bloquant s'il est indisponible) sont présents ; la CI Linux canonique (<code>azure-diagrams-ci-v1</code>) utilise Graphviz <code>2.43.</code> avec Cairo ainsi que <code>rsvg-convert</code> issu de <code>librsvg2-bin</code>, Python <code>3.12</code>, <code>DejaVu Sans</code> et un cache V25 préprovisionné sur un exécuteur canonique auto-hébergé (qui reste externe s'il n'est pas configuré).</li>
+        <li><strong>Archive officielle d'icônes Azure V25</strong> — <code>Azure_Public_Service_Icons_V25.zip</code> n'est pas incluse dans le dépôt ni dans le plugin ; obtenez-la avec confirmation de l'utilisateur selon les <a href="https://learn.microsoft.com/en-us/azure/architecture/icons/#icon-terms">conditions d'utilisation des icônes Azure de Microsoft</a> et exécutez <code>icons prepare</code> et <code>preflight --require-icons</code> avec <code>config/azure-icons-v25.lock.json</code>, où les <code>24</code> empreintes SHA-256 des membres de l'archive sont désormais vérifiées et renseignées (<code>member_hashes_verified: true</code>). Les rendus temporaires Windows réels sont vérifiés sur <code>5</code> vues avec des sorties SVG, PNG et reçus identiques au niveau de l'octet sur 2 passes, icônes officielles et formes génériques visibles, légende et badges de responsabilité, ainsi que la topologie App Service et ALZ corrigée ; la validation mécanique ne prouve toujours pas la conformité WAF/CAF.</li>
       </ul>
-      <p>
-        Ces deux outils interviennent uniquement avant le déploiement — sans connexion Azure ni dépense.
-        Sur une machine vierge, l'étape d'implémentation s'interrompt pour installer Graphviz (qui
-        nécessite une élévation de privilèges) ; préinstallez-le pour une exécution fluide. Pour déclencher
-        cette option, ajoutez une phrase à la demande de conception — vous indiquez le <em>résultat</em>,
-        pas les ressources, et l'architecte déduit le diagramme de sa propre conception et du Bicep,
-        puis enregistre dans Git les paires PNG + SVG sous <code>docs/architecture/</code> :
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Ces trois éléments sont des prérequis locaux ou CI avant déploiement — sans connexion Azure ni dépense cloud. Vous pouvez demander des diagrammes d'architecture Azure enregistrés dans Git en langage simple ou nommer explicitement la compétence <code>python-diagrams</code> :
       </p>
       <pre><code>/squad request="... Also render the architecture you decide on as committed Azure-icon diagram images using the python-diagrams skill."</code></pre>
-      <p>Sans ces outils, l'architecte se replie simplement sur Mermaid ; rien ne bloque.</p>
+      <p data-release-change="20261208-azure-diagram-defaults">Sans les prérequis de rendu local, l'architecte ne se replie jamais silencieusement sur Mermaid : il renvoie <code>pending</code> uniquement lorsqu'un fichier <code>views/&lt;id&gt;.diagram.json</code> valide est associé à un job CI canonique existant, configuré et autorisé dans <code>owner_or_job</code>, et <code>blocked</code> dans tous les autres cas (ou demandez explicitement une esquisse Mermaid intégrée lorsque vous souhaitez <code>mode: inline</code>).</p>
 
       <h2>Étape 0 — Initialiser la squad</h2>
       <pre><code>/squad profile=azure request="Set up the squad for an Azure infrastructure project."</code></pre>
@@ -203,19 +195,16 @@ Licensed under the MIT license.
       <h2>Étape 2 — Architecture, puis IaC</h2>
       <pre><code>/squad request="Design the HLD and LLD for that workload — frontend and backend web apps, Azure SQL, Key Vault, and Storage in West Europe — using Azure Verified Modules and a landing-zone-aligned layout. Configure the VNet and subnets, add private endpoints and private links where needed, follow security standards, and decide whether containerization is worth it."</code></pre>
       <pre><code>/squad request="Author the Bicep for that LLD under infra/bicep/demo using AVM modules. Do not deploy."</code></pre>
-      <p>
-        Azure Architect produit le HLD Mermaid et le tableau LLD adapté à Bicep.
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Azure Architect produit <code>diagram_contract_version: 2</code> (<code>diagram_views[]</code> sous <code>docs/architecture/views/</code>, ou <code>hld_mermaid</code> lorsque <code>mode: inline</code> est demandé explicitement) ainsi que le tableau <code>lld_table</code> adapté à Bicep.
         <strong>C'est ici que la méthodologie devient visible :</strong> « écrire le Bicep » est une
         demande de niveau implémentation ; le contrôle d'implémentation (Implementation Gate) sollicite
         donc le rôle <strong>researcher</strong> (modules AVM, landing zone), puis le rôle
         <strong>lead</strong> (plan IaC), <em>avant</em> que l'IaC Author n'écrive une ligne. Il ne passe
         jamais à l'implémentation sans préparation.
       </p>
-      <p>
-        Vous préférez des diagrammes avec <strong>icônes Azure</strong> enregistrés dans Git plutôt que
-        Mermaid ? Ajoutez <em>« produis des images de diagrammes avec icônes Azure à l'aide de la compétence python-diagrams »</em>
-        à la demande de conception — consultez la section <a href="#icon-diagrams">Facultatif — Diagrammes d'architecture avec icônes Azure</a>
-        ci-dessus pour la configuration initiale de <code>uv</code> et de Graphviz.
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Les vues d'architecture Azure enregistrées dans Git utilisent par défaut <code>mode: committed</code> (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code> et <code>views/&lt;id&gt;.render.json</code>) — consultez la section <a href="#icon-diagrams">Diagrammes d'architecture avec icônes Azure enregistrés dans Git</a> ci-dessus pour les prérequis Python <code>3.12</code>, Graphviz <code>dot</code> et archive d'icônes V25, ou demandez explicitement <code>mode: inline</code> lorsque vous souhaitez uniquement une esquisse Mermaid dans la conversation.
       </p>
 
       <h2>Étape 2b — Revoir l'implémentation <small>(nouveauté de la version 0.8.1)</small></h2>

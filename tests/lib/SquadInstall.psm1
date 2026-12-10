@@ -89,6 +89,12 @@ function Copy-SquadSource {
             $destination = Join-Path $skillDestination $directory.Name
             if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
             Copy-Item -LiteralPath $directory.FullName -Destination $skillDestination -Recurse -Force
+            foreach ($cacheDir in @(Get-ChildItem -LiteralPath $destination -Recurse -Directory -Filter '__pycache__' -Force -ErrorAction SilentlyContinue)) {
+                Remove-Item -LiteralPath $cacheDir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            foreach ($bytecodeFile in @(Get-ChildItem -LiteralPath $destination -Recurse -File -Include '*.pyc', '*.pyo', '*.pyd' -Force -ErrorAction SilentlyContinue)) {
+                Remove-Item -LiteralPath $bytecodeFile.FullName -Force -ErrorAction SilentlyContinue
+            }
             [void]$selected.Add(".agents/skills/$($directory.Name)")
         }
     }
@@ -109,8 +115,12 @@ function Copy-SquadSource {
         $script:RuleCitationMap = [ordered]@{}
         $null = Copy-InstructionRules -Source $source -RepoRoot $sourceRoot -OutputRoot $script:OutputRootResolved
 
+        $pythonDiagramsRoot = Join-Path $To '.agents/skills/python-diagrams'
         $markdown = @(
             Get-ChildItem -LiteralPath (Join-Path $To '.agents/skills/squad') -Recurse -File -Filter '*.md'
+            if (Test-Path -LiteralPath $pythonDiagramsRoot -PathType Container) {
+                Get-ChildItem -LiteralPath $pythonDiagramsRoot -Recurse -File -Filter '*.md'
+            }
             Get-Item -LiteralPath (Join-Path $To '.github/instructions/squad-floor.instructions.md')
             Get-ChildItem -LiteralPath (Join-Path $From '.github/agents') -Recurse -File -Filter '*.md' |
                 ForEach-Object { Get-Item -LiteralPath (Join-Path $To ".github/agents/$($_.Name)") }

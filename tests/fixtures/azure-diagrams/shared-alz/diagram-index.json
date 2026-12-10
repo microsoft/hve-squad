@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "workload_id": "shared-alz-workload-slice",
+  "title": "Shared Azure Landing Zone Workload Slice",
+  "evidence_doc": "workload-evidence.md",
+  "views": [
+    {
+      "diagram_id": "shared-alz-context",
+      "kind": "landing-zone",
+      "scope": "shared",
+      "source": "views/shared-alz-context.diagram.json",
+      "svg": "views/shared-alz-context.svg",
+      "png": "views/shared-alz-context.png",
+      "receipt": "views/shared-alz-context.render.json"
+    },
+    {
+      "diagram_id": "shared-alz-workload",
+      "kind": "lld",
+      "scope": "workload",
+      "source": "views/shared-alz-workload.diagram.json",
+      "svg": "views/shared-alz-workload.svg",
+      "png": "views/shared-alz-workload.png",
+      "receipt": "views/shared-alz-workload.render.json"
+    },
+    {
+      "diagram_id": "shared-alz-ops",
+      "kind": "operations",
+      "scope": "shared",
+      "source": "views/shared-alz-ops.diagram.json",
+      "svg": "views/shared-alz-ops.svg",
+      "png": "views/shared-alz-ops.png",
+      "receipt": "views/shared-alz-ops.render.json"
+    }
+  ]
+}

@@ -72,6 +72,34 @@ if (@($manifest['agents'] | Where-Object { $_ -like '.github/agents/*' }).Count 
 if (@($manifest['agents'] | Where-Object { $_ -like 'agents/squad/*' -or $_ -eq 'agents/squad/' }).Count -eq 0) {
     throw "$HostName contract contains no Squad agents."
 }
+if (@($manifest['skills'] | Where-Object { $_ -eq 'skills/squad/' -or $_ -eq 'skills/squad' }).Count -eq 0) {
+    throw "$HostName contract contains no Squad skill entry."
+}
+if (@($manifest['skills'] | Where-Object { $_ -eq 'skills/python-diagrams/' -or $_ -eq 'skills/python-diagrams' }).Count -eq 0) {
+    throw "$HostName contract contains no python-diagrams skill entry."
+}
+foreach ($requiredDiagramPath in @(
+        'skills/python-diagrams/SKILL.md',
+        'skills/python-diagrams/requirements.txt',
+        'skills/python-diagrams/config/azure-diagram-v1.schema.json',
+        'skills/python-diagrams/config/azure-waf-caf-v1.json',
+        'skills/python-diagrams/config/azure-icons-v25.lock.json',
+        'skills/python-diagrams/scripts/diagram.py',
+        'skills/python-diagrams/scripts/diagram_io.py',
+        'skills/python-diagrams/scripts/verify_installation.py',
+        'skills/python-diagrams/templates/app-service/diagram-index.json',
+        'skills/python-diagrams/templates/ci/azure-diagram-check.yml'
+    )) {
+    if (-not (Test-Path -LiteralPath (Join-Path $root $requiredDiagramPath) -PathType Leaf)) {
+        throw "$HostName contract is missing python-diagrams file: $requiredDiagramPath"
+    }
+}
+$bundledDiagramAssets = @(
+    Get-ChildItem -LiteralPath (Join-Path $root 'skills/python-diagrams') -Recurse -File -Include '*.svg', '*.png', '*.zip', '*.pyc', '*.pyo', '*.pyd'
+)
+if ($bundledDiagramAssets.Count -gt 0) {
+    throw "$HostName contract forbids bundled icon, image, or bytecode payloads under skills/python-diagrams."
+}
 
 $marketplace = Get-Content -LiteralPath $marketplacePath -Raw |
     ConvertFrom-Json -AsHashtable -ErrorAction Stop

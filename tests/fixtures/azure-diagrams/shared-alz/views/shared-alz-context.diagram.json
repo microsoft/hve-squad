@@ -1,0 +1,224 @@
+{
+  "schema_version": "1.0.0",
+  "diagram_id": "shared-alz-context",
+  "title": "Shared Azure Landing Zone - Platform and Workload Context",
+  "view": {
+    "kind": "landing-zone",
+    "scope": "shared",
+    "direction": "LR",
+    "description": "Shared ALZ subscription ownership, Private DNS zone association, and workload spoke placement without fabricated hub or firewall resources.",
+    "companion_views": [
+      "shared-alz-workload",
+      "shared-alz-ops"
+    ]
+  },
+  "profile_ref": "azure-diagrams-ci-v1",
+  "rule_pack_ref": "azure-waf-caf-v1",
+  "icon_lock_ref": "azure-icons-v25",
+  "evidence_refs": [
+    "workload-evidence.md#platform-and-workload-ownership",
+    "workload-evidence.md#spoke-networking-and-private-endpoint"
+  ],
+  "alz_context": {
+    "applicability": "applies",
+    "scope": "shared",
+    "evidence_refs": [
+      "workload-evidence.md#platform-and-workload-ownership"
+    ],
+    "rationale": "Workload subscription consumes shared Private DNS in the Platform Connectivity subscription and central Log Analytics in the Platform Management subscription.",
+    "platform_subscriptions": [
+      "sub_platform_connectivity",
+      "sub_platform_management"
+    ],
+    "workload_subscriptions": [
+      "sub_workload_app"
+    ],
+    "shared_services": [
+      "privatelink.database.windows.net Private DNS Zone",
+      "Platform Log Analytics Workspace"
+    ]
+  },
+  "legend": {
+    "primary_flow": "Not rendered in landing-zone context view (covered in shared-alz-workload)",
+    "private_link_or_integration": "Cross-subscription Private DNS resolution for workload Private Endpoint",
+    "governance_or_association": "Dotted arrow: Cross-subscription Private DNS zone resolution and VNet link association",
+    "ownership_badges": "[owner: platform] inherited ALZ platform subscriptions; [owner: workload] application spoke subscription",
+    "lifecycle_states": "[state: inherited] dashed border for platform resources; [state: existing] solid border for workload resources"
+  },
+  "containers": [
+    {
+      "id": "mg_landing_zones",
+      "label": "Landing Zones Management Group",
+      "kind": "management_group",
+      "parent_id": null,
+      "owner": "platform",
+      "state": "inherited",
+      "icon_id": "azure.management_and_governance.management_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "sub_platform_connectivity",
+      "label": "Platform Connectivity Subscription",
+      "kind": "subscription",
+      "parent_id": "mg_landing_zones",
+      "owner": "platform",
+      "state": "inherited",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "rg_platform_dns",
+      "label": "rg-platform-privatedns",
+      "kind": "resource_group",
+      "parent_id": "sub_platform_connectivity",
+      "owner": "platform",
+      "state": "inherited",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "sub_workload_app",
+      "label": "Workload Application Subscription",
+      "kind": "subscription",
+      "parent_id": "mg_landing_zones",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "rg_workload_app",
+      "label": "rg-orders-workload",
+      "kind": "resource_group",
+      "parent_id": "sub_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "vnet_spoke_app",
+      "label": "vnet-orders-spoke",
+      "kind": "virtual_network",
+      "parent_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.virtual_network",
+      "cidr": "10.40.0.0/16",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "snet_spoke_pe",
+      "label": "snet-orders-pe",
+      "kind": "subnet",
+      "parent_id": "vnet_spoke_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.subnet",
+      "cidr": "10.40.2.0/24",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dns_sql_private",
+      "label": "privatelink.database.windows.net",
+      "resource_type": "Microsoft.Network/privateDnsZones",
+      "role": "networking",
+      "icon_id": "azure.networking.private_dns_zone",
+      "container_id": "rg_platform_dns",
+      "owner": "platform",
+      "state": "inherited",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "pe_sql_orders",
+      "label": "Orders SQL Private Endpoint",
+      "resource_type": "Microsoft.Network/privateEndpoints",
+      "role": "private_endpoint",
+      "icon_id": "azure.networking.private_endpoint",
+      "container_id": "snet_spoke_pe",
+      "owner": "workload",
+      "state": "existing",
+      "private_endpoint_target_id": "sql_orders",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "sql_orders",
+      "label": "Orders Azure SQL Database",
+      "resource_type": "Microsoft.Sql/servers/databases",
+      "role": "data",
+      "icon_id": "azure.databases.sql_database",
+      "container_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_pe_to_sql_orders",
+      "from_id": "pe_sql_orders",
+      "to_id": "sql_orders",
+      "flow_kind": "private_link",
+      "protocol": "Azure Private Link",
+      "direction": "forward",
+      "state": "existing",
+      "label": "sqlServer subresource",
+      "step": 1,
+      "boundary_crossings": [
+        "snet_spoke_pe",
+        "vnet_spoke_app"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "associations": [
+    {
+      "id": "assoc_pe_dns_zone",
+      "source_id": "pe_sql_orders",
+      "target_id": "dns_sql_private",
+      "association_kind": "dns_resolution",
+      "label": "Private DNS zone group A-record registration",
+      "state": "inherited",
+      "render_in_view": true,
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "assoc_vnet_dns_link",
+      "source_id": "vnet_spoke_app",
+      "target_id": "dns_sql_private",
+      "association_kind": "dns_resolution",
+      "label": "Virtual network link to central Private DNS zone",
+      "state": "inherited",
+      "render_in_view": true,
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ]
+}

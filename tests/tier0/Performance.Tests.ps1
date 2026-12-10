@@ -438,6 +438,7 @@ Describe 'The correctness inventory never regresses against the checked-in BEFOR
             @{ Before = 'Observed usage (host-reported)'; After = 'Exact native role usage' }
             @{ Before = 'Steps (Scribe-performed)'; After = 'Steps (script-backed)' }
             @{ Before = 'Federation Initialization and Expansion'; After = 'Federation Initialization Compatibility Fallback and Expansion' }
+            @{ Before = 'Step 3: Author the HLD in Mermaid'; After = 'Step 3: Author the HLD and Select the Diagram Mode' }
         )
         foreach ($migration in $migrations) {
             $baselineHeadings | Should -Contain $migration.Before -Because 'the heading migration must remain tied to the captured BEFORE baseline'

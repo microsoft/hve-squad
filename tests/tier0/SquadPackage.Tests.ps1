@@ -780,3 +780,35 @@ Describe 'GATE-50 trusted PR issue routing publication reconciliation and source
         $script:ShippedDelivery | Should -Match 'force push'
     }
 }
+
+Describe 'PKG-17 Declarative python-diagrams skill delivery and WAF/CAF routing' -Tag 'Unit' {
+    It 'delivers python-diagrams skill links, declarative configs, and WAF/CAF committed diagram routing contracts' {
+        Test-Path -LiteralPath $script:Model.PythonDiagramsSkillRoot -PathType Container | Should -BeTrue
+        foreach ($rel in @(
+                'SKILL.md',
+                'requirements.txt',
+                'references/committed-azure-diagrams.md',
+                'references/setup.md',
+                'config/azure-diagram-v1.schema.json',
+                'config/azure-waf-caf-v1.json',
+                'config/azure-icons-v25.lock.json',
+                'scripts/diagram.py',
+                'scripts/diagram_io.py',
+                'scripts/verify_installation.py',
+                'templates/app-service/diagram-index.json',
+                'templates/ci/azure-diagram-check.yml'
+            )) {
+            Test-Path -LiteralPath (Join-Path $script:Model.PythonDiagramsSkillRoot $rel) -PathType Leaf |
+                Should -BeTrue -Because "python-diagrams must deliver $rel"
+        }
+        $diagramLinks = @($script:Model.SkillLinks | Where-Object { $_.Base -like '*python-diagrams*' })
+        $diagramLinks.Count | Should -BeGreaterThan 0
+        @(Get-ChildItem -LiteralPath $script:Model.PythonDiagramsSkillRoot -Recurse -File -Include '*.svg', '*.png', '*.zip', '*.pyc', '*.pyo', '*.pyd') |
+            Should -BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath $script:Model.PythonDiagramsSkillRoot -Recurse -Directory -Filter '__pycache__' -Force) |
+            Should -BeNullOrEmpty
+        $architect = @($script:Model.SquadAgents | Where-Object Name -eq 'squad-azure-architect.agent.md')[0].Body
+        $architect | Should -Match 'Step 3: Author the HLD and Select the Diagram Mode'
+        $architect | Should -Match 'mode: committed'
+    }
+}

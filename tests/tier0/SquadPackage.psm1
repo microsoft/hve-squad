@@ -157,6 +157,7 @@ function Get-SquadPackageModel {
     # A binding may name the agent's `name:` or its file slug; both resolve on the host.
     $agentIdentifiers = @($agentNames) + @($agents | ForEach-Object { $_.Slug })
     $squadSkillRoot = Join-Path $PackageRoot '.agents/skills/squad'
+    $pythonDiagramsSkillRoot = Join-Path $PackageRoot '.agents/skills/python-diagrams'
 
     # Squad-owned agents are the ones this package governs. HVE Core agents carry
     # their own contracts and are asserted only where the squad references them.
@@ -196,16 +197,18 @@ function Get-SquadPackageModel {
     )
 
     $skillLinks = @(
-        if (Test-Path -LiteralPath $squadSkillRoot) {
-            $seen = @{}
-            foreach ($file in Get-ChildItem -LiteralPath $squadSkillRoot -Recurse -Filter '*.md') {
+        $seen = @{}
+        foreach ($scanRoot in @($squadSkillRoot, $pythonDiagramsSkillRoot)) {
+            if (-not (Test-Path -LiteralPath $scanRoot)) { continue }
+            foreach ($file in Get-ChildItem -LiteralPath $scanRoot -Recurse -Filter '*.md') {
                 $content = Get-Content -LiteralPath $file.FullName -Raw
                 foreach ($match in [regex]::Matches($content, '\]\((?!https?://|#)([^)#]+\.md)(?:#[^)]*)?\)')) {
                     $link = $match.Groups[1].Value
-                    $key = "$($file.Name)|$link"
+                    $resolvedBase = if ($link -match '^\.(?:agents|github)/') { $PackageRoot } else { $file.DirectoryName }
+                    $key = "$($file.FullName)|$link"
                     if (-not $seen.ContainsKey($key)) {
                         $seen[$key] = $true
-                        @{ Source = $file.Name; Link = $link; Base = $file.DirectoryName }
+                        @{ Source = $file.Name; Link = $link; Base = $resolvedBase }
                     }
                 }
             }
@@ -213,21 +216,22 @@ function Get-SquadPackageModel {
     )
 
     @{
-        PackageRoot          = $PackageRoot
-        Agents               = $agents
-        Prompts              = $prompts
-        Instructions         = $instructions
-        AgentNames           = $agentNames
-        AgentIdentifiers     = $agentIdentifiers
-        OptInExternalAgents  = $script:OptInExternalAgents
-        SquadAgents          = $squadAgents
-        ThirdPartyAgents     = @($agents | Where-Object { $_.Name -notlike 'squad-*' })
-        EntrypointAgentNames = $entrypointAgentNames
-        BoundPrompts         = @($prompts | Where-Object { $_.Meta['agent'] -and $script:ReservedAgentModes -notcontains $_.Meta['agent'] })
-        RosterEntries        = $rosterEntries
-        ReferenceClaims      = $referenceClaims
-        SkillLinks           = $skillLinks
-        SquadSkillRoot       = $squadSkillRoot
+        PackageRoot             = $PackageRoot
+        Agents                  = $agents
+        Prompts                 = $prompts
+        Instructions            = $instructions
+        AgentNames              = $agentNames
+        AgentIdentifiers        = $agentIdentifiers
+        OptInExternalAgents     = $script:OptInExternalAgents
+        SquadAgents             = $squadAgents
+        ThirdPartyAgents        = @($agents | Where-Object { $_.Name -notlike 'squad-*' })
+        EntrypointAgentNames    = $entrypointAgentNames
+        BoundPrompts            = @($prompts | Where-Object { $_.Meta['agent'] -and $script:ReservedAgentModes -notcontains $_.Meta['agent'] })
+        RosterEntries           = $rosterEntries
+        ReferenceClaims         = $referenceClaims
+        SkillLinks              = $skillLinks
+        SquadSkillRoot          = $squadSkillRoot
+        PythonDiagramsSkillRoot = $pythonDiagramsSkillRoot
         AgentBodyCharLimit   = $script:AgentBodyCharLimit
         EntrypointPrompts    = @($script:EntrypointPromptNames | ForEach-Object { @{ Expected = $_ } })
         FloorInstructions    = @($instructions | Where-Object { $_.Name -eq 'squad-floor.instructions.md' })

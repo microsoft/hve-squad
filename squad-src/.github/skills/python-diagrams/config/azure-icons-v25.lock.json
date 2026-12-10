@@ -1,0 +1,201 @@
+{
+  "schema_version": "1.0.0",
+  "lock_id": "azure-icons-v25",
+  "pack_version": "V25",
+  "archive": {
+    "filename": "Azure_Public_Service_Icons_V25.zip",
+    "source_url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip",
+    "size_bytes": 1045239,
+    "sha256": "f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339",
+    "sha256_verified": true
+  },
+  "member_hashes_verified": true,
+  "verification_note": "Archive size (1045239 bytes), archive SHA-256 (f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339), and all 24 official V25 SVG member SHA-256 digests are verified offline against the official Azure_Public_Service_Icons_V25.zip archive. Zero raw, converted, or generated icon assets are bundled in the repository.",
+  "generic_shapes": {
+    "generic.client": {
+      "label": "External Client / Caller",
+      "graphviz_shape": "octagon",
+      "geometry": "octagon"
+    },
+    "generic.internet": {
+      "label": "Public Internet / Edge Boundary",
+      "graphviz_shape": "ellipse",
+      "geometry": "ellipse"
+    },
+    "generic.integration_attachment": {
+      "label": "Outbound VNet Integration Attachment",
+      "graphviz_shape": "diamond",
+      "geometry": "diamond"
+    }
+  },
+  "icons": {
+    "azure.compute.app_service": {
+      "category": "app services",
+      "official_icon_code": "10035",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/app services/10035-icon-service-App-Services.svg",
+      "label": "App Service",
+      "sha256": "529d83fc80637a96b6d27f6cfac7536e1c5f9b1b67f58aef4e2e3d6f47fd4925"
+    },
+    "azure.compute.app_service_plan": {
+      "category": "app services",
+      "official_icon_code": "00046",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/app services/00046-icon-service-App-Service-Plans.svg",
+      "label": "App Service Plan",
+      "sha256": "76763e2d29dc7315305c578af6f7ca19310670805749ca3b332a1e8cfe45ddd3"
+    },
+    "azure.networking.virtual_network": {
+      "category": "networking",
+      "official_icon_code": "10061",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10061-icon-service-Virtual-Networks.svg",
+      "label": "Virtual Network",
+      "sha256": "64a5e75ecef2f9f69067faa2eb131266cb8f2858706f8ab74bfea5ad0d98b14d"
+    },
+    "azure.networking.subnet": {
+      "category": "networking",
+      "official_icon_code": "02742",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/02742-icon-service-Subnet.svg",
+      "label": "Subnet",
+      "sha256": "f36f20495639268f84b6ab101949b630fc89923ed7e1b4c6242dbcca933e0e15"
+    },
+    "azure.networking.private_endpoint": {
+      "category": "other",
+      "official_icon_code": "02579",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/other/02579-icon-service-Private-Endpoints.svg",
+      "label": "Private Endpoint",
+      "sha256": "96de0bb7f0aeb1220d0fd6d337578d5e93dca017d6ea7d42d887aa329b2fd90d"
+    },
+    "azure.networking.private_link": {
+      "category": "networking",
+      "official_icon_code": "00427",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/00427-icon-service-Private-Link.svg",
+      "label": "Private Link",
+      "sha256": "9990bbce78fc1ef3838fbe86e2ff3b297e721b1f6a6d037b4d3f3ce9abf4a5a2"
+    },
+    "azure.networking.private_dns_zone": {
+      "category": "networking",
+      "official_icon_code": "10064",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10064-icon-service-DNS-Zones.svg",
+      "label": "Private DNS Zone",
+      "sha256": "e6aaa1380e974af7d0aba1bb8380ecfab3f95182a595a28692aa3f963bcf9fac"
+    },
+    "azure.networking.private_dns_resolver": {
+      "category": "networking",
+      "official_icon_code": "02882",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/02882-icon-service-DNS-Private-Resolver.svg",
+      "label": "DNS Private Resolver",
+      "sha256": "990d109df8bac6312c886afdf0b521145baa88df78701afca51d7c8f8eaba9ce"
+    },
+    "azure.networking.network_security_group": {
+      "category": "networking",
+      "official_icon_code": "10067",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10067-icon-service-Network-Security-Groups.svg",
+      "label": "Network Security Group",
+      "sha256": "cf4023ddaa11961904e1e4601864ccd20b9f60686cb38ad7f8ff8385d855c4de"
+    },
+    "azure.networking.application_gateway": {
+      "category": "networking",
+      "official_icon_code": "10076",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10076-icon-service-Application-Gateways.svg",
+      "label": "Application Gateway",
+      "sha256": "531e668e47cf61872b2811ec67dcc103cee2ecc1d272f07132d6196d68ba6c19"
+    },
+    "azure.networking.route_table": {
+      "category": "networking",
+      "official_icon_code": "10082",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10082-icon-service-Route-Tables.svg",
+      "label": "Route Table",
+      "sha256": "17ba16b418d7110c555190e7265eb5441b5058132727fb83df57f6384bc0db22"
+    },
+    "azure.networking.firewall": {
+      "category": "networking",
+      "official_icon_code": "10084",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/networking/10084-icon-service-Firewalls.svg",
+      "label": "Azure Firewall",
+      "sha256": "154c416cc15b95b7c6c1ab61a5ecb33f14845197b7d163bd9dc6f1968c14be1e"
+    },
+    "azure.databases.sql_database": {
+      "category": "databases",
+      "official_icon_code": "10130",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/databases/10130-icon-service-SQL-Database.svg",
+      "label": "Azure SQL Database",
+      "sha256": "a26124a2b188ccf910520c935c726f7364e0f5935d7a4319ebcab9c80a40e475"
+    },
+    "azure.databases.sql_server": {
+      "category": "databases",
+      "official_icon_code": "10132",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/databases/10132-icon-service-SQL-Server.svg",
+      "label": "Azure SQL Server",
+      "sha256": "72c6104c5f2199f6eaebbc215c5cb78dea9c1d571b95f470341ca7f83eee5be8"
+    },
+    "azure.storage.storage_account": {
+      "category": "storage",
+      "official_icon_code": "10086",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/storage/10086-icon-service-Storage-Accounts.svg",
+      "label": "Storage Account",
+      "sha256": "7190d3bb14ce30ce74bd0af873915830fe821e8c5f6ef6f3149e6f7cfb2aa4f7"
+    },
+    "azure.security.key_vault": {
+      "category": "security",
+      "official_icon_code": "10245",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/security/10245-icon-service-Key-Vaults.svg",
+      "label": "Key Vault",
+      "sha256": "712b426f54f0fc50d0816dc79df709daa7ac5f93ccaf4e9b3527f627f6e9ad97"
+    },
+    "azure.identity.managed_identities": {
+      "category": "identity",
+      "official_icon_code": "10227",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/identity/10227-icon-service-Entra-Managed-Identities.svg",
+      "label": "Managed Identity",
+      "sha256": "2100bf636095348d0b75220450b5d88672c720f49c79972e95916e41e91ae169"
+    },
+    "azure.management_and_governance.log_analytics_workspaces": {
+      "category": "management + governance",
+      "official_icon_code": "00009",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/management + governance/00009-icon-service-Log-Analytics-Workspaces.svg",
+      "label": "Log Analytics Workspace",
+      "sha256": "7a244a8d7260e84be5c904185db7b04994fe6ed345e2b224163bc5f7e3d97ce0"
+    },
+    "azure.management_and_governance.application_insights": {
+      "category": "management + governance",
+      "official_icon_code": "00012",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/management + governance/00012-icon-service-Application-Insights.svg",
+      "label": "Application Insights",
+      "sha256": "36c73dea8b1598fbfff84890a2b409600f1339eec8c1bf1a896439e9da8f9dca"
+    },
+    "azure.management_and_governance.monitor": {
+      "category": "management + governance",
+      "official_icon_code": "00001",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/management + governance/00001-icon-service-Monitor.svg",
+      "label": "Azure Monitor",
+      "sha256": "1396f59a7d8fd7505a423842b987c9b343a092263d1ab5c7b0d94d58d8b17448"
+    },
+    "azure.management_and_governance.policy": {
+      "category": "management + governance",
+      "official_icon_code": "10316",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/management + governance/10316-icon-service-Policy.svg",
+      "label": "Azure Policy",
+      "sha256": "c3dc70003e793bf73b497f8d8501cdc81f930ce1777fdbfe9b7450afe477771a"
+    },
+    "azure.management_and_governance.subscriptions": {
+      "category": "general",
+      "official_icon_code": "10002",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/general/10002-icon-service-Subscriptions.svg",
+      "label": "Subscription",
+      "sha256": "d69843a70bd38eefa5b70a4d0b803502f95cdf061c59aed48b435170a15919b4"
+    },
+    "azure.management_and_governance.resource_groups": {
+      "category": "general",
+      "official_icon_code": "10007",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/general/10007-icon-service-Resource-Groups.svg",
+      "label": "Resource Group",
+      "sha256": "4d2b2eacb37735849d2e556074ac8564f92fada70672b40985c77ea666e82977"
+    },
+    "azure.management_and_governance.management_groups": {
+      "category": "general",
+      "official_icon_code": "10011",
+      "official_member_path": "Azure_Public_Service_Icons/Icons/general/10011-icon-service-Management-Groups.svg",
+      "label": "Management Group",
+      "sha256": "d8371735319fa4971c01e682810d0b67207c2c901f4fd19c2374a80c3e328829"
+    }
+  }
+}

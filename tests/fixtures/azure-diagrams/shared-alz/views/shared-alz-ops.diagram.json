@@ -1,0 +1,189 @@
+{
+  "schema_version": "1.0.0",
+  "diagram_id": "shared-alz-ops",
+  "title": "Shared Azure Landing Zone - Platform Operations and Diagnostics View",
+  "view": {
+    "kind": "operations",
+    "scope": "shared",
+    "direction": "LR",
+    "description": "Cross-subscription diagnostic telemetry from workload resources into the Platform Management Log Analytics workspace.",
+    "companion_views": [
+      "shared-alz-context",
+      "shared-alz-workload"
+    ]
+  },
+  "profile_ref": "azure-diagrams-ci-v1",
+  "rule_pack_ref": "azure-waf-caf-v1",
+  "icon_lock_ref": "azure-icons-v25",
+  "evidence_refs": [
+    "workload-evidence.md#platform-diagnostics-and-governance"
+  ],
+  "alz_context": {
+    "applicability": "applies",
+    "scope": "shared",
+    "evidence_refs": [
+      "workload-evidence.md#platform-and-workload-ownership"
+    ],
+    "rationale": "Workload diagnostic settings forward telemetry into the central Platform Management subscription Log Analytics workspace.",
+    "platform_subscriptions": [
+      "sub_platform_management"
+    ],
+    "workload_subscriptions": [
+      "sub_workload_app"
+    ]
+  },
+  "legend": {
+    "primary_flow": "Solid arrow with step number: cross-subscription diagnostic telemetry forwarding",
+    "private_link_or_integration": "Not rendered in operations companion view (covered in shared-alz-workload)",
+    "governance_or_association": "Dotted arrow: diagnostic settings binding from workload resources to platform Log Analytics",
+    "ownership_badges": "[owner: platform] central management subscription sink; [owner: workload] spoke telemetry emitters",
+    "lifecycle_states": "[state: inherited] dashed border for platform Log Analytics; [state: existing] solid border for workload emitters"
+  },
+  "containers": [
+    {
+      "id": "sub_platform_management",
+      "label": "Platform Management Subscription",
+      "kind": "subscription",
+      "parent_id": null,
+      "owner": "platform",
+      "state": "inherited",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "rg_platform_ops",
+      "label": "rg-platform-logging",
+      "kind": "resource_group",
+      "parent_id": "sub_platform_management",
+      "owner": "platform",
+      "state": "inherited",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    },
+    {
+      "id": "sub_workload_app",
+      "label": "Workload Application Subscription",
+      "kind": "subscription",
+      "parent_id": null,
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "rg_workload_app",
+      "label": "rg-orders-workload",
+      "kind": "resource_group",
+      "parent_id": "sub_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app_api",
+      "label": "Orders API App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    },
+    {
+      "id": "sql_orders",
+      "label": "Orders Azure SQL Database",
+      "resource_type": "Microsoft.Sql/servers/databases",
+      "role": "data",
+      "icon_id": "azure.databases.sql_database",
+      "container_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    },
+    {
+      "id": "law_platform",
+      "label": "Central Platform Log Analytics",
+      "resource_type": "Microsoft.OperationalInsights/workspaces",
+      "role": "observability",
+      "icon_id": "azure.management_and_governance.log_analytics_workspaces",
+      "container_id": "rg_platform_ops",
+      "owner": "platform",
+      "state": "inherited",
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_diag_api_to_platform",
+      "from_id": "app_api",
+      "to_id": "law_platform",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "AppServiceHTTPLogs",
+      "step": 1,
+      "boundary_crossings": [
+        "rg_workload_app",
+        "sub_workload_app",
+        "sub_platform_management",
+        "rg_platform_ops"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    },
+    {
+      "id": "edge_diag_sql_to_platform",
+      "from_id": "sql_orders",
+      "to_id": "law_platform",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "SQLSecurityAuditEvents",
+      "step": 2,
+      "boundary_crossings": [
+        "rg_workload_app",
+        "sub_workload_app",
+        "sub_platform_management",
+        "rg_platform_ops"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    }
+  ],
+  "associations": [
+    {
+      "id": "assoc_diag_workspace_sink",
+      "source_id": "sub_workload_app",
+      "target_id": "law_platform",
+      "association_kind": "diagnostic_settings",
+      "label": "Cross-subscription diagnostic settings sink binding",
+      "state": "existing",
+      "render_in_view": true,
+      "evidence_refs": [
+        "workload-evidence.md#platform-diagnostics-and-governance"
+      ]
+    }
+  ]
+}

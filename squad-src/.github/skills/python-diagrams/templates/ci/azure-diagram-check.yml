@@ -1,0 +1,155 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT license.
+#
+# Consumer CI template for verifying declarative Azure architecture diagrams.
+# Security invariant (Council C1): never execute an untrusted PR-head verifier
+# directly. This workflow checks out the trusted base branch's python-diagrams
+# verifier into a read-only sibling directory (.trusted-verifier) and runs that
+# trusted verifier against the PR checkout's declarative .diagram.json files.
+
+name: Azure Architecture Diagram Check
+
+on:
+  pull_request:
+    paths:
+      - 'docs/architecture/**'
+      - 'docs/architecture/**/*.diagram.json'
+      - 'docs/architecture/**/diagram-index.json'
+      - 'docs/architecture/**/*.md'
+      - 'docs/architecture/**/*.svg'
+      - 'docs/architecture/**/*.png'
+      - 'docs/architecture/**/*.render.json'
+      - 'docs/architecture/tools/azure-diagrams/**'
+      - '.github/workflows/azure-diagram-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LC_ALL: C.UTF-8
+  LANG: C.UTF-8
+  TZ: UTC
+  PYTHONHASHSEED: '0'
+  SOURCE_DATE_EPOCH: '1704067200'
+  BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+  VERIFIER_REL_PATH: ${{ vars.AZURE_DIAGRAM_VERIFIER_PATH || vars.AZURE_DIAGRAMS_VERIFIER_PATH || 'docs/architecture/tools/azure-diagrams' }}
+  DIAGRAM_INDEX_PATH: ${{ vars.AZURE_DIAGRAM_INDEX_PATH || 'docs/architecture/diagram-index.json' }}
+  AZURE_DIAGRAM_ICON_CACHE: ${{ vars.AZURE_DIAGRAM_ICON_CACHE || '/opt/azure-icons-v25' }}
+  AZURE_DIAGRAM_WHEELHOUSE: ${{ vars.AZURE_DIAGRAM_WHEELHOUSE || '/opt/azure-diagrams-wheelhouse' }}
+
+jobs:
+  structural-check:
+    name: Structural, Receipt, and Retirement Verification
+    runs-on: [self-hosted, linux, x64, azure-diagrams-canonical]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout candidate PR branch (full history for base-ref check)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted base verifier by immutable commit SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: trusted-verifier
+          persist-credentials: false
+
+      - name: Verify preinstalled Python 3.12
+        run: |
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+
+      # Note (Council CC-361-COST-01): dependency restore fails closed on a
+      # pre-staged offline wheelhouse via --no-index --find-links; if
+      # AZURE_DIAGRAM_WHEELHOUSE is missing or empty, it reports exact remediation
+      # and exits rather than silently falling back to network fetch.
+      - name: Install hash-pinned Python dependencies from trusted base verifier
+        run: |
+          set -euo pipefail
+          TRUSTED_SKILL="trusted-verifier/${VERIFIER_REL_PATH}"
+          if [ ! -f "${TRUSTED_SKILL}/requirements.txt" ]; then
+            echo "ERROR: Trusted verifier requirements.txt not found at '${TRUSTED_SKILL}/requirements.txt'." >&2
+            exit 10
+          fi
+          if [ -z "${AZURE_DIAGRAM_WHEELHOUSE:-}" ] || [ ! -d "${AZURE_DIAGRAM_WHEELHOUSE}" ] || [ -z "$(ls -A "${AZURE_DIAGRAM_WHEELHOUSE}" 2>/dev/null)" ]; then
+            echo "ERROR: Pre-staged offline wheelhouse '${AZURE_DIAGRAM_WHEELHOUSE:-}' is missing or empty. Stage all hashed wheels from '${TRUSTED_SKILL}/requirements.txt' and set vars.AZURE_DIAGRAM_WHEELHOUSE before running structural-check." >&2
+            exit 12
+          fi
+          python -m pip install --no-index --find-links "${AZURE_DIAGRAM_WHEELHOUSE}" --require-hashes -r "${TRUSTED_SKILL}/requirements.txt"
+
+      - name: Verify verifier parity and run structural + receipt + base-ref check
+        run: |
+          set -euo pipefail
+          TRUSTED_SKILL="trusted-verifier/${VERIFIER_REL_PATH}"
+          CANDIDATE_SKILL="candidate/${VERIFIER_REL_PATH}"
+          if [ -d "$CANDIDATE_SKILL" ]; then
+            diff -qr "$TRUSTED_SKILL/scripts" "$CANDIDATE_SKILL/scripts"
+            diff -qr "$TRUSTED_SKILL/config" "$CANDIDATE_SKILL/config"
+          fi
+          python "$TRUSTED_SKILL/scripts/diagram.py" check \
+            --index "candidate/${DIAGRAM_INDEX_PATH}" \
+            --workload-root "candidate/$(dirname "${DIAGRAM_INDEX_PATH}")" \
+            --base-ref "${BASE_SHA}" \
+            --profile azure-diagrams-ci-v1 \
+            --structural-only \
+            --json
+
+  canonical-replay:
+    name: Canonical Self-Hosted Full Replay Gate
+    needs: structural-check
+    runs-on: [self-hosted, linux, x64, azure-diagrams-canonical]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout candidate PR branch (full history for base-ref check)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted base verifier by immutable commit SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: trusted-verifier
+          persist-credentials: false
+
+      - name: Verify canonical runner prerequisites and Run Full Replay
+        run: |
+          set -euo pipefail
+          TRUSTED_SKILL="trusted-verifier/${VERIFIER_REL_PATH}"
+          CANDIDATE_SKILL="candidate/${VERIFIER_REL_PATH}"
+          if [ ! -f "${TRUSTED_SKILL}/scripts/diagram.py" ]; then
+            echo "ERROR: Trusted verifier diagram.py not found at '${TRUSTED_SKILL}/scripts/diagram.py'." >&2
+            exit 10
+          fi
+          if [ -d "$CANDIDATE_SKILL" ]; then
+            diff -qr "$TRUSTED_SKILL/scripts" "$CANDIDATE_SKILL/scripts"
+            diff -qr "$TRUSTED_SKILL/config" "$CANDIDATE_SKILL/config"
+          fi
+          if [ -z "${AZURE_DIAGRAM_WHEELHOUSE:-}" ] || [ ! -d "${AZURE_DIAGRAM_WHEELHOUSE}" ] || [ -z "$(ls -A "${AZURE_DIAGRAM_WHEELHOUSE}" 2>/dev/null)" ]; then
+            echo "ERROR: Pre-staged offline wheelhouse '${AZURE_DIAGRAM_WHEELHOUSE:-}' is missing or empty on canonical runner." >&2
+            exit 12
+          fi
+          python -m pip install --no-index --find-links "${AZURE_DIAGRAM_WHEELHOUSE}" --require-hashes -r "${TRUSTED_SKILL}/requirements.txt"
+          if [ -z "${AZURE_DIAGRAM_ICON_CACHE:-}" ] || [ ! -d "${AZURE_DIAGRAM_ICON_CACHE}" ]; then
+            echo "ERROR: Pre-provisioned V25 icon cache '${AZURE_DIAGRAM_ICON_CACHE:-}' is missing on canonical runner." >&2
+            exit 16
+          fi
+          python "$TRUSTED_SKILL/scripts/diagram.py" preflight \
+            --profile azure-diagrams-ci-v1 \
+            --icon-cache "${AZURE_DIAGRAM_ICON_CACHE}" \
+            --require-icons \
+            --json
+          python "$TRUSTED_SKILL/scripts/diagram.py" check \
+            --index "candidate/${DIAGRAM_INDEX_PATH}" \
+            --workload-root "candidate/$(dirname "${DIAGRAM_INDEX_PATH}")" \
+            --base-ref "${BASE_SHA}" \
+            --profile azure-diagrams-ci-v1 \
+            --icon-cache "${AZURE_DIAGRAM_ICON_CACHE}" \
+            --json

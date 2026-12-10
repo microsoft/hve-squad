@@ -63,4 +63,13 @@ Describe 'PKG-11 Every squad artifact is declared in apm.yml' {
     It 'skill <Relative> is declared' -ForEach $script:DeclarableSkills {
         $Declared | Should -BeTrue -Because 'an undeclared skill directory never reaches a consumer'
     }
+
+    It 'declares python-diagrams in apm.yml and ships its declarative contract payload without raw icon assets' {
+        $pythonDiagramsRoot = Join-Path $SourceRoot 'squad-src/.github/skills/python-diagrams'
+        Test-Path -LiteralPath (Join-Path $pythonDiagramsRoot 'config/azure-diagram-v1.schema.json') -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $pythonDiagramsRoot 'scripts/diagram.py') -PathType Leaf | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $pythonDiagramsRoot 'templates/app-service/diagram-index.json') -PathType Leaf | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $pythonDiagramsRoot -Recurse -File -Include '*.svg', '*.png', '*.zip') |
+            Should -BeNullOrEmpty -Because 'the package must ship zero raw, converted, or generated icon assets'
+    }
 }

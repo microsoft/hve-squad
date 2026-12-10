@@ -882,4 +882,93 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         { Write-PluginHookManifest -OutputRoot $dryRunRoot -DryRun } | Should -Not -Throw
         Test-Path -LiteralPath (Join-Path $dryRunRoot 'hooks.json') | Should -BeFalse
     }
+
+    It 'bundles the python-diagrams skill payload, rewrites rule citations, and ships zero raw icon assets' {
+        $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
+        @($manifest.skills) | Should -Contain 'skills/python-diagrams/'
+        foreach ($rel in @(
+                'skills/python-diagrams/SKILL.md',
+                'skills/python-diagrams/requirements.txt',
+                'skills/python-diagrams/references/committed-azure-diagrams.md',
+                'skills/python-diagrams/references/setup.md',
+                'skills/python-diagrams/config/azure-diagram-v1.schema.json',
+                'skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'skills/python-diagrams/config/azure-icons-v25.lock.json',
+                'skills/python-diagrams/config/azure-diagrams-ci-v1.json',
+                'skills/python-diagrams/config/azure-diagrams-windows-v1.json',
+                'skills/python-diagrams/scripts/diagram.py',
+                'skills/python-diagrams/scripts/diagram_io.py',
+                'skills/python-diagrams/scripts/verify_installation.py',
+                'skills/python-diagrams/templates/azure-webapp-lld.py',
+                'skills/python-diagrams/templates/app-service/diagram-index.json',
+                'skills/python-diagrams/templates/app-service/views/azure-webapp-lld.diagram.json',
+                'skills/python-diagrams/templates/app-service/views/azure-webapp-ops.diagram.json',
+                'skills/python-diagrams/templates/ci/azure-diagram-check.yml'
+            )) {
+            Test-Path -LiteralPath (Join-Path $script:OutputRoot $rel) -PathType Leaf | Should -BeTrue -Because "$rel must ship in the plugin"
+        }
+        $skillText = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'skills/python-diagrams/SKILL.md') -Raw
+        $skillText | Should -Match 'skills/squad/references/rules/squad-mcp-capability\.md'
+        $skillText | Should -Not -Match '\.github/instructions/squad/'
+        @(Get-ChildItem -LiteralPath (Join-Path $script:OutputRoot 'skills/python-diagrams') -Recurse -File -Include '*.svg', '*.png', '*.zip', '*.pyc', '*.pyo', '*.pyd') |
+            Should -BeNullOrEmpty
+
+        $pycFixture = Join-Path $TestDrive 'pyc-source-fixture'
+        $pycSkillDir = Join-Path $pycFixture 'squad-src/.github/skills/python-diagrams/scripts/__pycache__'
+        New-Item -ItemType Directory -Path $pycSkillDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $pycSkillDir 'diagram.cpython-312.pyc') -Value 'bytecode' -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $pycFixture 'squad-src/.github/skills/python-diagrams/scripts/diagram.py') -Value '# py' -Encoding utf8NoBOM
+        $pycSource = [pscustomobject]@{ Mode = 'Source'; SourceRoot = $pycFixture }
+        $listedFiles = @(Get-SourceFileList -Source $pycSource -RepoRoot $pycFixture -RelativeDir 'squad-src/.github/skills/python-diagrams')
+        $listedFiles | Should -Contain 'squad-src/.github/skills/python-diagrams/scripts/diagram.py'
+        $listedFiles | Should -Not -Match '__pycache__|\.pyc$'
+
+        # Verify Source vs Ref exact byte parity (including trailing newline) for Python, JSON, and Markdown skill assets
+        $refParityRepo = Join-Path $TestDrive 'ref-byte-parity-repo'
+        New-Item -ItemType Directory -Path $refParityRepo -Force | Out-Null
+        foreach ($rel in @(
+                'squad-src/.github/skills/python-diagrams/scripts/diagram.py',
+                'squad-src/.github/skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'squad-src/.github/skills/python-diagrams/references/setup.md',
+                'squad-src/.github/skills/python-diagrams/SKILL.md'
+            )) {
+            $dest = Join-Path $refParityRepo $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $script:SourceRootResolved $rel) -Destination $dest -Force
+        }
+        & git -C $refParityRepo init --quiet
+        & git -C $refParityRepo config core.autocrlf false
+        & git -C $refParityRepo add -- squad-src
+        & git -C $refParityRepo -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m 'Ref byte parity fixture'
+        $srcDescriptor = [pscustomobject]@{ Mode = 'Source'; SourceRoot = $refParityRepo }
+        $refDescriptor = [pscustomobject]@{ Mode = 'Ref'; Ref = 'HEAD' }
+        foreach ($rel in @(
+                'squad-src/.github/skills/python-diagrams/scripts/diagram.py',
+                'squad-src/.github/skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'squad-src/.github/skills/python-diagrams/references/setup.md'
+            )) {
+            [byte[]]$srcBytes = Get-SourceFileBytes -Source $srcDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            [byte[]]$refBytes = Get-SourceFileBytes -Source $refDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            [System.Linq.Enumerable]::SequenceEqual($srcBytes, $refBytes) | Should -BeTrue -Because "Ref mode must preserve exact blob bytes for $rel"
+            $srcText = Get-SourceFileContent -Source $srcDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            $refText = Get-SourceFileContent -Source $refDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            $refText | Should -BeExactly $srcText -Because "Ref mode must preserve trailing newline and text parity for $rel"
+        }
+
+        $hostContractScript = Join-Path $script:SourceRootResolved 'scripts/Test-SquadPluginHostContract.ps1'
+        foreach ($hostName in @('vscode', 'cli', 'app')) {
+            $hostOut = @(& pwsh -NoProfile -File $hostContractScript -PluginRoot $script:OutputRoot -HostName $hostName 2>&1)
+            $LASTEXITCODE | Should -Be 0 -Because ($hostOut -join "`n")
+        }
+    }
+
+    It 'fails host contract validation when skills/python-diagrams contains raw icon or bytecode assets' {
+        $mutatedPlugin = Join-Path $TestDrive 'mutated-plugin-assets'
+        Copy-Item -LiteralPath $script:OutputRoot -Destination $mutatedPlugin -Recurse -Force
+        Set-Content -LiteralPath (Join-Path $mutatedPlugin 'skills/python-diagrams/config/raw.svg') -Value '<svg/>' -Encoding utf8NoBOM
+        $hostContractScript = Join-Path $script:SourceRootResolved 'scripts/Test-SquadPluginHostContract.ps1'
+        $hostOut = @(& pwsh -NoProfile -File $hostContractScript -PluginRoot $mutatedPlugin -HostName 'cli' 2>&1)
+        $LASTEXITCODE | Should -Not -Be 0
+        ($hostOut -join "`n") | Should -Match 'forbids bundled icon, image, or bytecode payloads'
+    }
 }
