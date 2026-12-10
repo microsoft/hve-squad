@@ -1,0 +1,217 @@
+{
+  "schema_version": "1.0.0",
+  "diagram_id": "azure-webapp-ops",
+  "title": "Azure Internal Web App - Operations and Diagnostics View",
+  "view": {
+    "kind": "operations",
+    "scope": "single-subscription",
+    "direction": "LR",
+    "description": "Companion operations view isolating Azure Monitor diagnostic settings and Log Analytics workspace sinks.",
+    "companion_views": [
+      "azure-webapp-lld"
+    ]
+  },
+  "profile_ref": "azure-diagrams-ci-v1",
+  "rule_pack_ref": "azure-waf-caf-v1",
+  "icon_lock_ref": "azure-icons-v25",
+  "evidence_refs": [
+    "workload-evidence.md#operations-and-diagnostics-view"
+  ],
+  "alz_context": {
+    "applicability": "not-applicable",
+    "scope": "single-subscription",
+    "evidence_refs": [
+      "workload-evidence.md#scope-and-alz-applicability"
+    ],
+    "rationale": "Single-subscription workload diagnostics sink; no platform management subscription is evidenced.",
+    "workload_subscriptions": [
+      "sub_workload"
+    ]
+  },
+  "legend": {
+    "primary_flow": "Solid arrow with step number: diagnostic telemetry export to Log Analytics",
+    "private_link_or_integration": "Not rendered in operations companion view (covered in azure-webapp-lld)",
+    "governance_or_association": "Dotted arrow: Azure Monitor diagnostic settings binding",
+    "ownership_badges": "[owner: workload] single-subscription workload operations scope",
+    "lifecycle_states": "[state: existing] solid border for evidenced workload resources and diagnostics sink"
+  },
+  "containers": [
+    {
+      "id": "sub_workload",
+      "label": "Workload Subscription (West Europe)",
+      "kind": "subscription",
+      "parent_id": null,
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#scope-and-alz-applicability"
+      ]
+    },
+    {
+      "id": "rg_workload",
+      "label": "rg-internal-webapp-weu",
+      "kind": "resource_group",
+      "parent_id": "sub_workload",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app_frontend",
+      "label": "Frontend App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "app_backend",
+      "label": "Backend App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "sql_db",
+      "label": "Azure SQL Database",
+      "resource_type": "Microsoft.Sql/servers/databases",
+      "role": "data",
+      "icon_id": "azure.databases.sql_database",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "storage_acct",
+      "label": "Storage Account",
+      "resource_type": "Microsoft.Storage/storageAccounts",
+      "role": "data",
+      "icon_id": "azure.storage.storage_account",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "key_vault",
+      "label": "Key Vault",
+      "resource_type": "Microsoft.KeyVault/vaults",
+      "role": "security",
+      "icon_id": "azure.security.key_vault",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "log_analytics",
+      "label": "Log Analytics Workspace",
+      "resource_type": "Microsoft.OperationalInsights/workspaces",
+      "role": "observability",
+      "icon_id": "azure.management_and_governance.log_analytics_workspaces",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_diag_frontend",
+      "from_id": "app_frontend",
+      "to_id": "log_analytics",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "AppServiceHTTPLogs / ConsoleLogs",
+      "step": 1,
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "edge_diag_backend",
+      "from_id": "app_backend",
+      "to_id": "log_analytics",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "AppServiceHTTPLogs / AppLogs",
+      "step": 2,
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "edge_diag_sql",
+      "from_id": "sql_db",
+      "to_id": "log_analytics",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "SQLSecurityAuditEvents / Errors",
+      "step": 3,
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "edge_diag_storage",
+      "from_id": "storage_acct",
+      "to_id": "log_analytics",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "StorageRead / StorageWrite",
+      "step": 4,
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    },
+    {
+      "id": "edge_diag_kv",
+      "from_id": "key_vault",
+      "to_id": "log_analytics",
+      "flow_kind": "telemetry",
+      "protocol": "Azure Monitor Diagnostics",
+      "direction": "forward",
+      "state": "existing",
+      "label": "AuditEvent",
+      "step": 5,
+      "evidence_refs": [
+        "workload-evidence.md#operations-and-diagnostics-view"
+      ]
+    }
+  ],
+  "associations": []
+}

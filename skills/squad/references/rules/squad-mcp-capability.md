@@ -17,7 +17,7 @@ The coordinator passes a capability hint to each dispatched role when the role n
 
 | Capability         | Preferred MCP                                | Non-MCP Fallback                                                                |
 |--------------------|----------------------------------------------|---------------------------------------------------------------------------------|
-| diagram-rendering  | A draw.io MCP server when one is configured  | Render Mermaid in chat; or author Mermaid in repository markdown                |
+| diagram-rendering  | Select mode from request first: explicit draw.io uses a configured draw.io MCP/extension | Committed diagram (default): `python-diagrams` skill (JSON + SVG + PNG; `pending`/`blocked` if unavailable). Explicit inline sketch: Mermaid |
 | ADO query          | `@azure-devops/mcp` (Microsoft official)     | Squad Researcher against the Azure DevOps REST API with a user-supplied PAT  |
 | tracker-write      | `@azure-devops/mcp` (ADO), `github` MCP (GitHub), or the `jira` skill (Jira) | **None.** The role returns `blocked` — see *No Fallback for Writes* below   |
 | Azure-pricing      | `msftnadavbh/AzurePricingMCP` community server | Squad Researcher against the Azure Retail Prices REST API (`https://prices.azure.com/api/retail/prices`) |
@@ -44,30 +44,30 @@ The *Graceful Degradation* rule below therefore does not apply to `tracker-write
 
 ## Capability Hint Contract
 
-The Squad Coordinator includes a capability hint in the subagent invocation when a dispatched role needs a configurable tool. The hint takes the form `capability=<name>` where `<name>` matches a row in the capability map above. The role then follows this contract:
+The Squad Coordinator passes `capability=<name>` when a role needs a configurable tool:
 
-1. Check whether the preferred MCP for the named capability is configured in the active VS Code workspace.
-2. When the MCP is configured and reachable, use it for the duration of the turn.
-3. When the MCP is absent or returns an error, fall back to the named default in the capability map without pausing the turn.
-4. Record the choice in the role's response (`used: <preferred-mcp>` or `used: <fallback-name>`) so the Scribe can capture which path the turn took in `history/<agent>.md`.
+1. Select `diagram-rendering` mode (`committed`, `inline`, `drawio`) from request intent before tool detection; for other rows, check whether the preferred MCP is configured.
+2. When the selected mode's surface or preferred MCP is healthy, use it for the turn.
+3. For read rows, fall back to the named default when the MCP is absent or errors. For `diagram-rendering`, do not switch modes: if `committed` prerequisites or an explicit `drawio` surface cannot run, return `pending` (only with an existing authorized CI render job) or `blocked` with remediation instead of substituting Mermaid or draw.io.
+4. Record `used: <preferred-mcp>`, `used: <fallback-name>`, or the diagram `mode`/`renderer`/`status` for the Scribe.
 
 ## Graceful Degradation
 
-Dispatched roles never block the squad on a missing MCP. When the preferred MCP for a capability is unavailable, the role uses the named fallback in the capability map and continues. The role surfaces the fallback choice in its response so the user and the Scribe both see which tool produced the result.
+For read rows, dispatched roles use the named fallback when an MCP is absent and surface the choice in the response.
 
-When neither the preferred MCP nor the named fallback can satisfy the capability (for example, the workspace has no internet for a REST fallback), the role escalates to the coordinator with a `blocked` status and names the capability and the failed paths. The coordinator then escalates to the user per the routing escalation rules.
+When neither path can satisfy a read row, or when `tracker-write` or `diagram-rendering` (`committed`/`drawio`) lacks prerequisites and has no authorized `pending` CI job, return `blocked` (or `pending` where eligible) naming the capability, failed check, and remediation without auto-installing, consenting, provisioning, or silently falling back.
 
 ## Out-of-Band Fallbacks
 
-Two capabilities the squad uses have no official MCP server at the time of writing. The recommended replacement for each is an out-of-band tool that the consumer installs alongside VS Code rather than through `.vscode/mcp.json`.
+Select `diagram-rendering` mode from request intent before probing tools (see `python-diagrams` cold `references/committed-azure-diagrams.md` and `references/setup.md`).
 
 ### Draw.io
 
-Install the `hediet.vscode-drawio` extension from the VS Code Marketplace. The extension edits `.drawio`, `.dio`, `.drawio.svg`, and `.drawio.png` files natively in VS Code and runs offline. Dispatched roles that need a richer diagram than Mermaid can render should ask the user to open or create a `.drawio` file in the workspace and continue authoring there. No MCP entry is required for this path; the extension is the integration surface.
+Used only when explicitly requested (`mode=drawio`), never as a committed default or fallback. Use an installed `hediet.vscode-drawio` extension (`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`) or configured draw.io MCP; otherwise return `blocked` without installing extensions or substituting Mermaid.
 
 ### Python `diagrams` Library
 
-Run the python `diagrams` library through the `python-foundational` skill or directly in the terminal. The library renders architecture diagrams as PNG or SVG via a Graphviz backend. Dispatched roles should scaffold a small Python script that imports from `diagrams`, invoke it through the `python-foundational` skill (which manages the virtual environment), and reference the rendered image in the response. No MCP entry is required for this path; the library is the integration surface.
+Default for plain-language committed Azure HLD/LLD/diagram requests (`mode=committed`). Resolve `python-diagrams` across APM `.agents/skills/python-diagrams/`, native plugin `<installed-plugin-root>/skills/python-diagrams/`, or this repository source `squad-src/.github/skills/python-diagrams/` and follow `references/committed-azure-diagrams.md` and `references/setup.md` to emit one editable JSON source + SVG + PNG per view under `docs/architecture/`. Package discovery allows copying the tool bundle, but discovery is not runtime health: check Python, hashed packages, Graphviz `dot`, profile, and V25 icons separately without auto-installing, consenting, provisioning, or falling back to Mermaid.
 
 ## Consumer Override
 
