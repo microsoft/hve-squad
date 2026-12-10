@@ -1,0 +1,222 @@
+{
+  "schema_version": "1.0.0",
+  "diagram_id": "shared-alz-workload",
+  "title": "Shared Azure Landing Zone - Orders Workload LLD",
+  "view": {
+    "kind": "lld",
+    "scope": "workload",
+    "direction": "LR",
+    "description": "Orders API App Service outbound integration and Private Endpoint path within the workload landing zone subscription.",
+    "companion_views": [
+      "shared-alz-context",
+      "shared-alz-ops"
+    ]
+  },
+  "profile_ref": "azure-diagrams-ci-v1",
+  "rule_pack_ref": "azure-waf-caf-v1",
+  "icon_lock_ref": "azure-icons-v25",
+  "evidence_refs": [
+    "workload-evidence.md#spoke-networking-and-private-endpoint"
+  ],
+  "alz_context": {
+    "applicability": "applies",
+    "scope": "workload",
+    "evidence_refs": [
+      "workload-evidence.md#platform-and-workload-ownership"
+    ],
+    "rationale": "Workload spoke subscription operating inside a shared Azure Landing Zone with central Private DNS and Log Analytics.",
+    "platform_subscriptions": [
+      "sub_platform_connectivity",
+      "sub_platform_management"
+    ],
+    "workload_subscriptions": [
+      "sub_workload_app"
+    ]
+  },
+  "legend": {
+    "primary_flow": "Solid arrow with step number: workload API to SQL Private Endpoint request path",
+    "private_link_or_integration": "Dashed arrow: App Service outbound VNet integration attachment and Private Link to Azure SQL",
+    "governance_or_association": "Cross-view Private DNS associations (see shared-alz-context)",
+    "ownership_badges": "[owner: workload] Orders workload spoke subscription resources",
+    "lifecycle_states": "[state: existing] solid border for deployed spoke resources and Private Endpoint"
+  },
+  "containers": [
+    {
+      "id": "sub_workload_app",
+      "label": "Workload Application Subscription",
+      "kind": "subscription",
+      "parent_id": null,
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "rg_workload_app",
+      "label": "rg-orders-workload",
+      "kind": "resource_group",
+      "parent_id": "sub_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#platform-and-workload-ownership"
+      ]
+    },
+    {
+      "id": "vnet_spoke_app",
+      "label": "vnet-orders-spoke",
+      "kind": "virtual_network",
+      "parent_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.virtual_network",
+      "cidr": "10.40.0.0/16",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "snet_api_integration",
+      "label": "snet-orders-integration",
+      "kind": "subnet",
+      "parent_id": "vnet_spoke_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.subnet",
+      "cidr": "10.40.1.0/24",
+      "delegated_to": "Microsoft.Web/serverFarms",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "snet_spoke_pe",
+      "label": "snet-orders-pe",
+      "kind": "subnet",
+      "parent_id": "vnet_spoke_app",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.subnet",
+      "cidr": "10.40.2.0/24",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app_api",
+      "label": "Orders API App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "vnet_int_api",
+      "label": "Orders API VNet Integration",
+      "resource_type": "Microsoft.Web/sites/networkConfig",
+      "role": "integration_attachment",
+      "icon_id": "generic.integration_attachment",
+      "container_id": "snet_api_integration",
+      "owner": "workload",
+      "state": "existing",
+      "integration_service_id": "app_api",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "pe_sql_orders",
+      "label": "Orders SQL Private Endpoint",
+      "resource_type": "Microsoft.Network/privateEndpoints",
+      "role": "private_endpoint",
+      "icon_id": "azure.networking.private_endpoint",
+      "container_id": "snet_spoke_pe",
+      "owner": "workload",
+      "state": "existing",
+      "private_endpoint_target_id": "sql_orders",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "sql_orders",
+      "label": "Orders Azure SQL Database",
+      "resource_type": "Microsoft.Sql/servers/databases",
+      "role": "data",
+      "icon_id": "azure.databases.sql_database",
+      "container_id": "rg_workload_app",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_api_to_int",
+      "from_id": "app_api",
+      "to_id": "vnet_int_api",
+      "flow_kind": "outbound_integration",
+      "protocol": "Regional VNet Integration",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Delegated subnet egress",
+      "step": 1,
+      "boundary_crossings": [
+        "vnet_spoke_app",
+        "snet_api_integration"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "edge_int_to_pe_orders",
+      "from_id": "vnet_int_api",
+      "to_id": "pe_sql_orders",
+      "flow_kind": "request",
+      "protocol": "TCP 1433",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Spoke route to SQL PE",
+      "step": 2,
+      "boundary_crossings": [
+        "snet_api_integration",
+        "snet_spoke_pe"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    },
+    {
+      "id": "edge_pe_to_sql_orders",
+      "from_id": "pe_sql_orders",
+      "to_id": "sql_orders",
+      "flow_kind": "private_link",
+      "protocol": "Azure Private Link",
+      "direction": "forward",
+      "state": "existing",
+      "label": "sqlServer subresource",
+      "step": 3,
+      "boundary_crossings": [
+        "snet_spoke_pe",
+        "vnet_spoke_app"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#spoke-networking-and-private-endpoint"
+      ]
+    }
+  ],
+  "associations": []
+}

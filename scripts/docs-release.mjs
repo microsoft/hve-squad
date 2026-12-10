@@ -109,7 +109,11 @@ export function addReleaseBadges($, release, ui) {
     if (node.is("pre")) (node.parent(".code-block").length ? node.parent() : node).before(badge);
     else if (node.is("code")) node.after(badge);
     else if (node.is("h1, h2, h3, h4")) node.append(badge);
-    else node.prepend(badge, " ");
+    else {
+      const gap = $("<span>").attr("data-site-ui", "").text(" ");
+      const target = node.is("tr") ? node.children("td, th").first() : node;
+      target.prepend(badge, gap);
+    }
     badged.add(element);
   };
 

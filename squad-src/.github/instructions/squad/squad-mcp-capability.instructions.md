@@ -19,7 +19,7 @@ The coordinator passes a capability hint to each dispatched role when the role n
 
 | Capability         | Preferred MCP                                | Non-MCP Fallback                                                                |
 |--------------------|----------------------------------------------|---------------------------------------------------------------------------------|
-| diagram-rendering  | A draw.io MCP server when one is configured  | Render Mermaid in chat; or author Mermaid in repository markdown                |
+| diagram-rendering  | Select mode from request first: explicit draw.io uses a configured draw.io MCP/extension | Committed diagram (default): `python-diagrams` skill (JSON + SVG + PNG; `pending`/`blocked` if unavailable). Explicit inline sketch: Mermaid |
 | ADO query          | `@azure-devops/mcp` (Microsoft official)     | Squad Researcher through target-admitted Azure DevOps REST reads with a managed `authRef`; never accept a raw PAT |
 | tracker-write      | `@azure-devops/mcp` (ADO), `github` MCP (GitHub), or the `jira` skill (Jira) | **None.** The role returns `blocked` — see *No Fallback for Writes* below   |
 | Azure-pricing      | `msftnadavbh/AzurePricingMCP` community server | Squad Researcher against the Azure Retail Prices REST API (`https://prices.azure.com/api/retail/prices`) |
@@ -48,28 +48,29 @@ The *Graceful Degradation* rule below therefore does not apply to `tracker-write
 
 The Squad Coordinator includes `capability=<name>` and any resolved `connectionSnapshot` when a dispatched role needs a configurable tool:
 
-1. Check that the preferred MCP is configured in the active workspace and matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
-2. When configured, reachable, and matching the pin, use it for the turn. Never replace a pinned target with an unbound ambient target or use an unpinned fallback for a mutating operation.
+1. Select `diagram-rendering` mode (`committed`, `inline`, `drawio`) from request intent before tool detection; for other rows, check whether the preferred MCP is configured in the active workspace and matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
+2. When the selected mode's surface or preferred MCP is healthy and matches the pin, use it for the turn. Never replace a pinned target with an unbound ambient target or use an unpinned fallback for a mutating operation.
 3. For an unbound read or diagnose fallback, the provider adapter must prove exactly one authorized host target (`LegacyTargetStatus: single-verified`). Proceed only when resolution returns `scope: legacy-default` and `warningCode: warn:legacy-unisolated-single-target`. Missing, ambiguous, unauthorized, or unverifiable proof blocks the fallback.
-4. Record the choice (`used: <preferred-mcp>` or `used: <fallback-name>`), `connectionSnapshot.targetFingerprint`, and any legacy warning for `history/<agent>.md`.
+4. For `diagram-rendering`, do not switch modes: if `committed` prerequisites or an explicit `drawio` surface cannot run, return `pending` (only with an existing authorized CI render job) or `blocked` with remediation instead of substituting Mermaid or draw.io.
+5. Record `used: <preferred-mcp>`, `used: <fallback-name>`, or the diagram `mode`/`renderer`/`status`, plus `connectionSnapshot.targetFingerprint` and any legacy warning for `history/<agent>.md`.
 
 ## Graceful Degradation
 
-Dispatched roles continue without the MCP only when the named fallback is target-admitted. A pinned read path keeps the `connectionSnapshot` unchanged. An unbound read path may continue only with the adapter's exactly-one authorized-target proof and legacy warning; otherwise the role returns `blocked` instead of guessing.
+Dispatched roles continue without the MCP only when the named fallback is target-admitted. A pinned read path keeps the `connectionSnapshot` unchanged. An unbound read path may continue only with the adapter's exactly-one authorized-target proof and legacy warning; otherwise the role returns `blocked` instead of guessing. For `diagram-rendering`, `committed` and explicit `drawio` preserve their selected mode rather than silently substituting another renderer.
 
-When neither path is admitted (for example, the target is ambiguous, authorization is unproven, or a REST host is unreachable), the role names the capability and failed paths in a `blocked` response. The coordinator then escalates under the routing rules.
+When neither path is admitted (for example, the target is ambiguous, authorization is unproven, or a REST host is unreachable), the role names the capability and failed paths in a `blocked` response. When `tracker-write` or `diagram-rendering` (`committed`/`drawio`) lacks prerequisites and has no authorized `pending` CI job, return `blocked` (or `pending` where eligible) naming the capability, failed check, and remediation without auto-installing, consenting, provisioning, or silently falling back. The coordinator then escalates under the routing rules.
 
 ## Out-of-Band Fallbacks
 
-Two capabilities the squad uses have no official MCP server at the time of writing. The recommended replacement for each is an out-of-band tool that the consumer installs alongside VS Code rather than through `.vscode/mcp.json`.
+Select `diagram-rendering` mode from request intent before probing tools (see `python-diagrams` cold `references/committed-azure-diagrams.md` and `references/setup.md`).
 
 ### Draw.io
 
-Install the `hediet.vscode-drawio` extension from the VS Code Marketplace. The extension edits `.drawio`, `.dio`, `.drawio.svg`, and `.drawio.png` files natively in VS Code and runs offline. Dispatched roles that need a richer diagram than Mermaid can render should ask the user to open or create a `.drawio` file in the workspace and continue authoring there. No MCP entry is required for this path; the extension is the integration surface.
+Used only when explicitly requested (`mode=drawio`), never as a committed default or fallback. Use an installed `hediet.vscode-drawio` extension (`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`) or configured draw.io MCP; otherwise return `blocked` without installing extensions or substituting Mermaid.
 
 ### Python `diagrams` Library
 
-Run the python `diagrams` library through the `python-foundational` skill or directly in the terminal. The library renders architecture diagrams as PNG or SVG via a Graphviz backend. Dispatched roles should scaffold a small Python script that imports from `diagrams`, invoke it through the `python-foundational` skill (which manages the virtual environment), and reference the rendered image in the response. No MCP entry is required for this path; the library is the integration surface.
+Default for plain-language committed Azure HLD/LLD/diagram requests (`mode=committed`). Resolve `python-diagrams` across APM `.agents/skills/python-diagrams/`, native plugin `<installed-plugin-root>/skills/python-diagrams/`, or this repository source `squad-src/.github/skills/python-diagrams/` and follow `references/committed-azure-diagrams.md` and `references/setup.md` to emit one editable JSON source + SVG + PNG per view under `docs/architecture/`. Package discovery allows copying the tool bundle, but discovery is not runtime health: check Python, hashed packages, Graphviz `dot`, profile, and V25 icons separately without auto-installing, consenting, provisioning, or falling back to Mermaid.
 
 ## Consumer Override
 

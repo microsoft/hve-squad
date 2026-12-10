@@ -550,6 +550,37 @@ git diff --check</code></pre>
         (un collage partiel) — puisque cet appel suit toujours une nouvelle écriture. Les jeux de données de test dans
         <code>tests/fixtures/ledger-*</code> exercent chaque condition de protection.
       </p>
+      <p data-release-change="20261208-azure-diagram-defaults">
+        <strong>Compétence de diagrammes Azure enregistrés dans Git et contrôle de contrat :</strong> <code>squad-src/.github/skills/python-diagrams/</code>
+        est distribuée sur les deux canaux (<code>.agents/skills/python-diagrams/</code> via APM et
+        <code>skills/python-diagrams/</code> dans le bundle de plugin natif construit par <code>scripts/Build-SquadPlugin.ps1</code>
+        et vérifié par <code>scripts/Test-SquadPluginHostContract.ps1</code>).
+        Le dépôt et le plugin n’incluent jamais <code>Azure_Public_Service_Icons_V25.zip</code>, d’icônes extraites ni de
+        bytecode <code>.pyc</code> / <code>.pyo</code> / <code>.pyd</code> / <code>__pycache__</code> : les surcouches sources APM locales excluent
+        <code>.pyc</code>, <code>.pyo</code>, <code>.pyd</code> et <code>__pycache__</code> via <code>tests/lib/SquadInstall.Tests.ps1</code>
+        et <code>tests/tier0/SquadPackage.Tests.ps1</code>, tandis que le générateur natif et les contrôles de contrat d’hôte
+        (<code>scripts/Build-SquadPlugin.ps1</code>, <code>scripts/Test-SquadPluginHostContract.ps1</code>,
+        <code>tests/tier0/Build-SquadPlugin.Tests.ps1</code>, <code>tests/tier0/Manifest.Tests.ps1</code> et
+        <code>tests/tier0/SquadPackage.Tests.ps1</code>, exécutés via <code>Invoke-Pester</code>) rejettent ces artefacts de bytecode ainsi que les fichiers d’icônes bruts <code>.svg</code>, <code>.png</code> et
+        <code>.zip</code>. Les contrôles Python de contrat, de contrôle préalable et de relecture résident dans les trois suites <code>unittest</code> sous
+        <code>tests/python-diagrams/</code> (<code>tests/python-diagrams/test_contract.py</code>,
+        <code>tests/python-diagrams/test_preflight.py</code> et <code>tests/python-diagrams/test_replay.py</code>, exécutées via <code>python -m unittest discover -s tests/python-diagrams -v</code>).
+        <code>config/azure-icons-v25.lock.json</code> épingle l’archive officielle V25 (<code>1,045,239</code> octets, SHA-256
+        <code>f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339</code>) ainsi que les <code>24</code> chemins de membres
+        <code>azure.*</code> verrouillés et leurs empreintes SHA-256 sur 64 caractères hexadécimaux vérifiées hors ligne avec <code>member_hashes_verified</code> défini à <code>true</code>,
+        de sorte que <code>icons prepare</code> et <code>preflight --require-icons</code> réussissent directement lorsque l’utilisateur fournit l’archive ou le cache vérifié selon les <a href="https://learn.microsoft.com/en-us/azure/architecture/icons/#icon-terms">conditions d’utilisation des icônes Azure de Microsoft</a> (échouant de manière fermée avec <code>ICON_CACHE_MISSING</code>, <code>ICON_HASH_MISMATCH</code> ou <code>ICON_LOCK_UNVERIFIED</code>, code <code>16</code>, s’il est absent ou altéré).
+        L’aperçu Windows (<code>azure-diagrams-windows-v1</code>) utilise Python <code>3.12</code>, Graphviz <code>16.</code>, <code>Segoe UI</code> et le convertisseur SVG-vers-PNG déclaré dans le profil <code>msedge-headless</code> (qui vérifie les chemins Microsoft Edge préinstallés/actuels et bloque le contrôle préalable s’il est indisponible), reste non canonique et exige <code>--scratch</code> (vérifié sur <code>5</code> vues avec des sorties SVG, PNG et reçus identiques au niveau de l’octet sur 2 passes, icônes officielles et formes génériques visibles, légende et badges de responsabilité, ainsi que la topologie App Service et ALZ corrigée).
+        <code>.github/workflows/azure-diagram-contract.yml</code> exécute les contrôles structurels sur les jeux de données de référence ainsi que les suites Python <code>unittest</code>
+        de contrat et de contrôle préalable (<code>tests/python-diagrams/test_contract.py</code> et <code>tests/python-diagrams/test_preflight.py</code>)
+        à la demande via <code>workflow_dispatch</code> sur <code>[self-hosted, linux, x64, azure-diagrams-canonical]</code> (exigeant Python <code>3.12</code> préinstallé sur l’exécuteur et un wheelhouse hors ligne non vide prépositionné dans <code>AZURE_DIAGRAM_WHEELHOUSE</code>, échouant de manière fermée avec le code <code>12</code> s’il est absent ou vide et installant les dépendances strictement via <code>--no-index --find-links</code> avec <code>--require-hashes</code> ; les déclencheurs automatiques <code>push</code> et <code>pull_request</code> restent désactivés jusqu’à ce que l’exécuteur canonique et le wheelhouse hors ligne soient opérationnels), tandis que les contrôles de package et Pester s’exécutent dans les fragments Tier 0 <code>Contracts</code>. Les dépôts consommateurs
+        copient <code>templates/ci/azure-diagram-check.yml</code> (ainsi que le bundle complet du vérificateur sous <code>docs/architecture/tools/azure-diagrams/</code> : <code>scripts/</code> comprenant <code>scripts/diagram.py</code>, <code>scripts/diagram_io.py</code> et <code>scripts/verify_installation.py</code>, plus <code>config/</code> et <code>requirements.txt</code>) pour extraire les branches de PR non fiables sous
+        <code>candidate/</code> et n’exécuter <code>scripts/diagram.py</code> que depuis une extraction fiable du SHA de base
+        (<code>BASE_SHA</code> sous <code>trusted-verifier/</code>) avec le profil <code>azure-diagrams-ci-v1</code> (Graphviz <code>2.43.</code> avec Cairo ainsi que <code>rsvg-convert</code> issu de <code>librsvg2-bin</code>, Python <code>3.12</code>, <code>DejaVu Sans</code> et un cache V25 préprovisionné sur un exécuteur canonique auto-hébergé, qui reste externe s’il n’est pas configuré) : ses jobs <code>structural-check</code> et <code>canonical-replay</code> s’exécutent tous deux sur <code>[self-hosted, linux, x64, azure-diagrams-canonical]</code>, exigent Python <code>3.12</code> préinstallé ainsi qu’un dossier <code>AZURE_DIAGRAM_WHEELHOUSE</code> prépositionné non vide (échouant de manière fermée avec le code <code>12</code> sans repli en ligne) et installent les dépendances strictement via <code>--no-index --find-links</code> avec <code>--require-hashes</code>, tandis que <code>canonical-replay</code> exige en outre le cache d’icônes V25 préprovisionné dans <code>AZURE_DIAGRAM_ICON_CACHE</code> (échouant de manière fermée avec le code <code>16</code> s’il est absent). Les contrôles mécaniques
+        (<code>diagram.py check</code>) vérifient uniquement le schéma, les règles structurelles WAF/CAF et la synchronisation des quatre fichiers
+        (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code>,
+        <code>views/&lt;id&gt;.render.json</code>) ; ils ne prouvent pas la conformité WAF ou CAF et ne remplacent pas la revue d’architecture
+        et visuelle humaine.
+      </p>
 
       <h3>Pourquoi les sources sont séparées de l’arborescence <code>.github/</code> déployée</h3>
       <p>

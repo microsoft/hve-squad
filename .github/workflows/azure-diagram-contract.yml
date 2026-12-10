@@ -1,0 +1,69 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT license.
+
+name: Azure Diagram Contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-diagram-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  structural-contract:
+    name: Declarative Schema and WAF/CAF Contract
+    runs-on: [self-hosted, linux, x64, azure-diagrams-canonical]
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C.UTF-8
+      LANG: C.UTF-8
+      TZ: UTC
+      PYTHONHASHSEED: '0'
+      SOURCE_DATE_EPOCH: '1704067200'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify preinstalled Python 3.12
+        run: |
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+
+      # Note (Council CC-361-COST-01): dependency restore fails closed on a
+      # pre-staged offline wheelhouse via --no-index --find-links when
+      # AZURE_DIAGRAM_WHEELHOUSE is configured; if missing or empty, it reports
+      # exact remediation and exits rather than falling back to network fetch.
+      - name: Restore hash-pinned Python dependencies from offline wheelhouse
+        env:
+          AZURE_DIAGRAM_WHEELHOUSE: ${{ vars.AZURE_DIAGRAM_WHEELHOUSE || '/opt/azure-diagrams-wheelhouse' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AZURE_DIAGRAM_WHEELHOUSE:-}" ] || [ ! -d "${AZURE_DIAGRAM_WHEELHOUSE}" ] || [ -z "$(ls -A "${AZURE_DIAGRAM_WHEELHOUSE}" 2>/dev/null)" ]; then
+            echo "ERROR: Pre-staged offline wheelhouse '${AZURE_DIAGRAM_WHEELHOUSE:-}' is missing or empty. Stage all hashed wheels from squad-src/.github/skills/python-diagrams/requirements.txt and set vars.AZURE_DIAGRAM_WHEELHOUSE (for example '/opt/azure-diagrams-wheelhouse') before running structural-contract." >&2
+            exit 12
+          fi
+          python -m pip install --no-index --find-links "${AZURE_DIAGRAM_WHEELHOUSE}" --require-hashes -r squad-src/.github/skills/python-diagrams/requirements.txt
+
+      - name: Validate reference fixtures structurally
+        run: |
+          python squad-src/.github/skills/python-diagrams/scripts/diagram.py check \
+            --index squad-src/.github/skills/python-diagrams/templates/app-service/diagram-index.json \
+            --structural-only \
+            --allow-missing-outputs \
+            --json
+          python squad-src/.github/skills/python-diagrams/scripts/diagram.py check \
+            --index tests/fixtures/azure-diagrams/shared-alz/diagram-index.json \
+            --structural-only \
+            --allow-missing-outputs \
+            --json
+
+      - name: Run contract and preflight unit tests (no V25 icon network fetch)
+        run: |
+          python -m unittest discover -s tests/python-diagrams -p "test_contract.py" -v
+          python -m unittest discover -s tests/python-diagrams -p "test_preflight.py" -v

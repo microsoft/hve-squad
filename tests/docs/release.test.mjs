@@ -157,6 +157,15 @@ test("unmarked stable sections are never inferred as pre-release content", () =>
   assert.equal($(".prerelease-badge").length, 0);
 });
 
+test("release badge spacing does not change annotated table prose", () => {
+  const $ = load(`<main><table><tbody><tr data-release-change="${economy}"><td>Row</td><td>Value</td></tr><tr><td>Cell</td><td data-release-change="${economy}">Value</td></tr></tbody></table></main>`);
+  const prose = $("main").text();
+  addReleaseBadges($, pending, readLocales().en.ui.release);
+  assert.equal($("tr > .prerelease-badge").length, 0);
+  $("[data-site-ui]").remove();
+  assert.equal($("main").text(), prose);
+});
+
 for (const language of ["en", "fr"]) {
   const ui = readLocales()[language].ui.release;
 

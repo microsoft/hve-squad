@@ -44,8 +44,8 @@
     Regex used to keep matching file paths.
 .PARAMETER SquadSourceRoot
     Local path to the squad source tree containing .github/{agents,prompts,
-    instructions,skills}. Enumerated from the local filesystem (not cloned). If
-    the path does not exist, squad enumeration is skipped without error.
+    instructions,skills,plugins}. Enumerated from the local filesystem (not cloned).
+    If the path does not exist, squad enumeration is skipped without error.
 .PARAMETER SquadRepoSlug
     Repository slug (owner/repo) that hosts the squad source. Squad virtual
     paths are emitted as <SquadRepoSlug>/<SquadSourceRoot>/.github/...
@@ -102,7 +102,8 @@ param(
         '.github/agents',
         '.github/prompts',
         '.github/skills',
-        '.github/instructions'
+        '.github/instructions',
+        '.github/plugins'
     ),
 
     [Parameter(Mandatory = $false)]
@@ -266,21 +267,21 @@ function Build-DependencyList {
     # Skills should be referenced as subdirectory packages (no file extension).
     $agentDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/agents/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_ -match '^\.github/(?:plugins/[^/]+/)?agents/') -and
             ($_ -match '\.agent\.md$')
         }
     )
 
     $promptDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/prompts/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_ -match '^\.github/(?:plugins/[^/]+/)?prompts/') -and
             (($_ -match '\.prompt\.md$') -or ($_ -match '\.chatmode\.md$'))
         }
     )
 
     $instructionDeps = @(
         $Paths | Where-Object {
-            $_.StartsWith('.github/instructions/', [StringComparison]::OrdinalIgnoreCase) -and
+            ($_ -match '^\.github/(?:plugins/[^/]+/)?instructions/') -and
             ($_ -match '\.instructions\.md$')
         }
     )
@@ -288,7 +289,7 @@ function Build-DependencyList {
     $skillDeps = @(
         $Paths |
             Where-Object {
-                $_.StartsWith('.github/skills/', [StringComparison]::OrdinalIgnoreCase) -and
+                ($_ -match '^\.github/(?:plugins/[^/]+/)?skills/') -and
                 ([string]::Equals([System.IO.Path]::GetFileName($_), 'SKILL.md', [StringComparison]::OrdinalIgnoreCase))
             } |
             ForEach-Object { (Split-Path -Path $_ -Parent).Replace('\', '/') } |

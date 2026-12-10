@@ -87,7 +87,7 @@ Licensed under the MIT license.
         </thead>
         <tbody>
           <tr><td>Cost estimate / pricing</td><td>Squad Cost Manager</td><td>Pricing MCP when wired, Azure Retail Prices REST fallback otherwise.</td></tr>
-          <tr><td>Architecture (HLD / LLD)</td><td>Squad Azure Architect</td><td>AVM modules + landing-zone patterns, Mermaid by default.</td></tr>
+          <tr><td>Architecture (HLD / LLD)</td><td>Squad Azure Architect</td><td data-release-change="20261208-azure-diagram-defaults">AVM modules + landing-zone patterns; committed <code>python-diagrams</code> view sets (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code>, <code>views/&lt;id&gt;.render.json</code>) by default, with <code>mode: inline</code> Mermaid and <code>mode: drawio</code> on explicit request.</td></tr>
           <tr><td>IaC codegen (Bicep / Terraform)</td><td>Squad IaC Author</td><td>Converts the LLD into <code>infra/{track}/{project}</code>; never deploys.</td></tr>
           <tr><td>Governance precheck + deploy</td><td>Squad Deployer</td><td>Read-only Azure Policy precheck <em>before</em> the Impactful-Action Gate.</td></tr>
           <tr><td>As-built documentation</td><td>Squad As-Built Author</td><td>Resource inventory, compliance matrix, runbook, DR plan — read-only.</td></tr>
@@ -110,7 +110,7 @@ Licensed under the MIT license.
           <tr><td>Azure subscription + <code>az login</code></td><td>Real reads for cost / as-built / diagnose; optional deploy.</td><td><code>az account show</code></td></tr>
           <tr><td>Node.js + <code>npx</code></td><td>Runs the optional <code>@azure/mcp</code> server.</td><td><code>node -v</code></td></tr>
           <tr><td>VS Code + Copilot (agent mode)</td><td>The squad dispatches subagents.</td><td>—</td></tr>
-          <tr><td>uv (or Python) + Graphviz <small>(optional)</small></td><td>Only for committed Azure-icon architecture diagrams via the <code>python-diagrams</code> skill; the squad falls back to Mermaid without them.</td><td><code>dot -V</code></td></tr>
+          <tr data-release-change="20261208-azure-diagram-defaults"><td>Python <code>3.12</code> + Graphviz + V25 icon archive <small>(for local renders)</small></td><td>Required to render <code>python-diagrams</code> outputs locally (<code>.venv-diagrams</code> with <code>--require-hashes</code>, Graphviz <code>dot</code> — <code>16.</code> + <code>Segoe UI</code> + <code>msedge-headless</code> with <code>--scratch</code> on Windows preview or <code>2.43.</code> with Cairo + <code>rsvg-convert</code> from <code>librsvg2-bin</code> + <code>DejaVu Sans</code> on canonical Linux CI — and the unbundled <code>Azure_Public_Service_Icons_V25.zip</code> archive verified against all <code>24</code> member SHA-256 digests in <code>config/azure-icons-v25.lock.json</code>, <code>member_hashes_verified: true</code>); without them, committed views return <code>pending</code> (only with an authorized canonical CI job) or <code>blocked</code>, never a silent Mermaid fallback.</td><td><code>dot -V</code></td></tr>
         </tbody>
       </table>
 
@@ -156,26 +156,20 @@ Licensed under the MIT license.
         runnable — only the <code>@azure/mcp</code> server above is demo-ready.
       </p>
 
-      <h3 id="icon-diagrams">Optional — Azure-icon architecture diagrams</h3>
-      <p>
-        By default the Azure Architect renders the HLD as Mermaid. When you want a committed
-        <strong>icon</strong> diagram (PNG/SVG with real Azure product icons) instead, the architect
-        uses the <code>python-diagrams</code> skill, which renders with the Python
-        <code>diagrams</code> library on a Graphviz backend. It is opt-in and needs two local tools:
+      <h3 id="icon-diagrams" data-release-change="20261208-azure-diagram-defaults">Committed Azure-icon architecture diagrams (default)</h3>
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Plain-language requests for committed Azure architecture diagrams (<code>HLD</code>, <code>LLD</code>, <code>landing-zone</code>, <code>operations</code>, <code>recovery</code>) default to <code>mode: committed</code> (<code>renderer: python-diagrams</code>) before tool probing, writing a four-file same-stem view set under <code>docs/architecture/views/</code> (<code>views/&lt;id&gt;.diagram.json</code>, standalone <code>views/&lt;id&gt;.svg</code>, raster <code>views/&lt;id&gt;.png</code>, and cryptographic receipt <code>views/&lt;id&gt;.render.json</code>) registered in <code>docs/architecture/diagram-index.json</code>. Inline Mermaid (<code>mode: inline</code>) is used only when you explicitly request an inline chat/PR sketch, and draw.io (<code>mode: drawio</code>) only when explicitly requested. Local rendering requires explicit user confirmation and three prerequisites:
       </p>
-      <ul>
-        <li><strong>uv (or Python)</strong> — runs the generator: <code>winget install astral-sh.uv</code>.</li>
-        <li><strong>Graphviz</strong> — the rendering backend, a system binary: <code>winget install Graphviz.Graphviz</code> (run elevated, then reopen the shell so <code>dot</code> is on PATH).</li>
+      <ul data-release-change="20261208-azure-diagram-defaults">
+        <li><strong>Python <code>3.12</code> hashed virtual environment</strong> — create <code>.venv-diagrams</code> and install pinned wheels with <code>python -m pip install --require-hashes -r "$skill/requirements.txt"</code>.</li>
+        <li><strong>Graphviz + profile fonts and SVG-to-PNG converter</strong> — on Windows preview (<code>azure-diagrams-windows-v1</code>, non-canonical, requires <code>--scratch</code>), install Graphviz <code>16.</code> explicitly (<code>winget install --id Graphviz.Graphviz -e</code>, then reopen the shell so <code>dot</code> is on <code>PATH</code>) and ensure <code>Segoe UI</code> and the profile-declared <code>msedge-headless</code> converter (preinstalled/current Microsoft Edge path, checked in preflight and blocking if unavailable) are present; canonical Linux CI (<code>azure-diagrams-ci-v1</code>) uses Graphviz <code>2.43.</code> with Cairo plus <code>rsvg-convert</code> from <code>librsvg2-bin</code>, Python <code>3.12</code>, <code>DejaVu Sans</code>, and a pre-provisioned V25 cache on a self-hosted canonical runner (which remains external if not configured).</li>
+        <li><strong>Official V25 Azure icon archive</strong> — <code>Azure_Public_Service_Icons_V25.zip</code> is not bundled in the repository or plugin; acquire it with user confirmation under <a href="https://learn.microsoft.com/en-us/azure/architecture/icons/#icon-terms">Microsoft's Azure icon terms</a> and run <code>icons prepare</code> and <code>preflight --require-icons</code> against <code>config/azure-icons-v25.lock.json</code>, where all <code>24</code> archive member SHA-256 digests are verified and backfilled (<code>member_hashes_verified: true</code>). Real Windows scratch renders are verified across <code>5</code> views with 2-pass byte-identical SVG, PNG, and receipt outputs, visible official icons and generic shapes, legend and owner badges, and corrected App Service and ALZ topology; mechanical validation still does not prove WAF/CAF compliance.</li>
       </ul>
-      <p>
-        Both are pure pre-deploy tooling — no Azure login, no spend. On a clean machine the implement
-        stage pauses to install Graphviz (it needs elevation), so pre-install it for a smooth run. To
-        trigger it, add one clause to the design request — you name the <em>outcome</em>, not the
-        resources, and the architect derives the diagram from its own design and the Bicep, committing
-        paired PNG + SVG under <code>docs/architecture/</code>:
+      <p data-release-change="20261208-azure-diagram-defaults">
+        All three are pre-deploy local or CI prerequisites — no Azure login, no cloud spend. You can ask for committed Azure architecture diagrams in plain language or name the <code>python-diagrams</code> skill explicitly:
       </p>
       <pre><code>/squad request="... Also render the architecture you decide on as committed Azure-icon diagram images using the python-diagrams skill."</code></pre>
-      <p>Without these tools the architect simply falls back to Mermaid; nothing breaks.</p>
+      <p data-release-change="20261208-azure-diagram-defaults">Without local rendering prerequisites, the architect never falls back silently to Mermaid: it returns <code>pending</code> only when a valid <code>views/&lt;id&gt;.diagram.json</code> is paired with an existing, configured, authorized canonical CI render job in <code>owner_or_job</code>, and <code>blocked</code> otherwise (or ask explicitly for an inline Mermaid sketch when you want <code>mode: inline</code>).</p>
 
       <h2>Beat 0 — Initialize the squad</h2>
       <pre><code>/squad profile=azure request="Set up the squad for an Azure infrastructure project."</code></pre>
@@ -197,18 +191,15 @@ Licensed under the MIT license.
       <h2>Beat 2 — Architecture, then IaC</h2>
       <pre><code>/squad request="Design the HLD and LLD for that workload — frontend and backend web apps, Azure SQL, Key Vault, and Storage in West Europe — using Azure Verified Modules and a landing-zone-aligned layout. Configure the VNet and subnets, add private endpoints and private links where needed, follow security standards, and decide whether containerization is worth it."</code></pre>
       <pre><code>/squad request="Author the Bicep for that LLD under infra/bicep/demo using AVM modules. Do not deploy."</code></pre>
-      <p>
-        The Azure Architect emits the Mermaid HLD and the Bicep-friendly LLD table.
+      <p data-release-change="20261208-azure-diagram-defaults">
+        The Azure Architect emits <code>diagram_contract_version: 2</code> (<code>diagram_views[]</code> under <code>docs/architecture/views/</code>, or <code>hld_mermaid</code> when <code>mode: inline</code> is explicitly requested) and the Bicep-friendly <code>lld_table</code>.
         <strong>This is where the methodology surfaces:</strong> "author the Bicep" is an
         implementation-tier request, so the Implementation Gate runs the <strong>researcher</strong>
         role (AVM modules, landing-zone) then the <strong>lead</strong> role (the IaC plan) <em>before</em>
         the IaC Author writes a line. It never implements cold.
       </p>
-      <p>
-        Want committed <strong>Azure-icon</strong> diagrams instead of Mermaid? Add
-        <em>"render it as Azure-icon diagram images using the python-diagrams skill"</em> to the design
-        request — see <a href="#icon-diagrams">Optional — Azure-icon architecture diagrams</a> above for
-        the one-time <code>uv</code> + Graphviz setup.
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Committed Azure architecture views default to <code>mode: committed</code> (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code>, and <code>views/&lt;id&gt;.render.json</code>) — see <a href="#icon-diagrams">Committed Azure-icon architecture diagrams</a> above for the Python <code>3.12</code>, Graphviz <code>dot</code>, and V25 icon archive prerequisites, or request <code>mode: inline</code> explicitly when you only want an inline Mermaid sketch in chat.
       </p>
 
       <h2>Beat 2b — Review the implementation <small>(new in 0.8.1)</small></h2>

@@ -318,34 +318,42 @@ apm install "microsoft/hve-squad#vX.Y.z" --target copilot</code></pre>
         <code>git add .github/workflows</code> (if you track workflows here), then commit.
       </p>
 
-      <h3>Azure-icon diagrams (HLD/LLD) won't render</h3>
-      <p>
-        When the Squad Azure Architect produces a committed PNG/SVG with real Azure icons via the
-        <code>python-diagrams</code> skill, the render needs both Python and the Graphviz
-        <code>dot</code> binary. On a typical Windows dev box two things commonly block it:
+      <h3 id="azure-diagram-troubleshooting" data-release-change="20261208-azure-diagram-defaults">Azure architecture diagrams (HLD/LLD) are pending or blocked</h3>
+      <p data-release-change="20261208-azure-diagram-defaults">
+        Plain-language requests for committed Azure architecture diagrams (<code>HLD</code>, <code>LLD</code>, <code>landing-zone</code>, <code>operations</code>, <code>recovery</code>) select <code>mode: committed</code> (<code>renderer: python-diagrams</code>) by default before probing local tools and target a four-file same-stem view set under <code>docs/architecture/views/</code> (<code>views/&lt;id&gt;.diagram.json</code>, standalone <code>views/&lt;id&gt;.svg</code>, raster <code>views/&lt;id&gt;.png</code>, and cryptographic receipt <code>views/&lt;id&gt;.render.json</code>) registered in <code>docs/architecture/diagram-index.json</code>. Inline Mermaid (<code>mode: inline</code>) is used only when explicitly requested for chat or PR sketches, and draw.io (<code>mode: drawio</code>) only when explicitly requested. When local rendering prerequisites are missing, the squad never falls back silently to Mermaid: it returns <code>pending</code> only when <code>views/&lt;id&gt;.diagram.json</code> is structurally valid and an existing, configured, authorized canonical CI render job is named in <code>owner_or_job</code>, and <code>blocked</code> (with <code>failed_check</code>, <code>remediation</code>, and <code>owner_or_job</code>) otherwise. Diagnose each layer in order:
       </p>
-      <ul>
+      <ul data-release-change="20261208-azure-diagram-defaults">
         <li>
-          <strong><code>python</code> is the Microsoft Store stub.</strong> Running <code>python</code>
-          prints <em>"Python was not found"</em> and does nothing. Use the <code>py</code> launcher, or
-          better, <code>uv</code> — which supplies its own Python and the <code>diagrams</code> package
-          even when neither is on PATH:
-          <pre><code>uv run --with diagrams python docs/architecture/your-diagram.py</code></pre>
+          <strong>1. Dynamic <code>&lt;skill-root&gt;</code> discovery and tool bundle copy.</strong> Resolve <code>python-diagrams</code> across APM (<code>.agents/skills/python-diagrams/</code>), the native plugin cache (<code>skills/python-diagrams/</code>), or the bundled skill directory in a repository source checkout. When copying repo-local verification tools into <code>docs/architecture/tools/azure-diagrams/</code>, <code>scripts/diagram.py</code> alone is not a complete consumer verifier bundle because it imports <code>scripts/diagram_io.py</code>; copy the whole <code>scripts/</code> directory (including <code>scripts/diagram.py</code>, <code>scripts/diagram_io.py</code>, and <code>scripts/verify_installation.py</code>), <code>config/</code>, and <code>requirements.txt</code> as a unit so no required helper is omitted and relative paths resolve.
         </li>
         <li>
-          <strong>Graphviz is installed but not on PATH.</strong> The render fails with
-          <code>ExecutableNotFound</code> / "dot not found". Install it and reopen the shell, or prepend
-          it for the session:
-          <pre><code>winget install Graphviz.Graphviz   # then reopen the terminal
+          <strong>2. Python <code>3.12</code> hashed virtual environment and the Microsoft Store stub.</strong> On Windows, <code>python</code> can resolve to the Microsoft Store stub (<code>WindowsApps\python.exe</code>). Check <code>py -0p</code> and <code>py -3.12 --version</code>, create <code>.venv-diagrams</code>, and install pinned wheels only after explicit user confirmation:
+          <pre><code>$skill = Resolve-Path ".agents/skills/python-diagrams"
+py -3.12 -m venv .venv-diagrams
+.\.venv-diagrams\Scripts\python.exe -m pip install --require-hashes -r "$skill/requirements.txt"</code></pre>
+        </li>
+        <li>
+          <strong>3. Native Graphviz <code>dot</code> (<code>GRAPHVIZ_DOT_MISSING</code>), profile fonts, and SVG-to-PNG converter.</strong> Installing the Python <code>graphviz==0.20.3</code> wheel does not install the native Graphviz <code>dot</code> executable; a missing binary raises <code>ExecutableNotFound</code> at render time (<code>GRAPHVIZ_DOT_MISSING</code>, exit <code>13</code>). Install Graphviz explicitly with user confirmation, verify <code>Get-Command dot</code> (or <code>command -v dot</code>) and <code>dot -V</code>, and ensure the profile's font and SVG-to-PNG converter are available: Windows preview (<code>azure-diagrams-windows-v1</code>) uses Graphviz <code>16.</code>, <code>Segoe UI</code>, and the profile-declared <code>msedge-headless</code> converter (checking preinstalled/current Microsoft Edge paths and blocking preflight with <code>SVG_TO_PNG_CONVERTER_MISSING</code> / <code>SVG_TO_PNG_CONVERTER_FAILED</code>, exit <code>13</code>, if unavailable); canonical Linux CI (<code>azure-diagrams-ci-v1</code>) uses Graphviz <code>2.43.</code> with Cairo plus <code>rsvg-convert</code> from <code>librsvg2-bin</code> and <code>DejaVu Sans</code> (<code>fonts-dejavu-core</code>):
+          <pre><code>winget install --id Graphviz.Graphviz -e   # then reopen the terminal
 # or, for the current session only:
-$env:PATH = "C:\Program Files\Graphviz\bin;$env:PATH"</code></pre>
+$env:PATH = "C:\Program Files\Graphviz\bin;$env:PATH"
+dot -V</code></pre>
+        </li>
+        <li>
+          <strong>4. Official V25 Azure icon archive (<code>ICON_CACHE_MISSING</code> / <code>ICON_HASH_MISMATCH</code>) and offline setup.</strong> <code>Azure_Public_Service_Icons_V25.zip</code> (<code>1,045,239</code> bytes, SHA-256 <code>f293d99252b3638557dd08ccbff9f2529083473d39b373fb2af29a7200351339</code>) is never bundled in the repository, plugin, or APM package. Acquire it only with explicit user confirmation under <a href="https://learn.microsoft.com/en-us/azure/architecture/icons/#icon-terms">Microsoft's Azure icon terms</a>. In <code>config/azure-icons-v25.lock.json</code>, all <code>24</code> archive member SHA-256 digests are verified and backfilled (<code>member_hashes_verified: true</code>), so <code>icons prepare</code> and <code>preflight --require-icons</code> succeed directly when the user supplies the verified archive or prepared cache (failing closed with <code>ICON_CACHE_MISSING</code>, <code>ICON_HASH_MISMATCH</code>, or <code>ICON_LOCK_UNVERIFIED</code>, exit <code>16</code>, only when the cache is missing or tampered with; the three allowlisted geometric shapes <code>generic.client</code>, <code>generic.internet</code>, and <code>generic.integration_attachment</code> require no icon cache). On locked-down or offline runners, pre-stage the verified V25 archive and hashed wheelhouse on an approved internal share (<code>--find-links --no-index</code>, <code>--archive</code>, <code>--cache-dir</code> / <code>--icon-cache</code>).
+        </li>
+        <li>
+          <strong>5. Windows scratch renders (<code>NONCANONICAL_RENDER_TARGET</code>) vs. canonical Linux CI.</strong> <code>azure-diagrams-ci-v1</code> (Linux <code>x86_64</code>, <code>ubuntu-24.04</code>, Python <code>3.12.</code>, Graphviz <code>2.43.</code> with Cairo plus <code>rsvg-convert</code> from <code>librsvg2-bin</code>, <code>DejaVu Sans</code>, and the pre-provisioned V25 cache on a self-hosted canonical runner, which remains external if not configured) is the canonical profile for committed outputs. On Windows workstations (<code>azure-diagrams-windows-v1</code>, Python <code>3.12.</code>, Graphviz <code>16.</code>, <code>Segoe UI</code>, <code>msedge-headless</code>), pass <code>--workload-root docs/architecture</code> for a normal <code>docs/architecture/diagram-index.json</code> and pass <code>--scratch &lt;dir&gt;</code> when running <code>render</code> (verified across <code>5</code> views with 2-pass byte-identical SVG, PNG, and receipt outputs, visible official icons and generic shapes, legend and owner badges, and corrected App Service and ALZ topology); omitting <code>--scratch</code> fails closed with <code>NONCANONICAL_RENDER_TARGET</code> (exit <code>15</code>). On canonical Linux CI, run the committed check from the trusted base-SHA checkout in <code>templates/ci/azure-diagram-check.yml</code> without <code>--allow-missing-outputs</code> (reserve <code>--structural-only --allow-missing-outputs</code> strictly for source-only package fixtures such as <code>templates/app-service/diagram-index.json</code>):
+          <pre><code>.\.venv-diagrams\Scripts\python.exe "$skill/scripts/diagram.py" preflight --profile azure-diagrams-windows-v1 --icon-cache .cache/azure-icons-v25 --require-icons --json
+.\.venv-diagrams\Scripts\python.exe "$skill/scripts/diagram.py" render --index docs/architecture/diagram-index.json --workload-root docs/architecture --profile azure-diagrams-windows-v1 --icon-cache .cache/azure-icons-v25 --scratch .scratch/diagrams --json
+# Source-only package fixture structural check (never for committed consumer diagrams):
+.\.venv-diagrams\Scripts\python.exe "$skill/scripts/diagram.py" check --index "$skill/templates/app-service/diagram-index.json" --structural-only --allow-missing-outputs --json
+# Canonical Linux CI committed check (see templates/ci/azure-diagram-check.yml for the trusted-verifier checkout path):
+python "$TRUSTED_SKILL/scripts/diagram.py" check --index docs/architecture/diagram-index.json --workload-root docs/architecture --profile azure-diagrams-ci-v1 --icon-cache /opt/azure-icons-v25 --base-ref 0123456789abcdef --json</code></pre>
         </li>
       </ul>
-      <p>
-        Verify the toolchain before authoring with the skill's checker:
-        <code>uv run --with diagrams python .github/skills/python-diagrams/scripts/verify_installation.py</code>.
-        If the diagram still won't render and you only need a quick visual, the architect falls back to
-        an inline Mermaid diagram automatically.
+      <p data-release-change="20261208-azure-diagram-defaults">
+        If a downstream caller or test fails looking for <code>hld_mermaid</code> on a committed or draw.io design, update it for <code>diagram_contract_version: 2</code>: <code>squad-azure-architect</code> now returns <code>diagram_views[]</code> (<code>planned_paths</code> and <code>validated_paths</code>) and emits <code>hld_mermaid</code> only when <code>mode: inline</code> is explicitly requested. Passing <code>diagram.py check</code> proves structural and artifact synchronization only; it does not prove WAF or CAF compliance or replace architecture and visual review.
       </p>
 
       <h2>External connection isolation issues</h2>

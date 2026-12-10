@@ -145,25 +145,39 @@ jobs:
           fi
           exit $FAILED
 
-      # Moving the pin is Sync and Adapt's job, because only that workflow runs the
-      # cast-delta guard first. A pull request that moves it — usually an accident of
-      # running `apm run sync-deps` with its default -Ref main — reaches main with no
-      # check that the roster still resolves to agents the new revision ships.
+      # Same-repository pin moves must pass the cast-delta guard in this checkout.
+      # Fork code cannot supply a trusted validation result, so forks remain unable
+      # to move the pin through this path.
       - name: Reject an unreviewed hve-core pin move
-        if: >-
-          !(
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            (startsWith(github.head_ref, 'squad/issue-') || github.head_ref == 'chore/sync-hve-core')
-          )
         env:
           BASE_SHA: ${{ steps.diff.outputs.base_sha }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           PIN_RE='microsoft/hve-core/[^#]+#[0-9a-f]+'
           BASE_PIN=$(git show "$BASE_SHA:apm.yml" | grep -m1 -oE "$PIN_RE" | sed 's/.*#//' || true)
           HEAD_PIN=$(grep -m1 -oE "$PIN_RE" apm.yml | sed 's/.*#//' || true)
           if [[ -n "$BASE_PIN" && -n "$HEAD_PIN" && "$BASE_PIN" != "$HEAD_PIN" ]]; then
-            echo "::error file=apm.yml::This PR moves the hve-core pin from ${BASE_PIN:0:7} to ${HEAD_PIN:0:7}. Only the Sync and Adapt workflow may do that, because it runs the cast-delta guard first. To regenerate dependencies without moving the pin, run: pwsh -File scripts/Update-ApmDependencies.ps1 -Ref $BASE_PIN"
-            exit 1
+            if [[ "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
+              echo "::error file=apm.yml::Fork pull requests cannot move the hve-core pin. Regenerate dependencies without moving it: pwsh -File scripts/Update-ApmDependencies.ps1 -Ref $BASE_PIN"
+              exit 1
+            fi
+            DELTA_JSON="$RUNNER_TEMP/hve-core-cast-delta.json"
+            pwsh -NoProfile -File ./scripts/Get-HveCoreCastDelta.ps1 \
+              -FromRef "$BASE_PIN" \
+              -ToRef "$HEAD_PIN" \
+              -JsonPath "$DELTA_JSON"
+            IS_BREAKING=$(jq -r '
+              if (.isBreaking | type) == "boolean" then
+                .isBreaking
+              else
+                error("missing boolean isBreaking verdict")
+              end
+            ' "$DELTA_JSON")
+            if [[ "$IS_BREAKING" != "false" ]]; then
+              echo "::error file=apm.yml::The hve-core pin move from ${BASE_PIN:0:7} to ${HEAD_PIN:0:7} has a breaking cast delta. Adapt squad-src before moving the pin."
+              exit 1
+            fi
           fi
 
       - name: Require a change fragment

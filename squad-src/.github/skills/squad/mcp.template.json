@@ -25,10 +25,13 @@
 //   backs the remote approval channel, and `azure-pricing` backs the
 //   Squad Cost Manager's retail-price lookups. No official MCP exists for
 //   draw.io, for the python `diagrams` library, or (at authoring time)
-//   for Azure pricing, so each optional entry documents its non-MCP
-//   fallback. See
+//   for Azure pricing: `diagram-rendering` selects its mode from request
+//   intent first (`python-diagrams` skill for committed Azure diagrams,
+//   Mermaid for explicit inline sketches, and draw.io only on explicit
+//   request via an existing editor extension or consumer-configured MCP),
+//   and each optional entry documents its non-MCP behavior. See
 //   `.github/instructions/squad/squad-mcp-capability.instructions.md`
-//   for the capability-aware fallbacks and out-of-band options.
+//   for the capability-aware routing and out-of-band options.
 //
 // Credentials and per-squad / per-session connection isolation (Issue #298)
 //   The Azure DevOps server is started through

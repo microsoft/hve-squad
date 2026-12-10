@@ -29,10 +29,10 @@ BeforeAll {
         'state-write-guard'
     )
 
-    $hveAgent = Join-Path $script:HveCoreRoot '.github/agents/security/security-planner.agent.md'
-    $hveRule = Join-Path $script:HveCoreRoot '.github/instructions/security/identity.instructions.md'
-    $hveSkill = Join-Path $script:HveCoreRoot '.github/skills/security/secure-by-design/SKILL.md'
-    $hveExtension = Join-Path $script:HveCoreRoot '.github/extensions/hve-core/extension.json'
+    $hveAgent = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+    $hveRule = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
+    $hveSkill = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
+    $hveExtension = Join-Path $script:HveCoreRoot '.github/plugins/base/extensions/hve-core/extension.json'
     foreach ($path in @($hveAgent, $hveRule, $hveSkill, $hveExtension)) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     }
@@ -45,11 +45,11 @@ BeforeAll {
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'THIRD-PARTY-NOTICES') -Value 'Upstream third-party fixture' -Encoding utf8NoBOM
     $hveManifest = [ordered]@{
         name = 'hve-core'; version = '0.0.0-test'
-        agents = @('.github/agents/security/security-planner.agent.md')
+        agents = @('.github/plugins/sdlc-security/agents/security/security-planner.agent.md')
         commands = @()
-        rules = @('.github/instructions/security/identity.instructions.md')
-        skills = @('.github/skills/security/secure-by-design')
-        extensions = @('.github/extensions/hve-core')
+        rules = @('.github/plugins/sdlc-security/instructions/security/identity.instructions.md')
+        skills = @('.github/plugins/sdlc-security/skills/security/secure-by-design')
+        extensions = @('.github/plugins/base/extensions/hve-core')
     }
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'plugin.json') `
         -Value (($hveManifest | ConvertTo-Json -Depth 6) + "`n") -Encoding utf8NoBOM
@@ -103,6 +103,8 @@ BeforeAll {
     $script:HveCoreSourcePath = Join-Path $script:OutputRoot '.github/plugin/hve-core-source.json'
     $script:HookManifestPath = Join-Path $script:OutputRoot 'hooks.json'
     . $script:BuildScript
+    . (Join-Path $script:SourceRootResolved 'scripts/Update-ApmDependencies.ps1')
+    . (Join-Path $script:SourceRootResolved 'scripts/Get-HveCoreCastDelta.ps1')
 }
 
 Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
@@ -356,16 +358,41 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
         $manifest.name | Should -BeExactly 'hve-squad'
         @($manifest.agents) | Should -Contain 'agents/squad/'
-        @($manifest.agents) | Should -Contain '.github/agents/security/security-planner.agent.md'
-        @($manifest.rules) | Should -Contain '.github/instructions/security/identity.instructions.md'
-        @($manifest.skills) | Should -Contain '.github/skills/security/secure-by-design'
-        @($manifest.extensions) | Should -Contain '.github/extensions/hve-core'
+        @($manifest.agents) | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+        @($manifest.rules) | Should -Contain '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
+        @($manifest.skills) | Should -Contain '.github/plugins/sdlc-security/skills/security/secure-by-design'
+        @($manifest.extensions) | Should -Contain '.github/plugins/base/extensions/hve-core'
         @($manifest.extensions) | Should -Contain 'skills/squad/extensions'
         Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs') -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash |
             Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash
-        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/agents/security/security-planner.agent.md') | Should -BeTrue
-        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
+    }
+
+    It 'discovers cast and APM components in focused HVE Core plugin roots' {
+        @(Get-HveCoreCastRoots) | Should -Contain '.github/plugins'
+        $paths = @(
+            '.github/agents/legacy.agent.md'
+            '.github/plugins/base/agents/rpi-agent.agent.md'
+            '.github/plugins/project-planning/instructions/planning.instructions.md'
+            '.github/plugins/sdlc-git/prompts/release.prompt.md'
+            '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
+            '.github/plugins/base/plugin.json'
+        )
+        $sha = '6ea1a7e3e6bc83a985006df5bf2696972bb61bd3'
+        $dependencies = @(Build-DependencyList `
+                -Paths $paths `
+                -Repository 'microsoft/hve-core' `
+                -Roots @('.github/agents', '.github/plugins') `
+                -PathFilterRegex '\.md$' `
+                -Ref $sha)
+
+        $dependencies | Should -HaveCount 5
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/base/agents/rpi-agent.agent.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/project-planning/instructions/planning.instructions.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-git/prompts/release.prompt.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-security/skills/security/secure-by-design#$sha"
     }
 
     It 'records the exact HVE Core pin from apm.yml' {
@@ -377,7 +404,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $source.repository | Should -BeExactly 'microsoft/hve-core'
         $source.commit | Should -BeExactly $expected
         $source.version | Should -BeExactly '0.0.0-test'
-        @($source.files).source | Should -Contain '.github/agents/security/security-planner.agent.md'
+        @($source.files).source | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
     }
 
     It 'exposes one relative marketplace entry and no bundled MCP connection' {
@@ -461,11 +488,11 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
     ) {
         $fixture = New-HveCoreGitFixture -Name "hve-core-dirty-$Kind"
         if ($Kind -eq 'tracked') {
-            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/agents/security/security-planner.agent.md') `
+            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') `
                 -Value '# dirty'
         }
         else {
-            Set-Content -LiteralPath (Join-Path $fixture.Root '.github/agents/security/untracked.agent.md') `
+            Set-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/untracked.agent.md') `
                 -Value '# untracked'
         }
         {
@@ -909,5 +936,94 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
 
         { Write-PluginHookManifest -OutputRoot $dryRunRoot -DryRun } | Should -Not -Throw
         Test-Path -LiteralPath (Join-Path $dryRunRoot 'hooks.json') | Should -BeFalse
+    }
+
+    It 'bundles the python-diagrams skill payload, rewrites rule citations, and ships zero raw icon assets' {
+        $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
+        @($manifest.skills) | Should -Contain 'skills/python-diagrams/'
+        foreach ($rel in @(
+                'skills/python-diagrams/SKILL.md',
+                'skills/python-diagrams/requirements.txt',
+                'skills/python-diagrams/references/committed-azure-diagrams.md',
+                'skills/python-diagrams/references/setup.md',
+                'skills/python-diagrams/config/azure-diagram-v1.schema.json',
+                'skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'skills/python-diagrams/config/azure-icons-v25.lock.json',
+                'skills/python-diagrams/config/azure-diagrams-ci-v1.json',
+                'skills/python-diagrams/config/azure-diagrams-windows-v1.json',
+                'skills/python-diagrams/scripts/diagram.py',
+                'skills/python-diagrams/scripts/diagram_io.py',
+                'skills/python-diagrams/scripts/verify_installation.py',
+                'skills/python-diagrams/templates/azure-webapp-lld.py',
+                'skills/python-diagrams/templates/app-service/diagram-index.json',
+                'skills/python-diagrams/templates/app-service/views/azure-webapp-lld.diagram.json',
+                'skills/python-diagrams/templates/app-service/views/azure-webapp-ops.diagram.json',
+                'skills/python-diagrams/templates/ci/azure-diagram-check.yml'
+            )) {
+            Test-Path -LiteralPath (Join-Path $script:OutputRoot $rel) -PathType Leaf | Should -BeTrue -Because "$rel must ship in the plugin"
+        }
+        $skillText = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'skills/python-diagrams/SKILL.md') -Raw
+        $skillText | Should -Match 'skills/squad/references/rules/squad-mcp-capability\.md'
+        $skillText | Should -Not -Match '\.github/instructions/squad/'
+        @(Get-ChildItem -LiteralPath (Join-Path $script:OutputRoot 'skills/python-diagrams') -Recurse -File -Include '*.svg', '*.png', '*.zip', '*.pyc', '*.pyo', '*.pyd') |
+            Should -BeNullOrEmpty
+
+        $pycFixture = Join-Path $TestDrive 'pyc-source-fixture'
+        $pycSkillDir = Join-Path $pycFixture 'squad-src/.github/skills/python-diagrams/scripts/__pycache__'
+        New-Item -ItemType Directory -Path $pycSkillDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $pycSkillDir 'diagram.cpython-312.pyc') -Value 'bytecode' -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $pycFixture 'squad-src/.github/skills/python-diagrams/scripts/diagram.py') -Value '# py' -Encoding utf8NoBOM
+        $pycSource = [pscustomobject]@{ Mode = 'Source'; SourceRoot = $pycFixture }
+        $listedFiles = @(Get-SourceFileList -Source $pycSource -RepoRoot $pycFixture -RelativeDir 'squad-src/.github/skills/python-diagrams')
+        $listedFiles | Should -Contain 'squad-src/.github/skills/python-diagrams/scripts/diagram.py'
+        $listedFiles | Should -Not -Match '__pycache__|\.pyc$'
+
+        # Verify Source vs Ref exact byte parity (including trailing newline) for Python, JSON, and Markdown skill assets
+        $refParityRepo = Join-Path $TestDrive 'ref-byte-parity-repo'
+        New-Item -ItemType Directory -Path $refParityRepo -Force | Out-Null
+        foreach ($rel in @(
+                'squad-src/.github/skills/python-diagrams/scripts/diagram.py',
+                'squad-src/.github/skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'squad-src/.github/skills/python-diagrams/references/setup.md',
+                'squad-src/.github/skills/python-diagrams/SKILL.md'
+            )) {
+            $dest = Join-Path $refParityRepo $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $script:SourceRootResolved $rel) -Destination $dest -Force
+        }
+        & git -C $refParityRepo init --quiet
+        & git -C $refParityRepo config core.autocrlf false
+        & git -C $refParityRepo add -- squad-src
+        & git -C $refParityRepo -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m 'Ref byte parity fixture'
+        $srcDescriptor = [pscustomobject]@{ Mode = 'Source'; SourceRoot = $refParityRepo }
+        $refDescriptor = [pscustomobject]@{ Mode = 'Ref'; Ref = 'HEAD' }
+        foreach ($rel in @(
+                'squad-src/.github/skills/python-diagrams/scripts/diagram.py',
+                'squad-src/.github/skills/python-diagrams/config/azure-waf-caf-v1.json',
+                'squad-src/.github/skills/python-diagrams/references/setup.md'
+            )) {
+            [byte[]]$srcBytes = Get-SourceFileBytes -Source $srcDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            [byte[]]$refBytes = Get-SourceFileBytes -Source $refDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            [System.Linq.Enumerable]::SequenceEqual($srcBytes, $refBytes) | Should -BeTrue -Because "Ref mode must preserve exact blob bytes for $rel"
+            $srcText = Get-SourceFileContent -Source $srcDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            $refText = Get-SourceFileContent -Source $refDescriptor -RepoRoot $refParityRepo -RelativePath $rel
+            $refText | Should -BeExactly $srcText -Because "Ref mode must preserve trailing newline and text parity for $rel"
+        }
+
+        $hostContractScript = Join-Path $script:SourceRootResolved 'scripts/Test-SquadPluginHostContract.ps1'
+        foreach ($hostName in @('vscode', 'cli', 'app')) {
+            $hostOut = @(& pwsh -NoProfile -File $hostContractScript -PluginRoot $script:OutputRoot -HostName $hostName 2>&1)
+            $LASTEXITCODE | Should -Be 0 -Because ($hostOut -join "`n")
+        }
+    }
+
+    It 'fails host contract validation when skills/python-diagrams contains raw icon or bytecode assets' {
+        $mutatedPlugin = Join-Path $TestDrive 'mutated-plugin-assets'
+        Copy-Item -LiteralPath $script:OutputRoot -Destination $mutatedPlugin -Recurse -Force
+        Set-Content -LiteralPath (Join-Path $mutatedPlugin 'skills/python-diagrams/config/raw.svg') -Value '<svg/>' -Encoding utf8NoBOM
+        $hostContractScript = Join-Path $script:SourceRootResolved 'scripts/Test-SquadPluginHostContract.ps1'
+        $hostOut = @(& pwsh -NoProfile -File $hostContractScript -PluginRoot $mutatedPlugin -HostName 'cli' 2>&1)
+        $LASTEXITCODE | Should -Not -Be 0
+        ($hostOut -join "`n") | Should -Match 'forbids bundled icon, image, or bytecode payloads'
     }
 }

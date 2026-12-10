@@ -20,11 +20,14 @@
     same way and just as silently, so the script covers all three surfaces.
 
     For each ref the script collects:
-      - every `.github/agents/**/*.agent.md`: its exact `name:` value, and whether it is
-        dispatchable (it is NOT when `disable-model-invocation: true`)
-      - every `.github/skills/**/SKILL.md`: its skill id, and whether a model may invoke it
-        (it may NOT when `disable-model-invocation: true`)
-      - every `.github/prompts/**/*.prompt.md`: its prompt id
+      - agents under the legacy `.github/agents/` tree and focused plugin roots: their
+        exact `name:` values, and whether they are dispatchable (they are NOT when
+        `disable-model-invocation: true`)
+      - skills under the legacy `.github/skills/` tree and focused plugin roots: their
+        skill ids, and whether a model may invoke them (it may NOT when
+        `disable-model-invocation: true`)
+      - prompts under the legacy `.github/prompts/` tree and focused plugin roots:
+        their prompt ids
 
     It then reports what was added, removed, or flipped, and cross-checks each removed or
     newly-uninvocable id against the local squad source tree. An id the squad still
@@ -92,6 +95,19 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 #region Functions
+function Get-HveCoreCastRoots {
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+
+    @(
+        '.github/agents'
+        '.github/prompts'
+        '.github/skills'
+        '.github/plugins'
+    )
+}
+
 function Get-PinnedHveCoreSha {
     [CmdletBinding()]
     [OutputType([string])]
@@ -147,7 +163,8 @@ function Get-AgentCastAtRef {
                 throw "git could not resolve a commit for '$Repository@$GitRef'."
             }
 
-            $paths = & git ls-tree -r --name-only FETCH_HEAD -- '.github/agents' '.github/skills' '.github/prompts' 2>&1
+            $surfaceRoots = @(Get-HveCoreCastRoots)
+            $paths = & git ls-tree -r --name-only FETCH_HEAD -- @surfaceRoots 2>&1
             if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for the hve-core surface paths." }
 
             $agents = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -324,6 +341,10 @@ function Get-SurfaceDelta {
     }
 }
 #endregion
+
+if ($MyInvocation.InvocationName -eq '.') {
+    return
+}
 
 #region Main
 if ([string]::IsNullOrWhiteSpace($FromRef)) {

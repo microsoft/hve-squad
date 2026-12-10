@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "workload_id": "app-service-internal-baseline",
+  "title": "Azure Internal Web App Workload Baseline",
+  "evidence_doc": "workload-evidence.md",
+  "views": [
+    {
+      "diagram_id": "azure-webapp-lld",
+      "kind": "lld",
+      "scope": "single-subscription",
+      "source": "views/azure-webapp-lld.diagram.json",
+      "svg": "views/azure-webapp-lld.svg",
+      "png": "views/azure-webapp-lld.png",
+      "receipt": "views/azure-webapp-lld.render.json"
+    },
+    {
+      "diagram_id": "azure-webapp-ops",
+      "kind": "operations",
+      "scope": "single-subscription",
+      "source": "views/azure-webapp-ops.diagram.json",
+      "svg": "views/azure-webapp-ops.svg",
+      "png": "views/azure-webapp-ops.png",
+      "receipt": "views/azure-webapp-ops.render.json"
+    }
+  ]
+}
