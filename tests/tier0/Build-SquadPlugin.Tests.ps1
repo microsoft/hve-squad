@@ -29,10 +29,10 @@ BeforeAll {
         'state-write-guard'
     )
 
-    $hveAgent = Join-Path $script:HveCoreRoot '.github/agents/security/security-planner.agent.md'
-    $hveRule = Join-Path $script:HveCoreRoot '.github/instructions/security/identity.instructions.md'
-    $hveSkill = Join-Path $script:HveCoreRoot '.github/skills/security/secure-by-design/SKILL.md'
-    $hveExtension = Join-Path $script:HveCoreRoot '.github/extensions/hve-core/extension.json'
+    $hveAgent = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+    $hveRule = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
+    $hveSkill = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
+    $hveExtension = Join-Path $script:HveCoreRoot '.github/plugins/base/extensions/hve-core/extension.json'
     foreach ($path in @($hveAgent, $hveRule, $hveSkill, $hveExtension)) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     }
@@ -45,11 +45,11 @@ BeforeAll {
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'THIRD-PARTY-NOTICES') -Value 'Upstream third-party fixture' -Encoding utf8NoBOM
     $hveManifest = [ordered]@{
         name = 'hve-core'; version = '0.0.0-test'
-        agents = @('.github/agents/security/security-planner.agent.md')
+        agents = @('.github/plugins/sdlc-security/agents/security/security-planner.agent.md')
         commands = @()
-        rules = @('.github/instructions/security/identity.instructions.md')
-        skills = @('.github/skills/security/secure-by-design')
-        extensions = @('.github/extensions/hve-core')
+        rules = @('.github/plugins/sdlc-security/instructions/security/identity.instructions.md')
+        skills = @('.github/plugins/sdlc-security/skills/security/secure-by-design')
+        extensions = @('.github/plugins/base/extensions/hve-core')
     }
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'plugin.json') `
         -Value (($hveManifest | ConvertTo-Json -Depth 6) + "`n") -Encoding utf8NoBOM
@@ -103,6 +103,8 @@ BeforeAll {
     $script:HveCoreSourcePath = Join-Path $script:OutputRoot '.github/plugin/hve-core-source.json'
     $script:HookManifestPath = Join-Path $script:OutputRoot 'hooks.json'
     . $script:BuildScript
+    . (Join-Path $script:SourceRootResolved 'scripts/Update-ApmDependencies.ps1')
+    . (Join-Path $script:SourceRootResolved 'scripts/Get-HveCoreCastDelta.ps1')
 }
 
 Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
@@ -330,16 +332,41 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
         $manifest.name | Should -BeExactly 'hve-squad'
         @($manifest.agents) | Should -Contain 'agents/squad/'
-        @($manifest.agents) | Should -Contain '.github/agents/security/security-planner.agent.md'
-        @($manifest.rules) | Should -Contain '.github/instructions/security/identity.instructions.md'
-        @($manifest.skills) | Should -Contain '.github/skills/security/secure-by-design'
-        @($manifest.extensions) | Should -Contain '.github/extensions/hve-core'
+        @($manifest.agents) | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+        @($manifest.rules) | Should -Contain '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
+        @($manifest.skills) | Should -Contain '.github/plugins/sdlc-security/skills/security/secure-by-design'
+        @($manifest.extensions) | Should -Contain '.github/plugins/base/extensions/hve-core'
         @($manifest.extensions) | Should -Contain 'skills/squad/extensions'
         Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs') -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash |
             Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash
-        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/agents/security/security-planner.agent.md') | Should -BeTrue
-        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
+    }
+
+    It 'discovers cast and APM components in focused HVE Core plugin roots' {
+        @(Get-HveCoreCastRoots) | Should -Contain '.github/plugins'
+        $paths = @(
+            '.github/agents/legacy.agent.md'
+            '.github/plugins/base/agents/rpi-agent.agent.md'
+            '.github/plugins/project-planning/instructions/planning.instructions.md'
+            '.github/plugins/sdlc-git/prompts/release.prompt.md'
+            '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
+            '.github/plugins/base/plugin.json'
+        )
+        $sha = '6ea1a7e3e6bc83a985006df5bf2696972bb61bd3'
+        $dependencies = @(Build-DependencyList `
+                -Paths $paths `
+                -Repository 'microsoft/hve-core' `
+                -Roots @('.github/agents', '.github/plugins') `
+                -PathFilterRegex '\.md$' `
+                -Ref $sha)
+
+        $dependencies | Should -HaveCount 5
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/base/agents/rpi-agent.agent.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/project-planning/instructions/planning.instructions.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-git/prompts/release.prompt.md#$sha"
+        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-security/skills/security/secure-by-design#$sha"
     }
 
     It 'records the exact HVE Core pin from apm.yml' {
@@ -351,7 +378,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $source.repository | Should -BeExactly 'microsoft/hve-core'
         $source.commit | Should -BeExactly $expected
         $source.version | Should -BeExactly '0.0.0-test'
-        @($source.files).source | Should -Contain '.github/agents/security/security-planner.agent.md'
+        @($source.files).source | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
     }
 
     It 'exposes one relative marketplace entry and no bundled MCP connection' {
@@ -435,11 +462,11 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
     ) {
         $fixture = New-HveCoreGitFixture -Name "hve-core-dirty-$Kind"
         if ($Kind -eq 'tracked') {
-            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/agents/security/security-planner.agent.md') `
+            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') `
                 -Value '# dirty'
         }
         else {
-            Set-Content -LiteralPath (Join-Path $fixture.Root '.github/agents/security/untracked.agent.md') `
+            Set-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/untracked.agent.md') `
                 -Value '# untracked'
         }
         {
