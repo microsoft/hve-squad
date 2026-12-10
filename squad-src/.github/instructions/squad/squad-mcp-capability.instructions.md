@@ -48,29 +48,29 @@ The *Graceful Degradation* rule below therefore does not apply to `tracker-write
 
 The Squad Coordinator includes `capability=<name>` and any resolved `connectionSnapshot` when a dispatched role needs a configurable tool:
 
-1. Select `diagram-rendering` mode (`committed`, `inline`, `drawio`) from request intent before tool detection; for other rows, check whether the preferred MCP is configured in the active workspace and matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
-2. When the selected mode's surface or preferred MCP is healthy and matches the pin, use it for the turn. Never replace a pinned target with an unbound ambient target or use an unpinned fallback for a mutating operation.
+1. Select `diagram-rendering` mode before tool detection; otherwise check that the preferred MCP matches any pinned `connectionSnapshot` (`serverId`, `target`, `targetFingerprint`).
+2. When configured, reachable, and matching the pin, use it for the turn. Never replace a pinned target with an unbound ambient target or use an unpinned fallback for a mutating operation.
 3. For an unbound read or diagnose fallback, the provider adapter must prove exactly one authorized host target (`LegacyTargetStatus: single-verified`). Proceed only when resolution returns `scope: legacy-default` and `warningCode: warn:legacy-unisolated-single-target`. Missing, ambiguous, unauthorized, or unverifiable proof blocks the fallback.
-4. For `diagram-rendering`, do not switch modes: if `committed` prerequisites or an explicit `drawio` surface cannot run, return `pending` (only with an existing authorized CI render job) or `blocked` with remediation instead of substituting Mermaid or draw.io.
-5. Record `used: <preferred-mcp>`, `used: <fallback-name>`, or the diagram `mode`/`renderer`/`status`, plus `connectionSnapshot.targetFingerprint` and any legacy warning for `history/<agent>.md`.
+4. For `diagram-rendering`, never switch modes: missing `committed` or explicit `drawio` prerequisites return `pending` only for an authorized CI render job, otherwise `blocked`.
+5. Record the choice (`used: <preferred-mcp>` or `used: <fallback-name>`), diagram `mode`/`renderer`/`status` when applicable, `connectionSnapshot.targetFingerprint`, and any legacy warning for `history/<agent>.md`.
 
 ## Graceful Degradation
 
-Dispatched roles continue without the MCP only when the named fallback is target-admitted. A pinned read path keeps the `connectionSnapshot` unchanged. An unbound read path may continue only with the adapter's exactly-one authorized-target proof and legacy warning; otherwise the role returns `blocked` instead of guessing. For `diagram-rendering`, `committed` and explicit `drawio` preserve their selected mode rather than silently substituting another renderer.
+Dispatched roles continue without the MCP only when the named fallback is target-admitted. A pinned read path keeps the `connectionSnapshot` unchanged. An unbound read path may continue only with the adapter's exactly-one authorized-target proof and legacy warning; otherwise the role returns `blocked` instead of guessing.
 
-When neither path is admitted (for example, the target is ambiguous, authorization is unproven, or a REST host is unreachable), the role names the capability and failed paths in a `blocked` response. When `tracker-write` or `diagram-rendering` (`committed`/`drawio`) lacks prerequisites and has no authorized `pending` CI job, return `blocked` (or `pending` where eligible) naming the capability, failed check, and remediation without auto-installing, consenting, provisioning, or silently falling back. The coordinator then escalates under the routing rules.
+When neither path is admitted, the role returns `blocked` with the failed paths. `diagram-rendering` keeps its selected mode; missing `tracker-write` or diagram prerequisites never trigger auto-installing, consent, provisioning, or a silent renderer switch. The coordinator then escalates under the routing rules.
 
 ## Out-of-Band Fallbacks
 
-Select `diagram-rendering` mode from request intent before probing tools (see `python-diagrams` cold `references/committed-azure-diagrams.md` and `references/setup.md`).
+Select `diagram-rendering` mode before probing tools; the packaged `python-diagrams` references `committed-azure-diagrams.md` and `setup.md` own the detailed prerequisites and recovery.
 
 ### Draw.io
 
-Used only when explicitly requested (`mode=drawio`), never as a committed default or fallback. Use an installed `hediet.vscode-drawio` extension (`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`) or configured draw.io MCP; otherwise return `blocked` without installing extensions or substituting Mermaid.
+Only explicit `mode=drawio` may use an installed `hediet.vscode-drawio` extension or configured draw.io MCP; otherwise return `blocked` without installing or substituting Mermaid.
 
 ### Python `diagrams` Library
 
-Default for plain-language committed Azure HLD/LLD/diagram requests (`mode=committed`). Resolve `python-diagrams` across APM `.agents/skills/python-diagrams/`, native plugin `<installed-plugin-root>/skills/python-diagrams/`, or this repository source `squad-src/.github/skills/python-diagrams/` and follow `references/committed-azure-diagrams.md` and `references/setup.md` to emit one editable JSON source + SVG + PNG per view under `docs/architecture/`. Package discovery allows copying the tool bundle, but discovery is not runtime health: check Python, hashed packages, Graphviz `dot`, profile, and V25 icons separately without auto-installing, consenting, provisioning, or falling back to Mermaid.
+`mode=committed` is the default for Azure HLD/LLD diagrams. Resolve the packaged skill, validate its prerequisites, and emit editable JSON plus SVG/PNG under `docs/architecture/` as specified in its references; otherwise return `pending` only for authorized CI or `blocked`.
 
 ## Consumer Override
 
