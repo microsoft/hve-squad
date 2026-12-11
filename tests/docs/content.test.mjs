@@ -1,13 +1,34 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { load } from "cheerio";
 import nunjucks from "nunjucks";
 import { assembleContent, buildPages, embedConnectorTemplates, enhanceContent, headingIds, readLocales, pageOrder, readSource } from "../../scripts/docs-content.mjs";
 import { resolveReleaseInfo } from "../../scripts/docs-release.mjs";
+import { validateWorkshopInputs } from "../../scripts/docs-inputs.mjs";
+
+test("workshop validation ignores installed dependencies but rejects source symlinks", () => {
+  const temp = mkdtempSync(join(tmpdir(), "hve-doc-inputs-"));
+  try {
+    const workshop = join(temp, "workshop");
+    const installed = join(temp, "installed");
+    mkdirSync(join(workshop, "node_modules"), { recursive: true });
+    mkdirSync(join(workshop, "src"), { recursive: true });
+    mkdirSync(installed);
+    const type = process.platform === "win32" ? "junction" : "dir";
+    symlinkSync(installed, join(workshop, "node_modules", ".bin"), type);
+    assert.doesNotThrow(() => validateWorkshopInputs(temp));
+    symlinkSync(installed, join(workshop, "src", "linked"), type);
+    assert.throws(() => validateWorkshopInputs(temp), /Symlinks must not be published/);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 test("shared pages load Google Fonts without local binaries or a JavaScript font dependency", () => {
   const latest = {
