@@ -64,6 +64,8 @@ apm_modules/
 .squad-trusted/
 
 knowledge-docs/
+!workshop/starter/knowledge-docs/
+!workshop/starter/knowledge-docs/**
 
 docs/planning/
 docs/architecture/
