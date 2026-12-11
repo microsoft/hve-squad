@@ -1,0 +1,22 @@
+# Build output
+bin/
+obj/
+packages/
+TestResults/
+*.user
+*.suo
+.vs/
+
+# Local tooling
+node_modules/
+apm_modules/
+.venv*/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.local
+
+# OS files
+.DS_Store
+Thumbs.db

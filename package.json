@@ -3,11 +3,18 @@
   "description": "Documentation build for HVE Squad, including its opt-in preview-before-confirm connection setup workflow.",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "workshop"
+  ],
   "scripts": {
-    "docs:build": "node scripts/docs-release.mjs --refresh && node scripts/docs-inputs.mjs --clean && eleventy && pagefind --site _site && node scripts/check-docs.mjs",
+    "docs:build": "node scripts/docs-release.mjs --refresh && node scripts/docs-inputs.mjs --clean && eleventy && npm run workshop:build && pagefind --site _site && node scripts/check-docs.mjs",
     "docs:dev": "npm run docs:build && eleventy --serve --port=4176",
     "docs:check": "node scripts/check-docs.mjs",
-    "docs:test": "node --test tests/docs/*.test.mjs"
+    "docs:test": "node --test tests/docs/*.test.mjs && npm run workshop:lint && npm run workshop:test",
+    "workshop:build": "npm run build --workspace hve-squad-hands-on-workshop",
+    "workshop:dev": "npm run dev --workspace hve-squad-hands-on-workshop",
+    "workshop:lint": "npm run lint --workspace hve-squad-hands-on-workshop",
+    "workshop:test": "npm test --workspace hve-squad-hands-on-workshop"
   },
   "devDependencies": {
     "@11ty/eleventy": "3.1.6",
@@ -17,6 +24,6 @@
     "pagefind": "1.5.2"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   }
 }

@@ -1,0 +1,30 @@
+{
+  "name": "hve-squad-hands-on-workshop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "release": "node scripts/hve-squad-release.mjs",
+    "starter": "npm run release && node scripts/build-starter.mjs",
+    "predev": "npm run starter",
+    "dev": "vite",
+    "prebuild": "npm run starter",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node --test tests/*.test.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "oxlint": "1.86.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.1"
+  }
+}

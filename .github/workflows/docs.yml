@@ -10,6 +10,7 @@ on:
       - 'docs/**'
       - 'tests/docs/**'
       - 'site/**'
+      - 'workshop/**'
       - 'scripts/*docs*.mjs'
       - 'scripts/diagram-locales.mjs'
       - 'package.json'
@@ -25,6 +26,7 @@ on:
       - 'docs/**'
       - 'tests/docs/**'
       - 'site/**'
+      - 'workshop/**'
       - 'scripts/*docs*.mjs'
       - 'scripts/diagram-locales.mjs'
       - 'package.json'
@@ -71,6 +73,7 @@ jobs:
       - name: Build bilingual site and search
         env:
           GH_TOKEN: ${{ github.token }}
+          HVE_SQUAD_RELEASE_REQUIRED: '1'
         run: npm run docs:build
 
       - name: Upload artifact

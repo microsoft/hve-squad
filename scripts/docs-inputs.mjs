@@ -17,7 +17,7 @@ function validateTree(path) {
 }
 
 export function validatePublicInputs() {
-  for (const directory of ["docs", "site"]) {
+  for (const directory of ["docs", "site", "workshop"]) {
     const path = join(root, directory);
     if (!lstatSync(path).isDirectory()) throw new Error(`Expected a documentation directory: ${directory}`);
     validateTree(path);

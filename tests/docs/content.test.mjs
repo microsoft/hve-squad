@@ -58,6 +58,19 @@ test("every declared language has the complete navigation and UI contract", () =
   }
 });
 
+test("the workshop is a same-site guide in every language", () => {
+  const latest = {
+    tag_name: "v1.0.0", draft: false, prerelease: false, published_at: "2024-01-01T00:00:00Z",
+  };
+  const release = resolveReleaseInfo({ latest, releases: [latest] }, []);
+  for (const page of buildPages(undefined, release).filter(item => item.slug === "index")) {
+    const workshop = page.nav.flatMap(group => group.pages).find(item => item.id === "workshop");
+    assert(workshop);
+    assert.equal(workshop.url, page.language === "fr" ? "../workshop/" : "workshop/");
+    assert.equal(workshop.external, false);
+  }
+});
+
 test("section anchors preserve existing IDs and disambiguate repeated headings", () => {
   const $ = load('<main><h2 id="kept">One</h2><h2>Déjà vu</h2><h2>Déjà vu</h2><h3 id="deja-vu">Nested</h3></main>');
   assert.deepEqual(headingIds($), ["kept", "deja-vu-2", "deja-vu-3", "deja-vu"]);

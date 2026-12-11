@@ -104,13 +104,15 @@ Full documentation lives on the project site:
 | [Concepts](https://microsoft.github.io/hve-squad/concepts.html)               | The vocabulary in one place: teams, federations, profiles, packs, `init`, `promote`, autopilot, and where state lives |
 | [Getting Started](https://microsoft.github.io/hve-squad/getting-started.html) | Plugin install and updates, Squad Coach, HVE Squad Studio, preview-confirm connection setup, APM fallback, first run |
 | [Usage](https://microsoft.github.io/hve-squad/usage.html)                     | Profiles, autonomy modes, cost ceilings, remote approval, and Init Mode  |
+| [Hands-on workshop](https://microsoft.github.io/hve-squad/workshop/)          | Bilingual guided workshop with an interactive setup, copy-ready requests, progress, and downloadable Northwind starter |
 | [Ecosystem](https://microsoft.github.io/hve-squad/ecosystem.html)             | The plugin, APM fallback, MCP server, MAF host, and which surface to use |
 | [Maintaining](https://microsoft.github.io/hve-squad/maintaining.html)         | Dependency generation, author workflow, customization, release process   |
 | [Troubleshooting](https://microsoft.github.io/hve-squad/troubleshooting.html) | Known install errors with fixes, versioning, and repository notes        |
 
-The site source is in [docs/](docs/), with its shared shell in [site/](site/), and is
-built and published to GitHub Pages by [.github/workflows/docs.yml](.github/workflows/docs.yml).
-Documentation, package-version, and pending change-fragment updates on `main` refresh the site.
+The site source is in [docs/](docs/), with its shared shell in [site/](site/) and the interactive
+workshop in [workshop/](workshop/). It is built and published to GitHub Pages by
+[.github/workflows/docs.yml](.github/workflows/docs.yml). Documentation, workshop,
+package-version, and pending change-fragment updates on `main` refresh the site.
 
 ## Benchmark methodology and sources
 
