@@ -66,7 +66,9 @@ foreach ($field in @('agents', 'commands', 'rules', 'skills', 'extensions')) {
         }
     }
 }
-if (@($manifest['agents'] | Where-Object { $_ -like '.github/agents/*' -or $_ -like '.github/plugins/*/agents/*' }).Count -eq 0) {
+if (@($manifest['agents'] | Where-Object {
+            $_ -like '.github/agents/*' -or $_ -like '.github/plugins/*/agents/*'
+        }).Count -eq 0) {
     throw "$HostName contract contains no bundled HVE Core agents."
 }
 if (@($manifest['agents'] | Where-Object { $_ -like 'agents/squad/*' -or $_ -eq 'agents/squad/' }).Count -eq 0) {
