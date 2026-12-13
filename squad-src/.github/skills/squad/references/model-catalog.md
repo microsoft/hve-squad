@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.1"
-  last_updated: "2026-12-11"
+  last_updated: "2026-12-13"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -16,8 +16,8 @@ Licensed under the MIT license.
 
 **This catalog is declared, not live-discovered.** No chat or interactive Copilot host exposes a callable model-list API to the agent at dispatch time (research finding F7); the CLI's dispatch tool advertises an enum, which this catalog intersects. Every row below was retrieved by fetching GitHub's own documentation pages on the date stamped below (`scripts/Sync-ModelCatalog.ps1`), not by querying a runtime discovery endpoint. A routing procedure that reads this file is reading a curated, dated snapshot — never an assertion that the catalog was assembled live for the current session.
 
-* **Retrieved: 2026-12-11**
-* Sources (fetched directly for this snapshot; all retrieved 2026-12-11):
+* **Retrieved: 2026-12-13**
+* Sources (fetched directly for this snapshot; all retrieved 2026-12-13):
   * Supported AI models in GitHub Copilot — <https://docs.github.com/en/copilot/reference/ai-models/supported-models>
   * Models and pricing for GitHub Copilot — <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
   * AI model comparison — <https://docs.github.com/en/copilot/reference/ai-models/model-comparison>
@@ -37,7 +37,7 @@ This file is CODEOWNERS-level content refreshed by `scripts/Sync-ModelCatalog.ps
 
 The retrieval date above is this catalog's freshness signal. **A catalog older than 90 days from its `Retrieved:` date, or a catalog that fails to parse, is stale**: the routing procedure that would otherwise rank against it must fall back to `consumption.md`'s static `fast`/`default`/`extended` tiers and log a warning, rather than blocking the run or guessing at a value this file no longer confirms.
 
-`consumption-rates.md`'s `Observed-on:` date **must equal** this file's `Retrieved:` date exactly, not merely "close" — both are `2026-12-11` as of this snapshot. A future re-verification that updates one must update the other in the same change.
+`consumption-rates.md`'s `Observed-on:` date **must equal** this file's `Retrieved:` date exactly, not merely "close" — both are `2026-12-13` as of this snapshot. A future re-verification that updates one must update the other in the same change.
 
 ## How This Catalog Is Consumed
 
@@ -82,6 +82,7 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 | `gpt-6.1-terra` | advertised | GPT-6.1 Terra | GA | balanced | 1M | configurable | planning, implementation, review, intake | "General-purpose coding and agent tasks — Everyday agentic coding and terminal work" |
 | `gpt-6.2-astra` | advertised | GPT-6.2 Astra | GA | frontier-reasoning | 1M | configurable | research, planning, implementation, review, council | "Long-horizon, autonomous coding and agentic tasks — Long-horizon coding tasks with continuous planning, batched diagnosis and verification, and independent result confirmation" |
 | `gpt-6.2-sol` | advertised | GPT-6.2 Sol | GA | frontier-reasoning | 1M | configurable | research, planning, implementation, review, council | "Complex coding tasks — Advanced, efficient reasoning for complex coding tasks" |
+| `gpt-6.3-astra` | advertised | GPT-6.3 Astra | GA | frontier-reasoning | 1M | configurable | research, planning, implementation, review, council | "Agentic coding, long-running tasks, and terminal work — Terminal tasks at the same level as or better than GPT-6.2 Astra" |
 
 ### Anthropic
 
@@ -141,7 +142,7 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 
 ## Catalog: Pricing (USD per 1M tokens)
 
-Every single-model price below is transcribed verbatim from the "Models and pricing" page retrieved 2026-12-11; **`unpriced` never means `0`**. Copilot Fusion rows record representative blended solver rates for Cost Preflight and fallback estimation (live native billing charges each underlying model invoked). The `Rate-row alias` column names the exact `consumption-rates.md` "Model (as routed)" row this ID prices as.
+Every single-model price below is transcribed verbatim from the "Models and pricing" page retrieved 2026-12-13; **`unpriced` never means `0`**. Copilot Fusion rows record representative blended solver rates for Cost Preflight and fallback estimation (live native billing charges each underlying model invoked). The `Rate-row alias` column names the exact `consumption-rates.md` "Model (as routed)" row this ID prices as.
 
 ### OpenAI (has a documented long-context tier)
 
@@ -158,6 +159,7 @@ Every single-model price below is transcribed verbatim from the "Models and pric
 | `gpt-6.1-terra` | GPT-6.1 Terra | ≤272K / >272K | 1.00 | 0.05 | 1.25 | 5.00 | 2.00 | 0.10 | 2.50 | 7.50 |
 | `gpt-6.2-astra` | GPT-6.2 Astra | ≤272K / >272K | 8.00 | 0.40 | 10.00 | 40.00 | 16.00 | 0.80 | 20.00 | 60.00 |
 | `gpt-6.2-sol` | GPT-6.2 Sol | ≤272K / >272K | 2.00 | 0.10 | 2.50 | 10.00 | 4.00 | 0.20 | 5.00 | 15.00 |
+| `gpt-6.3-astra` | GPT-6.3 Astra | ≤272K / >272K | 8.00 | 0.40 | 10.00 | 40.00 | 16.00 | 0.80 | 20.00 | 60.00 |
 
 ### Anthropic (Claude Haiku 5.5 has a documented long-context tier)
 
@@ -227,6 +229,7 @@ This table is Ranked's operational fallback when the pinned independent evidence
 | `gpt-6.1-sol` | gpt-sol | 6.1 | 2 | 2 | 3 | 2 | 2 | 2 | 0 | 0.880 |
 | `gpt-6-sol` | gpt-sol | 6 | 1 | 2 | 3 | 3 | 2 | 2 | 0 | 0.960 |
 | `gpt-5.6-sol` | gpt-sol | 5.6 | 3 | 3 | 2 | 3 | 2 | 2 | 0 | 1.920 |
+| `gpt-6.3-astra` | gpt-astra | 6.3 | 3 | 3 | 3 | 2 | 2 | 1 | 0 | 3.520 |
 | `gpt-6.2-astra` | gpt-astra | 6.2 | 3 | 3 | 3 | 2 | 2 | 1 | 0 | 3.520 |
 | `gpt-6-astra` | gpt-astra | 6 | 3 | 3 | 2 | 2 | 3 | 1 | 0 | 4.800 |
 | `gpt-6.1-terra` | gpt-terra | 6.1 | 1 | 2 | 3 | 2 | 1 | 3 | 0 | 0.440 |
@@ -295,7 +298,7 @@ These models are named by the official sources but are not in the default static
 
 * **Claude Sonnet 4 is priced but not currently in Supported AI models.** The "Models and pricing" Anthropic table lists Claude Sonnet 4 ($3.00 / $0.30 / $3.75 / $15.00), while "Supported AI models" omits it. Retained cautiously so historical/legacy dispatches remain priceable and auditable.
 * **Copilot Fusion effort levels (`fusion-standard`, `hydrafusion`, `hydrafusion-max`).** Copilot Fusion dynamically selects models and execution patterns (`Single`, `Cascade`, `Critique`) across three user-selectable effort levels (`Standard`, `High`, `Max`) and bills each underlying model at its standard rate. The catalog records all three effort levels distinctly instead of collapsing `hydrafusion` (High) into `hydrafusion-max` (Max).
-* **Retired models pruned from active selection.** Models listed in GitHub's retirement history and absent from current supported/pricing tables — including Claude Opus 4.6 (2026-09-01), GPT-5.4 (2026-10-19), Claude Sonnet 3.5 (2025-11-06), Gemini 3 Pro (2026-03-26), Gemini 3.6 Flash (2026-10-02), GPT-5.4 mini (2026-10-19), Claude Sonnet 4.5 (2026-09-01), Kimi K2.7 Code (2026-10-02), Claude Sonnet 3.7 (2025-10-23), GPT-5.2 (2026-06-05) — are excluded from active catalog ranking and benchmark coverage gates.
+* **Retired models pruned from active selection.** Models listed in GitHub's retirement history and absent from current supported/pricing tables — including GPT-5 mini (2026-10-19), o4-mini (2025-10-23), Gemini 3 Flash (2026-07-31), GPT-5.6 Terra (2026-11-16), Claude Opus 4.6 (2026-09-01), Gemini 3.5 Flash (2026-10-02), Gemini 3.1 Pro (2026-09-01), GPT-5.4 (2026-10-19), Claude Sonnet 3.7 (2025-10-23), GPT-5.1-Codex-Max (2026-04-01) — are excluded from active catalog ranking and benchmark coverage gates.
 
 ## Squad Assignment Classes Referenced Above
 
