@@ -6,6 +6,14 @@
 Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
+$script:PortableConnectionModule = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (-not (Test-Path -LiteralPath $script:PortableConnectionModule -PathType Leaf)) {
+    throw 'Squad portability requires the shipped SquadConnectionBinding.psm1 dependency.'
+}
+Import-Module $script:PortableConnectionModule -Scope Local -ErrorAction Stop
+if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
+    throw 'Squad portability requires Test-SquadConnectionBindingSchema from SquadConnectionBinding.psm1.'
+}
 
 $script:PortableProtectedIdentityCache = $null
 $script:PortableProtectedIdentityCacheKey = $null
@@ -250,6 +258,47 @@ function Assert-SquadPortableNoReparseChain {
     }
 }
 
+function Assert-SquadPortableConnectionBindingRef {
+    param([Parameter(Mandatory)]$ConnectionReference)
+
+    $target = [ordered]@{}
+    $seenTargetKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($targetKeyValue in @($ConnectionReference.requiredTargetKeys)) {
+        $targetKey = [string]$targetKeyValue
+        if ([string]::IsNullOrWhiteSpace($targetKey) -or -not $seenTargetKeys.Add($targetKey)) {
+            throw "Portable bundle connectionBindingRef '$($ConnectionReference.bindingId)' has invalid or duplicate requiredTargetKeys."
+        }
+        $target[$targetKey] = 'pending-connection-binding-298'
+    }
+
+    $syntheticBinding = [ordered]@{
+        bindingId         = [string]$ConnectionReference.bindingId
+        provider          = [string]$ConnectionReference.provider
+        serverId          = [string]$ConnectionReference.serverId
+        target            = $target
+        authRef           = 'env:PENDING_CONNECTION_BINDING_298'
+        allowedRoles      = [object[]]@($ConnectionReference.allowedRoles)
+        allowedOperations = [object[]]@($ConnectionReference.allowedOperations)
+        isolationMode     = [string]$ConnectionReference.isolationMode
+        status            = 'pending-connection-binding-298'
+    }
+    if ($ConnectionReference.Contains('allowedConnectors')) {
+        if ($ConnectionReference.allowedConnectors -isnot [array]) {
+            throw "Portable bundle connectionBindingRef allowedConnectors must be an array for '$($ConnectionReference.bindingId)'."
+        }
+        $syntheticBinding['allowedConnectors'] = [object[]]@($ConnectionReference.allowedConnectors)
+    }
+
+    $validation = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
+            schemaVersion = '1.0'
+            scope         = 'squad'
+            bindings      = @($syntheticBinding)
+        }) -ExpectedScope 'squad'
+    if ($validation.status -cne 'ok') {
+        throw "Portable bundle connectionBindingRef '$($ConnectionReference.bindingId)' violates the connection binding contract: $($validation.errors -join '; ')"
+    }
+}
+
 function Assert-SquadPortableManifest {
     param([Parameter(Mandatory)]$Manifest)
     Assert-SquadPortableFieldSet -Object $Manifest -Required @(
@@ -345,7 +394,24 @@ function Assert-SquadPortableManifest {
     foreach ($projection in @($Manifest.roster)) {
         Assert-SquadPortableFieldSet -Object $projection -Required @(
             'member', 'profile', 'schemaVersion', 'packs', 'modelRouting', 'teamRows', 'routeRows', 'bindingRows', 'sourceRoot'
-        )
+        ) -Optional @('connectionBindingRefs')
+        if ($projection.Contains('connectionBindingRefs')) {
+            if ($projection.connectionBindingRefs -isnot [array]) {
+                throw 'Portable bundle roster connectionBindingRefs must be an array.'
+            }
+            foreach ($connRef in @($projection.connectionBindingRefs)) {
+                Assert-SquadPortableFieldSet -Object $connRef -Required @(
+                    'bindingId', 'provider', 'serverId', 'requiredTargetKeys', 'allowedRoles', 'allowedOperations', 'isolationMode'
+                ) -Optional @('allowedConnectors')
+                if ([string]$connRef.bindingId -cnotmatch '^[a-z0-9][a-z0-9-]*$') {
+                    throw "Portable bundle connectionBindingRef has invalid bindingId: $($connRef.bindingId)"
+                }
+                if ($connRef.requiredTargetKeys -isnot [array] -or $connRef.allowedRoles -isnot [array] -or $connRef.allowedOperations -isnot [array]) {
+                    throw "Portable bundle connectionBindingRef array fields must be arrays for '$($connRef.bindingId)'."
+                }
+                Assert-SquadPortableConnectionBindingRef -ConnectionReference $connRef
+            }
+        }
         foreach ($row in @($projection.teamRows)) {
             Assert-SquadPortableFieldSet -Object $row -Required @(
                 'Role', 'Member Name', 'Agent Name (Primary)', 'Alternate Agents',
@@ -407,6 +473,16 @@ function Assert-SquadPortableManifest {
             'selectedDepth', 'dependencyCount', 'dependencies', 'externalDependencies',
             'connectionBindingRefs'
         )
+        if ($connector.connectionBindingRefs -isnot [array]) {
+            throw "Portable connector '$($connector.connectorId)' connectionBindingRefs must be an array."
+        }
+        foreach ($connectionRef in @($connector.connectionBindingRefs)) {
+            $connectionRefId = [string]$connectionRef
+            if ([string]::IsNullOrWhiteSpace($connectionRefId) -or $connectionRefId.Length -gt 64 -or
+                $connectionRefId -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
+                throw "Portable connector '$($connector.connectorId)' has invalid connectionBindingRef '$connectionRefId'."
+            }
+        }
         foreach ($dependency in @($connector.dependencies)) {
             Assert-SquadPortableFieldSet -Object $dependency -Required @(
                 'path', 'minimumDepth', 'classification', 'required', 'owner', 'inclusionReason'

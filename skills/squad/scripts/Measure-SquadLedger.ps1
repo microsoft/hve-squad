@@ -5421,6 +5421,7 @@ function Get-HistoryEntryRecordsLocal {
             Title              = $headings[$i].Groups['title'].Value.Trim()
             Verification       = (& $field 'Verification')
             ExternalUnmeteredConnector = ((& $field 'External-unmetered') -replace '^connector=', '')
+            Connection         = (& $field 'Connection')
             Deliverable        = $deliverable
             Request            = (& $field 'Request')
             Outcome            = (& $field 'Outcome')

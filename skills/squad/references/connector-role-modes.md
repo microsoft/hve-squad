@@ -171,8 +171,13 @@ script's JSON, not raw external narrative. A direct coordinator script call
 does not count as a Connector dispatch or establish its model execution.
 The child returns its first wrapper JSON, including `failed` or `unreachable`;
 it does not retry with edited inputs. Only the coordinator may admit a corrected
-native redispatch with the same pending id. Record no completed dispatch history
-until artifacts validate. Consumer automation may
+native redispatch with the same pending id. When a connection binding is pinned
+on initial publication, `Invoke-SquadConnectorDispatch.ps1` partitions state by
+`(squadRoot, memberName, namespaceKey, connectorId)` and re-verifies
+`connectionSnapshotHash` and `dispatchIdentityDigest` on resume before reading
+or promoting any external result; connection drift quarantines `.state.json` as
+`quarantined-connection-drift` and fails closed (`connection-identity-drift`).
+Record no completed dispatch history until artifacts validate. Consumer automation may
 trigger the resume; this package supplies no external runner or automatic
 cross-process wake-up service.
 

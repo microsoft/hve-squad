@@ -22,6 +22,7 @@ param(
     [ValidateSet('auto', 'standalone', 'member', 'federation')]
     [string]$Topology = 'auto',
     [string]$MemberName,
+    [hashtable]$ConnectionBindingMap = @{},
     [string]$PlanPath
 )
 
@@ -29,6 +30,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
 function Get-ImportNoOpReceiptPath {
     param([string]$Root, [string]$ExportId)
@@ -183,12 +185,97 @@ try {
         }
     }
 
+    $bindingIdMemberCounts = @{}
+    foreach ($proj in @($manifest.roster)) {
+        if (-not $proj.Contains('connectionBindingRefs')) { continue }
+        foreach ($cRef in @($proj.connectionBindingRefs)) {
+            $bId = [string]$cRef.bindingId
+            if ([string]::IsNullOrWhiteSpace($bId)) { continue }
+            $bindingIdMemberCounts[$bId] = if ($bindingIdMemberCounts.ContainsKey($bId)) { [int]$bindingIdMemberCounts[$bId] + 1 } else { 1 }
+        }
+    }
+
     $unresolved = [Collections.Generic.List[object]]::new()
+    $validatedBindingMap = [ordered]@{}
+    foreach ($mapKey in @($ConnectionBindingMap.Keys | Sort-Object)) {
+        $rawKey = [string]$mapKey
+        $candidateBinding = $ConnectionBindingMap[$mapKey]
+        if ($candidateBinding -isnot [Collections.IDictionary]) {
+            throw "ConnectionBindingMap['$rawKey'] must be a binding object."
+        }
+        $qualifiedMember = ''
+        $effectiveBindId = $rawKey
+        if ($rawKey -match '^(?:member:)?(?<member>[a-z0-9][a-z0-9-]*)[/:](?<bindId>[a-z0-9][a-z0-9-]*)$') {
+            $qualifiedMember = [string]$Matches['member']
+            $effectiveBindId = [string]$Matches['bindId']
+        }
+        elseif ($bindingIdMemberCounts.ContainsKey($rawKey) -and [int]$bindingIdMemberCounts[$rawKey] -gt 1) {
+            throw "ConnectionBindingMap['$rawKey'] is ambiguous because multiple federation members reuse bindingId '$rawKey'; qualify keys by member ('<member>/$rawKey')."
+        }
+        $candidateCopy = [ordered]@{}
+        foreach ($ck in $candidateBinding.Keys) {
+            $candidateCopy[[string]$ck] = $candidateBinding[$ck]
+        }
+        if ($candidateCopy.Contains('bindingId') -and -not [string]::IsNullOrWhiteSpace([string]$candidateCopy['bindingId'])) {
+            $declaredId = [string]$candidateCopy['bindingId']
+            if ($declaredId -cne $effectiveBindId -and $declaredId -cne $rawKey) {
+                throw "ConnectionBindingMap['$rawKey'] bindingId '$declaredId' does not match key '$effectiveBindId'."
+            }
+        }
+        $candidateCopy['bindingId'] = $effectiveBindId
+        $syntheticDoc = [ordered]@{
+            schemaVersion = '1.0'
+            scope         = if ($Topology -eq 'member' -or $Topology -eq 'federation' -or $qualifiedMember) { 'member' } else { 'squad' }
+            bindings      = @($candidateCopy)
+        }
+        $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject $syntheticDoc -ExpectedScope $syntheticDoc.scope
+        if ($syntheticCheck.status -cne 'ok') {
+            throw "ConnectionBindingMap['$rawKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
+        }
+        $normalizedKey = if ($qualifiedMember) { "$qualifiedMember/$effectiveBindId" } else { $effectiveBindId }
+        $validatedBindingMap[$normalizedKey] = $syntheticCheck.document['bindings'][0]
+    }
     foreach ($connector in @($manifest.connectors)) {
         foreach ($reference in @($connector.connectionBindingRefs)) {
+            $refId = [string]$reference
+            if ($validatedBindingMap.Contains($refId)) { continue }
+            $connectorMembers = @($connector.members | ForEach-Object { [string]$_ } | Where-Object { $_ })
+            $memberScopedResolved = $connectorMembers.Count -gt 0 -and @(
+                $connectorMembers | Where-Object { -not $validatedBindingMap.Contains("$_/$refId") }
+            ).Count -eq 0
+            if ($memberScopedResolved) { continue }
             $unresolved.Add([ordered]@{
                     connectorId = [string]$connector.connectorId
-                    bindingReference = [string]$reference
+                    bindingReference = $refId
+                    status = 'target-specific-pending-298'
+                })
+        }
+    }
+    $multiMemberRoster = @($manifest.roster).Count -gt 1
+    foreach ($projection in @($manifest.roster)) {
+        if (-not $projection.Contains('connectionBindingRefs')) { continue }
+        $projMember = [string]$projection.member
+        foreach ($connRef in @($projection.connectionBindingRefs)) {
+            $refId = [string]$connRef.bindingId
+            $qualifiedRef = if ($projMember) { "$projMember/$refId" } else { $refId }
+            $requiresQualification = ($bindingIdMemberCounts.ContainsKey($refId) -and [int]$bindingIdMemberCounts[$refId] -gt 1) -or ($multiMemberRoster -and -not [string]::IsNullOrWhiteSpace($projMember))
+            $resolvedKey = ''
+            if ($projMember -and $validatedBindingMap.Contains($qualifiedRef)) {
+                $resolvedKey = $qualifiedRef
+            }
+            elseif (-not ($bindingIdMemberCounts.ContainsKey($refId) -and [int]$bindingIdMemberCounts[$refId] -gt 1) -and $validatedBindingMap.Contains($refId)) {
+                $resolvedKey = $refId
+            }
+            if ($resolvedKey) {
+                $mapped = $validatedBindingMap[$resolvedKey]
+                if ([string]$mapped['provider'] -cne [string]$connRef.provider) {
+                    throw "ConnectionBindingMap['$resolvedKey'] provider '$($mapped['provider'])' does not match exported provider '$($connRef.provider)'."
+                }
+                continue
+            }
+            $unresolved.Add([ordered]@{
+                    connectorId = if ($projMember) { "member:$projMember" } else { 'squad' }
+                    bindingReference = if ($requiresQualification) { $qualifiedRef } else { $refId }
                     status = 'target-specific-pending-298'
                 })
         }
@@ -306,6 +393,9 @@ try {
         dependencyDisclosures = @($manifest.dependencies)
         migrations = @($migrations)
         receiptPath = ([IO.Path]::GetRelativePath($RepoRoot, $receiptPath) -replace '\\', '/')
+    }
+    if ($validatedBindingMap.Count -gt 0) {
+        $plan['connectionBindingMap'] = $validatedBindingMap
     }
     if ($PlanPath) {
         $stateRoot = Join-Path $RepoRoot '.copilot-tracking/squad'

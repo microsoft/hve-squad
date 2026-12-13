@@ -62,7 +62,8 @@
       runId, handoff (optional, only `script`: the deterministic hand-off marker),
       route (optional, requires decision),
       turn (derived: state turn + 1), timestamp (derived: the current UTC time),
-      mode (derived: the state.json mode),
+      mode (derived: the state.json mode), connectionAdmissionPath? (independent
+      New-SquadDispatchPlan output retained for completion verification),
       since (optional ISO time: the dispatch start; a parallel wave passes it),
       decision {title, rationale, adrNoted} (optional),
       historyRecords [ {agent, title?, request, deliverable, outcome, memberName?,
@@ -261,6 +262,10 @@ param(
     [Parameter(ParameterSetName = 'SingleDispatch')]
     [string]$OrchestrationConsumptionPath,
 
+    [Parameter(ParameterSetName = 'SingleDispatch')]
+    [Alias('ConnectionProvenance')]
+    [string]$ConnectionSnapshot,
+
     [Parameter(ParameterSetName = 'Handoff')]
     [Parameter(ParameterSetName = 'SingleDispatch')]
     [string]$SessionLog = 'auto',
@@ -298,6 +303,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
+Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+$connectionBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (Test-Path -LiteralPath $connectionBindingModulePath -PathType Leaf) {
+    Import-Module $connectionBindingModulePath -Force
+}
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 function Stop-Handoff {
@@ -980,6 +990,14 @@ if ($PSCmdlet.ParameterSetName -eq 'SingleDispatch') {
             $payload['orchestration']['consumption'] = $usage
         }
     }
+    if ($PSBoundParameters.ContainsKey('ConnectionSnapshot') -and -not [string]::IsNullOrWhiteSpace($ConnectionSnapshot)) {
+        try {
+            $connParsed = [System.Text.Json.Nodes.JsonNode]::Parse($ConnectionSnapshot)
+        }
+        catch { Stop-Handoff 1 "-ConnectionSnapshot cannot be read as JSON: $($_.Exception.Message)" }
+        if ((Get-Kind $connParsed) -ne 'Object') { Stop-Handoff 1 '-ConnectionSnapshot must contain a JSON object.' }
+        $payload['historyRecords'][0]['connectionSnapshot'] = $connParsed
+    }
 }
 
 $scriptsRoot = $PSScriptRoot
@@ -1090,7 +1108,7 @@ catch { Write-Verbose "state.json pre-read failed; the state validation below re
 
 # --- Payload validation ------------------------------------------------------------------------
 Test-NodeStrings -Node $payload -Where 'payload'
-$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration') -Where 'payload'
+$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath') -Where 'payload'
 if ($problems.Count -gt 0) { Stop-Handoff 1 ("invalid payload: " + ($problems -join ' ')) }
 if ($null -ne $payload['handoff'] -and (Get-NodeString $payload['handoff']) -ne 'script') { $problems.Add("payload.handoff must be 'script' (economy-mode.md) when present.") }
 
@@ -1114,6 +1132,23 @@ $since = $null
 if ($null -ne $payload['since']) {
     $since = Get-NodeString $payload['since']
     if ($null -eq $since -or $since -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$') { $problems.Add('payload.since must be ISO 8601 (when this turn''s dispatch began).'); $since = $null }
+}
+if ($null -ne $payload['connectionAdmissionPath']) {
+    $connectionAdmissionPathText = Get-NodeString $payload['connectionAdmissionPath']
+    if ([string]::IsNullOrWhiteSpace($connectionAdmissionPathText) -or -not $RepoBase) {
+        $problems.Add('payload.connectionAdmissionPath must name an existing independent dispatch-plan file inside the repository.')
+    }
+    else {
+        try {
+            $connectionAdmissionFullPath = Resolve-SquadRepositoryPath -RepoRoot $RepoBase -Path $connectionAdmissionPathText
+            if (-not (Test-Path -LiteralPath $connectionAdmissionFullPath -PathType Leaf)) {
+                $problems.Add('payload.connectionAdmissionPath must name an existing independent dispatch-plan file inside the repository.')
+            }
+        }
+        catch {
+            $problems.Add("payload.connectionAdmissionPath is invalid: $($_.Exception.Message)")
+        }
+    }
 }
 $route = $null
 if ($null -ne $payload['route']) {
@@ -1547,7 +1582,7 @@ else {
     foreach ($node in $recordNodes) {
         $where = "historyRecords[$index]"
         $index++
-        if (-not (Test-ObjectKeys -Node $node -Required @('agent', 'request', 'deliverable', 'outcome') -Optional @('consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance') -Where $where)) { continue }
+        if (-not (Test-ObjectKeys -Node $node -Required @('agent', 'request', 'deliverable', 'outcome') -Optional @('consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'connectionSnapshot', 'connectionProvenance') -Where $where)) { continue }
         $agent = Get-TextField -Node $node -Key 'agent' -Where $where
         $request = Get-TextField -Node $node -Key 'request' -Where $where
         $deliverable = Get-TextField -Node $node -Key 'deliverable' -Where $where
@@ -1589,6 +1624,83 @@ else {
                     if ($externalProvenance['targetKind'] -ne 'role') { $problems.Add("$where.externalProvenance.targetKind must be 'role'; coordinator and Scribe cannot be connected.") }
                     if ($externalProvenance['verification'] -ne 'external-unverified') { $problems.Add("$where.externalProvenance.verification must be 'external-unverified'.") }
                     if ($externalProvenance['metering'] -ne 'external-unmetered') { $problems.Add("$where.externalProvenance.metering must be 'external-unmetered'.") }
+                }
+            }
+        }
+        $connectionLine = $null
+        $connKey = if ($null -ne $node['connectionSnapshot']) { 'connectionSnapshot' } elseif ($null -ne $node['connectionProvenance']) { 'connectionProvenance' } else { $null }
+        if ($null -ne $node['connectionSnapshot'] -and $null -ne $node['connectionProvenance']) {
+            if ($node['connectionSnapshot'].ToJsonString() -cne $node['connectionProvenance'].ToJsonString()) {
+                $problems.Add("$where specifies both connectionSnapshot and connectionProvenance with conflicting values.")
+            }
+        }
+        if ($null -ne $connKey) {
+            $connWhere = "$where.$connKey"
+            $connRequired = @('bindingId', 'provider', 'scope', 'targetFingerprint')
+            $connOptional = @('connectionBindingId', 'sourceScope', 'purpose', 'operation', 'isolationStatus', 'isolationMode', 'status', 'snapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'serverId', 'target', 'authRef', 'authRefDigest', 'allowedRoles', 'allowedConnectors', 'allowedOperations', 'sessionId', 'workspaceRootDigest', 'squadRootRel', 'memberName', 'schemaVersion')
+            if (Get-Command -Name Test-SquadConnectionSecretContent -ErrorAction SilentlyContinue) {
+                $secretScan = Test-SquadConnectionSecretContent -InputObject ($node[$connKey].ToJsonString()) -FieldPath $connWhere
+                if (-not $secretScan.isClean) {
+                    $needsScribe.Add("$connWhere looks like it carries a secret ($($secretScan.findings -join '; ')); the Scribe redacts before writing.")
+                }
+            }
+            if (Test-ObjectKeys -Node $node[$connKey] -Required $connRequired -Optional $connOptional -Where $connWhere) {
+                $connBindingId = Get-TextField -Node $node[$connKey] -Key 'bindingId' -Where $connWhere
+                $connProvider = Get-TextField -Node $node[$connKey] -Key 'provider' -Where $connWhere
+                $connScope = Get-TextField -Node $node[$connKey] -Key 'scope' -Where $connWhere
+                $connTargetFingerprint = Get-TextField -Node $node[$connKey] -Key 'targetFingerprint' -Where $connWhere
+                $connIsolation = Get-TextField -Node $node[$connKey] -Key 'isolationStatus' -Where $connWhere -Optional
+                if (-not $connIsolation) { $connIsolation = Get-TextField -Node $node[$connKey] -Key 'isolationMode' -Where $connWhere -Optional }
+                if (-not $connIsolation) { $connIsolation = Get-TextField -Node $node[$connKey] -Key 'status' -Where $connWhere -Optional }
+                if (-not $connIsolation) { $connIsolation = 'strict' }
+                $connSnapshotHash = Get-TextField -Node $node[$connKey] -Key 'snapshotHash' -Where $connWhere -Optional
+                $connDispatchDigest = Get-TextField -Node $node[$connKey] -Key 'dispatchIdentityDigest' -Where $connWhere -Optional
+                $connNamespaceKey = Get-TextField -Node $node[$connKey] -Key 'namespaceKey' -Where $connWhere -Optional
+                if ($connBindingId -and ($connBindingId.Length -gt 64 -or $connBindingId -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$')) {
+                    $problems.Add("$connWhere.bindingId '$connBindingId' must match lowercase slug syntax.")
+                }
+                if ($connProvider -and $connProvider -cnotin @('azure-devops', 'github', 'jira', 'azure', 'webhook', 'custom-connector', 'generic-mcp', 'reference-mock')) {
+                    $problems.Add("$connWhere.provider '$connProvider' is not an allowed provider.")
+                }
+                if ($connScope -and $connScope -cnotin @('request-override', 'connector', 'member', 'squad', 'workspace', 'legacy-default')) {
+                    $problems.Add("$connWhere.scope '$connScope' is not an allowed binding scope.")
+                }
+                if ($connTargetFingerprint -and $connTargetFingerprint -notmatch '^(?:sha256:[0-9a-f]{64}|legacy-unisolated-single-target)$') {
+                    $problems.Add("$connWhere.targetFingerprint '$connTargetFingerprint' must be 'sha256:<64hex>' or 'legacy-unisolated-single-target'.")
+                }
+                if ($connIsolation -and $connIsolation -cnotin @('strict', 'legacy-single-target', 'warn:legacy-unisolated-single-target')) {
+                    $problems.Add("$connWhere.isolationStatus '$connIsolation' is not an allowed isolation status.")
+                }
+                if ($connSnapshotHash -and $connSnapshotHash -notmatch '^sha256:[0-9a-f]{64}$') {
+                    $problems.Add("$connWhere.snapshotHash '$connSnapshotHash' must be 'sha256:<64hex>'.")
+                }
+                if ($connDispatchDigest -and $connDispatchDigest -notmatch '^sha256:[0-9a-f]{64}$') {
+                    $problems.Add("$connWhere.dispatchIdentityDigest '$connDispatchDigest' must be 'sha256:<64hex>'.")
+                }
+                if ($connNamespaceKey -and $connNamespaceKey -notmatch '^ns-[0-9a-f]{16}$') {
+                    $problems.Add("$connWhere.namespaceKey '$connNamespaceKey' must be 'ns-<16hex>'.")
+                }
+                if (Get-Command -Name Test-SquadConnectionDispatchSnapshot -ErrorAction SilentlyContinue) {
+                    $connSnapshotDictionary = $node[$connKey].ToJsonString() | ConvertFrom-Json -AsHashtable
+                    $connSnapshotKeys = @($connSnapshotDictionary.Keys)
+                    $canonicalSnapshotFields = @(@('target', 'serverId', 'authRef', 'snapshotHash') | Where-Object { $_ -in $connSnapshotKeys })
+                    if ($canonicalSnapshotFields.Count -eq 4) {
+                        $snapshotCheck = Test-SquadConnectionDispatchSnapshot -Snapshot $connSnapshotDictionary
+                        if (-not $snapshotCheck.valid) {
+                            $problems.Add("$connWhere does not satisfy the canonical connection snapshot contract ($($snapshotCheck.errors -join '; ')).")
+                        }
+                    }
+                }
+                if ($connBindingId -and $connProvider -and $connScope -and $connTargetFingerprint -and $connIsolation) {
+                    $connParts = [System.Collections.Generic.List[string]]::new()
+                    $connParts.Add($connProvider)
+                    $connParts.Add("target=$connTargetFingerprint")
+                    $connParts.Add("scope=$connScope")
+                    $connParts.Add("isolation=$connIsolation")
+                    if ($connSnapshotHash) { $connParts.Add("snapshot=$connSnapshotHash") }
+                    if ($connDispatchDigest) { $connParts.Add("dispatch=$connDispatchDigest") }
+                    if ($connNamespaceKey) { $connParts.Add("namespace=$connNamespaceKey") }
+                    $connectionLine = "$connBindingId ($($connParts -join ', '))"
                 }
             }
         }
@@ -1664,6 +1776,7 @@ else {
                 Consumption        = $consumption
                 Routing            = $routing
                 ExternalProvenance = $trustedProvenance
+                ConnectionLine     = $connectionLine
                 ResolvedRole       = $identity.Role
             })
     }
@@ -2021,6 +2134,7 @@ foreach ($record in $records) {
     if ($record.MemberName) { $lines.Add("* Member Name: $($record.MemberName)") }
     if ($record.SelectionCue) { $lines.Add("* Selection Cue: $($record.SelectionCue)") }
     if ($record.Ref) { $lines.Add('* Cost Preflight Ref: `' + $record.Ref + '`'); $lines.Add("* Cost Preflight Slot: $($record.Slot)") }
+    if ($record.ConnectionLine) { $lines.Add("* Connection: $($record.ConnectionLine)") }
     $lines.Add('')
     foreach ($l in (ConvertTo-ConsumptionBlock -Map $record.Consumption -Orchestration $false)) { $lines.Add($l) }
     if ($record.Routing) {

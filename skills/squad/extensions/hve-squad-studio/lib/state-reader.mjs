@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 // SPDX-License-Identifier: MIT
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -64,6 +65,47 @@ async function readSmallText(repoRoot, relativePath) {
         return await fs.readFile(fullPath, 'utf8');
     } catch {
         return null;
+    }
+}
+
+async function readConnectionTextState(repoRoot, relativePath) {
+    const lexicalPath = path.resolve(repoRoot, String(relativePath).replace(/\//g, path.sep));
+    let resolvedPath = lexicalPath;
+    try {
+        const resolved = await resolveSafeWorkspacePath(repoRoot, relativePath);
+        resolvedPath = resolved.fullPath;
+    } catch {
+        const linked = await statSafe(lexicalPath);
+        return {
+            present: Boolean(linked),
+            raw: null,
+            reasonCode: linked ? 'connection-binding-unreadable-file' : '',
+        };
+    }
+
+    const st = await statSafe(resolvedPath);
+    if (!st) {
+        return { present: false, raw: null, reasonCode: '' };
+    }
+    if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_READ_BYTES) {
+        return {
+            present: true,
+            raw: null,
+            reasonCode: 'connection-binding-unreadable-file',
+        };
+    }
+    try {
+        return {
+            present: true,
+            raw: await fs.readFile(resolvedPath, 'utf8'),
+            reasonCode: '',
+        };
+    } catch {
+        return {
+            present: true,
+            raw: null,
+            reasonCode: 'connection-binding-unreadable-file',
+        };
     }
 }
 
@@ -136,6 +178,173 @@ export async function removeUploadedDocument(repoRoot, relativePath) {
     }
     await fs.rm(fullPath, { force: true });
     return { removed: safeRel };
+}
+
+const SECRET_LIKE_REGEX = /(?:-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|(?:\bBearer\s+|\bBasic\s+)[A-Za-z0-9._~+/=-]{8,}|\bazdopat[A-Za-z0-9]{10,}\b|\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|ATATT3xFfGF0[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}|sk-[A-Za-z0-9_-]{16,}|azd[p]_[A-Za-z0-9]{20,})\b|\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@|\b(?:AccountKey|SharedAccessSignature|SharedAccessKey|ClientSecret|Password|Pwd|ApiKey|SecretKey|AccessToken|PersonalAccessToken)\s*=\s*[^\s;]{4,}|(?:\$\([^)]+\)|`[^`\r\n]+`))/gi;
+
+function redactSecretText(value) {
+    const str = String(value ?? '');
+    if (!str) return '';
+    return str.replace(SECRET_LIKE_REGEX, '[REDACTED]');
+}
+
+function canonicalizeTargetNode(value) {
+    if (value === null || value === undefined) return null;
+    if (Array.isArray(value)) {
+        return value.map((item) => canonicalizeTargetNode(item));
+    }
+    if (typeof value === 'object') {
+        const sorted = {};
+        for (const key of Object.keys(value).sort()) {
+            const rawVal = value[key];
+            sorted[key] = typeof rawVal === 'string' ? redactSecretText(rawVal) : canonicalizeTargetNode(rawVal);
+        }
+        return sorted;
+    }
+    return typeof value === 'string' ? redactSecretText(value) : value;
+}
+
+/**
+ * Computes the canonical `sha256:<64hex>` target fingerprint matching
+ * `Get-SquadConnectionTargetFingerprint` in `SquadConnectionBinding.psm1`.
+ *
+ * @param {string} provider
+ * @param {string | Record<string, unknown>} serverIdOrTarget
+ * @param {Record<string, unknown>} [maybeTarget]
+ */
+export function computeTargetFingerprint(provider, serverIdOrTarget, maybeTarget) {
+    const hasExplicitServerId = maybeTarget !== undefined;
+    const prov = redactSecretText(provider).trim().toLowerCase();
+    const srv = hasExplicitServerId
+        ? redactSecretText(serverIdOrTarget).trim()
+        : redactSecretText(serverIdOrTarget?.serverId || `${prov}-mcp`).trim();
+    const targetObj = hasExplicitServerId ? maybeTarget : serverIdOrTarget;
+    const payload = {
+        provider: prov,
+        serverId: srv,
+        target: canonicalizeTargetNode(targetObj && typeof targetObj === 'object' && !Array.isArray(targetObj) ? targetObj : {}),
+    };
+    const hex = createHash('sha256')
+        .update(JSON.stringify(payload), 'utf8')
+        .digest('hex')
+        .toLowerCase();
+    return `sha256:${hex}`;
+}
+
+/**
+ * Parses a `connections.json` document into sanitized binding summaries for HVE Squad Studio.
+ *
+ * @param {string | null} connectionsRaw
+ * @param {string} fallbackScope
+ * @param {{ memberName?: string, sourcePath?: string }} [meta]
+ */
+export function parseConnectionsJson(connectionsRaw, fallbackScope = 'squad', meta = {}) {
+    const inventory = {
+        present: connectionsRaw !== null && connectionsRaw !== undefined,
+        valid: false,
+        status: 'invalid',
+        configured: false,
+        scope: fallbackScope,
+        bindings: [],
+    };
+    if (meta?.memberName) {
+        inventory.memberName = redactSecretText(meta.memberName).trim();
+    }
+    if (meta?.sourcePath) {
+        inventory.sourcePath = redactSecretText(meta.sourcePath).trim();
+    }
+    if (!inventory.present) {
+        return {
+            ...inventory,
+            valid: true,
+            status: 'missing',
+            reasonCode: '',
+            errors: [],
+        };
+    }
+    try {
+        const parsed = JSON.parse(connectionsRaw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return {
+                ...inventory,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory must be a JSON object.'],
+            };
+        }
+        if (!Array.isArray(parsed.bindings)) {
+            return {
+                ...inventory,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory bindings must be an array.'],
+            };
+        }
+        const parsedScope = String(parsed.scope || fallbackScope).trim().toLowerCase();
+        if (!['workspace', 'squad', 'member'].includes(parsedScope) || parsedScope !== fallbackScope) {
+            return {
+                ...inventory,
+                scope: fallbackScope,
+                reasonCode: 'connection-binding-scope-mismatch',
+                errors: [`Connection inventory scope does not match its ${fallbackScope} location.`],
+            };
+        }
+        const docScope = parsedScope;
+        if (String(parsed.schemaVersion || '') !== '1.0') {
+            return {
+                ...inventory,
+                scope: docScope,
+                reasonCode: 'connection-binding-invalid-schema',
+                errors: ['Connection inventory schemaVersion must be 1.0.'],
+            };
+        }
+        const bindings = [];
+        for (const item of parsed.bindings.slice(0, 32)) {
+            if (!item || typeof item !== 'object') continue;
+            const bindingId = redactSecretText(item.bindingId || item.id).trim();
+            const provider = redactSecretText(item.provider).trim().toLowerCase();
+            if (!bindingId || !provider) continue;
+            const serverId = redactSecretText(item.serverId || `${provider}-mcp`).trim();
+            const entry = {
+                bindingId,
+                provider,
+                serverId,
+                scope: docScope,
+                targetFingerprint: computeTargetFingerprint(provider, serverId, item.target),
+                isolationMode: redactSecretText(item.isolationMode || 'strict'),
+                status: redactSecretText(item.status || 'active'),
+            };
+            if (meta?.memberName) {
+                entry.memberName = redactSecretText(meta.memberName).trim();
+            }
+            if (meta?.sourcePath) {
+                entry.sourcePath = redactSecretText(meta.sourcePath).trim();
+            }
+            bindings.push(entry);
+        }
+        if (parsed.bindings.length > 0 && bindings.length === 0) {
+            return {
+                ...inventory,
+                scope: docScope,
+                reasonCode: 'connection-binding-invalid-shape',
+                errors: ['Connection inventory contains no readable binding identities.'],
+            };
+        }
+        return {
+            ...inventory,
+            valid: true,
+            status: 'valid',
+            configured: bindings.length > 0,
+            scope: docScope,
+            bindings,
+            reasonCode: '',
+            errors: [],
+        };
+    } catch {
+        return {
+            ...inventory,
+            reasonCode: 'connection-binding-malformed-json',
+            errors: ['Connection inventory is not valid JSON.'],
+        };
+    }
 }
 
 /**
@@ -451,6 +660,17 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
                 spending: { estCostUsd: 0, ceilingUsd: null, remainingUsd: null },
                 members: [],
             },
+            connections: {
+                configured: false,
+                scope: 'squad',
+                effectiveScope: null,
+                scopesConfigured: [],
+                bindings: [],
+                effectiveBindings: [],
+                inventories: [],
+                invalidScopes: [],
+                blockedByInvalid: false,
+            },
             intakeCheckup: null,
             councilCheckup: null,
             milestones: [],
@@ -462,6 +682,17 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const stateRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/state.json');
     const teamRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/team.md');
     const decisionsRaw = await readSmallText(repoRoot, '.copilot-tracking/squad/decisions.md');
+    const squadConnectionFile = await readConnectionTextState(
+        repoRoot,
+        '.copilot-tracking/squad/connections.json',
+    );
+    const workspaceCanonicalFile = await readConnectionTextState(
+        repoRoot,
+        '.copilot-tracking/squad/workspace-connections.json',
+    );
+    const workspaceLegacyFile = workspaceCanonicalFile.present
+        ? null
+        : await readConnectionTextState(repoRoot, '.copilot-tracking/connections.json');
 
     let parsedState = null;
     if (stateRaw) {
@@ -473,6 +704,87 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     }
 
     const teamInfo = parseTeamMarkdown(teamRaw);
+    const combinedBindings = [];
+    const scopesConfigured = [];
+    const inventories = [];
+
+    const addInventory = (fileState, fallbackScope, meta) => {
+        if (fileState.reasonCode) {
+            const unreadable = parseConnectionsJson(null, fallbackScope, meta);
+            return {
+                ...unreadable,
+                present: true,
+                valid: false,
+                status: 'invalid',
+                reasonCode: fileState.reasonCode,
+                errors: ['Connection inventory could not be safely read.'],
+            };
+        }
+        return parseConnectionsJson(fileState.raw, fallbackScope, meta);
+    };
+    const recordInventory = (inventory) => {
+        inventories.push(inventory);
+        if (inventory.valid && inventory.configured) {
+            if (!scopesConfigured.includes(inventory.scope)) scopesConfigured.push(inventory.scope);
+            combinedBindings.push(...inventory.bindings);
+        }
+        return inventory;
+    };
+
+    const membersRoot = path.join(repoRoot, '.copilot-tracking', 'squad', 'members');
+    const membersStat = await statSafe(membersRoot);
+    if (membersStat && membersStat.isDirectory() && !membersStat.isSymbolicLink()) {
+        const memberEntries = await fs.readdir(membersRoot, { withFileTypes: true }).catch(() => []);
+        for (const entry of memberEntries.sort((a, b) => a.name.localeCompare(b.name))) {
+            if (!entry.isDirectory() || entry.isSymbolicLink() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name)) {
+                continue;
+            }
+            const relMemberPath = `.copilot-tracking/squad/members/${entry.name}/connections.json`;
+            const memberFile = await readConnectionTextState(repoRoot, relMemberPath);
+            if (!memberFile.present) continue;
+            recordInventory(addInventory(memberFile, 'member', {
+                memberName: entry.name,
+                sourcePath: relMemberPath,
+            }));
+        }
+    }
+
+    recordInventory(addInventory(squadConnectionFile, 'squad', {
+        sourcePath: '.copilot-tracking/squad/connections.json',
+    }));
+
+    const workspaceFile = workspaceCanonicalFile.present
+        ? workspaceCanonicalFile
+        : (workspaceLegacyFile ?? { present: false, raw: null, reasonCode: '' });
+    const workspacePath = workspaceCanonicalFile.present || !workspaceLegacyFile?.present
+        ? '.copilot-tracking/squad/workspace-connections.json'
+        : '.copilot-tracking/connections.json';
+    recordInventory(addInventory(workspaceFile, 'workspace', {
+        sourcePath: workspacePath,
+    }));
+
+    const invalidScopes = inventories
+        .filter((inventory) => inventory.present && !inventory.valid)
+        .map((inventory) => ({
+            scope: inventory.scope,
+            memberName: inventory.memberName ?? '',
+            sourcePath: inventory.sourcePath ?? '',
+            status: inventory.status,
+            reasonCode: inventory.reasonCode,
+        }));
+    const blockedByInvalid = invalidScopes.length > 0;
+    const effectiveBindings = blockedByInvalid ? [] : combinedBindings;
+    const connectionsInfo = {
+        configured: !blockedByInvalid && combinedBindings.length > 0,
+        scope: blockedByInvalid ? invalidScopes[0].scope : (scopesConfigured[0] ?? 'squad'),
+        effectiveScope: blockedByInvalid ? null : (scopesConfigured[0] ?? null),
+        scopesConfigured,
+        bindings: effectiveBindings,
+        effectiveBindings,
+        inventories,
+        invalidScopes,
+        blockedByInvalid,
+    };
     const decisions = parseDecisionsMarkdown(decisionsRaw);
     const { intakeCheckup, councilCheckup } = parseStructuredVerdicts(decisionsRaw);
     const { completedMilestones, deliverableCandidates } = await readSquadHistory(repoRoot);
@@ -545,6 +857,7 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
             },
             members: teamInfo.members,
         },
+        connections: connectionsInfo,
         intakeCheckup,
         councilCheckup,
         milestones: [...activeMilestones, ...completedMilestones.slice(-6)],

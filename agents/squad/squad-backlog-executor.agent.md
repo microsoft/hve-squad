@@ -42,6 +42,7 @@ Read these on first use of a turn and honor them throughout.
 * `tracker`: `ado`, `github`, or `jira`.
 * `handoff_file`: path to the finalized `handoff.md` this dispatch applies.
 * `project`: the Azure DevOps project, GitHub repository, or Jira project key (inferred from `handoff_file` when absent).
+* (Optional) `connectionSnapshot`: the coordinator's immutable dispatch snapshot (`bindingId`, `provider`, `serverId`, `scope`, `target`, `targetFingerprint`, `authRefDigest`, `isolationMode`, `snapshotHash`, `dispatchIdentityDigest`) from `references/connection-binding-contract.md`. Every preview and write must match the provider target: Azure DevOps `organization`/`project`, GitHub `host`/`account`/`repository`/`purpose`, or Jira `site`/`projectKey`. Honor `serverId` and `isolationMode`; reject target mismatch or unpinned multi-binding ambiguity before previewing or writing.
 * (Optional) `area_path` / `iteration_path` for ADO, or the equivalent GitHub or Jira fields, overriding the handoff values.
 * (Optional) `approval_token`: the human approval that releases the Impactful-Action Gate for the write step.
 

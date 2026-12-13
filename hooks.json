@@ -29,7 +29,7 @@
       },
       {
         "type": "command",
-        "matcher": "task",
+        "matcher": "task|azure-devops.*|github-mcp-server.*|mcp.*|jira.*|azure.*|webhook.*|create_issue|create_pull_request|update_pull_request|reply_to_review_thread|reply_and_resolve_review_thread",
         "cwd": "${PLUGIN_ROOT}",
         "bash": "bash \"hooks/scripts/dispatch-guards.sh\"",
         "powershell": "pwsh -NoProfile -ExecutionPolicy Bypass -File \"hooks/scripts/dispatch-guards.ps1\"",

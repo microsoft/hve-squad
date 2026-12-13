@@ -106,13 +106,21 @@ refused or staged inactive.
 ## Connection references
 
 Connector `Binding ID` is a portable role-to-manifest identity. Provider
-connection identity depends on the session-isolation contract tracked by #298.
-A bundle may carry non-secret `connectionBindingRefs`, but the importer requires
-an explicit target decision and changes connector defaults to `original` (or
-`ask` for additive roles) until a connection is bound, while
-`Resolve-SquadConnectorDispatch.ps1` fails closed (`pending-connection-binding-298`)
-if dispatch targets a binding with unresolved `connectionBindingRefs`. Neither
-bundle import nor inspection activates ambient host credentials.
+connection identity is governed by `connection-binding-contract.md` (#298).
+During `Get-SquadExportPlan.ps1`, concrete target values (`organization`, `project`,
+`owner`, `repo`, `site`, `tenantId`, `subscriptionId`, `endpointHost`, etc.) and
+`authRef` references in `connections.json` are stripped; only `connectionBindingRefs`
+(`bindingId`, `provider`, `serverId`, `requiredTargetKeys`, `allowedRoles`,
+`allowedOperations`, `isolationMode`) are recorded in `squad-bundle.json`.
+On `Get-SquadImportPlan.ps1` and `Import-SquadBundle.ps1`, callers may pass
+`-ConnectionBindingMap <hashtable>` to map imported `connectionBindingRefs` to
+validated target-workspace bindings (`status: "active"`). Unmapped references remain
+`status: "target-specific-pending-298"` and require `-AllowPendingConnectionRefs` to
+stage an inactive stub `connections.json` (`status: "pending-connection-binding-298"`)
+and change connector defaults to `original` (or `ask` for additive roles) until
+rebound. `Resolve-SquadConnectorDispatch.ps1` and `New-SquadDispatchPlan.ps1` fail
+closed (`pending-connection-binding-298`) if dispatch targets an unresolved binding.
+Neither bundle import nor inspection activates ambient host credentials.
 
 ## Doctor and re-export
 

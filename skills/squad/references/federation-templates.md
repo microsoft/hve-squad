@@ -114,7 +114,7 @@ Machine-readable federation status. Replace semantics — validated federation w
 }
 ```
 
-`subSquads` lists every registered sub-squad name (mirroring `federation.md`); `activeSubSquads` lists the sub-squad(s) dispatched on the current turn. `currentRun.sessionModel` and `currentRun.modelOverrides` are the federation-wide defaults a sub-squad inherits unless its own `state.json` sets them. Each sub-squad keeps its own `state.json` under `members/<name>/` per `skills/squad/references/rules/squad-state.md`.
+`subSquads` lists every registered sub-squad name (mirroring `federation.md`); `activeSubSquads` lists the sub-squad(s) dispatched on the current turn. `currentRun.sessionModel` and `currentRun.modelOverrides` are the federation-wide defaults a sub-squad inherits unless its own `state.json` sets them. Each sub-squad keeps its own `state.json` (and optional `connections.json` per [connection-binding-contract.md](connection-binding-contract.md)) under `members/<name>/` per `skills/squad/references/rules/squad-state.md`.
 
 `mode` and `currentRun` are additive fields for federation-level autopilot (`skills/squad/references/rules/squad-federation-autopilot.md`). `mode` records the autonomy mode in effect for the current federation turn (`interactive` or `autopilot`). `currentRun` aggregates estimated inner-run cost plus federation coordinator and root-writer orchestration exactly once, so the ceiling reads the whole modeled spend rather than only child ledgers.
 

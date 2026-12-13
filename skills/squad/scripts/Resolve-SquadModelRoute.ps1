@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.0
+#Requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -118,7 +118,9 @@ param(
     [string]$CatalogPath,
 
     [ValidateSet('json', 'markdown')]
-    [string]$Format = 'json'
+    [string]$Format = 'json',
+
+    [System.Collections.IDictionary]$ConnectionSnapshots = @{}
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1155,6 +1157,14 @@ $results = foreach ($row in $roster.Rows) {
         $entry['economyQualification'] = if ($exception) { $null } else { $economyQualification }
         $entry['economyHold'] = $economyHold
         $entry['pin'] = $pin
+    }
+    if ($null -ne $ConnectionSnapshots -and $ConnectionSnapshots.Count -gt 0) {
+        $connSnap = if ($ConnectionSnapshots.Contains($roleId)) { $ConnectionSnapshots[$roleId] } elseif ($ConnectionSnapshots.Contains("$roleId/$memberName")) { $ConnectionSnapshots["$roleId/$memberName"] } else { $null }
+        if ($null -ne $connSnap) {
+            $snapHash = if ($connSnap -is [System.Collections.IDictionary] -and $connSnap.Contains('snapshotHash')) { [string]$connSnap['snapshotHash'] } elseif ($connSnap -is [string]) { [string]$connSnap } else { '' }
+            $entry['connectionSnapshotHash'] = $snapHash
+            $entry['connectionSnapshotInvariant'] = $true
+        }
     }
     [pscustomobject]$entry
 }
