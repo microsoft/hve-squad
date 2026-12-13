@@ -63,10 +63,10 @@ Every `sovereign-cloud` turn declares its active execution track before dispatch
 | **Primary Roles** | `researcher`, `architect`, `azure-architect`, `security`, `privacy`, `risk-manager`, `cost-manager`, `fact-checker` (finding verification only) | All Track A roles plus `lead`, `iac-author`, `developer` (when workload code is in scope), `tester`, `deployer`, and `asbuilt-author` |
 | **`iac-author` / `developer` / `deployer` Disposition** | Record `Not applicable (Track A advisory scope)` unless the user explicitly requests Track B IaC or code artifacts | Active in their respective RPI phases (`iac-author` under `infra/{track}/{project}`, `developer` under `.copilot-tracking/changes/`, `deployer` dry-run first and live apply only after human gate approval) |
 
-### Retained Track B Target, Artifact & Scaffold Contract (`BLK-01`, `C-R2-3`, `COND-R2-01`)
+### Retained Track B Target, Artifact & Scaffold Contract
 
 * **Resource-group deploy ceiling and customer handback:** Track A closes on advisory evidence and named customer handback, never IaC, deployment, as-built, or live probing. On Track B, Bicep execution stays **resource-group (`RG`) only** (`az deployment group what-if` / `create`); Terraform is eligible only with exact supported RG provider, state, and diff evidence. Unsupported subscription, management-group (`MG`), tenant, or bootstrap scopes, enterprise networking/identity/PKI, and privileged policy, lock, key-custody, or operator-access changes hand back to a **named customer owner**; missing owner or evidence blocks.
-* **Active-pack `azure-scaffold` verbatim-copy veto (wired in P03):** In `azure-scaffold/SKILL.md` (**Scaffolding Flow** Steps 1–2 and **Security Posture**), active `sovereign-cloud` vetoes verbatim copying of commercial setup, workflow, and MCP template files while keeping those template files unchanged for non-sovereign runs. When vetoed and no rostered eligible `release-engineer` is present, `iac-author` returns `clarifying_questions` / customer handback and **never** invents GitHub Actions YAML, PR subscription `Contributor` bindings, inherited secrets, push-to-main apply, or unbound `terraform apply -auto-approve`.
+* **Active-pack `azure-scaffold` verbatim-copy veto:** In `azure-scaffold/SKILL.md` (**Scaffolding Flow** Steps 1–2 and **Security Posture**), active `sovereign-cloud` vetoes verbatim copying of commercial setup, workflow, and MCP template files while keeping those template files unchanged for non-sovereign runs. When vetoed and no rostered eligible `release-engineer` is present, `iac-author` returns `clarifying_questions` / customer handback and **never** invents GitHub Actions YAML, PR subscription `Contributor` bindings, inherited secrets, push-to-main apply, or unbound `terraform apply -auto-approve`.
 * **Nine-field Track B (`S7`) target and artifact binding fixture:**
   Every Track B dry-run and apply binds to the exact 9-field contract:
   `cloud_environment`, `tenant_id`, `subscription_id`, `resource_group` (exact `target_scope`), `git_commit_sha`, `template_or_module_hash`, `parameter_or_tfvars_hash`, `plan_or_whatif_hash`, and `oidc_subject_and_role_scope`.
@@ -121,9 +121,9 @@ Across both Track A and Track B, every role enforces unconditional redaction:
 | `deployer` | `Squad Deployer` | Runs resource-group-only read-only preflight / `what-if` / `plan` validation first and executes gated resource-group `az deployment group` (`what-if` / `create`) or resource-group-bound Terraform deployments strictly after explicit human approval at the Impactful-Action Gate, handing subscription, management-group, and tenant scopes back to a named customer owner (approval cannot elevate the resource-group ceiling) | History entry (`SQ-20a` exemption) |
 | `asbuilt-author` | `Squad As-Built Author` | Documents post-deploy sovereign resource inventory, `Sovereign Baseline` policy compliance matrix, key-custody/attestation evidence pointers, Customer Lockbox/PIM runbook, and region-constrained backup/DR plan; strictly read-only | `docs/asbuilt/` (or history entry per `SQ-20a`) |
 
-### Active-Pack Routing Split: `researcher` vs. `fact-checker` (`BLK-02`, `C-R2-1`, `COND-R2-02`)
+### Active-Pack Routing Split: `researcher` vs. `fact-checker`
 
-When `sovereign-cloud` is active, the squad replaces the default `researcher` / `fact-checker` routing pair in memory with these exact effective cells (implemented in P03 in `squad-routing.instructions.md`, `seed-templates.md`, and `New-SquadDispatchPlan.ps1`):
+When `sovereign-cloud` is active, the squad replaces the default `researcher` / `fact-checker` routing pair in memory with these exact effective cells (`squad-routing.instructions.md`, `seed-templates.md`, and `New-SquadDispatchPlan.ps1`):
 
 ```text
 | research, investigate, explore, find out, confirm claim, fact-check | researcher | auto | yes |
@@ -136,18 +136,18 @@ When `sovereign-cloud` is active, the squad replaces the default `researcher` / 
    * `result`: case-sensitive `FAIL` or `PARTIAL`.
    * `claim`: nonblank single-line string matching the full `claim` or exact `id` of exactly one finding entry whose `result` agrees ordinally.
 
-### `#298` Target-Binding Contract for `azure-diagnose` (`BLK-03`, `C-R2-1`, `COND-R2-02`)
+### `#298` Target-Binding Contract for `azure-diagnose`
 
-In a sovereign or national-cloud estate, running `az account show`, Resource Graph queries, or Azure Monitor / Log Analytics reads against an unconfirmed ambient CLI context risks cross-cloud or cross-tenant data leakage (Issue `#298`). Whenever `sovereign-cloud` is active and `azure-diagnose` (or any `Squad Azure Diagnose` identity) is selected, two defense-in-depth guards apply (implemented in P03):
+In a sovereign or national-cloud estate, running `az account show`, Resource Graph queries, or Azure Monitor / Log Analytics reads against an unconfirmed ambient CLI context risks cross-cloud or cross-tenant data leakage (Issue `#298`). Whenever `sovereign-cloud` is active and `azure-diagnose` (or any `Squad Azure Diagnose` identity) is selected, two defense-in-depth guards apply:
 
-1. **Layer 1 — Early planner prepass (`New-SquadDispatchPlan.ps1` in P03):** Checked after static roster/binding metadata and **before** `Get-SquadAgentIndex`, `Resolve-SquadConnectorExecution`, `Resolve-SquadModelRoute.ps1`, refresh, reservations, or Cost Preflight:
+1. **Layer 1 — Early planner prepass (`New-SquadDispatchPlan.ps1`):** Checked after static roster/binding metadata and **before** `Get-SquadAgentIndex`, `Resolve-SquadConnectorExecution`, `Resolve-SquadModelRoute.ps1`, refresh, reservations, or Cost Preflight:
    * `targetBinding` has exact case-sensitive keys `cloud`, `tenant`, `subscription`, `resourceScope`, and `confirmedByUser`.
    * `cloud`, `tenant`, `subscription`, and `resourceScope` are nonblank single-line literal strings (no control characters, wildcards, ambient aliases, query/credential or shell syntax), with exact GUID-form `tenant` and `subscription` IDs and an ARM `resourceScope` rooted in `/subscriptions/{subscription}` with an equal subscription segment.
    * `confirmedByUser` is JSON boolean `true` (not `"true"` or `1`), set only from authentic current human confirmation of all four exact values and the permitted read.
    * Optional comparison-only `targetHints` (`{unit, output, request}`, each a nonempty subset of `{cloud, tenant, subscription, resourceScope}`) must match `targetBinding` ordinally; any mismatch or unrepresentable hint fails closed with `SOVEREIGN_TARGET_BINDING_MISMATCH`.
    * The ordinary connection-isolation planner must also resolve an Azure connection snapshot for `azure-diagnose`. Its `target.environment`, `target.tenantId`, `target.subscriptionId`, and optional `target.resourceGroup` must exactly match the sovereign `cloud`, `tenant`, `subscription`, and ARM `resourceScope` RG segment. `targetBinding` never substitutes for connection admission, and a missing or differently bound connection fails before model-routing refresh or dispatch.
    * Guarded `fact-checker` and `azure-diagnose` units reject connector replacement/add/`both`/resume or unsupported delegate endpoints with `SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED`.
-2. **Exact P03 planner refusal table (`New-SquadDispatchPlan: <code>: <reason>`, exit `1`, empty stdout):**
+2. **Exact planner refusal table (`New-SquadDispatchPlan: <code>: <reason>`, exit `1`, empty stdout):**
 
 | Code | Exact Reason |
 |---|---|
@@ -159,7 +159,7 @@ In a sovereign or national-cloud estate, running `az account show`, Resource Gra
 | `SOVEREIGN_TARGET_BINDING_MISMATCH` | `The requested Azure target does not match the confirmed binding.` |
 | `SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED` | `The selected endpoint cannot carry the applicable sovereign guard.` |
 
-3. **Layer 2 — Pre-Step-1 charter backstop (`squad-azure-diagnose.agent.md` in P03):** One active-pack paragraph before Azure Diagnose's first step overrides `auto`, helper skills, and every fallback: it compares the unchanged planner `endpoint.targetBinding` and `endpoint.connectionSnapshot` with the trusted request (`resource_scope` included) and exact tool parameters. If either is missing, changed, mismatched, or unenforceable, it executes **zero** `@azure/mcp`, `az`, ARG, ARM, or other live calls, requires `used: none` (reporting that no capability ran) with redacted/no scope identifiers in `symptom` and `evidence`, and hands back:
+3. **Layer 2 — Pre-Step-1 charter backstop (`squad-azure-diagnose.agent.md`):** One active-pack paragraph before Azure Diagnose's first step overrides `auto`, helper skills, and every fallback: it compares the unchanged planner `endpoint.targetBinding` and `endpoint.connectionSnapshot` with the trusted request (`resource_scope` included) and exact tool parameters. If either is missing, changed, mismatched, or unenforceable, it executes **zero** `@azure/mcp`, `az`, ARG, ARM, or other live calls, requires `used: none` (reporting that no capability ran) with redacted/no scope identifiers in `symptom` and `evidence`, and hands back:
    `clarifying_questions: Confirm the exact cloud, tenant, subscription, and resource scope; no live calls were made.`
    (`#290` remains instruction-only at the worker; `#298` is not verified IAM isolation.)
 
@@ -243,7 +243,7 @@ In a sovereign or national-cloud estate, running `az account show`, Resource Gra
 
 ## 6. Sovereign FinOps & TCO Handoff Contract (`cost-manager`)
 
-`cost-manager` (`Squad Cost Manager`) owns the sovereign cost-delta and TCO analysis across Track A and Track B (`CC-R2-01`, `CC-R2-03`):
+`cost-manager` (`Squad Cost Manager`) owns the sovereign cost-delta and TCO analysis across Track A and Track B:
 
 1. **Sovereignty filter before `CO:05` comparison, single currency, and zero static rates:** Filter out options that fail `sovereignContext` residency, attestation, key-custody, or connectivity requirements **before** `CO:05` cost ranking. Use a single currency and dated exact operator/contract basis (never extrapolate commercial rates to national/partner clouds or embed static currency figures, hourly or monthly SKU rates, or regional multipliers). Delegate all live price queries (`https://prices.azure.com/api/retail/prices`) to `researcher`.
 2. **Dual-phase TCO without double counting or mixing AI spend:** Separate **Phase 1 (transition, qualification, dual-run migration overlap, and private CI/CD setup)** from **Phase 2 (steady-state sovereign run, Day-2 operations owner, and nested AVM telemetry opt-out verification)** without double-counting overlapping resources or mixing Squad AI token spend with customer Azure workload TCO.

@@ -3192,7 +3192,7 @@ Describe 'Sovereign Cloud pack registry and source contracts (issue-375 P05)' -T
         $fragment = Get-Content -LiteralPath (Join-Path $SourceRoot '.changes/unreleased/20261211-sovereign-cloud-pack.md') -Raw
         $fragment | Should -Match '(?s)\A---\r?\nbump: patch\r?\ntype: Added\r?\n---'
         $fragment | Should -Match 'pack=sovereign-cloud'
-        $fragment | Should -Match 'offline QA evidence pending'
+        $fragment | Should -Not -Match 'offline QA evidence pending'
         $fragment | Should -Match 'eight (?:changed |specialist )?charters'
     }
 }
