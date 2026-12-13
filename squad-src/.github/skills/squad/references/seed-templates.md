@@ -14,9 +14,9 @@ Licensed under the MIT license.
 
 # Seed Templates
 
-The coordinator hands these templates to the Squad Scribe on first run, after the user confirms a profile in Init Mode. They are stamped **once** and then only refreshed on an explicit re-cast, which is why they live apart from the recurring write shapes in [entry-schemas.md](entry-schemas.md) — an ordinary turn never needs them.
+The coordinator hands these templates to the Squad Scribe on first run after the user confirms a profile in Init Mode. Stamped **once** and refreshed only on an explicit re-cast, they live apart from [entry-schemas.md](entry-schemas.md).
 
-They stay consistent with the three squad instruction files: `team.md` holds the confirmed profile's members (the full cast catalog shown below is the `full` profile), and `routing.md` mirrors the default routing rules filtered to the seeded roster. Both use replace semantics.
+Consistent with the squad instructions, `team.md` holds the confirmed profile's members (`full` shown below), and `routing.md` mirrors the default routing rules filtered to the seeded roster. Both use replace semantics.
 
 ## team.md
 
@@ -83,9 +83,9 @@ When connector role modes are configured, append this optional section after `##
 
 ## routing.md
 
-Seeded from the default routing rules. Each rule points at a role that exists in `team.md`. The canonical rule set is *Default Routing Rules* in `.github/instructions/squad/squad-routing.instructions.md`; the table below mirrors it in full, and the instructions win on any difference. The Scribe drops every row whose role is not on the seeded team, except the council row, which every roster keeps, so a narrow profile writes only its own subset.
+Seeded from *Default Routing Rules* in `.github/instructions/squad/squad-routing.instructions.md` (instructions win on any difference). Each rule points at a `team.md` role; the Scribe drops rows absent from the seeded team, except the council row, which every roster keeps.
 
-**The `Role(s)` column holds role ids, never agent names.** `team.md` is keyed on the role id, so the id is what carries the row's `Member Name`, `Model Tier`, Selection Cues, and `Deliverable Root`. Writing an agent name here resolves to no roster row and the dispatch silently loses all four — most visibly the output path, which then falls back to the agent's own default. Copy the ids below verbatim; the concrete agent is resolved at dispatch time.
+**The `Role(s)` column holds role ids, never agent names.** `team.md` is keyed on the role id, carrying `Member Name`, `Model Tier`, Selection Cues, and `Deliverable Root`. Writing an agent name resolves to no roster row and loses all four (including the output path). Copy the ids below verbatim; the concrete agent resolves at dispatch time.
 
 ```markdown
 ---
@@ -140,4 +140,11 @@ description: "Squad routing: request patterns mapped to roles, autonomy tiers, a
 | GitHub Actions, workflow file, CI pipeline, pipeline hardening, pin actions to SHA, OIDC in CI, CI minutes, build cost, deployment environment, release train, rollout plan, rollback plan, Azure DevOps pipeline | release-engineer | confirm | no |
 | AWS, Lambda, S3, DynamoDB, EC2, ECS, EKS, Fargate, API Gateway, EventBridge, Step Functions, CloudFormation, AWS CDK, SAM, AWS landing zone, AWS Organizations, Control Tower, AWS Well-Architected | aws-architect | confirm | yes |
 | CloudWatch alarm, AWS incident, AWS outage, Lambda throttling, Logs Insights, X-Ray trace, AWS root cause | aws-diagnose | auto | yes |
+```
+
+### Sovereign Cloud effective routing (active only while `team.md` `Packs:` includes `sovereign-cloud`; planner replaces default `researcher` and `fact-checker` rows in memory):
+
+```text
+| research, investigate, explore, find out, confirm claim, fact-check | researcher | auto | yes |
+| verify finding | fact-checker | auto | yes |
 ```

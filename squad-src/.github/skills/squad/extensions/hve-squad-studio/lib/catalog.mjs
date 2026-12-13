@@ -138,6 +138,14 @@ export const PACK_CARDS = Object.freeze([
         keywords: /\b(azure\s+migrate|rvtools|6r\b|cutover\s+wave|vmware\b|avs\b|vcenter\b|vsphere\b|hcx\b|virtual\s+desktop|avd\b|fslogix|oracle\s+to\s+postgres)/i,
     },
     {
+        id: 'sovereign-cloud',
+        title: 'Sovereign Cloud & Landing Zones (SLZ, Confidential Compute & Key Custody)',
+        plainWhy: 'Adds Sovereign Landing Zone (SLZ), national/partner cloud, confidential computing, CMK/Managed HSM/EKM/DKE key custody, and disconnected Azure Local specialists.',
+        hasPreview: false,
+        previewNote: '',
+        keywords: /\b(sovereign\s+cloud|sovereign\s+landing\s+zone|platform\/slz|eu\s+data\s+boundary|confidential\s+comput(?:e|ing)|managed\s+hsm|external\s+key\s+management|double\s+key\s+encryption|customer\s+lockbox|air[- ]gapped\s+azure\s+local|disconnected\s+azure\s+local)/i,
+    },
+    {
         id: 'foundry',
         title: 'Custom AI Assistants (Microsoft Foundry)',
         plainWhy: 'Adds AI model gateway, prompt safety, and AI evaluation specialists.',

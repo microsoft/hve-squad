@@ -266,6 +266,38 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         Test-Path -LiteralPath (Join-Path $script:PluginOutputRoot 'skills/squad/scripts/SquadWatch.psm1') -PathType Leaf |
             Should -BeTrue -Because 'consumer handoff prerequisites must be delivered with the squad skill'
     }
+
+    It 'ships both sovereign references, unmodified planner, and all eight guarded charters with source-only scaffold veto' {
+        foreach ($name in @('sovereign-cloud-blueprint.md', 'sovereign-cloud-platform-options.md')) {
+            $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/references/$name"
+            $ported = Join-Path $script:PluginReferencesRoot $name
+            Test-Path -LiteralPath $ported -PathType Leaf | Should -BeTrue
+            (Get-Content -LiteralPath $ported -Raw) | Should -Match 'sovereign-cloud'
+            (Get-Content -LiteralPath $source -Raw) | Should -Match 'sovereign-cloud'
+        }
+        $sourcePlanner = Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/scripts/New-SquadDispatchPlan.ps1'
+        $pluginPlanner = Join-Path $script:PluginOutputRoot 'skills/squad/scripts/New-SquadDispatchPlan.ps1'
+        Test-Path -LiteralPath $pluginPlanner -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $pluginPlanner).Hash |
+            Should -BeExactly (Get-FileHash -LiteralPath $sourcePlanner).Hash
+        $scaffold = Get-Content -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/azure-scaffold/SKILL.md') -Raw
+        $scaffold | Should -Match 'Active `sovereign-cloud` pack veto'
+        $scaffold | Should -Match 'emit \*\*zero\*\* workflow YAML files'
+        Test-Path -LiteralPath (Join-Path $script:PluginOutputRoot 'skills/azure-scaffold/SKILL.md') |
+            Should -BeFalse -Because 'the source-only APM skill is not a bundled plugin asset'
+        foreach ($name in @('squad-azure-diagnose', 'squad-azure-architect', 'squad-iac-author',
+                'squad-deployer', 'squad-asbuilt-author', 'squad-cost-manager',
+                'squad-implementor', 'squad-risk-manager')) {
+            $built = Join-Path $script:PluginOutputRoot "agents/squad/$name.agent.md"
+            Test-Path -LiteralPath $built -PathType Leaf | Should -BeTrue
+            (Get-Content -LiteralPath $built -Raw) | Should -Match 'references/sovereign-cloud-blueprint\.md'
+        }
+        $run = Get-Content -LiteralPath (Join-Path $script:PluginOutputRoot 'skills/squad/invocations/squad-run/SKILL.md') -Raw
+        $run | Should -Match '\*\*pack\*\* \(optional\)'
+        $run | Should -Match '`sovereign-cloud`'
+        $run | Should -Match 'and \*\*pack\*\* through as the Init Mode pack hint'
+        $run | Should -Match 'Squad Coordinator'
+    }
 }
 
 Describe 'Shared scoring is delivered with the plugin runtime (SQ-33c)' {
@@ -318,6 +350,82 @@ Describe 'D7-2 Plugin output has no dangling instructions/squad path prose' {
         $script:DanglingPathHits.Count | Should -Be 0 -Because (
             'a path under .github/instructions/squad/ does not exist in the plugin layout, so any surviving mention is dead prose: ' +
             (($script:DanglingPathHits | ForEach-Object { "$($_.Path):$($_.LineNumber)" }) -join ', ')
+        )
+    }
+
+    It 'preserves the source two-cell active routing contract in the ported rule and seed' {
+        $route = Get-Content -LiteralPath (Join-Path $script:PluginReferencesRoot 'rules/squad-routing.md') -Raw
+        $seed = Get-Content -LiteralPath (Join-Path $script:PluginReferencesRoot 'seed-templates.md') -Raw
+        $expected = @(
+            '| research, investigate, explore, find out, confirm claim, fact-check | researcher | auto | yes |'
+            '| verify finding | fact-checker | auto | yes |'
+        ) -join "`n"
+        foreach ($text in @($route, $seed)) {
+            $match = [regex]::Match($text, '(?ms)Sovereign Cloud effective routing[^\r\n]*\r?\n\r?\n```text\r?\n(?<body>.*?)\r?\n```')
+            $match.Success | Should -BeTrue
+            ($match.Groups['body'].Value.Trim() -replace "`r`n", "`n") | Should -BeExactly $expected
+        }
+    }
+
+    It 'runs the built plugin planner against one real initialized consumer and forwards only valid guarded endpoints' {
+        $repo = Join-Path $TestDrive 'sovereign-built-consumer'
+        $null = [IO.Directory]::CreateDirectory($repo)
+        $scripts = Join-Path $script:PluginOutputRoot 'skills/squad/scripts'
+        Import-Module (Join-Path $scripts 'SquadCoordinator.psm1') -Force
+        $data = Get-SquadInitData -RepoRoot $repo
+        $rosterProfile = @($data.profiles | Where-Object { $_['Profile'] -ceq 'azure' })[0]
+        $pack = @($data.packs | Where-Object { $_['Pack'] -ceq 'sovereign-cloud' })[0]
+        $roles = @(($rosterProfile['Members (roles)'] -split ',\s*') + ($pack['Adds (roles)'] -split ',\s*') | Select-Object -Unique)
+        $installed = Get-SquadAgentIndex $repo
+        foreach ($role in $roles) {
+            $primary = [string](@($data.cast | Where-Object { $_['Role'] -ceq $role })[0]['Primary Agent (`name:`)'])
+            if (-not $installed.ContainsKey($primary)) {
+                $file = Join-Path $repo ".github/agents/qa-$role.agent.md"
+                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $file))
+                [IO.File]::WriteAllText($file, "---`nname: $primary`n---`n# Inert local QA fixture`n", [Text.UTF8Encoding]::new($false))
+            }
+        }
+        $choicesPath = Join-Path $repo 'choices.json'
+        $payloadPath = Join-Path $repo 'init.json'
+        $choices = @{
+            confirmed = $true; squadRoot = '.copilot-tracking/squad'; runId = 'plugin-qa'
+            profile = 'azure'; packs = @('sovereign-cloud'); naming = 'aliases'
+            notify = @{ approvalChannel = 'in-chat'; enabled = $false }
+            sessionModel = 'claude-sonnet-5.5'
+        }
+        [IO.File]::WriteAllText($choicesPath, ($choices | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        $prepared = & pwsh -NoProfile -File (Join-Path $scripts 'Get-SquadInitContext.ps1') `
+            -RepoRoot $repo -ChoicesPath $choicesPath -PayloadPath $payloadPath 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($prepared | Out-String)
+        $init = & pwsh -NoProfile -File (Join-Path $scripts 'Initialize-Squad.ps1') `
+            -RepoRoot $repo -PayloadPath $payloadPath -Direct 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($init | Out-String)
+        $root = Join-Path $repo '.copilot-tracking/squad'
+        [IO.File]::ReadAllText((Join-Path $root 'team.md')) | Should -Match '(?m)^Packs: sovereign-cloud$'
+        $finding = Join-Path $repo 'qa/finding.json'
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $finding))
+        [IO.File]::WriteAllText($finding, '{"id":"F-001","result":"FAIL","claim":"Exact finding"}', [Text.UTF8Encoding]::new($false))
+        $inputPath = Join-Path $repo 'qa/plan.json'
+        $plan = @{
+            squadRoot = '.copilot-tracking/squad'
+            units = @(@{ id = 'verify'; role = 'fact-checker'; findingVerification = @{
+                        ref = 'qa/finding.json'; result = 'FAIL'; claim = 'F-001'
+                    } })
+        }
+        [IO.File]::WriteAllText($inputPath, ($plan | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        $good = & pwsh -NoProfile -File (Join-Path $scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $repo -InputPath $inputPath 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($good | Out-String)
+        $endpoint = (($good | Out-String) | ConvertFrom-Json).units[0].endpoint
+        $endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $endpoint.findingVerification.claim | Should -BeExactly 'F-001'
+
+        $plan.units[0].Remove('findingVerification')
+        [IO.File]::WriteAllText($inputPath, ($plan | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+        $denied = & pwsh -NoProfile -File (Join-Path $scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $repo -InputPath $inputPath 2>&1
+        $LASTEXITCODE | Should -Be 1
+        ($denied | Out-String).Trim() | Should -BeExactly (
+            'New-SquadDispatchPlan: SOVEREIGN_FINDING_VERIFICATION_REQUIRED: ' +
+            'Supply one repository-resolvable FAIL or PARTIAL finding with an exact claim or finding identifier.'
         )
     }
 }

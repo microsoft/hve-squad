@@ -5,6 +5,12 @@
 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'SourceRoot',
     Justification = 'Consumed in BeforeAll.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+    Justification = 'Sovereign fixture creates only isolated Pester TestDrive files.', Scope = 'Function', Target = 'New-SovereignCase')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+    Justification = 'Constructs only an in-memory fixture input.', Scope = 'Function', Target = 'New-SovereignFindingUnit')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+    Justification = 'Constructs only an in-memory fixture input.', Scope = 'Function', Target = 'New-SovereignDiagnoseUnit')]
 param([Parameter(Mandatory)][string]$SourceRoot)
 
 BeforeAll {
@@ -2201,5 +2207,601 @@ Describe 'Pack Alternate resolution uses the dispatch plan' {
             $unpacked.ExitCode | Should -Not -Be 0 -Because $role
             $unpacked.Output | Should -Not -Match 'Squad Power Platform Architect|Squad Power Platform Integrator|Squad M365 Agent Architect|Squad M365 Agent Integrator|Power Platform Expert|MCP M365 Agent Expert'
         }
+    }
+}
+
+Describe 'Sovereign pack real-dispatch boundaries (issue-375 P05)' {
+    BeforeAll {
+        function New-SovereignCase {
+            $repo = New-FixtureRepo
+            foreach ($item in @('.github', '.copilot-tracking')) {
+                Copy-Item -LiteralPath (Join-Path $script:SovereignTemplate.Repo $item) `
+                    -Destination (Join-Path $repo $item) -Recurse -Force
+            }
+            Write-FixtureJson (Join-Path $repo 'qa/findings.json') @(
+                @{ id = 'F-001'; result = 'FAIL'; claim = 'Exact failed finding' }
+                @{ id = 'F-002'; result = 'PARTIAL'; claim = 'Exact partial finding' }
+            )
+            [pscustomobject]@{
+                Repo = $repo
+                Root = Join-Path $repo '.copilot-tracking/squad'
+                Team = Join-Path $repo '.copilot-tracking/squad/team.md'
+            }
+        }
+
+        function New-SovereignFindingUnit {
+            param([string]$Result = 'FAIL', [string]$Claim = 'F-001')
+            @{
+                id = 'check'; role = 'fact-checker'; pattern = 'verify finding'
+                findingVerification = @{ ref = 'qa/findings.json'; result = $Result; claim = $Claim }
+            }
+        }
+
+        function New-SovereignDiagnoseUnit {
+            @{
+                id = 'diagnose'; role = 'azure-diagnose'
+                targetBinding = @{
+                    cloud = 'AzureUSGovernment'
+                    tenant = '11111111-1111-4111-8111-111111111111'
+                    subscription = '22222222-2222-4222-8222-222222222222'
+                    resourceScope = '/subscriptions/22222222-2222-4222-8222-222222222222/resourceGroups/rg-qa'
+                    confirmedByUser = $true
+                }
+            }
+        }
+
+        function Invoke-SovereignCase {
+            param($Case, $Unit, [string]$RawJson = '', [string]$Helpers = $script:Helpers, $Extra = @{}, [switch]$ApplyModelRouting)
+            $path = Join-Path $Case.Repo 'qa/dispatch-input.json'
+            if ($RawJson) {
+                Write-FixtureText $path $RawJson
+            }
+            else {
+                $inputData = @{ squadRoot = '.copilot-tracking/squad'; units = @($Unit) }
+                foreach ($key in $Extra.Keys) { $inputData[$key] = $Extra[$key] }
+                Write-FixtureJson $path $inputData
+            }
+            Push-Location $Case.Repo
+            try {
+                $arguments = @('-RepoRoot', $Case.Repo, '-InputPath', $path)
+                if ($ApplyModelRouting) { $arguments += '-ApplyModelRouting' }
+                $output = & pwsh -NoProfile -File (Join-Path $Helpers 'New-SquadDispatchPlan.ps1') `
+                    @arguments 2>&1 | Out-String
+                [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $output; InputPath = $path }
+            }
+            finally { Pop-Location }
+        }
+
+        function Assert-SovereignRefusal {
+            param($Result, [string]$Code)
+            $reasons = @{
+                SOVEREIGN_PACK_CONTEXT_INVALID = 'Cannot verify the active pack at the selected squad root.'
+                SOVEREIGN_ROUTE_CONTRACT_INVALID = 'The active sovereign route contract is missing or invalid.'
+                SOVEREIGN_FINDING_ROUTE_REFUSED = 'Use researcher for general claims; the selected finding route was not rerouted.'
+                SOVEREIGN_FINDING_VERIFICATION_REQUIRED = 'Supply one repository-resolvable FAIL or PARTIAL finding with an exact claim or finding identifier.'
+                SOVEREIGN_TARGET_BINDING_REQUIRED = 'Supply a user-confirmed cloud, tenant, subscription, and exact resource scope.'
+                SOVEREIGN_TARGET_BINDING_MISMATCH = 'The requested Azure target does not match the confirmed binding.'
+                SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED = 'The selected endpoint cannot carry the applicable sovereign guard.'
+            }
+            $Result.ExitCode | Should -Be 1 -Because $Result.Output
+            $Result.Output.Trim() | Should -BeExactly "New-SquadDispatchPlan: ${Code}: $($reasons[$Code])"
+        }
+
+        # A real confirmed Init, not a hand-authored team.md. All external role
+        # identities are inert, dispatchable local TestDrive stubs; no worker runs.
+        $templateRepo = New-FixtureRepo
+        $initData = Get-SquadInitData -RepoRoot $templateRepo
+        $roleIds = @(
+            (@($initData.profiles | Where-Object Profile -eq 'azure')[0]['Members (roles)'] -split ',\s*')
+            (@($initData.packs | Where-Object Pack -eq 'sovereign-cloud')[0]['Adds (roles)'] -split ',\s*')
+        ) | Select-Object -Unique
+        $installed = Get-SquadAgentIndex $templateRepo
+        foreach ($roleId in $roleIds) {
+            $primary = [string](@($initData.cast | Where-Object Role -eq $roleId)[0]['Primary Agent (`name:`)'])
+            if (-not $installed.ContainsKey($primary)) {
+                $file = "qa-$($roleId -replace '[^a-z0-9-]', '-').agent.md"
+                Write-FixtureText (Join-Path $templateRepo ".github/agents/$file") `
+                    "---`nname: $primary`nuser-invocable: false`n---`n# Local QA fixture`n"
+            }
+        }
+        $choices = New-Choices
+        $choices.profile = 'azure'
+        $choices.packs = @('sovereign-cloud')
+        $choicesPath = Join-Path $templateRepo 'qa-init-choices.json'
+        $payloadPath = Join-Path $templateRepo 'qa-init-payload.json'
+        Write-FixtureJson $choicesPath $choices
+        $prepared = Invoke-Local 'Get-SquadInitContext.ps1' $templateRepo @(
+            '-RepoRoot', $templateRepo, '-ChoicesPath', $choicesPath, '-PayloadPath', $payloadPath
+        )
+        if ($prepared.ExitCode -ne 0) { throw $prepared.Output }
+        $initialized = Invoke-Local 'Initialize-Squad.ps1' $templateRepo @(
+            '-RepoRoot', $templateRepo, '-PayloadPath', $payloadPath, '-Direct'
+        )
+        if ($initialized.ExitCode -ne 0) { throw $initialized.Output }
+        $script:SovereignTemplate = [pscustomobject]@{ Repo = $templateRepo; Root = Join-Path $templateRepo '.copilot-tracking/squad' }
+        [IO.File]::ReadAllText((Join-Path $script:SovereignTemplate.Root 'team.md')) |
+            Should -Match '(?m)^Packs: sovereign-cloud\s*$'
+    }
+
+    It 'routes general fact-check claims to researcher without forwarding a finding payload' {
+        $case = New-SovereignCase
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase $case @{ id = 'research'; role = 'researcher'; pattern = 'research, investigate, explore, find out, confirm claim, fact-check' }
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $plan = $result.Output | ConvertFrom-Json
+        $plan.units[0].endpoint.role | Should -BeExactly 'researcher'
+        $plan.units[0].endpoint.PSObject.Properties.Name | Should -Not -Contain 'findingVerification'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'forwards exact <FindingStatus> finding-by-<Selector> only to the guarded endpoint' -ForEach @(
+        @{ FindingStatus = 'FAIL'; Selector = 'id'; Claim = 'F-001' }
+        @{ FindingStatus = 'PARTIAL'; Selector = 'claim'; Claim = 'Exact partial finding' }
+    ) {
+        $case = New-SovereignCase
+        $unit = New-SovereignFindingUnit -Result $FindingStatus -Claim $Claim
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase $case $unit
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $plan = $result.Output | ConvertFrom-Json
+        $plan.units[0].endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $plan.units[0].endpoint.findingVerification.ref | Should -BeExactly 'qa/findings.json'
+        $plan.units[0].endpoint.findingVerification.result | Should -BeExactly $FindingStatus
+        $plan.units[0].endpoint.findingVerification.claim | Should -BeExactly $Claim
+        $plan.units[0].endpoint.PSObject.Properties.Name | Should -Not -Contain 'targetBinding'
+        $plan.units[0].endpoint.PSObject.Properties.Name | Should -Not -Contain 'targetHints'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'forwards a five-field user-confirmed Azure target unchanged but strips comparison-only hints' {
+        $case = New-SovereignCase
+        $unit = New-SovereignDiagnoseUnit
+        $unit.targetHints = @{ request = @{ cloud = $unit.targetBinding.cloud; subscription = $unit.targetBinding.subscription } }
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase $case $unit
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $endpoint = ($result.Output | ConvertFrom-Json).units[0].endpoint
+        $endpoint.agent | Should -BeExactly 'Squad Azure Diagnose'
+        @($endpoint.targetBinding.PSObject.Properties.Name | Sort-Object) |
+            Should -Be @('cloud', 'confirmedByUser', 'resourceScope', 'subscription', 'tenant')
+        $endpoint.targetBinding.cloud | Should -BeExactly $unit.targetBinding.cloud
+        $endpoint.targetBinding.tenant | Should -BeExactly $unit.targetBinding.tenant
+        $endpoint.targetBinding.subscription | Should -BeExactly $unit.targetBinding.subscription
+        $endpoint.targetBinding.resourceScope | Should -BeExactly $unit.targetBinding.resourceScope
+        $endpoint.targetBinding.confirmedByUser | Should -BeTrue
+        $endpoint.PSObject.Properties.Name | Should -Not -Contain 'targetHints'
+        $endpoint.PSObject.Properties.Name | Should -Not -Contain 'findingVerification'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'never serializes a validated <Guard> into the model routing writer and refuses invalid guards before that writer' -ForEach @(
+        @{ Guard = 'findingVerification' }
+        @{ Guard = 'targetBinding' }
+    ) {
+        $case = New-SovereignCase
+        $scratchRoot = Join-Path $TestDrive ("routing-transport-$([guid]::NewGuid().ToString('N'))/squad-src/.github")
+        $scratch = Join-Path $scratchRoot 'skills/squad'
+        $null = [IO.Directory]::CreateDirectory($scratch)
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratchRoot 'agents'))
+        Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/agents/squad') `
+            -Destination (Join-Path $scratchRoot 'agents/squad') -Recurse -Force
+        Copy-Item -LiteralPath $script:Helpers -Destination (Join-Path $scratch 'scripts') -Recurse -Force
+        Copy-Item -LiteralPath $script:References -Destination (Join-Path $scratch 'references') -Recurse -Force
+        $scriptPath = Join-Path $scratch 'scripts/Set-SquadModelRouting.ps1'
+        Write-FixtureText $scriptPath @'
+param([string]$RepoRoot, [string]$PlanPath)
+$raw = [IO.File]::ReadAllText($PlanPath)
+if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRANSPORT_LEAK' }
+[IO.File]::WriteAllText(
+    (Join-Path $RepoRoot 'qa/model-routing-probe.txt'),
+    'CLEAN', [Text.UTF8Encoding]::new($false)
+)
+[Console]::Out.WriteLine('{"status":"written"}')
+'@
+        $unit = if ($Guard -eq 'findingVerification') { New-SovereignFindingUnit } else { New-SovereignDiagnoseUnit }
+        $extra = @{
+            requestedModelRouting = 'ranked'
+            sessionModel = 'gpt-5.6-sol'
+            availableModels = @('gpt-5.6-sol')
+        }
+        $before = Get-FixtureHash $case.Root
+        $valid = Invoke-SovereignCase -Case $case -Unit $unit -Helpers (Join-Path $scratch 'scripts') `
+            -Extra $extra -ApplyModelRouting
+        $valid.ExitCode | Should -Be 0 -Because $valid.Output
+        $plan = $valid.Output | ConvertFrom-Json
+        $plan.routingReceipt.status | Should -BeExactly 'written' -Because 'the fixture writer must have inspected the actual transport file'
+        $plan.units[0].endpoint.PSObject.Properties.Name | Should -Contain $Guard
+        [IO.File]::ReadAllText((Join-Path $case.Repo 'qa/model-routing-probe.txt')) | Should -BeExactly 'CLEAN'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+
+        Remove-Item -LiteralPath (Join-Path $case.Repo 'qa/model-routing-probe.txt')
+        if ($Guard -eq 'findingVerification') {
+            $unit.findingVerification.claim = 'UNTRUSTED_SENTINEL_DO_NOT_ECHO'
+            $reason = 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+        }
+        else {
+            $unit.targetBinding.confirmedByUser = $false
+            $reason = 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+        }
+        $invalid = Invoke-SovereignCase -Case $case -Unit $unit -Helpers (Join-Path $scratch 'scripts') `
+            -Extra $extra -ApplyModelRouting
+        Assert-SovereignRefusal $invalid $reason
+        $invalid.Output | Should -Not -Match 'UNTRUSTED_SENTINEL|QA_TRANSPORT_LEAK'
+        Test-Path -LiteralPath (Join-Path $case.Repo 'qa/model-routing-probe.txt') | Should -BeFalse
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'keeps the active routing substitution in memory and default persisted routing unchanged' {
+        $case = New-SovereignCase
+        $routing = [IO.File]::ReadAllText((Join-Path $case.Root 'routing.md'))
+        $routing | Should -Match '\| verify finding, confirm claim, fact-check\s+\| fact-checker\s+\| auto\s+\| yes\s+\|'
+        $result = Invoke-SovereignCase $case (New-SovereignFindingUnit)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        [IO.File]::ReadAllText((Join-Path $case.Root 'routing.md')) | Should -BeExactly $routing
+        $brief = Invoke-Local 'Get-SquadDispatchBrief.ps1' $case.Repo @(
+            '-RepoRoot', $case.Repo, '-SquadRoot', $case.Root, '-AsJson', '-Roles', 'fact-checker'
+        )
+        $brief.ExitCode | Should -Be 0 -Because $brief.Output
+        ($brief.Output | ConvertFrom-Json).roster[0].role | Should -BeExactly 'fact-checker'
+    }
+
+    It 'does not impose sovereign payloads on an inactive default squad or a different pack' -ForEach @(
+        @{ Packs = 'none' }, @{ Packs = 'azure-cloud' }
+    ) {
+        $case = New-SovereignCase
+        Write-FixtureText $case.Team ([IO.File]::ReadAllText($case.Team) -replace '(?m)^Packs: sovereign-cloud\s*$', "Packs: $Packs")
+        $result = Invoke-SovereignCase $case @{ id = 'plain'; role = 'fact-checker' }
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        ($result.Output | ConvertFrom-Json).units[0].endpoint.PSObject.Properties.Name |
+            Should -Not -Contain 'findingVerification'
+    }
+
+    It 'does not inherit a neighboring member sovereign pack into a separately selected inactive root' {
+        $case = New-SovereignCase
+        $neighbor = Join-Path $case.Repo '.copilot-tracking/member-two'
+        Copy-Item -LiteralPath $case.Root -Destination $neighbor -Recurse
+        $neighborTeam = Join-Path $neighbor 'team.md'
+        Write-FixtureText $neighborTeam ([IO.File]::ReadAllText($neighborTeam) -replace '(?m)^Packs: sovereign-cloud\s*$', 'Packs: none')
+        $before = Get-FixtureHash $case.Root
+        $otherBefore = Get-FixtureHash $neighbor
+        $extra = @{ squadRoot = '.copilot-tracking/member-two' }
+        $plain = Invoke-SovereignCase -Case $case -Unit @{ id = 'plain'; role = 'fact-checker' } -Extra $extra
+        $plain.ExitCode | Should -Be 0 -Because $plain.Output
+        $endpoint = ($plain.Output | ConvertFrom-Json).units[0].endpoint
+        $endpoint.squadRoot | Should -BeExactly $neighbor
+        $endpoint.PSObject.Properties.Name | Should -Not -Contain 'findingVerification'
+        $guarded = Invoke-SovereignCase -Case $case -Unit (New-SovereignFindingUnit) -Extra $extra
+        $guarded.ExitCode | Should -Be 1
+        $guarded.Output.Trim() | Should -BeExactly 'New-SquadDispatchPlan: Unsupported dispatch unit field: findingVerification'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+        Get-FixtureHash $neighbor | Should -BeExactly $otherBefore
+    }
+
+    It 'rejects <Variant> roster-header spoofing before dispatch' -ForEach @(
+        @{ Variant = 'quoted header'; Header = '> Packs: sovereign-cloud' }
+        @{ Variant = 'duplicate header'; Header = "Packs: sovereign-cloud`nPacks: sovereign-cloud" }
+        @{ Variant = 'bad casing'; Header = 'packs: sovereign-cloud' }
+        @{ Variant = 'empty token'; Header = 'Packs: sovereign-cloud,' }
+        @{ Variant = 'fenced header'; Header = "``````text`nPacks: sovereign-cloud`n``````" }
+        @{ Variant = 'late header'; Header = "## Spoof`nPacks: sovereign-cloud" }
+    ) {
+        $case = New-SovereignCase
+        Write-FixtureText $case.Team ([IO.File]::ReadAllText($case.Team) -replace '(?m)^Packs: sovereign-cloud\s*$', $Header)
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase $case (New-SovereignFindingUnit)
+        Assert-SovereignRefusal $result 'SOVEREIGN_PACK_CONTEXT_INVALID'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'rejects a malformed roster H1 even when a guarded payload is supplied' {
+        $case = New-SovereignCase
+        Write-FixtureText $case.Team ([IO.File]::ReadAllText($case.Team) -replace '(?m)^# Squad Roster\s*$', '# Forged Roster')
+        Assert-SovereignRefusal (Invoke-SovereignCase $case (New-SovereignFindingUnit)) 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+
+    It 'does not activate sovereign-cloud from a <Variant> HTML-commented pack claim' -ForEach @(
+        @{ Variant = 'single-line'; Comment = '<!-- Packs: sovereign-cloud -->' }
+        @{ Variant = 'multiline'; Comment = "<!--`nPacks: sovereign-cloud`n-->" }
+        @{ Variant = 'inline'; Comment = 'Profile note <!-- Packs: sovereign-cloud -->' }
+    ) {
+        $case = New-SovereignCase
+        $team = [IO.File]::ReadAllText($case.Team)
+        Write-FixtureText $case.Team ($team.Replace('Packs: sovereign-cloud', $Comment))
+        $before = Get-FixtureHash $case.Root
+        $plain = Invoke-SovereignCase $case @{ id = 'ordinary'; role = 'fact-checker' }
+        $plain.ExitCode | Should -Be 0 -Because $plain.Output
+        $endpoint = ($plain.Output | ConvertFrom-Json).units[0].endpoint
+        $endpoint.role | Should -BeExactly 'fact-checker'
+        $endpoint.PSObject.Properties.Name | Should -Not -Contain 'findingVerification'
+        $guarded = Invoke-SovereignCase $case (New-SovereignFindingUnit)
+        $guarded.ExitCode | Should -Be 1
+        $guarded.Output.Trim() | Should -BeExactly 'New-SquadDispatchPlan: Unsupported dispatch unit field: findingVerification'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'keeps one real bounded sovereign-cloud header active despite a <Variant> commented duplicate' -ForEach @(
+        @{ Variant = 'single-line'; Comment = '<!-- Packs: sovereign-cloud -->' }
+        @{ Variant = 'multiline'; Comment = "<!--`nPacks: sovereign-cloud`n-->" }
+        @{ Variant = 'inline'; Comment = 'Profile note <!-- Packs: sovereign-cloud -->' }
+    ) {
+        $case = New-SovereignCase
+        $team = [IO.File]::ReadAllText($case.Team)
+        $withComment = $team.Replace('Packs: sovereign-cloud', "$Comment`nPacks: sovereign-cloud")
+        $visibleHeader = [regex]::Replace($withComment, '(?s)<!--.*?-->', '')
+        @([regex]::Matches($visibleHeader, '(?m)^Packs: sovereign-cloud\r?$')) | Should -HaveCount 1
+        Write-FixtureText $case.Team $withComment
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase $case (New-SovereignFindingUnit)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        ($result.Output | ConvertFrom-Json).units[0].endpoint.findingVerification.claim |
+            Should -BeExactly 'F-001'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'does not silently reroute a broad <Selector> verification request to the researcher' -ForEach @(
+        @{ Selector = 'confirm claim' }, @{ Selector = 'fact-check' }
+    ) {
+        $case = New-SovereignCase
+        $unit = New-SovereignFindingUnit
+        $unit.pattern = "verify finding, $Selector"
+        Assert-SovereignRefusal (Invoke-SovereignCase $case $unit) 'SOVEREIGN_FINDING_ROUTE_REFUSED'
+    }
+
+    It 'rejects <Variant> invalid finding evidence with the same fixed reason' -ForEach @(
+        @{ Variant = 'missing verification'; Change = 'missing'; Ref = ''; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'unknown key'; Change = 'extra'; Ref = ''; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'wrong result case'; Change = 'result'; Ref = ''; FindingStatus = 'fail'; Claim = '' }
+        @{ Variant = 'wrong result'; Change = 'result'; Ref = ''; FindingStatus = 'PASS'; Claim = '' }
+        @{ Variant = 'not-applicable result'; Change = 'result'; Ref = ''; FindingStatus = 'N/A'; Claim = '' }
+        @{ Variant = 'mismatched result'; Change = 'result'; Ref = ''; FindingStatus = 'PARTIAL'; Claim = '' }
+        @{ Variant = 'nonexistent claim'; Change = 'claim'; Ref = ''; FindingStatus = ''; Claim = 'F-003' }
+        @{ Variant = 'case-changed id'; Change = 'claim'; Ref = ''; FindingStatus = ''; Claim = 'f-001' }
+        @{ Variant = 'missing file'; Change = 'ref'; Ref = 'qa/no-findings.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'parent escape'; Change = 'ref'; Ref = '../outside.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'URL'; Change = 'ref'; Ref = 'https://example.test/claims.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'connector drop'; Change = 'ref'; Ref = '.connector-drops/claims.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'squad state'; Change = 'ref'; Ref = '.copilot-tracking/squad/state.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'self-referential input'; Change = 'ref'; Ref = 'qa/dispatch-input.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'directory not file'; Change = 'directory'; Ref = 'qa/folder.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'invalid UTF-8'; Change = 'utf8'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'NUL byte'; Change = 'nul'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'malformed JSON'; Change = 'malformed'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'oversized JSON'; Change = 'oversize'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'duplicate finding keys'; Change = 'duplicate'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+        @{ Variant = 'duplicate finding IDs'; Change = 'ids'; Ref = 'qa/bad.json'; FindingStatus = ''; Claim = '' }
+    ) {
+        $case = New-SovereignCase
+        $unit = New-SovereignFindingUnit
+        switch ($Change) {
+            'missing' { $unit.Remove('findingVerification') }
+            'extra' { $unit.findingVerification['override'] = 'untrusted' }
+            'result' { $unit.findingVerification.result = $FindingStatus }
+            'claim' { $unit.findingVerification.claim = $Claim }
+            'ref' { $unit.findingVerification.ref = $Ref }
+            'directory' {
+                $null = [IO.Directory]::CreateDirectory((Join-Path $case.Repo $Ref))
+                $unit.findingVerification.ref = $Ref
+            }
+            'utf8' { [IO.File]::WriteAllBytes((Join-Path $case.Repo $Ref), [byte[]]@(0xc3, 0x28)); $unit.findingVerification.ref = $Ref }
+            'nul' { [IO.File]::WriteAllBytes((Join-Path $case.Repo $Ref), [byte[]]@(0x7b, 0x00, 0x7d)); $unit.findingVerification.ref = $Ref }
+            'malformed' { Write-FixtureText (Join-Path $case.Repo $Ref) '{bad json'; $unit.findingVerification.ref = $Ref }
+            'oversize' { [IO.File]::WriteAllBytes((Join-Path $case.Repo $Ref), [byte[]]::new(10485761)); $unit.findingVerification.ref = $Ref }
+            'duplicate' { Write-FixtureText (Join-Path $case.Repo $Ref) '{"id":"F-001","result":"FAIL","result":"FAIL","claim":"Exact failed finding"}'; $unit.findingVerification.ref = $Ref }
+            'ids' { Write-FixtureText (Join-Path $case.Repo $Ref) '[{"id":"F-001","result":"FAIL","claim":"one"},{"id":"F-001","result":"FAIL","claim":"two"}]'; $unit.findingVerification.ref = $Ref }
+        }
+        Assert-SovereignRefusal (Invoke-SovereignCase $case $unit) 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+    }
+
+    It 'rejects an in-repository reparse-point finding instead of dereferencing it' {
+        $case = New-SovereignCase
+        $link = Join-Path $case.Repo 'qa/linked'
+        $external = Join-Path $TestDrive ("external-findings-$([guid]::NewGuid().ToString('N'))")
+        $null = [IO.Directory]::CreateDirectory($external)
+        Copy-Item -LiteralPath (Join-Path $case.Repo 'qa/findings.json') -Destination (Join-Path $external 'findings.json')
+        $null = New-Item -ItemType Junction -Path $link -Target $external -ErrorAction Stop
+        $unit = New-SovereignFindingUnit
+        $unit.findingVerification.ref = 'qa/linked/findings.json'
+        Assert-SovereignRefusal (Invoke-SovereignCase $case $unit) 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+    }
+
+    It 'rejects duplicated guarded input keys rather than trusting JSON last-key-wins' -ForEach @(
+        @{ Variant = 'finding result'; Payload = '{"id":"check","role":"fact-checker","findingVerification":{"ref":"qa/findings.json","result":"FAIL","result":"PARTIAL","claim":"F-001"}}'; Code = 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED' }
+        @{ Variant = 'target confirmed'; Payload = '{"id":"check","role":"azure-diagnose","targetBinding":{"cloud":"AzureUSGovernment","tenant":"11111111-1111-4111-8111-111111111111","subscription":"22222222-2222-4222-8222-222222222222","resourceScope":"/subscriptions/22222222-2222-4222-8222-222222222222","confirmedByUser":false,"confirmedByUser":true}}'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'laundered guarded role'; Payload = '{"id":"check","role":"fact-checker","role":"researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+        @{ Variant = 'laundered guarded agent'; Payload = '{"id":"check","role":"researcher","agent":"Finding Deep Verifier","agent":"Squad Researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+        @{ Variant = 'laundered Diagnose role'; Payload = '{"id":"check","role":"azure-diagnose","role":"researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+    ) {
+        $case = New-SovereignCase
+        $raw = '{"squadRoot":".copilot-tracking/squad","units":[' + $Payload + ']}'
+        Assert-SovereignRefusal (Invoke-SovereignCase -Case $case -RawJson $raw) $Code
+    }
+
+    It 'refuses <Variant> before resolver, model, state, or cost work' -ForEach @(
+        @{ Variant = 'root units duplicate with guarded first'; Units = '"units":[{"id":"guarded","role":"fact-checker"}],"units":[{"id":"ordinary","role":"researcher"}]'; Tail = '}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+        @{ Variant = 'root units duplicate with guarded last'; Units = '"units":[{"id":"ordinary","role":"researcher"}],"units":[{"id":"guarded","role":"fact-checker"}]'; Tail = '}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+        @{ Variant = 'strict raw parser trailing-comma metadata null'; Units = '"units":[{"id":"ordinary","role":"researcher"}]'; Tail = ',}'; Code = 'SOVEREIGN_PACK_CONTEXT_INVALID' }
+        @{ Variant = 'strict raw parser comment metadata null'; Units = '"units":[{"id":"ordinary","role":"researcher"}]'; Tail = '} /* read-only comment */'; Code = 'SOVEREIGN_PACK_CONTEXT_INVALID' }
+    ) {
+        $case = New-SovereignCase
+        $scratch = Join-Path $TestDrive ("raw-prepass-$([guid]::NewGuid().ToString('N'))/squad-src/.github")
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'skills/squad'))
+        Copy-Item -LiteralPath $script:Helpers -Destination (Join-Path $scratch 'skills/squad/scripts') -Recurse -Force
+        Copy-Item -LiteralPath $script:References -Destination (Join-Path $scratch 'skills/squad/references') -Recurse -Force
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'instructions/squad'))
+        Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-routing.instructions.md') `
+            -Destination (Join-Path $scratch 'instructions/squad/squad-routing.instructions.md')
+        $helpers = Join-Path $scratch 'skills/squad/scripts'
+        $modulePath = Join-Path $helpers 'SquadCoordinator.psm1'
+        $moduleText = [IO.File]::ReadAllText($modulePath)
+        $moduleText = $moduleText.Replace('function Get-SquadAgentIndex {', "function Get-SquadAgentIndex { throw 'QA_INDEX_REACHED'")
+        Write-FixtureText $modulePath $moduleText
+        Write-FixtureText (Join-Path $helpers 'Resolve-SquadModelRoute.ps1') "throw 'QA_MODEL_REACHED'"
+        Write-FixtureText (Join-Path $helpers 'Set-SquadModelRouting.ps1') "throw 'QA_ROUTING_WRITER_REACHED'"
+
+        # Positive control: an ordinary valid input reaches this instrumented resolver.
+        $control = Invoke-SovereignCase -Case $case -Unit @{ id = 'control'; role = 'researcher' } -Helpers $helpers
+        $control.ExitCode | Should -Be 1 -Because $control.Output
+        $control.Output | Should -Match 'QA_INDEX_REACHED'
+
+        $raw = '{"squadRoot":".copilot-tracking/squad",' + $Units +
+            ',"requestedModelRouting":"ranked","sessionModel":"gpt-5.6-sol","availableModels":["gpt-5.6-sol"],' +
+            '"cost":{"runId":"qa-local","roundId":"qa-01","ceilingUsd":5}' + $Tail
+        $decoded = $raw | ConvertFrom-Json -AsHashtable
+        $decoded.units | Should -Not -BeNullOrEmpty -Because 'the PowerShell parser must accept this adversarial input'
+        if ($Variant -match 'metadata null') {
+            { [System.Text.Json.JsonDocument]::Parse($raw) } | Should -Throw
+        }
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase -Case $case -RawJson $raw -Helpers $helpers -ApplyModelRouting
+        Assert-SovereignRefusal $result $Code
+        $result.Output | Should -Not -Match 'QA_INDEX_REACHED|QA_MODEL_REACHED|QA_ROUTING_WRITER_REACHED'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+        @((Get-ChildItem -LiteralPath $case.Repo -Recurse -File | Where-Object {
+            $_.Name -match 'preflight|routing-refresh|connector-drop|model-plan|probe'
+        })) | Should -BeNullOrEmpty
+    }
+
+    It 'rejects <Variant> invalid target binding before planning a read' -ForEach @(
+        @{ Variant = 'missing'; Change = 'missing'; Value = ''; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'extra key'; Change = 'extra'; Value = ''; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'string true'; Change = 'confirm'; Value = 'true'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'numeric true'; Change = 'confirm'; Value = 1; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'false'; Change = 'confirm'; Value = $false; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'ambient cloud'; Change = 'cloud'; Value = 'current'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'nil tenant'; Change = 'tenant'; Value = '00000000-0000-0000-0000-000000000000'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'nil subscription'; Change = 'subscription'; Value = '00000000-0000-0000-0000-000000000000'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'invalid GUID'; Change = 'tenant'; Value = 'tenant-name'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'tenant-wide scope'; Change = 'resourceScope'; Value = '/providers/Microsoft.Management/managementGroups/parent'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+        @{ Variant = 'subscription mismatch'; Change = 'resourceScope'; Value = '/subscriptions/33333333-3333-4333-8333-333333333333'; Code = 'SOVEREIGN_TARGET_BINDING_MISMATCH' }
+        @{ Variant = 'mismatched request hint'; Change = 'hint'; Value = 'AzurePublic'; Code = 'SOVEREIGN_TARGET_BINDING_MISMATCH' }
+        @{ Variant = 'mismatched output hint'; Change = 'output-hint'; Value = '/subscriptions/33333333-3333-4333-8333-333333333333'; Code = 'SOVEREIGN_TARGET_BINDING_MISMATCH' }
+        @{ Variant = 'unknown hint field'; Change = 'hint-key'; Value = ''; Code = 'SOVEREIGN_TARGET_BINDING_MISMATCH' }
+        @{ Variant = 'unattended with confirmation'; Change = 'unattended'; Value = ''; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
+    ) {
+        $case = New-SovereignCase
+        $unit = New-SovereignDiagnoseUnit
+        $extra = @{}
+        switch ($Change) {
+            'missing' { $unit.Remove('targetBinding') }
+            'extra' { $unit.targetBinding['override'] = 'untrusted' }
+            'confirm' { $unit.targetBinding.confirmedByUser = $Value }
+            'hint' { $unit.targetHints = @{ request = @{ cloud = $Value } } }
+            'output-hint' { $unit.targetHints = @{ output = @{ resourceScope = $Value } } }
+            'hint-key' { $unit.targetHints = @{ output = @{ unknown = 'x' } } }
+            'unattended' {
+                $statePath = Join-Path $case.Root 'state.json'
+                $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json -AsHashtable
+                $state.mode = 'autopilot'
+                Write-FixtureJson $statePath $state
+            }
+            default { $unit.targetBinding[$Change] = $Value }
+        }
+        Assert-SovereignRefusal (Invoke-SovereignCase -Case $case -Unit $unit -Extra $extra) $Code
+    }
+
+    It 'rejects direct connector replacement and indirect guarded output routes' -ForEach @(
+        @{ Variant = 'connector execution'; Execution = 'consumer'; Outputs = $false }
+        @{ Variant = 'allowed output'; Execution = ''; Outputs = $true }
+    ) {
+        $case = New-SovereignCase
+        if ($Outputs) {
+            $unit = @{ id = 'proxy'; role = 'researcher'; allowedOutputs = @(@{ role = 'fact-checker' }) }
+        }
+        else {
+            $unit = New-SovereignDiagnoseUnit
+            $unit.execution = $Execution
+        }
+        Assert-SovereignRefusal (Invoke-SovereignCase $case $unit) 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+    }
+
+    It 'refuses a transitive add binding, orchestrator output, replacement default, or connector agent before endpoint resolution' {
+        $case = New-SovereignCase
+        $bindings = @'
+
+## Connector Bindings
+
+| Binding ID | Connector ID | Manifest | Endpoint Kind | Role Mode | Target Kind | Target | Member Name | Added Role | Aligned Role | Default Execution |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| qa-first | qa | connectors/local.json | orchestrator | add | role | role:researcher | Alpha | qa-proxy-one | qa-proxy-two | connector |
+| qa-second | qa | connectors/local.json | agent | add | role | role:researcher | Alpha | qa-proxy-two | fact-checker | connector |
+| qa-replace | qa | connectors/local.json | agent | replace | role | role:fact-checker | Alpha | | | connector |
+'@
+        Write-FixtureText $case.Team ([IO.File]::ReadAllText($case.Team) + $bindings)
+        $parsed = & (Get-Module SquadCoordinator) {
+            param($teamPath) Get-SquadConnectorRosterState -TeamPath $teamPath
+        } $case.Team
+        @($parsed.Bindings) | Should -HaveCount 3 -Because 'the fixture must be visible to the real module parser'
+        $before = Get-FixtureHash $case.Root
+        $cases = @(
+            @{ name = 'transitive added role'; unit = @{ id = 'added'; role = 'qa-proxy-one' } }
+            @{ name = 'orchestrator output into transitive add'; unit = @{
+                    id = 'orchestrator'; role = 'researcher'; allowedOutputs = @(@{ role = 'qa-proxy-one' })
+                } }
+            @{ name = 'replacement default for verifier'; unit = (New-SovereignFindingUnit) }
+            @{ name = 'explicit connector agent for verifier'; unit = @{
+                    id = 'connector'; role = 'fact-checker'; agent = 'Squad Connector'
+                    findingVerification = @{
+                        ref = 'qa/findings.json'; result = 'FAIL'; claim = 'F-001'
+                    }
+                } }
+        )
+        foreach ($variant in $cases) {
+            $result = Invoke-SovereignCase -Case $case -Unit $variant.unit
+            Assert-SovereignRefusal $result 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            Get-FixtureHash $case.Root | Should -BeExactly $before -Because $variant.name
+        }
+    }
+
+    It 'refuses a guarded claim before the scratch index, model, connector, cost, or routing writers are reached' {
+        $case = New-SovereignCase
+        $scratch = Join-Path $TestDrive 'qa-scratch/squad-src/.github'
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'skills/squad'))
+        Copy-Item -LiteralPath $script:Helpers -Destination (Join-Path $scratch 'skills/squad/scripts') -Recurse -Force
+        Copy-Item -LiteralPath $script:References -Destination (Join-Path $scratch 'skills/squad/references') -Recurse -Force
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'instructions/squad'))
+        Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-routing.instructions.md') `
+            -Destination (Join-Path $scratch 'instructions/squad/squad-routing.instructions.md')
+        $modulePath = Join-Path $scratch 'skills/squad/scripts/SquadCoordinator.psm1'
+        $moduleText = [IO.File]::ReadAllText($modulePath)
+        $moduleText = $moduleText.Replace('function Get-SquadAgentIndex {', "function Get-SquadAgentIndex { throw 'QA_INDEX_REACHED'")
+        Write-FixtureText $modulePath $moduleText
+        $scratchHelpers = Join-Path $scratch 'skills/squad/scripts'
+
+        # Positive control: this instrumented resolver really fails if the
+        # prepass does not stop the request.
+        $control = Invoke-SovereignCase -Case $case -Unit @{ id = 'control'; role = 'researcher' } -Helpers $scratchHelpers
+        $control.ExitCode | Should -Be 1 -Because $control.Output
+        $control.Output | Should -Match 'QA_INDEX_REACHED'
+
+        $unit = New-SovereignFindingUnit
+        $unit.findingVerification.claim = 'UNTRUSTED_SENTINEL_DO_NOT_ECHO'
+        $before = Get-FixtureHash $case.Root
+        $result = Invoke-SovereignCase -Case $case -Unit $unit -Helpers $scratchHelpers -Extra @{
+            cost = @{ runId = 'qa-local'; roundId = 'qa-01'; ceilingUsd = 5 }
+        }
+        Assert-SovereignRefusal $result 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+        $result.Output | Should -Not -Match 'UNTRUSTED_SENTINEL|QA_INDEX_REACHED'
+        Get-FixtureHash $case.Root | Should -BeExactly $before
+        @((Get-ChildItem -LiteralPath $case.Repo -Recurse -File | Where-Object {
+            $_.Name -match 'preflight|routing-refresh|connector-drop|model-plan'
+        })) | Should -BeNullOrEmpty
+    }
+
+    It 'rejects malformed source and packaged routing contracts before any resolver work' -ForEach @(
+        @{ Variant = 'seed route'; File = 'skills/squad/references/seed-templates.md' }
+        @{ Variant = 'instruction route'; File = 'instructions/squad/squad-routing.instructions.md' }
+    ) {
+        $case = New-SovereignCase
+        $scratch = Join-Path $TestDrive ("route-contract-$([guid]::NewGuid().ToString('N'))/squad-src/.github")
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'skills/squad'))
+        Copy-Item -LiteralPath $script:Helpers -Destination (Join-Path $scratch 'skills/squad/scripts') -Recurse -Force
+        Copy-Item -LiteralPath $script:References -Destination (Join-Path $scratch 'skills/squad/references') -Recurse -Force
+        $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'instructions/squad'))
+        Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-routing.instructions.md') `
+            -Destination (Join-Path $scratch 'instructions/squad/squad-routing.instructions.md')
+        $target = Join-Path $scratch $File
+        Write-FixtureText $target ([IO.File]::ReadAllText($target) -replace '\| verify finding \| fact-checker \| auto \| yes \|', '| verify finding, fact-check | fact-checker | auto | yes |')
+        Assert-SovereignRefusal (Invoke-SovereignCase -Case $case -Unit (New-SovereignFindingUnit) `
+                -Helpers (Join-Path $scratch 'skills/squad/scripts')) 'SOVEREIGN_ROUTE_CONTRACT_INVALID'
     }
 }

@@ -35,6 +35,7 @@ This charter exists because the capability ships as the `risk-register` skill, w
 * `.github/instructions/markdown.instructions.md` and `.github/instructions/writing-style.instructions.md` apply to everything written.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof of dispatch: return findings to the coordinator; never write squad state. The validated ordinary writer or cold Scribe records history.
 * Carry the skill's professional-review caution into the register. A risk assessment is assistive and needs qualified human validation before anyone acts on it.
+* When `team.md` `Packs:` includes `sovereign-cloud`, read `references/sovereign-cloud-blueprint.md` and `references/sovereign-cloud-platform-options.md` only while this pack is active (zero skills) to ground residency, key-custody/HSM, confidential-compute, operator-access, and disconnected-dependency risks with named residual-risk/handback owners and `C-SEC-2` redaction under `docs/risks/`, keeping the deployed `risk-register` scales, scoring, sections, and filenames unchanged. Do not write squad state.
 
 ## Boundaries Against Adjacent Roles
 

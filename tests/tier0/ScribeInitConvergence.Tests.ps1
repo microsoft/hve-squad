@@ -153,6 +153,20 @@ Describe 'GATE-38 Init copies roster rows from the payload and never derives an 
         $seedTemplates = Get-SquadReferenceBody -Name 'seed-templates.md'
         $seedTemplates | Should -Match ([regex]::Escape('a `Model` column between `Model Tier` and `Deliverable Root`, filled with each role''s Model ID as the coordinator resolved it'))
     }
+
+    It 'keeps the original Scribe seed rows unchanged and limits the six/one research split to the active pack' {
+        $seed = Get-SquadReferenceBody -Name 'seed-templates.md'
+        $seed | Should -Match '\| research, investigate, explore, find out\s+\| researcher\s+\| auto\s+\| yes\s+\|'
+        $seed | Should -Match '\| verify finding, confirm claim, fact-check\s+\| fact-checker\s+\| auto\s+\| yes\s+\|'
+        $match = [regex]::Match($seed, '(?ms)Sovereign Cloud effective routing[^\r\n]*\r?\n\r?\n```text\r?\n(?<rows>.*?)\r?\n```')
+        $match.Success | Should -BeTrue
+        $rows = @($match.Groups['rows'].Value -split '\r?\n')
+        $rows | Should -Be @(
+            '| research, investigate, explore, find out, confirm claim, fact-check | researcher | auto | yes |'
+            '| verify finding | fact-checker | auto | yes |'
+        )
+        $script:Scribe | Should -Match 'Copy each `team\.md` row verbatim from the payload `roster`'
+    }
 }
 
 Describe 'Deterministic fresh Init' -Tag 'Unit' {

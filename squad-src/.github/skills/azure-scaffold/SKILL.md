@@ -94,11 +94,17 @@ writes these paths itself.
 
 1. **Confirm intent and destinations.** Identify which templates the consumer needs and confirm the
    destination paths in the table above. Never overwrite an existing consumer file without showing the
-   diff and getting explicit approval.
-2. **Copy and rename.** Copy each template to its destination, dropping the `.template` / `.workflow`
+   diff and getting explicit approval. When the resolved squad root's `team.md` `Packs:` line includes
+   `sovereign-cloud`, the coordinator, `Squad IaC Author`, and `Squad Deployer` must **not** scaffold
+   `Setup-AzureOidc.template.ps1`, `deploy-bicep.workflow.yml`, `deploy-terraform.workflow.yml`, or
+   the squad skill's `mcp.template.json` verbatim.
+2. **Copy and rename.** Copy each eligible template to its destination, dropping the `.template` / `.workflow`
    marker so the file becomes active in the consumer repo (for example,
    `devcontainer.template.json` → `.devcontainer/devcontainer.json`,
-   `deploy-bicep.workflow.yml` → `.github/workflows/deploy-bicep.yml`).
+   `deploy-bicep.workflow.yml` → `.github/workflows/deploy-bicep.yml`). Under active `sovereign-cloud`
+   with no rostered `release-engineer`, emit **zero** workflow YAML files under `.github/workflows/`
+   or `.azdo/`, return `clarifying_questions` / a **Customer & Partner Handback** row for private CI/CD
+   and OIDC bootstrap, and record only the 9-field `S7` parity contract in `infra/{track}/{project}/README.md`.
 3. **Fill placeholders.** Replace every `<PLACEHOLDER>` token (subscription ID, resource group, region,
    project name, management-group ID) with the consumer's values. Leave no placeholder behind.
 4. **Merge MCP servers (optional).** When the consumer wants the squad's recommended MCP wiring,
@@ -130,6 +136,7 @@ capability):
   autonomy tier, behind the Impactful-Action Gate defined in
   `.github/instructions/squad/squad-autopilot.instructions.md`. The package itself deploys nothing.
 * **Read-only governance.** The policy baseline capture is read-only; it never mutates Azure Policy.
+* **Active `sovereign-cloud` pack veto.** When the resolved squad root's `team.md` `Packs:` line includes `sovereign-cloud`, do **not** copy `Setup-AzureOidc.template.ps1`, `deploy-bicep.workflow.yml`, `deploy-terraform.workflow.yml`, or the squad skill's `mcp.template.json` verbatim: they target commercial `AzureCloud`, omit explicit sovereign cloud/endpoint bindings, and use `secrets: inherit`. When `release-engineer` is absent, emit **zero** workflow YAML files under `.github/workflows/` or `.azdo/` and return a **Customer & Partner Handback** row for private CI/CD and OIDC bootstrap; only `iac-author` records the 9-field `S7` parity contract in `infra/{track}/{project}/README.md` (`Get-PolicyBaseline.template.ps1` and `governance-baseline.workflow.yml` may be cited only as non-executable design patterns under approved scope and DLP).
 
 ## Prerequisites (consumer side, when the copied templates are used)
 

@@ -81,7 +81,10 @@ BeforeAll {
                 'Squad Scribe', 'System Architecture Reviewer', 'Squad Backlog Executor',
                 'Security Planner', 'aws-principal-architect', 'AWS Incident Triage',
                 'Squad Power Platform Architect', 'Squad Power Platform Integrator',
-                'Squad M365 Agent Architect', 'Squad M365 Agent Integrator'
+                'Squad M365 Agent Architect', 'Squad M365 Agent Integrator',
+                'Squad Azure Architect', 'Squad Azure Diagnose', 'Privacy Planner',
+                'Squad Risk Manager', 'Squad Cost Manager', 'Finding Deep Verifier',
+                'Squad IaC Author', 'Squad Deployer', 'Squad As-Built Author', 'QA'
             )) {
             New-Agent -Root $agentRoot -Name $agent
         }
@@ -529,9 +532,12 @@ Describe 'Sealed roster expansion planning' {
         $missing = @{
             confirmed = $true
             runId = 'missing-role'
-            roles = @('qa-engineer')
+            # QA is installed in this fixture for Sovereign Cloud coverage; this external Primary remains absent.
+            roles = @('release-engineer')
         }
-        (New-ExpansionPlan -Repo $repo -Choices $missing).Result.ExitCode | Should -Be 1
+        $missingPlan = New-ExpansionPlan -Repo $repo -Choices $missing
+        $missingPlan.Result.ExitCode | Should -Be 1
+        $missingPlan.Result.Output | Should -Match "Role 'release-engineer' has no installed dispatchable Primary 'GitHub Actions Expert'"
 
         $existing = @{
             confirmed = $true
@@ -1499,5 +1505,96 @@ Describe 'All-present registered pack expansion' {
         (Invoke-Expansion -Repo $fullRepo -Plan $fullAm).ExitCode | Should -Be 0
         [IO.File]::ReadAllText((Join-Path $fullRoot 'team.md')) | Should -Match '(?m)^Packs: azure-migrate$'
         [IO.File]::ReadAllText((Join-Path $fullRoot 'decisions.md')) | Should -Match 'Provenance: full \+azure-migrate'
+    }
+
+    It 'adds the exact <Profile> sovereign delta without a skill disposition or a seeded QA worker' -ForEach @(
+        @{ Profile = 'azure'; Delta = @('privacy', 'risk-manager', 'fact-checker') }
+        @{ Profile = 'operations'; Delta = @('azure-architect', 'architect', 'security', 'privacy', 'risk-manager', 'cost-manager', 'fact-checker') }
+        @{ Profile = 'compliance'; Delta = @('azure-architect', 'architect', 'cost-manager', 'fact-checker', 'iac-author', 'deployer', 'asbuilt-author') }
+        @{ Profile = 'default'; Delta = @('azure-architect', 'architect', 'security', 'privacy', 'risk-manager', 'cost-manager', 'fact-checker', 'iac-author', 'deployer', 'asbuilt-author') }
+        @{ Profile = 'full'; Delta = @() }
+    ) {
+        $repo = New-RepoFixture
+        $root = Initialize-ProfileSquad -Repo $repo -Profile $Profile
+        $before = Get-TreeHash $root
+        $plan = New-ExpansionPlanReady -Repo $repo -Root $root -Choices @{
+            confirmed = $true
+            runId = "sovereign-$Profile"
+            packs = @('sovereign-cloud')
+        }
+        $plan.Result.ExitCode | Should -Be 0 -Because $plan.Result.Output
+        @($plan.Receipt.addedRoles | Sort-Object) | Should -Be @($Delta | Sort-Object)
+        $plan.Receipt.packResources.Count | Should -Be 0
+        Get-TreeHash $root | Should -BeExactly $before -Because 'planning alone cannot mutate Scribe state'
+        $applied = Invoke-Expansion -Repo $repo -Plan $plan
+        $applied.ExitCode | Should -Be 0 -Because $applied.Output
+        $team = [IO.File]::ReadAllText((Join-Path $root 'team.md'))
+        $team | Should -Match '(?m)^Packs: sovereign-cloud$'
+        foreach ($role in $Delta) { $team | Should -Match ("(?m)^\| $([regex]::Escape($role)) \|") }
+        $team | Should -Not -Match '(?m)^\| qa \|'
+        [IO.File]::ReadAllText((Join-Path $root 'decisions.md')) |
+            Should -Match ("Provenance: $([regex]::Escape($Profile)) \+sovereign-cloud")
+    }
+
+    It 'fails closed before state writes if the fact-checking Primary disappears from the fixture' {
+        $repo = New-RepoFixture
+        $root = Initialize-ProfileSquad -Repo $repo -Profile 'default'
+        Remove-Item -LiteralPath (Join-Path $repo '.github/agents/finding-deep-verifier.agent.md')
+        $before = Get-TreeHash $root
+        $plan = New-ExpansionPlan -Repo $repo -Root $root -Choices @{
+            confirmed = $true
+            runId = 'sovereign-missing-primary'
+            packs = @('sovereign-cloud')
+        }
+        $plan.Result.ExitCode | Should -Be 1
+        $plan.Result.Output | Should -Match "no installed dispatchable Primary 'Finding Deep Verifier'"
+        Get-TreeHash $root | Should -BeExactly $before
+    }
+
+    It 'preserves shared roles and custom routes across sibling expansion, cold removal, and pack reapply' {
+        $repo = New-RepoFixture
+        $root = Initialize-ProfileSquad -Repo $repo -Profile 'default'
+        $routingPath = Join-Path $root 'routing.md'
+        $routing = [IO.File]::ReadAllText($routingPath)
+        [IO.File]::WriteAllText($routingPath, $routing + "`n| explicit customer process | researcher | auto | no |`n", [Text.UTF8Encoding]::new($false))
+        $first = New-ExpansionPlanReady -Repo $repo -Root $root -Choices @{
+            confirmed = $true; runId = 'sovereign-first'; packs = @('sovereign-cloud')
+        }
+        $first.Result.ExitCode | Should -Be 0 -Because $first.Result.Output
+        (Invoke-Expansion -Repo $repo -Plan $first).ExitCode | Should -Be 0
+        $sibling = New-ExpansionPlanReady -Repo $repo -Root $root -Choices @{
+            confirmed = $true; runId = 'cloud-native-second'; packs = @('cloud-native')
+        }
+        $sibling.Result.ExitCode | Should -Be 0 -Because $sibling.Result.Output
+        $sibling.Receipt.packResources.Count | Should -Be 0
+        (Invoke-Expansion -Repo $repo -Plan $sibling).ExitCode | Should -Be 0
+        $teamPath = Join-Path $root 'team.md'
+        $both = [IO.File]::ReadAllText($teamPath)
+        $both | Should -Match '(?m)^Packs: sovereign-cloud, cloud-native$'
+        $both | Should -Match '(?m)^\| azure-architect \|'
+        $both | Should -Match '(?m)^\| supply-chain \|'
+
+        # Cold removal edits only the roles exclusive to the removed pack.
+        $exclusive = @('privacy', 'risk-manager', 'cost-manager', 'fact-checker')
+        $removed = $both -replace '(?m)^Packs: sovereign-cloud, cloud-native$', 'Packs: cloud-native'
+        foreach ($role in $exclusive) {
+            $removed = [regex]::Replace($removed, "(?m)^\| $role \|[^\r\n]*\r?\n", '')
+        }
+        [IO.File]::WriteAllText($teamPath, $removed, [Text.UTF8Encoding]::new($false))
+        [IO.File]::ReadAllText($routingPath) | Should -Match 'explicit customer process'
+        $removed | Should -Match '(?m)^\| azure-architect \|'
+        $removed | Should -Match '(?m)^\| supply-chain \|'
+        $reapply = New-ExpansionPlanReady -Repo $repo -Root $root -Choices @{
+            confirmed = $true; runId = 'sovereign-reapplied'; packs = @('sovereign-cloud')
+        }
+        $reapply.Result.ExitCode | Should -Be 0 -Because $reapply.Result.Output
+        $reapply.Receipt.packResources.Count | Should -Be 0
+        $reapply.Receipt.alreadyPresentRoles | Should -Contain 'azure-architect'
+        (Invoke-Expansion -Repo $repo -Plan $reapply).ExitCode | Should -Be 0
+        $reappliedTeam = [IO.File]::ReadAllText($teamPath)
+        $reappliedTeam | Should -Match '(?m)^Packs: cloud-native, sovereign-cloud$'
+        $reappliedTeam | Should -Match '(?m)^\| fact-checker \|'
+        $reappliedTeam | Should -Match '(?m)^\| supply-chain \|'
+        [IO.File]::ReadAllText($routingPath) | Should -Match 'explicit customer process'
     }
 }

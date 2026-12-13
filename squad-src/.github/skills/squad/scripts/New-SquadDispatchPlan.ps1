@@ -11,7 +11,9 @@
     AI cost: none. Input is a routing decision, not executable instructions:
     { squadRoot, units: [{ id, role | squad, pattern?, owner?, agent?, selectionCue?,
       execution?, dependsOn?: [], parallel?: bool, readOnly?: bool,
-      writePaths?: [], allowedOutputs?: [] }], council?: bool, planPath?: string,
+      writePaths?: [], allowedOutputs?: [], findingVerification?: {ref,result,claim},
+      targetBinding?: {cloud,tenant,subscription,resourceScope,confirmedByUser},
+      targetHints?: {unit?: {}, output?: {}, request?: {}} }], council?: bool, planPath?: string,
       admissionApproved?: bool, agentTypes?: [], availableModels?: [],
       rejectedModels?: [],
       sessionModel?: string, asOf?: date, requestedModelRouting?: ranked|economy|manual,
@@ -82,8 +84,982 @@ function Get-SquadRegisteredAgentInstallCommand {
     $command
 }
 
+function Stop-SquadSovereignPlan {
+    param([Parameter(Mandatory)][string]$Code)
+    $reasons = @{
+        'SOVEREIGN_PACK_CONTEXT_INVALID'        = 'Cannot verify the active pack at the selected squad root.'
+        'SOVEREIGN_ROUTE_CONTRACT_INVALID'      = 'The active sovereign route contract is missing or invalid.'
+        'SOVEREIGN_FINDING_ROUTE_REFUSED'       = 'Use researcher for general claims; the selected finding route was not rerouted.'
+        'SOVEREIGN_FINDING_VERIFICATION_REQUIRED' = 'Supply one repository-resolvable FAIL or PARTIAL finding with an exact claim or finding identifier.'
+        'SOVEREIGN_TARGET_BINDING_REQUIRED'     = 'Supply a user-confirmed cloud, tenant, subscription, and exact resource scope.'
+        'SOVEREIGN_TARGET_BINDING_MISMATCH'     = 'The requested Azure target does not match the confirmed binding.'
+        'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' = 'The selected endpoint cannot carry the applicable sovereign guard.'
+    }
+    $reason = if ($reasons.ContainsKey($Code)) { $reasons[$Code] } else { 'Sovereign dispatch guard refused the plan.' }
+    throw "${Code}: $reason"
+}
+
+function Test-SquadJsonDuplicateKeys {
+    param([Parameter(Mandatory)][System.Text.Json.JsonElement]$Element)
+    if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($prop in $Element.EnumerateObject()) {
+            if (-not $seen.Add($prop.Name)) { return $true }
+            if (Test-SquadJsonDuplicateKeys -Element $prop.Value) { return $true }
+        }
+    }
+    elseif ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+        foreach ($item in $Element.EnumerateArray()) {
+            if (Test-SquadJsonDuplicateKeys -Element $item) { return $true }
+        }
+    }
+    return $false
+}
+
+function Get-SquadRawPlanMetadata {
+    param([Parameter(Mandatory)][string]$Path)
+    $rawText = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    $doc = $null
+    try {
+        $options = [System.Text.Json.JsonDocumentOptions]@{
+            CommentHandling = [System.Text.Json.JsonCommentHandling]::Disallow
+            AllowTrailingCommas = $false
+        }
+        $doc = [System.Text.Json.JsonDocument]::Parse($rawText, $options)
+        $rootEl = $doc.RootElement
+        $rootDuplicates = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $unitMetas = [Collections.Generic.List[object]]::new()
+        $unitsPropertyCount = 0
+        $unitsArraysValid = $true
+        if ($rootEl.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+            $seenRoot = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($prop in $rootEl.EnumerateObject()) {
+                if (-not $seenRoot.Add($prop.Name)) { $null = $rootDuplicates.Add($prop.Name) }
+                if ($prop.Name -ieq 'units') {
+                    $unitsPropertyCount++
+                    if ($prop.Name -cne 'units' -or $prop.Value.ValueKind -ne [System.Text.Json.JsonValueKind]::Array) {
+                        $unitsArraysValid = $false
+                        continue
+                    }
+                    foreach ($unitEl in $prop.Value.EnumerateArray()) {
+                        $dupKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                        $rawPatterns = [Collections.Generic.List[string]]::new()
+                        $rawRoles = [Collections.Generic.List[string]]::new()
+                        $rawAgents = [Collections.Generic.List[string]]::new()
+                        $fvDup = $false
+                        $tbDup = $false
+                        $thDup = $false
+                        $fvAllStrings = $true
+                        $tbStringsValid = $true
+                        $thStringsValid = $true
+                        $confirmedJsonTrue = $false
+                        if ($unitEl.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                            $seenUnit = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                            foreach ($uProp in $unitEl.EnumerateObject()) {
+                                if (-not $seenUnit.Add($uProp.Name)) { $null = $dupKeys.Add($uProp.Name) }
+                                if ($uProp.Name -ieq 'pattern' -and $uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::String) {
+                                    $rawPatterns.Add($uProp.Value.GetString())
+                                }
+                                if ($uProp.Name -ieq 'role' -and $uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::String) {
+                                    $rawRoles.Add($uProp.Value.GetString())
+                                }
+                                if ($uProp.Name -ieq 'agent' -and $uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::String) {
+                                    $rawAgents.Add($uProp.Value.GetString())
+                                }
+                                if ($uProp.Name -ieq 'findingVerification') {
+                                    if ($uProp.Name -cne 'findingVerification') { $fvDup = $true }
+                                    if (Test-SquadJsonDuplicateKeys -Element $uProp.Value) { $fvDup = $true }
+                                    if ($uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                                        foreach ($fvProp in $uProp.Value.EnumerateObject()) {
+                                            if ($fvProp.Value.ValueKind -ne [System.Text.Json.JsonValueKind]::String) { $fvAllStrings = $false }
+                                        }
+                                    }
+                                    else { $fvAllStrings = $false }
+                                }
+                                if ($uProp.Name -ieq 'targetBinding') {
+                                    if ($uProp.Name -cne 'targetBinding') { $tbDup = $true }
+                                    if (Test-SquadJsonDuplicateKeys -Element $uProp.Value) { $tbDup = $true }
+                                    if ($uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                                        foreach ($tbProp in $uProp.Value.EnumerateObject()) {
+                                            if ($tbProp.Name -ceq 'confirmedByUser') {
+                                                if ($tbProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::True) { $confirmedJsonTrue = $true }
+                                            }
+                                            elseif ($tbProp.Value.ValueKind -ne [System.Text.Json.JsonValueKind]::String) {
+                                                $tbStringsValid = $false
+                                            }
+                                        }
+                                    }
+                                    else { $tbStringsValid = $false }
+                                }
+                                if ($uProp.Name -ieq 'targetHints') {
+                                    if ($uProp.Name -cne 'targetHints') { $thDup = $true }
+                                    if (Test-SquadJsonDuplicateKeys -Element $uProp.Value) { $thDup = $true }
+                                    if ($uProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                                        foreach ($thProp in $uProp.Value.EnumerateObject()) {
+                                            if ($thProp.Value.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                                                foreach ($innerProp in $thProp.Value.EnumerateObject()) {
+                                                    if ($innerProp.Value.ValueKind -ne [System.Text.Json.JsonValueKind]::String) { $thStringsValid = $false }
+                                                }
+                                            }
+                                            else { $thStringsValid = $false }
+                                        }
+                                    }
+                                    else { $thStringsValid = $false }
+                                }
+                            }
+                        }
+                        $unitMetas.Add([pscustomobject]@{
+                                IsObject = ($unitEl.ValueKind -eq [System.Text.Json.JsonValueKind]::Object)
+                                DuplicateUnitKeys = $dupKeys
+                                RawPatterns = $rawPatterns.ToArray()
+                                RawRoles = $rawRoles.ToArray()
+                                RawAgents = $rawAgents.ToArray()
+                                FindingVerificationHasDuplicates = $fvDup
+                                TargetBindingHasDuplicates = $tbDup
+                                TargetHintsHasDuplicates = $thDup
+                                FindingVerificationAllJsonStrings = $fvAllStrings
+                                TargetBindingStringsAreJsonStrings = $tbStringsValid
+                                TargetHintsStringsAreJsonStrings = $thStringsValid
+                                ConfirmedByUserIsJsonTrue = $confirmedJsonTrue
+                            })
+                    }
+                }
+            }
+        }
+        return [pscustomobject]@{
+            RootIsObject = ($rootEl.ValueKind -eq [System.Text.Json.JsonValueKind]::Object)
+            RootDuplicates = $rootDuplicates
+            UnitsPropertyCount = $unitsPropertyCount
+            UnitsArraysValid = $unitsArraysValid
+            Units = $unitMetas.ToArray()
+        }
+    }
+    catch {
+        return $null
+    }
+    finally {
+        if ($null -ne $doc) { $doc.Dispose() }
+    }
+}
+
+function Get-SquadActiveSovereignPackState {
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$TeamText,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$Units
+    )
+    $hasSovereignUnitFields = $false
+    foreach ($u in $Units) {
+        if ($u -is [Collections.IDictionary]) {
+            foreach ($k in $u.Keys) {
+                if ($k -ieq 'findingVerification' -or $k -ieq 'targetBinding' -or $k -ieq 'targetHints') {
+                    $hasSovereignUnitFields = $true
+                }
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($TeamText)) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+    $lines = $TeamText -split '\r?\n'
+    $index = 0
+    if ($lines.Count -gt 0 -and $lines[0] -match '^---\s*$') {
+        $index = 1
+        $closedFrontmatter = $false
+        while ($index -lt $lines.Count) {
+            if ($lines[$index] -match '^(?:---|\.\.\.)\s*$') {
+                $closedFrontmatter = $true
+                $index++
+                break
+            }
+            if ($lines[$index] -match '(?i)\bPacks\s*:') {
+                Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+            }
+            $index++
+        }
+        if (-not $closedFrontmatter) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+        }
+    }
+    while ($index -lt $lines.Count -and [string]::IsNullOrWhiteSpace($lines[$index])) {
+        $index++
+    }
+    $hasRosterH1 = ($index -lt $lines.Count -and $lines[$index] -cmatch '^# Squad Roster\s*$')
+    if ($hasRosterH1) { $index++ }
+    $inHeader = $hasRosterH1
+    $inFence = $false
+    $inHtmlComment = $false
+    $seenPacksLine = $false
+    $activePacks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    for ($i = $index; $i -lt $lines.Count; $i++) {
+        $rawLine = $lines[$i]
+        if ($rawLine -match '^\s*(?:`{3,}|~{3,})' -and -not $inHtmlComment) {
+            if ($inHeader) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+            }
+            $inFence = -not $inFence
+            continue
+        }
+        $line = $rawLine
+        if (-not $inFence) {
+            $sb = [System.Text.StringBuilder]::new()
+            $pos = 0
+            $hadCommentTokenOnLine = $inHtmlComment
+            while ($pos -lt $rawLine.Length) {
+                if ($inHtmlComment) {
+                    $endIdx = $rawLine.IndexOf('-->', $pos, [StringComparison]::Ordinal)
+                    if ($endIdx -lt 0) {
+                        $pos = $rawLine.Length
+                    }
+                    else {
+                        $inHtmlComment = $false
+                        $pos = $endIdx + 3
+                    }
+                }
+                else {
+                    $startIdx = $rawLine.IndexOf('<!--', $pos, [StringComparison]::Ordinal)
+                    if ($startIdx -lt 0) {
+                        $null = $sb.Append($rawLine.Substring($pos))
+                        $pos = $rawLine.Length
+                    }
+                    else {
+                        $hadCommentTokenOnLine = $true
+                        $null = $sb.Append($rawLine.Substring($pos, $startIdx - $pos))
+                        $inHtmlComment = $true
+                        $pos = $startIdx + 4
+                    }
+                }
+            }
+            $line = $sb.ToString()
+            if ($inHeader -and $hadCommentTokenOnLine -and -not [string]::IsNullOrWhiteSpace($line)) {
+                if ($line -match '(?i)\bPacks\s*:' -or $inHtmlComment) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+                }
+            }
+        }
+        if ($inHeader -and ($line -match '^##(?:\s|$)' -or $line -match '^\s*\|')) {
+            if ($inHtmlComment) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+            }
+            $inHeader = $false
+        }
+        if ($inHeader -and -not $inFence) {
+            if ($line -match '(?i)^\s*>?\s*Packs\s*:' -or $line -match '(?i)\bPacks\s*:') {
+                if ($seenPacksLine -or $line -cnotmatch '^Packs:[ \t]*(?<csv>[^\r\n]*)$') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+                }
+                $seenPacksLine = $true
+                $csv = $Matches['csv'].Trim()
+                if ($csv -and $csv -cnotin @('none', '`none`', '-', [string][char]0x2014)) {
+                    $rawTokens = $csv -split ','
+                    foreach ($rawToken in $rawTokens) {
+                        $trimmed = $rawToken.Trim()
+                        if ($trimmed -cmatch '^`(?<inner>[^`]+)`$') { $trimmed = $Matches['inner'] }
+                        if ($trimmed -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or -not $activePacks.Add($trimmed)) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+                        }
+                    }
+                }
+            }
+        }
+        else {
+            if ($line -match '(?i)^\s*>?\s*`?Packs`?\s*:' -or $line -match '(?i)\|\s*`?Packs`?\s*:') {
+                Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+            }
+        }
+    }
+    if ($inHtmlComment -and -not $seenPacksLine) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+    if (-not $hasRosterH1 -and $hasSovereignUnitFields) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+    return $activePacks.Contains('sovereign-cloud')
+}
+
+function Assert-SquadSovereignRouteContractAndGetEffectiveRouting {
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$RoutingRows,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$RosterRows,
+        [Parameter(Mandatory)][string]$ScriptRoot
+    )
+    $expectedLine1 = '| research, investigate, explore, find out, confirm claim, fact-check | researcher | auto | yes |'
+    $expectedLine2 = '| verify finding | fact-checker | auto | yes |'
+    $skillRoot = Split-Path -Parent $ScriptRoot
+    $seedPath = Join-Path $skillRoot 'references' 'seed-templates.md'
+    if (-not (Test-Path -LiteralPath $seedPath -PathType Leaf)) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_ROUTE_CONTRACT_INVALID'
+    }
+    $contractPaths = [Collections.Generic.List[string]]::new()
+    $contractPaths.Add($seedPath)
+    $builtRulesPath = Join-Path $skillRoot 'references' 'rules' 'squad-routing.md'
+    $srcRulesPath = Join-Path (Split-Path -Parent (Split-Path -Parent $skillRoot)) 'instructions' 'squad' 'squad-routing.instructions.md'
+    if (Test-Path -LiteralPath $builtRulesPath -PathType Leaf) { $contractPaths.Add($builtRulesPath) }
+    elseif (Test-Path -LiteralPath $srcRulesPath -PathType Leaf) { $contractPaths.Add($srcRulesPath) }
+    foreach ($cPath in $contractPaths) {
+        $text = [IO.File]::ReadAllText($cPath, [Text.Encoding]::UTF8)
+        $blockMatch = [regex]::Match($text, '(?ms)Sovereign Cloud effective routing[^\r\n]*\r?\n\r?\n```text\r?\n(?<body>.*?)\r?\n```')
+        if (-not $blockMatch.Success) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_ROUTE_CONTRACT_INVALID'
+        }
+        $blockLines = @($blockMatch.Groups['body'].Value -split '\r?\n' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($blockLines.Count -ne 2 -or $blockLines[0].Trim() -cne $expectedLine1 -or $blockLines[1].Trim() -cne $expectedLine2) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_ROUTE_CONTRACT_INVALID'
+        }
+    }
+    $rosteredRoles = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($rRow in $RosterRows) {
+        if ($null -ne $rRow -and $rRow.ContainsKey('Role')) { $null = $rosteredRoles.Add([string]$rRow['Role']) }
+    }
+    $effective = [Collections.Generic.List[object]]::new()
+    $sawResearcherRoute = $false
+    $sawFactCheckerRoute = $false
+    foreach ($row in $RoutingRows) {
+        $clone = [ordered]@{}
+        foreach ($k in $row.Keys) { $clone[$k] = $row[$k] }
+        $roleCell = [string]$clone['Role(s)']
+        $patternCell = [string]$clone['Pattern / Keyword']
+        if ($roleCell -ceq 'researcher' -and $rosteredRoles.Contains('researcher')) {
+            if ($patternCell -ceq 'research, investigate, explore, find out' -or
+                $patternCell -ceq 'research, investigate, explore, find out, confirm claim, fact-check') {
+                $clone['Pattern / Keyword'] = 'research, investigate, explore, find out, confirm claim, fact-check'
+                $sawResearcherRoute = $true
+            }
+        }
+        elseif ($roleCell -ceq 'fact-checker' -and $rosteredRoles.Contains('fact-checker')) {
+            if ($patternCell -ceq 'verify finding, confirm claim, fact-check' -or $patternCell -ceq 'verify finding') {
+                $clone['Pattern / Keyword'] = 'verify finding'
+                $sawFactCheckerRoute = $true
+            }
+        }
+        $effective.Add($clone)
+    }
+    if (($rosteredRoles.Contains('researcher') -and -not $sawResearcherRoute) -or
+        ($rosteredRoles.Contains('fact-checker') -and -not $sawFactCheckerRoute)) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_ROUTE_CONTRACT_INVALID'
+    }
+    return $effective.ToArray()
+}
+
+function Test-SquadRoleReachesGuardedRoleViaAdd {
+    param(
+        [Parameter(Mandatory)][string]$StartRole,
+        [AllowEmptyString()][string]$Owner = '',
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$Bindings,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$RosterRows
+    )
+    $visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $queue = [Collections.Generic.Queue[string]]::new()
+    foreach ($b in $Bindings) {
+        if ($b.Mode -ceq 'add' -and $b.Role -ceq $StartRole -and (-not $b.MemberName -or -not $Owner -or $b.MemberName -ceq $Owner)) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$b.AlignedRole)) {
+                $queue.Enqueue([string]$b.AlignedRole)
+            }
+        }
+    }
+    while ($queue.Count -gt 0) {
+        $curr = $queue.Dequeue()
+        if (-not $visited.Add($curr)) { continue }
+        if ($curr -ieq 'fact-checker' -or $curr -ieq 'azure-diagnose') { return $true }
+        foreach ($rRow in $RosterRows) {
+            if ($rRow['Role'] -ieq $curr) {
+                $prim = [string]$rRow['Agent Name (Primary)']
+                if ($prim -ieq 'Finding Deep Verifier' -or $prim -ieq 'Squad Azure Diagnose') { return $true }
+            }
+        }
+        foreach ($b in $Bindings) {
+            if ($b.Mode -ceq 'add' -and $b.Role -ieq $curr -and -not [string]::IsNullOrWhiteSpace([string]$b.AlignedRole)) {
+                $queue.Enqueue([string]$b.AlignedRole)
+            }
+        }
+    }
+    return $false
+}
+
+function Invoke-SquadSovereignPrepass {
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$SquadRoot,
+        [Parameter(Mandatory)][string]$InputPath,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$Units,
+        [AllowNull()]$RawMeta,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$RosterRows,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$RoutingRows,
+        [Parameter(Mandatory)][Collections.IDictionary]$State,
+        [switch]$UnattendedRun
+    )
+    $connectorState = $null
+    try {
+        $connectorState = & (Get-Module SquadCoordinator) { param($p) Get-SquadConnectorRosterState -TeamPath $p } (Join-Path $SquadRoot 'team.md')
+    }
+    catch {
+        $connectorState = $null
+    }
+    $bindingsList = [Collections.Generic.List[object]]::new()
+    if ($null -ne $connectorState -and $null -ne $connectorState.Bindings) {
+        foreach ($rawB in $connectorState.Bindings) {
+            $tRole = ''
+            $tMember = ''
+            if ([string]$rawB.Target -match '^(?i)role:(?<r>[a-z0-9-]+)(?:/(?<m>.+))?$') {
+                $tRole = $Matches['r'].ToLowerInvariant()
+                $tMember = if ($Matches.ContainsKey('m')) { ([string]$Matches['m']).Trim() } else { '' }
+            }
+            $bRole = if ([string]$rawB.RoleMode -ceq 'add' -and -not [string]::IsNullOrWhiteSpace([string]$rawB.AddedRole)) {
+                ([string]$rawB.AddedRole).Trim().ToLowerInvariant()
+            }
+            else {
+                $tRole
+            }
+            $bMember = if ([string]$rawB.RoleMode -ceq 'add') {
+                ([string]$rawB.MemberName).Trim()
+            }
+            else {
+                $tMember
+            }
+            $bindingsList.Add([pscustomobject]@{
+                Mode             = ([string]$rawB.RoleMode).Trim().ToLowerInvariant()
+                Role             = $bRole
+                MemberName       = $bMember
+                AlignedRole      = ([string]$rawB.AlignedRole).Trim().ToLowerInvariant()
+                DefaultExecution = ([string]$rawB.DefaultExecution).Trim().ToLowerInvariant()
+            })
+        }
+    }
+    $bindings = $bindingsList.ToArray()
+    $resolvedInputPath = [IO.Path]::GetFullPath($InputPath)
+    $trackingSquadRoot = [IO.Path]::GetFullPath((Join-Path $RepoRoot '.copilot-tracking' 'squad'))
+    $resolvedSquadRoot = [IO.Path]::GetFullPath($SquadRoot)
+    $ambientCloudBlocklist = @(
+        'default', 'current', 'ambient', 'auto', 'active', 'inherited', 'login', 'cli', 'mcp', 'az',
+        'none', 'null', 'unknown', 'any', 'all', 'tbd', 'todo', 'placeholder', 'example'
+    )
+    $nilGuid = '00000000-0000-0000-0000-000000000000'
+    $guidRegex = '^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
+    $armScopeRegex = '^/subscriptions/(?<subId>[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})(?:/resourceGroups/(?<rg>[A-Za-z0-9._()-]{1,90})(?:/providers/(?<ns>[A-Za-z0-9.]+)(?:/[A-Za-z0-9._-]+/[A-Za-z0-9._()-]+)+)?)?$'
+    $isUnattendedDiagnose = $UnattendedRun.IsPresent -or
+        ($State.Contains('unattended') -and $State['unattended'] -eq $true) -or
+        ($State.Contains('mode') -and -not [string]::IsNullOrWhiteSpace([string]$State['mode']) -and [string]$State['mode'] -cne 'interactive')
+    $validatedPayloads = @{}
+
+    if ($null -eq $RawMeta -or -not $RawMeta.RootIsObject) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+    if ($RawMeta.RootDuplicates.Contains('squadRoot')) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+    }
+    if ($RawMeta.RootDuplicates.Count -gt 0 -or
+        $RawMeta.UnitsPropertyCount -ne 1 -or
+        -not $RawMeta.UnitsArraysValid -or
+        $null -eq $RawMeta.Units -or
+        $RawMeta.Units.Count -ne $Units.Count) {
+        Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+    }
+
+    for ($idx = 0; $idx -lt $Units.Count; $idx++) {
+        $unit = $Units[$idx]
+        if ($unit -isnot [Collections.IDictionary]) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+        }
+        $unitMeta = $RawMeta.Units[$idx]
+        if ($null -eq $unitMeta -or -not $unitMeta.IsObject) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+        }
+        $role = if ($unit.Contains('role') -and $unit.role -is [string]) { [string]$unit.role } else { '' }
+        $owner = if ($unit.Contains('owner') -and $unit.owner -is [string]) { [string]$unit.owner } else { '' }
+        $requestedAgent = if ($unit.Contains('agent') -and $unit.agent -is [string]) { [string]$unit.agent } else { '' }
+        $execution = if ($unit.Contains('execution') -and $unit.execution -is [string]) { [string]$unit.execution } else { '' }
+        $pattern = if ($unit.Contains('pattern') -and $unit.pattern -is [string]) { [string]$unit.pattern } else { '' }
+        $hasFindingField = $false
+        $hasTargetBindingField = $false
+        $hasTargetHintsField = $false
+        foreach ($k in $unit.Keys) {
+            if ($k -ieq 'findingVerification') { $hasFindingField = $true }
+            if ($k -ieq 'targetBinding') { $hasTargetBindingField = $true }
+            if ($k -ieq 'targetHints') { $hasTargetHintsField = $true }
+        }
+        $roleRows = @($RosterRows | Where-Object { $_['Role'] -ceq $role -and (-not $owner -or $_['Member Name'] -ceq $owner) })
+        $primaryMatchesVerifier = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' }).Count -gt 0
+        $primaryMatchesDiagnose = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose' }).Count -gt 0
+
+        $reachesGuardedViaAdd = if ($role) { Test-SquadRoleReachesGuardedRoleViaAdd -StartRole $role -Owner $owner -Bindings $bindings -RosterRows $RosterRows } else { $false }
+        $reachesGuardedViaOutputs = $false
+        if ($unit.Contains('allowedOutputs') -and $unit.allowedOutputs -is [array]) {
+            foreach ($outEntry in $unit.allowedOutputs) {
+                if ($outEntry -is [Collections.IDictionary] -and $outEntry.Contains('role') -and $outEntry['role'] -is [string]) {
+                    $outRole = [string]$outEntry['role']
+                    if ($outRole -ieq 'fact-checker' -or $outRole -ieq 'azure-diagnose') {
+                        $reachesGuardedViaOutputs = $true
+                    }
+                    else {
+                        foreach ($rRow in $RosterRows) {
+                            if ($rRow['Role'] -ieq $outRole -and ([string]$rRow['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' -or [string]$rRow['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose')) {
+                                $reachesGuardedViaOutputs = $true
+                            }
+                        }
+                        if (-not $reachesGuardedViaOutputs -and (Test-SquadRoleReachesGuardedRoleViaAdd -StartRole $outRole -Bindings $bindings -RosterRows $RosterRows)) {
+                            $reachesGuardedViaOutputs = $true
+                        }
+                    }
+                }
+            }
+        }
+
+        $rawGuardedVerifierSelector = $false
+        $rawGuardedDiagnoseSelector = $false
+        $hasDuplicateSelectorKey = $false
+        if ($null -ne $unitMeta) {
+            if ($unitMeta.DuplicateUnitKeys.Contains('role') -or
+                $unitMeta.DuplicateUnitKeys.Contains('agent') -or
+                $unitMeta.DuplicateUnitKeys.Contains('pattern') -or
+                $unitMeta.DuplicateUnitKeys.Contains('owner') -or
+                $unitMeta.DuplicateUnitKeys.Contains('execution') -or
+                $unitMeta.DuplicateUnitKeys.Contains('selectionCue')) {
+                $hasDuplicateSelectorKey = $true
+            }
+            if ($null -ne $unitMeta.RawRoles) {
+                foreach ($rawRole in $unitMeta.RawRoles) {
+                    $rawRoleTrimmed = [string]$rawRole
+                    if ($rawRoleTrimmed -ieq 'fact-checker') { $rawGuardedVerifierSelector = $true }
+                    elseif ($rawRoleTrimmed -ieq 'azure-diagnose') { $rawGuardedDiagnoseSelector = $true }
+                    else {
+                        foreach ($rRow in $RosterRows) {
+                            if ($rRow['Role'] -ieq $rawRoleTrimmed) {
+                                $rPrim = [string]$rRow['Agent Name (Primary)']
+                                if ($rPrim -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                                elseif ($rPrim -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
+                            }
+                        }
+                        if (-not $rawGuardedVerifierSelector -and -not $rawGuardedDiagnoseSelector -and
+                            (Test-SquadRoleReachesGuardedRoleViaAdd -StartRole $rawRoleTrimmed -Owner $owner -Bindings $bindings -RosterRows $RosterRows)) {
+                            $rawGuardedVerifierSelector = $true
+                        }
+                    }
+                }
+            }
+            if ($null -ne $unitMeta.RawAgents) {
+                foreach ($rawAgent in $unitMeta.RawAgents) {
+                    $rawAgentTrimmed = [string]$rawAgent
+                    if ($rawAgentTrimmed -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                    elseif ($rawAgentTrimmed -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
+                }
+            }
+        }
+        if ($hasDuplicateSelectorKey -and (
+                $rawGuardedVerifierSelector -or $rawGuardedDiagnoseSelector -or
+                ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier -or
+                ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose -or
+                $hasFindingField -or $hasTargetBindingField -or $hasTargetHintsField -or
+                $reachesGuardedViaAdd -or $reachesGuardedViaOutputs)) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+        }
+
+        $isVerifierSubject = ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier
+        $isDiagnoseSubject = ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose
+
+        # 1. Broad verifier selector -> SOVEREIGN_FINDING_ROUTE_REFUSED
+        if ($isVerifierSubject -or $hasFindingField) {
+            $rawPatternsToCheck = [Collections.Generic.List[string]]::new()
+            if ($pattern) { $rawPatternsToCheck.Add($pattern) }
+            if ($null -ne $unitMeta -and $null -ne $unitMeta.RawPatterns) {
+                foreach ($rp in $unitMeta.RawPatterns) { $rawPatternsToCheck.Add([string]$rp) }
+            }
+            foreach ($patText in $rawPatternsToCheck) {
+                $patTokens = @($patText -split ',' | ForEach-Object { $_.Trim() })
+                if ($patTokens -icontains 'confirm claim' -or $patTokens -icontains 'fact-check') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_ROUTE_REFUSED'
+                }
+            }
+            if ($isVerifierSubject) {
+                $candidateRoutes = @($RoutingRows | Where-Object {
+                        $role -cin @($_['Role(s)'] -split ',\s*' | ForEach-Object { $_ -replace ' \(optional\)$', '' })
+                    })
+                if ($unit.Contains('pattern')) {
+                    if ($unit.pattern -isnot [string] -or [string]::IsNullOrWhiteSpace($pattern)) {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_ROUTE_REFUSED'
+                    }
+                    $candidateRoutes = @($candidateRoutes | Where-Object { $_['Pattern / Keyword'] -ceq $pattern })
+                }
+                foreach ($cRoute in $candidateRoutes) {
+                    $routeTokens = @([string]$cRoute['Pattern / Keyword'] -split ',' | ForEach-Object { $_.Trim() })
+                    if ($routeTokens -icontains 'confirm claim' -or $routeTokens -icontains 'fact-check') {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_ROUTE_REFUSED'
+                    }
+                }
+            }
+        }
+
+        # 2. Finding verification check -> SOVEREIGN_FINDING_VERIFICATION_REQUIRED
+        $validatedFinding = $null
+        if ($isVerifierSubject -or $hasFindingField) {
+            if (-not $unit.Contains('findingVerification') -or $null -eq $unit['findingVerification'] -or $unit['findingVerification'] -isnot [Collections.IDictionary]) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            if ($null -ne $unitMeta -and ($unitMeta.FindingVerificationHasDuplicates -or $unitMeta.DuplicateUnitKeys.Contains('findingVerification') -or -not $unitMeta.FindingVerificationAllJsonStrings)) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $fv = $unit['findingVerification']
+            if ($fv.Keys.Count -ne 3) { Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED' }
+            foreach ($reqKey in @('ref', 'result', 'claim')) {
+                if (@($fv.Keys | Where-Object { $_ -ceq $reqKey }).Count -ne 1) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+                $val = $fv[$reqKey]
+                if ($val -isnot [string] -or [string]::IsNullOrWhiteSpace($val) -or $val -match '[\x00-\x1F\x7F\u0085\u2028\u2029]') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+            }
+            $fvRef = [string]$fv['ref']
+            $fvResult = [string]$fv['result']
+            $fvClaim = [string]$fv['claim']
+            if ($fvResult -cnotin @('FAIL', 'PARTIAL')) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            if ($fvRef.Trim() -cne $fvRef -or
+                $fvRef -match '^[A-Za-z][A-Za-z0-9+.-]*:' -or
+                $fvRef -match '://' -or
+                [IO.Path]::IsPathRooted($fvRef) -or
+                $fvRef -match '^[\\/]' -or
+                $fvRef -match '[\\/]$' -or
+                $fvRef -match '[:*?\x00\[\]]' -or
+                $fvRef -notmatch '\.json$') {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $refSegments = @($fvRef -split '[\\/]')
+            if ($refSegments.Count -eq 0) { Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED' }
+            foreach ($seg in $refSegments) {
+                if ([string]::IsNullOrEmpty($seg) -or $seg -ceq '.' -or $seg -ceq '..' -or $seg -ieq '.connector-drops' -or $seg -match '\.$') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+            }
+            $resolvedRef = ''
+            try {
+                $resolvedRef = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $fvRef -AllowMissing
+            }
+            catch {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            if ($resolvedRef -ieq $RepoRoot -or $resolvedRef -ieq $resolvedInputPath) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            foreach ($forbiddenRoot in @($trackingSquadRoot, $resolvedSquadRoot)) {
+                $relToForbidden = [IO.Path]::GetRelativePath($forbiddenRoot, $resolvedRef)
+                if ($relToForbidden -eq '.' -or $relToForbidden -notmatch '^\.\.(?:[\\/]|$)') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+            }
+            $walkPath = $RepoRoot
+            foreach ($seg in $refSegments) {
+                $walkPath = Join-Path $walkPath $seg
+                if (-not (Test-Path -LiteralPath $walkPath)) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+                $item = Get-Item -LiteralPath $walkPath -Force
+                if ($null -ne $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+            }
+            if (-not (Test-Path -LiteralPath $resolvedRef -PathType Leaf)) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $fileInfo = [IO.FileInfo]::new($resolvedRef)
+            if ($fileInfo.Length -le 0 -or $fileInfo.Length -gt 10485760) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $rawBytes = [IO.File]::ReadAllBytes($resolvedRef)
+            if ([Array]::IndexOf($rawBytes, [byte]0) -ge 0) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $findingJsonText = ''
+            try {
+                $utf8Strict = [Text.UTF8Encoding]::new($false, $true)
+                $findingJsonText = $utf8Strict.GetString($rawBytes)
+            }
+            catch {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            if ($findingJsonText.StartsWith([char]0xFEFF)) {
+                $findingJsonText = $findingJsonText.Substring(1)
+            }
+            if ([string]::IsNullOrWhiteSpace($findingJsonText)) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            $findingDoc = $null
+            try {
+                $fOpts = [System.Text.Json.JsonDocumentOptions]@{
+                    CommentHandling = [System.Text.Json.JsonCommentHandling]::Disallow
+                    AllowTrailingCommas = $false
+                }
+                $findingDoc = [System.Text.Json.JsonDocument]::Parse($findingJsonText, $fOpts)
+                $fRoot = $findingDoc.RootElement
+                if (Test-SquadJsonDuplicateKeys -Element $fRoot) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+                $entries = [Collections.Generic.List[System.Text.Json.JsonElement]]::new()
+                if ($fRoot.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                    $entries.Add($fRoot)
+                }
+                elseif ($fRoot.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+                    foreach ($el in $fRoot.EnumerateArray()) {
+                        if ($el.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                        }
+                        $entries.Add($el)
+                    }
+                }
+                if ($entries.Count -eq 0) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+                $seenFindingIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                $matchingEntries = [Collections.Generic.List[object]]::new()
+                foreach ($entry in $entries) {
+                    $resEl = [System.Text.Json.JsonElement]::new()
+                    $claimEl = [System.Text.Json.JsonElement]::new()
+                    if (-not $entry.TryGetProperty('result', [ref]$resEl) -or $resEl.ValueKind -ne [System.Text.Json.JsonValueKind]::String -or
+                        -not $entry.TryGetProperty('claim', [ref]$claimEl) -or $claimEl.ValueKind -ne [System.Text.Json.JsonValueKind]::String) {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                    }
+                    $eRes = $resEl.GetString()
+                    $eClaim = $claimEl.GetString()
+                    if ([string]::IsNullOrWhiteSpace($eRes) -or $eRes -match '[\x00-\x1F\x7F\u0085\u2028\u2029]' -or
+                        [string]::IsNullOrWhiteSpace($eClaim) -or $eClaim -match '[\x00-\x1F\x7F\u0085\u2028\u2029]') {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                    }
+                    $eId = ''
+                    $hasId = $false
+                    $idEl = [System.Text.Json.JsonElement]::new()
+                    if ($entry.TryGetProperty('id', [ref]$idEl)) {
+                        if ($idEl.ValueKind -ne [System.Text.Json.JsonValueKind]::String) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                        }
+                        $eId = $idEl.GetString()
+                        if ([string]::IsNullOrWhiteSpace($eId) -or $eId -match '[\x00-\x1F\x7F\u0085\u2028\u2029]' -or -not $seenFindingIds.Add($eId)) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                        }
+                        $hasId = $true
+                    }
+                    if ($eClaim -ceq $fvClaim -or ($hasId -and $eId -ceq $fvClaim)) {
+                        $matchingEntries.Add([pscustomobject]@{ Result = $eRes; Claim = $eClaim; Id = $eId })
+                    }
+                }
+                if ($matchingEntries.Count -ne 1 -or $matchingEntries[0].Result -cne $fvResult) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+                }
+            }
+            catch {
+                if ($_.Exception.Message -like 'SOVEREIGN_*') { throw }
+                Stop-SquadSovereignPlan 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED'
+            }
+            finally {
+                if ($null -ne $findingDoc) { $findingDoc.Dispose() }
+            }
+            $validatedFinding = [ordered]@{
+                ref    = $fvRef
+                result = $fvResult
+                claim  = $fvClaim
+            }
+        }
+
+        # 3 & 4. Target binding and target hints -> SOVEREIGN_TARGET_BINDING_REQUIRED / SOVEREIGN_TARGET_BINDING_MISMATCH
+        $validatedTargetBinding = $null
+        if (($isDiagnoseSubject -or $hasTargetBindingField -or $hasTargetHintsField) -and -not $isVerifierSubject) {
+            if ($isUnattendedDiagnose) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            if (-not $unit.Contains('targetBinding') -or $null -eq $unit['targetBinding'] -or $unit['targetBinding'] -isnot [Collections.IDictionary]) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            if ($null -ne $unitMeta -and ($unitMeta.TargetBindingHasDuplicates -or $unitMeta.DuplicateUnitKeys.Contains('targetBinding') -or -not $unitMeta.ConfirmedByUserIsJsonTrue -or -not $unitMeta.TargetBindingStringsAreJsonStrings)) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            $tb = $unit['targetBinding']
+            if ($tb.Keys.Count -ne 5) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            foreach ($reqKey in @('cloud', 'tenant', 'subscription', 'resourceScope', 'confirmedByUser')) {
+                if (@($tb.Keys | Where-Object { $_ -ceq $reqKey }).Count -ne 1) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+                }
+            }
+            if ($tb['confirmedByUser'] -isnot [bool] -or $tb['confirmedByUser'] -ne $true) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            foreach ($strKey in @('cloud', 'tenant', 'subscription', 'resourceScope')) {
+                $sVal = $tb[$strKey]
+                if ($sVal -isnot [string] -or [string]::IsNullOrWhiteSpace($sVal) -or $sVal.Trim() -cne $sVal -or
+                    $sVal -match '[\x00-\x1F\x7F\u0085\u2028\u2029]' -or
+                    $sVal -match '[*?%\[\]#;&|`$<>''"\\@]') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+                }
+            }
+            $tbCloud = [string]$tb['cloud']
+            $tbTenant = [string]$tb['tenant']
+            $tbSub = [string]$tb['subscription']
+            $tbScope = [string]$tb['resourceScope']
+            if ($tbCloud -cnotmatch '^[A-Za-z][A-Za-z0-9._-]{1,63}$' -or $ambientCloudBlocklist -icontains $tbCloud) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            if ($tbTenant -notmatch $guidRegex -or $tbTenant -ieq $nilGuid -or
+                $tbSub -notmatch $guidRegex -or $tbSub -ieq $nilGuid) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            if ($tbScope -notmatch $armScopeRegex) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            $scopeSubId = [string]$Matches['subId']
+            $scopeRg = if ($Matches.ContainsKey('rg')) { [string]$Matches['rg'] } else { '' }
+            $scopeSegments = @($tbScope.TrimStart('/') -split '/')
+            foreach ($sSeg in $scopeSegments) {
+                if ([string]::IsNullOrEmpty($sSeg) -or $sSeg -ceq '.' -or $sSeg -ceq '..') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+                }
+            }
+            if ($scopeSubId -ieq $nilGuid -or ($scopeRg -and $scopeRg -match '\.$')) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_REQUIRED'
+            }
+            if ($scopeSubId -ine $tbSub) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+            }
+            if ($hasTargetHintsField) {
+                if (-not $unit.Contains('targetHints') -or $null -eq $unit['targetHints'] -or $unit['targetHints'] -isnot [Collections.IDictionary] -or $unit['targetHints'].Count -eq 0) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                }
+                if ($null -ne $unitMeta -and ($unitMeta.TargetHintsHasDuplicates -or $unitMeta.DuplicateUnitKeys.Contains('targetHints') -or -not $unitMeta.TargetHintsStringsAreJsonStrings)) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                }
+                $th = $unit['targetHints']
+                foreach ($hSourceKey in $th.Keys) {
+                    if ($hSourceKey -cnotin @('unit', 'output', 'request')) {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                    }
+                    $hGroup = $th[$hSourceKey]
+                    if ($null -eq $hGroup -or $hGroup -isnot [Collections.IDictionary] -or $hGroup.Count -eq 0) {
+                        Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                    }
+                    foreach ($hFieldKey in $hGroup.Keys) {
+                        if ($hFieldKey -cnotin @('cloud', 'tenant', 'subscription', 'resourceScope')) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                        }
+                        $hVal = $hGroup[$hFieldKey]
+                        if ($hVal -isnot [string] -or [string]::IsNullOrWhiteSpace($hVal) -or $hVal.Trim() -cne $hVal -or
+                            $hVal -match '[\x00-\x1F\x7F\u0085\u2028\u2029]' -or
+                            $hVal -match '[*?%\[\]#;&|`$<>''"\\@]') {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                        }
+                        if ([string]$hVal -cne [string]$tb[$hFieldKey]) {
+                            Stop-SquadSovereignPlan 'SOVEREIGN_TARGET_BINDING_MISMATCH'
+                        }
+                    }
+                }
+            }
+            $validatedTargetBinding = [ordered]@{
+                cloud           = $tbCloud
+                tenant          = $tbTenant
+                subscription    = $tbSub
+                resourceScope   = $tbScope
+                confirmedByUser = $true
+            }
+        }
+
+        # 5. Endpoint invariants -> SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED
+        if ($reachesGuardedViaAdd -or $reachesGuardedViaOutputs) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+        }
+        if (($hasFindingField -and ($hasTargetBindingField -or $hasTargetHintsField)) -or
+            ($isVerifierSubject -and ($hasTargetBindingField -or $hasTargetHintsField)) -or
+            ($isDiagnoseSubject -and $hasFindingField)) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+        }
+        if ($isVerifierSubject -or $hasFindingField) {
+            if ($null -ne $unitMeta -and ($unitMeta.DuplicateUnitKeys.Contains('role') -or $unitMeta.DuplicateUnitKeys.Contains('agent') -or $unitMeta.DuplicateUnitKeys.Contains('owner') -or $unitMeta.DuplicateUnitKeys.Contains('execution') -or $unitMeta.DuplicateUnitKeys.Contains('selectionCue'))) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            if ($roleRows.Count -ne 1) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            $vRow = $roleRows[0]
+            $vMember = [string]$vRow['Member Name']
+            $vPrimary = [string]$vRow['Agent Name (Primary)']
+            $matchingBindings = @($bindings | Where-Object {
+                    $_.Role -ceq $role -and (-not $_.MemberName -or $_.MemberName -ceq $vMember)
+                })
+            if ($execution -and $execution -cne 'original') {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            foreach ($mb in $matchingBindings) {
+                if ($mb.Mode -ceq 'add') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+                if ($mb.Mode -ceq 'replace' -and $execution -cne 'original' -and [string]$mb.DefaultExecution -cne 'original') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+            }
+            $factCheckerRostered = @($RosterRows | Where-Object { $_['Role'] -ceq 'fact-checker' }).Count -gt 0
+            if ($role -ceq 'fact-checker') {
+                if ($vPrimary -cne 'Finding Deep Verifier' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Finding Deep Verifier')) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+            }
+            elseif ($role -ceq 'security' -and -not $factCheckerRostered -and $unit.Contains('agent') -and $requestedAgent -ceq 'Finding Deep Verifier') {
+                $vAlternates = @([string]$vRow['Alternate Agents'] -split ',\s*')
+                $vCue = if ($unit.Contains('selectionCue') -and $unit.selectionCue -is [string]) { [string]$unit.selectionCue } else { '' }
+                if ('Finding Deep Verifier' -cnotin $vAlternates -or
+                    [string]::IsNullOrWhiteSpace($vCue) -or
+                    [string]$vRow['Selection Cue'] -notmatch '(?i)verify a finding' -or
+                    $vCue -notmatch '(?i)verify a finding' -or
+                    [string]$vRow['Selection Cue'].IndexOf($vCue, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+            }
+            else {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            if ($unit.Contains('id') -and $unit.id -is [string] -and $null -ne $validatedFinding) {
+                $validatedPayloads[[string]$unit.id] = [pscustomobject]@{
+                    Kind  = 'findingVerification'
+                    Value = $validatedFinding
+                }
+            }
+        }
+        elseif ($isDiagnoseSubject -or $hasTargetBindingField -or $hasTargetHintsField) {
+            if ($null -ne $unitMeta -and ($unitMeta.DuplicateUnitKeys.Contains('role') -or $unitMeta.DuplicateUnitKeys.Contains('agent') -or $unitMeta.DuplicateUnitKeys.Contains('owner') -or $unitMeta.DuplicateUnitKeys.Contains('execution') -or $unitMeta.DuplicateUnitKeys.Contains('selectionCue'))) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            if ($role -cne 'azure-diagnose' -or $roleRows.Count -ne 1) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            $dRow = $roleRows[0]
+            $dMember = [string]$dRow['Member Name']
+            $dPrimary = [string]$dRow['Agent Name (Primary)']
+            if ($dPrimary -cne 'Squad Azure Diagnose' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Squad Azure Diagnose')) {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            $matchingBindings = @($bindings | Where-Object {
+                    $_.Role -ceq $role -and (-not $_.MemberName -or $_.MemberName -ceq $dMember)
+                })
+            if ($execution -and $execution -cne 'original') {
+                Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+            }
+            foreach ($mb in $matchingBindings) {
+                if ($mb.Mode -ceq 'add') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+                if ($mb.Mode -ceq 'replace' -and $execution -cne 'original' -and [string]$mb.DefaultExecution -cne 'original') {
+                    Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
+                }
+            }
+            if ($unit.Contains('id') -and $unit.id -is [string] -and $null -ne $validatedTargetBinding) {
+                $validatedPayloads[[string]$unit.id] = [pscustomobject]@{
+                    Kind  = 'targetBinding'
+                    Value = $validatedTargetBinding
+                }
+            }
+        }
+    }
+    return $validatedPayloads
+}
+
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+    $rawPlanMeta = Get-SquadRawPlanMetadata -Path $InputPath
     $inputData = Get-Content -LiteralPath $InputPath -Raw | ConvertFrom-Json -AsHashtable
     if ($inputData -isnot [Collections.IDictionary]) { throw 'Expected an object.' }
     foreach ($key in @('squadRoot', 'units')) {
@@ -181,7 +1157,33 @@ try {
     $unattendedRun = $state.Contains('trigger') -and $state['trigger'] -is [Collections.IDictionary]
     if ($depthSource -ceq 'workflow' -and -not $unattendedRun) { throw 'depthSource workflow is valid only on an unattended Watch Mode run.' }
     $depthQuick = $requestedDepth -ceq 'quick' -and -not $unattendedRun
-    $agents = Get-SquadAgentIndex $RepoRoot
+    $teamText = ''
+    if (-not $federation) {
+        $teamPath = Join-Path $root 'team.md'
+        if (-not (Test-Path -LiteralPath $teamPath -PathType Leaf)) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+        }
+        $teamText = [IO.File]::ReadAllText($teamPath)
+    }
+    $sovereignActive = if ($federation) { $false } else { Get-SquadActiveSovereignPackState -TeamText $teamText -Units $inputData.units }
+    if (-not $federation -and (
+            $null -eq $rawPlanMeta -or
+            -not $rawPlanMeta.RootIsObject -or
+            $rawPlanMeta.RootDuplicates.Contains('squadRoot'))) {
+        $decodedHasGuardedField = $false
+        foreach ($u in $inputData.units) {
+            if ($u -is [Collections.IDictionary]) {
+                foreach ($k in $u.Keys) {
+                    if ($k -ieq 'findingVerification' -or $k -ieq 'targetBinding' -or $k -ieq 'targetHints') {
+                        $decodedHasGuardedField = $true
+                    }
+                }
+            }
+        }
+        if ($sovereignActive -or $decodedHasGuardedField) {
+            Stop-SquadSovereignPlan 'SOVEREIGN_PACK_CONTEXT_INVALID'
+        }
+    }
     $roster = @()
     $registry = @()
     if ($federation) {
@@ -194,7 +1196,13 @@ try {
     $routingTables = @(Read-SquadTables $routingPath | Where-Object { 'Parallel-Eligible' -in $_.Header })
     if ($routingTables.Count -ne 1) { throw 'Missing or ambiguous routing table.' }
     $routing = $routingTables[0].Rows
-    $teamText = if ($federation) { '' } else { [IO.File]::ReadAllText((Join-Path $root 'team.md')) }
+    $guardedUnitPayloads = @{}
+    if ($sovereignActive) {
+        $routing = @(Assert-SquadSovereignRouteContractAndGetEffectiveRouting -RoutingRows $routing -RosterRows $roster -ScriptRoot $PSScriptRoot)
+        $guardedUnitPayloads = Invoke-SquadSovereignPrepass -RepoRoot $RepoRoot -SquadRoot $root -InputPath $InputPath `
+            -Units $inputData.units -RawMeta $rawPlanMeta -RosterRows $roster -RoutingRows $routing -State $state -UnattendedRun:$unattendedRun
+    }
+    $agents = Get-SquadAgentIndex $RepoRoot
     $modeMatch = [regex]::Match($teamText, '(?m)^Model routing:[ \t]*`?(?<mode>off|ranked|economy|manual)`?[ \t]*\r?$')
     $recordedModelRouting = if ($modeMatch.Success) { $modeMatch.Groups['mode'].Value } else { 'off' }
     $modelRouting = if ($requestedModelRouting) { $requestedModelRouting } else { $recordedModelRouting }
@@ -338,10 +1346,12 @@ try {
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $nodes = [Collections.Generic.List[object]]::new()
     $depthFacts = [Collections.Generic.List[object]]::new()
+    $allowedUnitKeys = @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs')
+    if ($sovereignActive) { $allowedUnitKeys += @('findingVerification', 'targetBinding', 'targetHints') }
     foreach ($unit in $inputData.units) {
         if ($unit -isnot [Collections.IDictionary]) { throw 'Each unit must be an object.' }
         foreach ($key in $unit.Keys) {
-            if ($key -notin @('id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution', 'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs')) { throw "Unsupported dispatch unit field: $key" }
+            if ($key -cnotin $allowedUnitKeys) { throw "Unsupported dispatch unit field: $key" }
         }
         if (-not $unit.Contains('id') -or $unit.id -isnot [string] -or $unit.id -cnotmatch '^[a-z0-9][a-z0-9-]*$' -or -not $seen.Add($unit.id)) {
             throw 'Each unit needs a unique lower-kebab-case id.'
@@ -392,7 +1402,11 @@ try {
             $execution = if ($unit.Contains('execution')) { [string]$unit.execution } else { '' }
             $matchingRoutes = @($routing | Where-Object { $unit.role -cin @($_['Role(s)'] -split ',\s*' | ForEach-Object { $_ -replace ' \(optional\)$', '' }) })
             if ($unit.Contains('pattern')) {
-                $matchingRoutes = @($matchingRoutes | Where-Object { $_['Pattern / Keyword'] -ceq $unit.pattern })
+                $patternToMatch = [string]$unit.pattern
+                $matchingRoutes = @($matchingRoutes | Where-Object {
+                        $_['Pattern / Keyword'] -ceq $patternToMatch -or
+                        ($sovereignActive -and $unit.role -ceq 'researcher' -and $patternToMatch -ceq 'research, investigate, explore, find out' -and $_['Pattern / Keyword'] -ceq 'research, investigate, explore, find out, confirm claim, fact-check')
+                    })
                 if ($matchingRoutes.Count -ne 1) { throw 'The selected routing pattern does not uniquely map to this role.' }
             }
             $eligible = $council -or @($matchingRoutes | Where-Object { $_['Parallel-Eligible'] -eq 'yes' }).Count -gt 0
@@ -844,6 +1858,15 @@ try {
         }
         finally {
             if (Test-Path -LiteralPath $transport) { Remove-Item -LiteralPath $transport -Force }
+        }
+    }
+    if ($guardedUnitPayloads.Count -gt 0) {
+        foreach ($outUnit in $result.units) {
+            $uId = [string]$outUnit['id']
+            if ($guardedUnitPayloads.ContainsKey($uId)) {
+                $gEntry = $guardedUnitPayloads[$uId]
+                $outUnit['endpoint'][$gEntry.Kind] = $gEntry.Value
+            }
         }
     }
     $result | ConvertTo-Json -Depth 30 -Compress

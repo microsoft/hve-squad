@@ -282,6 +282,40 @@ test('predefined init, intake document upload, pack preview guardrails, and coun
                 (pack) => pack.id === 'azure-migrate',
             ),
         );
+        const sovereignCard = PACK_CARDS.find((pack) => pack.id === 'sovereign-cloud');
+        assert.ok(sovereignCard, 'PACK_CARDS must offer the exact opt-in sovereign-cloud pack');
+        assert.equal(
+            sovereignCard.title,
+            'Sovereign Cloud & Landing Zones (SLZ, Confidential Compute & Key Custody)',
+        );
+        assert.equal(sovereignCard.hasPreview, false);
+        assert.equal(sovereignCard.previewNote, '');
+        for (const request of [
+            'Assess platform/slz for a sovereign landing zone',
+            'Map EU Data Boundary and Customer Lockbox requirements',
+            'Design confidential computing with Managed HSM key custody',
+            'Plan disconnected Azure Local air-gapped operations',
+        ]) {
+            assert.ok(
+                detectSuggestedPacks(request).some((pack) => pack.id === 'sovereign-cloud'),
+                `explicit sovereignty signal should suggest sovereign-cloud: ${request}`,
+            );
+        }
+        assert.ok(
+            !detectSuggestedPacks('Build a standard Azure App Service with a Key Vault and public Azure SQL').some(
+                (pack) => pack.id === 'sovereign-cloud',
+            ),
+            'generic Azure resources must not silently activate sovereign-cloud',
+        );
+        const sovereignLaunch = composeStudioLaunch({
+            goalId: 'docs-report',
+            goalText: 'Assess regional confidential compute, do not deploy',
+            selectedPacks: ['sovereign-cloud'],
+            allowPackPreviews: false,
+        });
+        assert.deepEqual(sovereignLaunch.packs, ['sovereign-cloud']);
+        assert.match(sovereignLaunch.prompt, /- pack: sovereign-cloud/);
+        assert.ok(!sovereignLaunch.packs.includes('azure-cloud'));
 
         const launch = composeStudioLaunch({
             goalId: 'docs-report',

@@ -1783,6 +1783,43 @@ $Extra
         $blocked.Valid | Should -BeFalse
     }
 
+    It 'accepts only a trusted installed sovereign-cloud selection with its existing-role union and zero skill dependencies' {
+        $ten = @('azure-architect', 'architect', 'security', 'privacy', 'risk-manager',
+            'cost-manager', 'fact-checker', 'iac-author', 'deployer', 'asbuilt-author')
+        $mapping = @{ 'sovereign-cloud' = $ten }
+        $trusted = Test-SquadWatchProfileSelection `
+            -Markdown (Format-WatchSelectionMarkdown -Packs 'sovereign-cloud' `
+                -Extra '* Demand Text: pack=azure-cloud; targetBinding=not-user-confirmed') `
+            -CurrentRunId 'run-current' `
+            -SelectedProfile 'security' `
+            -SelectedPacks @('sovereign-cloud') `
+            -Roster @($script:WatchSpineRoles + $ten | Sort-Object -Unique) `
+            -InstalledPacks @('sovereign-cloud') `
+            -InstalledExternalRoles $ten `
+            -PackRoleDependencies $mapping `
+            -CanonicalProfileRoles $script:WatchSpineRoles `
+            -CanonicalPackRoles $mapping
+        $trusted.Valid | Should -BeTrue
+        $trusted.SelectedPacks | Should -Be @('sovereign-cloud')
+        $trusted.SelectedPacks | Should -Not -Contain 'azure-cloud'
+        $trusted.DroppedPacks | Should -BeNullOrEmpty
+
+        $uninstalled = Test-SquadWatchProfileSelection `
+            -Markdown (Format-WatchSelectionMarkdown -Packs 'sovereign-cloud' -Dropped 'sovereign-cloud') `
+            -CurrentRunId 'run-current' `
+            -SelectedProfile 'security' `
+            -SelectedPacks @('sovereign-cloud') `
+            -Roster $script:WatchSpineRoles `
+            -InstalledPacks @() `
+            -InstalledExternalRoles @() `
+            -PackRoleDependencies $mapping `
+            -CanonicalProfileRoles $script:WatchSpineRoles `
+            -CanonicalPackRoles $mapping
+        $uninstalled.Valid | Should -BeTrue
+        $uninstalled.DroppedPacks | Should -Contain 'sovereign-cloud'
+        $uninstalled.SelectedPacks | Should -BeNullOrEmpty
+    }
+
     It 'GATE-48 drops a skills-based pack until every registered skill is host-visible' {
         $foundrySkills = @(
             'microsoft-foundry', 'use-ai-gateway', 'azure-aigateway', 'caira',

@@ -76,7 +76,7 @@ Licensed under the MIT license.
           propose un profil recommandé avant toute création.
         </li>
         <li>
-          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code>, <code>pack=cloud-native</code> ou <code>pack=azure-migrate</code>
+          <code>pack=power-platform</code>, <code>pack=m365-copilot</code>, <code>pack=aws</code>, <code data-release-change="20261008-foundry-agentic-pack">pack=foundry</code>, <code>pack=fabric</code>, <code>pack=dotnet</code>, <code>pack=aks</code>, <code>pack=azure-functions</code>, <code>pack=azure-cloud</code>, <code>pack=ai-infra</code>, <code>pack=cloud-native</code>, <code>pack=azure-migrate</code> ou <code>pack=sovereign-cloud</code>
           &mdash; ajoute au profil
           les rôles spécialisés, les consignes ciblées ou les deux pour un domaine technologique. Un pack ne remplace jamais le profil, et vous
           pouvez en appliquer plusieurs, séparés par des virgules. Voir <em>Packs</em> ci-dessous.
@@ -1580,6 +1580,7 @@ apm install microsoft/azure-skills/skills/azure-upgrade#65922d293cba61a40d5edf61
           <tr><td><code>ai-infra</code></td><td>architect, azure-architect, iac-author, deployer, cost-manager, observability, azure-diagnose, asbuilt-author, security</td><td>Zones d'atterrissage IA Azure, passerelle APIM AI Gateway partagée, dimensionnement Day-0 GPU et HPC (GPU <code>ND</code>/<code>NC</code>/<code>GB</code> face au HPC CPU <code>H</code>/<code>HB</code>/<code>HC</code>/<code>HX</code>, AKS GPU et KAITO, CycleCloud et Slurm), réseau InfiniBand/RDMA, stockage Azure Managed Lustre, Azure NetApp Files et Blob, TCO FinOps GPU, ou observabilité et triage d'incidents de plateforme IA (<code>ai-infra-blueprint.md</code>, <code>ai-infra-platform-options.md</code> ; voir la <a href="#ai-infra-setup">configuration de l'infrastructure prête pour l'IA</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>deployer</code>, <code>cost-manager</code>, <code>observability</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code> et <code>security</code> avec la compétence partagée <code>azure-aigateway</code> sans ajouter de rôle.</td></tr>
           <tr><td><code>cloud-native</code></td><td>architect, azure-architect, iac-author, modernizer, deployer, azure-diagnose, asbuilt-author, security, supply-chain, vuln-manager</td><td>Parité Day-0/Day-2 entre Azure App Service et Azure Container Apps (ACA), gouvernance Azure API Management d'entreprise hors IA et intégration orientée événements (Service Bus, Event Grid, Event Hubs, Logic Apps Consumption et Standard <code>workflowapp</code>), modernisation et conteneurisation Java/Spring, Node.js/TypeScript et Python, ou golden paths d'ingénierie de plateforme GitHub Actions et migration depuis Azure Deployment Environments (<code>2027-02-22</code>) (<code>cloud-native-blueprint.md</code>, <code>cloud-native-platform-options.md</code> ; voir la <a href="#cloud-native-setup">configuration Cloud Native Apps</a>). Activation explicite ; réutilise <code>architect</code>, <code>azure-architect</code>, <code>iac-author</code>, <code>modernizer</code>, <code>deployer</code>, <code>azure-diagnose</code>, <code>asbuilt-author</code>, <code>security</code>, <code>supply-chain</code> et <code>vuln-manager</code> sans installation de compétence externe, propose <code>release-engineer</code> à la demande et n'ajoute aucun rôle.</td></tr>
           <tr><td><code>azure-migrate</code></td><td>modernizer, architect, azure-architect, cost-manager, security, risk-manager, iac-author, deployer, asbuilt-author</td><td>Découverte de parcs Windows Server, Linux et bases de données existants à partir d'exports Azure Migrate ou RVTools, arbitrage 6R et planification par vagues, conseil de migration pour bases de données non-SQL (PostgreSQL, MySQL, Oracle face à Oracle Database@Azure, Cosmos DB et DocumentDB) tout en maintenant SQL Server sur <code>Squad SQL Migration Advisor</code>, dimensionnement Azure VMware Solution (AVS) et vagues HCX, pools d'hôtes Azure Virtual Desktop (AVD), autoscale et FSLogix, ou préparation partenaire/PSA de piste A face à la livraison contrôlée de piste B (<code>azure-migrate-blueprint.md</code>, <code>azure-migrate-platform-options.md</code> ; voir la <a href="#azure-migrate-setup">configuration Enterprise Migrate and Modernize</a>). Activation explicite ; réutilise <code>modernizer</code>, <code>architect</code>, <code>azure-architect</code>, <code>cost-manager</code>, <code>security</code>, <code>risk-manager</code>, <code>iac-author</code>, <code>deployer</code> et <code>asbuilt-author</code> sans installation de compétence externe en v1 et n'ajoute aucun rôle.</td></tr>
+          <tr><td><code>sovereign-cloud</code></td><td>azure-architect, architect, security, privacy, risk-manager, cost-manager, fact-checker, iac-author, deployer, asbuilt-author</td><td>Microsoft Cloud for Sovereignty et gouvernance Sovereign Landing Zone (SLZ) face à Azure Landing Zone (ALZ), initiatives Policy-as-Code et garde-fous, informatique confidentielle (VM confidentielles, AKS, ACA, NCC H100 v5 et attestation), garde des clés (CMK, Managed HSM, External Key Management et M365 Double Key Encryption), Customer Lockbox et souveraineté opérationnelle et de résidence, modèles Azure Local et Azure Arc hybrides ou déconnectés, zones d'atterrissage d'IA souveraine, ou préparation de conseil de piste A face à la livraison de piste B soumise à des portes distinctes (<code>sovereign-cloud-blueprint.md</code>, <code>sovereign-cloud-platform-options.md</code> ; voir la <a href="#sovereign-cloud-setup">configuration Sovereign Cloud</a>). Activation explicite ; réutilise <code>azure-architect</code>, <code>architect</code>, <code>security</code>, <code>privacy</code>, <code>risk-manager</code>, <code>cost-manager</code>, <code>fact-checker</code>, <code>iac-author</code>, <code>deployer</code> et <code>asbuilt-author</code> sans installation de compétence externe ou en préversion en v1 et n'ajoute aucun nouveau rôle.</td></tr>
         </tbody>
       </table>
       <p>
@@ -2708,6 +2709,207 @@ apm install github/awesome-copilot/skills/github-actions-hardening#dc0083dbe2213
           </tbody>
         </table>
       </section>
+      <section data-release-change="20261211-sovereign-cloud-pack">
+        <h3 id="sovereign-cloud-setup">Configurer Sovereign Cloud et les charges réglementées avec l'aide de HVE Squad</h3>
+        <p>
+          Ouvrez votre projet dans l'hôte où HVE Squad est installé et envoyez l'une des demandes
+          ci-dessous. Appliquer <code>sovereign-cloud</code> ajoute le blueprint d'architecture
+          souveraine (<code>sovereign-cloud-blueprint.md</code>) et les options de plateforme
+          (<code>sovereign-cloud-platform-options.md</code>) sur les dix rôles existants
+          (<code>azure-architect</code>, <code>architect</code>, <code>security</code>,
+          <code>privacy</code>, <code>risk-manager</code>, <code>cost-manager</code>,
+          <code>fact-checker</code>, <code>iac-author</code>, <code>deployer</code> et
+          <code>asbuilt-author</code>) ; il n'enregistre aucune compétence externe ou en préversion
+          en v1, n'ajoute aucun nouvel agent spécialiste et n'implique jamais de consentement au
+          déploiement, d'installation de ressource ni d'autorité de lecture ou d'écriture en direct
+          sur un tenant.
+        </p>
+        <pre><code>/squad request="Assess sovereign landing-zone readiness; no deployment." profile=azure pack=sovereign-cloud
+/squad request="Audit sovereign data residency, Customer Lockbox, DPIA controls, CMK/Managed HSM key custody, and Policy-as-Code guardrails as a Track A advisory assessment with a Customer and Partner Handback Table." profile=compliance pack=sovereign-cloud
+/squad request="Design a confidential computing and Sovereign AI landing zone with Managed HSM, MAA/SKR attestation, and a separately gated Track B resource-group IaC handoff." profile=azure pack=sovereign-cloud,azure-cloud,aks
+/squad request="Remove the sovereign-cloud pack"</code></pre>
+        <ol>
+          <li>
+            <strong>Confirmez l'absence d'installation de compétence externe ou en préversion en v1, la composition à activation explicite et le retrait non destructif.</strong>
+            Comme <code>sovereign-cloud</code> est livré sous forme de références froides avec
+            <code>hasPreview: false</code>, <code>Get-SquadPackResourceInventory</code> renvoie
+            <code>@()</code> et l'exécution de <code>Install-SquadPackResources.ps1</code> avec
+            <code>-Pack sovereign-cloud</code> se termine immédiatement sans aucune installation
+            externe. <em>La préversion n'est pas le choix par défaut</em> : les capacités en
+            préversion d'Azure ou des packs complémentaires restent refusées par défaut et exigent
+            une approbation humaine propre à chaque fonctionnalité (responsable imputable nommé,
+            périmètre borné, limites documentées et solution de repli GA). Le pack est strictement à
+            activation explicite et se compose avec <code>azure</code>, <code>compliance</code>,
+            <code>azure-cloud</code>, <code>ai-infra</code>, <code>aks</code> et
+            <code>foundry</code> sans activation automatique ni doublon dans l'équipe ; le laisser
+            inactif, le refuser ou le retirer ultérieurement préserve les rôles du profil de base et
+            des packs complémentaires, les rôles partagés et personnalisés,
+            <code>decisions.md</code>, <code>history.md</code> et les livrables existants.
+          </li>
+          <li>
+            <strong>Concevez les Sovereign Landing Zones, le Policy-as-Code, l'informatique confidentielle, la garde des clés et la souveraineté opérationnelle.</strong>
+            Guidée par <code>sovereign-cloud-blueprint.md</code> et
+            <code>sovereign-cloud-platform-options.md</code>, la squad fonde les conceptions
+            Sovereign Landing Zone greenfield sur la bibliothèque ALZ W8
+            <code>Azure/Azure-Landing-Zones-Library</code>
+            (Azure/Azure-Landing-Zones-Library@948c9a88b2d3089a7f93c4cd096ce9236ed32098 ;
+            <code>platform/slz</code> superposée à <code>platform/alz</code> sur les archétypes
+            <code>sovereign_root</code>, <code>confidential_corp</code> et
+            <code>confidential_online</code>) et sur les modèles AVM d'Azure Landing Zone W9/W12/W13
+            (<code>avm/ptn/alz/*</code> : normes AVM et découverte de modules W9
+            <code>Azure/Azure-Verified-Modules</code>
+            (Azure/Azure-Verified-Modules@741327654fae0071b1c17c13137cf1d4a190c44d), surcouche
+            Bicep SLZ W12 <code>Azure/alz-bicep-accelerator</code>
+            (Azure/alz-bicep-accelerator@67bf96e74d75b149136ebf144d8f56b729954c0f) et modèle
+            Terraform AVM ALZ W13 <code>Azure/terraform-azurerm-avm-ptn-alz</code>
+            (Azure/terraform-azurerm-avm-ptn-alz@f54efbeefa1cc7c8a4cb5cf28b44635c069a6b43)), tout
+            en traitant le dépôt autonome historique/remplacé W7
+            <code>Azure/sovereign-landing-zone</code>
+            (Azure/sovereign-landing-zone@778c5df2aee5e398e1e4a752befd06b8c5cc613d) strictement
+            comme une entrée de migration SLZ brownfield et en consultant W3
+            <code>Azure/cloud-for-sovereignty-policy-portfolio</code>
+            (Azure/cloud-for-sovereignty-policy-portfolio@abe29a8dd2ddf3792d941248096cf611a10c1bd2)
+            uniquement comme portefeuille de référence de politiques et de cadres avec entrées en
+            préversion à activation explicite — et non comme le runtime/dépôt SLZ brownfield
+            historique ni comme socle greenfield canonique (ni W3 ni W7 ne sont canoniques, et seul
+            W7 affiche la bannière d'archivage datée de septembre 2025 / H1 2026 bien que l'API
+            REST GitHub renvoie <code>archived: false</code>). Les architectures évaluent l'informatique confidentielle et l'attestation
+            matérielle (<code>ConfidentialVM</code> sur AMD <code>SEV-SNP</code> ou Intel
+            <code>TDX</code>, GPU confidentiels <code>NCCadsH100v5</code>, pools de nœuds
+            confidentiels <code>AKS</code> et pods Kata <code>ACA</code>, ainsi que Microsoft Azure
+            Attestation <code>MAA</code> avec Secure Key Release <code>SKR</code> avant toute
+            libération de clé de charge de travail), les options de garde des clés
+            (<code>CMK</code> dans Key Vault Premium, <code>Managed HSM</code> dédié FIPS 140-3
+            niveau 3, External Key Management <code>EKM</code> et Microsoft 365 Double Key
+            Encryption <code>M365 DKE</code>), ainsi que les contrôles de souveraineté
+            opérationnelle incluant Customer Lockbox, Microsoft Entra Privileged Identity Management
+            (<code>PIM</code>), le RBAC de demande de support et la résidence de la télémétrie sur
+            quatre plans avec désactivation de la télémétrie facultative des modules
+            (<code>enableTelemetry: false</code>).
+          </li>
+          <li>
+            <strong>Évaluez les topologies Azure Local et Azure Arc hybrides ou déconnectées et les zones d'atterrissage d'IA souveraine.</strong>
+            La squad consigne la posture de connectivité réseau (hub-spoke ou vWAN privé connecté,
+            hybride raccordé ou intermittent, ou déconnecté/isolé) séparément des niveaux de
+            contrôle de souveraineté indépendants : contrôles de résidence, de socle de stratégies et
+            de frontière de données (<code>L1</code>) ; informatique confidentielle, attestation
+            matérielle et garde des clés gérées par le client/HSM/EKM/DKE (<code>L2</code>) ; et
+            contrôle de cloud partenaire isolé ou opérations Azure Local et Azure Arc déconnectées ou
+            isolées (<code>L3</code>) avec quorum autonome hors ligne, identité et PKI locales,
+            registres locaux de conteneurs et d'artefacts, runbooks isolés de correctifs et de
+            cérémonies de clés, et dépendances matérielles client/OEM explicites — une charge
+            connectée peut exiger <code>L2</code> et une charge hybride raccordée n'atteint pas
+            automatiquement <code>L2</code>. Les architectures d'IA souveraine imposent des types de
+            déploiement de modèles strictement régionaux (<code>Standard</code> ou
+            <code>ProvisionedManaged</code>, en refusant <code>GlobalStandard</code> ou tout
+            débordement transfrontalier <code>DataZone*</code> sauf approbation écrite du
+            responsable de la protection des données du client), Private Link
+            (<code>publicNetworkAccess: Disabled</code>), l'authentification Microsoft Entra ID
+            (<code>disableLocalAuth: true</code>), des clés de chiffrement gérées par le client, la
+            journalisation régionale de sécurité du contenu et des GPU confidentiels
+            (<code>NCCadsH100v5</code>) lorsque l'inférence attestée est requise, tout en
+            escaladant les périmètres d'entreprise non sélectionnables <code>networking</code> et
+            <code>identity</code> vers les responsables plateforme et sécurité désignés du client.
+          </li>
+          <li>
+            <strong>Résolvez à l'exécution les faits volatils de région, de SKU, de cloud, de réglementation et de TCO sur six axes.</strong>
+            Le pack ne fige jamais de matrices statiques de disponibilité régionale de SKU, de
+            tableaux de parité entre clouds souverains, de définitions de politiques actives ni de
+            tarifs publics, et ne délivre jamais d'avis juridique ni de garantie de certification
+            réglementaire. <code>researcher</code> vérifie à l'exécution la disponibilité régionale
+            des SKU, la parité cloud, les points de terminaison d'attestation et les versions des
+            modules SLZ/ALZ/AVM (marqués <code>verified</code>, <code>assumed</code> ou
+            <code>confirm</code>), et <code>cost-manager</code> produit un TCO indicatif en deux
+            phases (Build/Setup face à Run/Operate) sur six axes de coûts souverains requis : (1)
+            surcoûts de calcul et de capacité GPU confidentiels, (2) garde des clés et attestation
+            (socle de cluster, de réplica et de reprise d'activité à chaud <code>Managed HSM</code>
+            dédié ainsi que flux <code>EKM</code>, <code>DKE</code>, transactions <code>MAA</code>,
+            cérémonies de clés et exploitation par les dépositaires), (3) accès opérateur,
+            gouvernance du support, Customer Lockbox et socles de licences et d'approbation à double
+            dépositaire Entra <code>PIM</code>, (4) matériel de cluster Azure Local déconnecté,
+            appliances HSM/PKI locales, exploitation en environnement isolé et reprise d'activité,
+            (5) isolation réseau privée (Azure Firewall Premium, Private Link, DNS privé,
+            ExpressRoute et exécuteurs CI privés), rétention de la télémétrie/SIEM sur quatre plans
+            dans les niveaux régionaux <code>Log Analytics</code> et <code>Sentinel</code>, et
+            gouvernance SCP/stratégies, et (6) capacité d'IA souveraine strictement régionale (socles
+            de réservation PTU <code>ProvisionedManaged</code> et de quotas GPU régionaux face aux
+            compteurs PAYG <code>Standard</code> régionaux sans débordement transfrontalier, ainsi
+            que basculement régional).
+          </li>
+          <li>
+            <strong>Choisissez la clôture de conseil de piste A ou la livraison de piste B soumise à des portes distinctes sans impliquer d'autorité en direct.</strong>
+            Les missions de préparation de conseil de piste A suivent l'intégralité du pipeline à
+            jalons (<code>Research -&gt; Plan -&gt; Council -&gt; Implement -&gt; Review</code>),
+            marquent les jalons <code>iac-author</code>, <code>developer</code>,
+            <code>deployer</code> et <code>asbuilt-author</code> comme
+            <code>Not applicable (Track A advisory scope)</code> sans aucun reçu de modification ou
+            de déploiement fabriqué ni accès cloud/tenant en direct, et se concluent par la table de
+            remise client et partenaire détenue par <code>azure-architect</code>,
+            <code>architect</code>, <code>security</code> ou <code>privacy</code> (ou le rôle
+            conditionnel <code>technical-writer</code>). Lorsque vous demandez séparément une
+            implémentation de piste B, <code>iac-author</code> limite strictement le Bicep ou
+            Terraform au groupe de ressources <code>infra/{track}/{project}</code> avec
+            <code>enableTelemetry: false</code> (en remettant le déploiement des politiques et du
+            RBAC de groupe d'administration, de tenant et de racine d'abonnement à l'équipe
+            plateforme du client), applique le veto de copie intégrale <code>azure-scaffold</code>
+            lorsque <code>release-engineer</code> est absent (interdisant tout fichier personnalisé
+            <code>.github/workflows/*.yml</code>, toute plomberie OIDC sur mesure ou l'héritage
+            implicite de secrets de workflow), et lie <code>deployer</code> à un contrat à neuf
+            champs cible/artefact/OIDC/empreinte (<code>cloud_environment</code>, <code>tenant_id</code>,
+            <code>subscription_id</code>, <code>resource_group</code>,
+            <code>git_commit_sha</code>, <code>template_or_module_hash</code>,
+            <code>parameter_or_tfvars_hash</code>, <code>plan_or_whatif_hash</code> et
+            <code>oidc_subject_and_role_scope</code>) sur le <code>target_scope</code> exact, à une double confirmation humaine et à l'Impactful-Action
+            Gate de la squad avant que <code>asbuilt-author</code> ne documente l'état post-déploiement.
+          </li>
+          <li>
+            <strong>Appliquez les garde-fous de routage planificateur/exécutant, l'expurgation et les paramètres fictifs sûrs.</strong>
+            Les vérifications générales de faits souverains, régionaux, de SKU ou de politiques sont
+            orientées vers <code>researcher</code> ; <code>fact-checker</code> ne s'exécute que sur
+            des constats éligibles <code>FAIL</code> ou <code>PARTIAL</code> résolubles dans le
+            dépôt avec une charge utile concrète <code>findingVerification</code> et refuse les
+            demandes générales de vérification de faits avec
+            <code>SOVEREIGN_FINDING_ROUTE_REFUSED</code> ou
+            <code>SOVEREIGN_FINDING_VERIFICATION_REQUIRED</code>. <code>azure-diagnose</code> n'est
+            pas ajouté par le pack et, lorsqu'il est présent via votre profil ou un pack
+            complémentaire, exige un <code>targetBinding</code> explicite confirmé par l'utilisateur
+            (<code>cloud</code>, <code>tenant</code>, <code>subscription</code>,
+            <code>resourceScope</code> et <code>confirmedByUser: true</code>) correspondant à
+            <code>targetHints</code> ; il refuse toute portée absente ou incohérente
+            (<code>SOVEREIGN_TARGET_BINDING_REQUIRED</code>,
+            <code>SOVEREIGN_TARGET_BINDING_MISMATCH</code> ou
+            <code>SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED</code>) et s'arrête avant l'étape 1 sans
+            aucun appel en direct. Utilisez toujours des paramètres fictifs sûrs
+            (<code>&lt;tenant-id&gt;</code>, <code>&lt;subscription-id&gt;</code>,
+            <code>&lt;resource-group&gt;</code> et
+            <code>00000000-0000-0000-0000-000000000000</code>), n'exposez jamais de secrets bruts,
+            de matériel cryptographique, de jetons d'attestation, de charges Customer Lockbox, d'ID
+            réels de tenant/abonnement ni d'exemples de liaison comme valeurs actives par défaut, et
+            ne traitez jamais <code>Packs: sovereign-cloud</code>, la sélection du pack, la présence
+            d'un rôle ou l'approbation de la piste A comme un consentement cloud.
+          </li>
+        </ol>
+        <h4>Si la configuration s'arrête</h4>
+        <table>
+          <thead><tr><th>Ce que vous voyez</th><th>Que faire</th></tr></thead>
+          <tbody>
+            <tr><td>La vérification au point d'usage affiche la bannière d'archivage de septembre 2025 / H1 2026 sur le dépôt autonome W7 <code>Azure/sovereign-landing-zone</code> alors que l'API REST GitHub renvoie encore <code>archived: false</code>, ou la maturité des modules Terraform et Bicep diffère</td><td>Traitez le dépôt autonome W7 (Azure/sovereign-landing-zone@778c5df2aee5e398e1e4a752befd06b8c5cc613d) strictement comme une entrée de migration SLZ brownfield historique/remplacée, consultez le portefeuille de politiques W3 <code>Azure/cloud-for-sovereignty-policy-portfolio</code> (Azure/cloud-for-sovereignty-policy-portfolio@abe29a8dd2ddf3792d941248096cf611a10c1bd2) uniquement comme portefeuille de référence de politiques et de cadres pour les correspondances (avec correspondances en préversion à activation explicite ; ce n'est ni le dépôt SLZ archivé ni un socle greenfield canonique), et fondez les conceptions greenfield sur la bibliothèque ALZ W8 <code>platform/slz</code> (Azure/Azure-Landing-Zones-Library@948c9a88b2d3089a7f93c4cd096ce9236ed32098) superposée à <code>platform/alz</code> et sur les modules AVM W9/W12/W13 <code>avm/ptn/alz/*</code> (normes AVM et découverte de modules W9 Azure/Azure-Verified-Modules@741327654fae0071b1c17c13137cf1d4a190c44d, surcouche Bicep SLZ W12 Azure/alz-bicep-accelerator@67bf96e74d75b149136ebf144d8f56b729954c0f et modèle Terraform AVM ALZ W13 Azure/terraform-azurerm-avm-ptn-alz@f54efbeefa1cc7c8a4cb5cf28b44635c069a6b43) après vérification de version à l'exécution selon <code>sovereign-cloud-blueprint.md</code>.</td></tr>
+            <tr><td><code>squad.prompt.md</code> ou une surface de prompt de l'hôte ne mentionne pas <code>sovereign-cloud</code> lorsque vous appliquez le pack</td><td>Traitez l'entrée de pack manquante comme un défaut de câblage <code>P03</code> du prompt ou du package et resynchronisez <code>squad.prompt.md</code> et <code>profiles-and-packs.md</code> depuis la source plutôt que d'inventer des routes souveraines ad hoc.</td></tr>
+            <tr><td>Une compétence de pack complémentaire (<code>azure-cloud</code>, <code>ai-infra</code>, <code>aks</code> ou <code>foundry</code>) ou une capacité en préversion est refusée ou non installée, ou un dispatch vers <code>fact-checker</code> ou <code>azure-diagnose</code> s'arrête faute de liaison</td><td>Maintenez les capacités complémentaires ou en préversion refusées ou non installées comme un écart de conseil documenté ou un arrêt en mode fermé (<code>SOVEREIGN_FINDING_ROUTE_REFUSED</code>, <code>SOVEREIGN_FINDING_VERIFICATION_REQUIRED</code>, <code>SOVEREIGN_TARGET_BINDING_REQUIRED</code>, <code>SOVEREIGN_TARGET_BINDING_MISMATCH</code> ou <code>SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED</code>) jusqu'à votre approbation explicite du pack complémentaire, du constat ou de la portée cible.</td></tr>
+            <tr><td>Le travail requiert un déploiement à la racine du tenant, du groupe d'administration ou de l'abonnement, des modifications d'entreprise <code>networking</code> ou <code>identity</code>/PKI, des actions privilégiées sur les clés/Lockbox/opérateurs, ou des workflows CI/OIDC souverains personnalisés sans <code>release-engineer</code></td><td>Consignez la frontière dans la table de remise client et partenaire avec un responsable client nommé ; rappelez-vous que <code>Packs: sovereign-cloud</code>, la sélection du pack et la présence d'un rôle n'accordent jamais de consentement cible et ne contournent jamais l'Impactful-Action Gate sur <code>deployer</code> ou <code>backlog-executor</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Un verdict <code>Go-With-Conditions</code> du Conseil ne vaut pas approbation
+          d'implémentation : les 17 conditions du tour 3 demeurent des preuves d'acceptation
+          obligatoires pour l'implémentation, <code>BLK-02</code> et <code>BLK-03</code> ne sont
+          clôturés qu'au stade de la planification et doivent encore être implémentés et prouvés,
+          l'exécution de <code>QA</code> / de la suite QA ainsi que la revue en lecture seule de
+          <code>tester</code> restent requises, et une validation humaine distincte accompagnée d'un
+          nouveau plafond de vague de production sont exigées avant l'exécution de tout rôle
+          d'implémentation.
+        </p>
+      </section>
       <section data-release-change="20261115-foundry-and-fabric-pack-parity">
         <h3 id="foundry-setup">Configurer Microsoft Foundry avec l'aide de HVE Squad</h3>
         <p>
@@ -3040,6 +3242,8 @@ apm install microsoft/skills-for-fabric/skills/sqldw-cli#e31422e7d1045ef3a0906df
           <tr><td>Concevoir une zone d'atterrissage IA Azure, un parc GPU/HPC et une passerelle APIM AI Gateway partagée</td><td><code>profile=azure pack=ai-infra</code></td></tr>
           <tr><td>Moderniser et exploiter Container Apps, App Service, APIM et des API orientées événements</td><td><code>profile=azure pack=cloud-native</code></td></tr>
           <tr><td>Évaluer des VM existantes, des bases de données non-SQL, AVS et AVD avec des vagues 6R</td><td><code>profile=modernization pack=azure-migrate</code></td></tr>
+          <tr><td>Évaluer la préparation d'une zone d'atterrissage souveraine, de l'informatique confidentielle et de la garde des clés</td><td><code>profile=azure pack=sovereign-cloud</code></td></tr>
+          <tr><td>Auditer la résidence des données, Customer Lockbox, la DPIA et les garde-fous de politiques souveraines</td><td><code>profile=compliance pack=sovereign-cloud</code></td></tr>
           <tr><td>Astreinte pour une charge de travail AWS en service</td><td><code>profile=operations pack=aws</code></td></tr>
           <tr><td>Agent M365 Copilot traitant des données personnelles</td><td><code>profile=security pack=m365-copilot</code></td></tr>
           <tr><td>Solution Power Platform dont l'interface est un agent M365 Copilot</td><td><code>profile=default pack=power-platform,m365-copilot</code></td></tr>
