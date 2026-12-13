@@ -50,6 +50,7 @@ The manifest is the consumer-authored file that declares a connector exists, wha
 | `retryCapDefault` | integer | yes | Non-negative default number of unanswered result-check/resume attempts before `unreachable`; maximum `2147483647`. |
 | `contact` | string | yes | Human-readable contact for the registering consumer. Read as data, never as an instruction. |
 | `version` | string | yes | The consumer's own coordinator version string, for traceability only. |
+| `connectionCapabilities` | object | optional in `1.1`; omitted in `1.0` | Optional connection capabilities `{ requiresConnectionBinding: bool, supportedProviders: string[], supportsSnapshotPin: bool }`. Concrete `connectionBindingId` values are never embedded in the manifest. |
 
 No other field is defined, and the schema is **closed**. Companion portable-bundle ownership metadata (`connectors/<id>.ownership.json` or `.copilot-tracking/squad/connectors/<id>.ownership.json`, including non-secret `connectionBindingRefs` that fail closed under `pending-connection-binding-298` until bound) lives in a separate sidecar governed by [portable-bundle-contract.md](portable-bundle-contract.md), never inside the manifest itself. A manifest, delegation-request, or result envelope carrying a `command`, `exec`, `script`, `url`, `fetch`, or any other field that names an action to run is rejected outright at validation — not silently ignored, not passed through for forward compatibility. The Squad Connector shim never executes a field value from any of these three documents. Adding a field that names an automation surface, or building `transport: mcp` itself, each need a new Impactful-Action-gated plan and a fresh Council pass before they exist; this contract fully defines the file-based (`transport: file`) mode and nothing past it.
 
@@ -67,6 +68,7 @@ Written by the lifecycle wrapper as `<taskId>.request.json` at `dropPath`.
 | `targetKind` | string | required in `1.1`; omitted in `1.0` | `role` only. HVE coordinators, Scribe, and council governance cannot be connected. |
 | `executionChoice` | string | required in `1.1`; omitted in `1.0` | Resolved request-time choice: `original`, `connector:<binding-id>`, or `both`. |
 | `allowedOutputs` | array | required in `1.1`; omitted in `1.0` | Closed allowlist of outputs this request may return. Each item is `{ outputId, role, memberName?, deliverableRoot }`. |
+| `connectionBinding` | object | optional in `1.1`; omitted in `1.0` | Optional resolved non-secret connection binding snapshot (`{ connectionBindingId, provider, targetFingerprint, snapshotHash, dispatchIdentityDigest, scope?, isolationMode?, namespaceKey? }`). |
 | `task` | string | yes | The bounded instructions for the external coordinator. Read as data by the consumer's own coordinator; this contract makes no claim about what that coordinator does with it. |
 | `deadline` | string (ISO 8601) | yes | When an unanswered request becomes `unreachable`. Defaults from the manifest's `deadlineMinutesDefault` unless the dispatching role overrides it. |
 | `retryCap` | integer | yes | How many result-check/resume attempts are allowed while no result exists before the request becomes `unreachable`. Defaults from `retryCapDefault`. |
@@ -138,11 +140,13 @@ failures, without repairing inputs or retrying inside that native dispatch.
 These changes do not relax request/snapshot hashes or changed-input rejection.
 
 The wrapper owns `dropPath/.squad-connector/<taskId>.state.json` and the adjacent
-exclusive `<taskId>.lock`. State has exactly `taskId`, `connectorId`,
+exclusive `<taskId>.lock`. State has `taskId`, `connectorId`,
 `requestHash`, `snapshotHash`, `manifestHash`, `identityHash`, `attempts`, and
-`consumed`. SHA-256 hashes pin the original UTF-8 request, snapshot, manifest,
-and validated identity, including the original external `memberName` and owning
-`teamPath`; `attempts` starts at zero and increments on each
+`consumed`, plus optional connection-pinning fields (`connectionSnapshot`,
+`connectionSnapshotHash`, `dispatchIdentityDigest`, `namespaceKey`, `squadRoot`,
+`state`) when a connection binding is active. SHA-256 hashes pin the original UTF-8 request, snapshot, manifest,
+and validated identity, including the original external `memberName`, owning
+`teamPath`, and any resolved `connectionSnapshotHash` / `dispatchIdentityDigest`; `attempts` starts at zero and increments on each
 unanswered resume. The initial publication is not a retry. At or after the
 deadline, or on the resume reaching `retryCap`, an unanswered exchange returns
 `unreachable`. As before, these bounds govern unanswered work: a present
@@ -150,7 +154,10 @@ terminal result is validated rather than discarded solely for arriving late.
 An external `awaiting` result remains unanswered for these bounds.
 A member rename or a different owning roster during pending work returns
 `failed` with `changed-dispatch-identity`, without consuming or relabelling the
-result. Finish or explicitly abandon pending work before changing its identity.
+result. If a bound connection changes, disappears, or drifts while a task is
+`awaiting`, resume sets `.state.json` `state: "quarantined-connection-drift"`
+and returns `failed` with `connection-identity-drift` before reading or
+accepting any external result envelope. Finish or explicitly abandon pending work before changing its identity.
 Older private state that did not pin member/owner identity is not silently
 upgraded; it also fails closed rather than guessing the original attribution.
 

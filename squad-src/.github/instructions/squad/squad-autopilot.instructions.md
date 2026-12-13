@@ -123,9 +123,9 @@ Before performing any impactful or irreversible action, autopilot stops and requ
 * Schema migrations, data deletions, and other destructive data operations.
 * Destructive infrastructure operations such as `terraform apply -auto-approve` or `az` deletes.
 * Secret or credential rotation.
-* Any side effect the user has marked irreversible for the project.
+* Any side effect marked irreversible, or any write to an unbound/mismatched `connections.json` target.
 
-The gate is per-action: autopilot may complete all non-impactful work and stop precisely at the impactful step, presenting the human with exactly what is about to happen and why.
+The gate is per-action: autopilot completes non-impactful work and stops at the impactful step, presenting what is about to happen and why.
 
 ### Risk Gate
 

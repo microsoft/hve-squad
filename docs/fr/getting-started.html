@@ -8,7 +8,7 @@ Licensed under the MIT license.
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bien démarrer — hve-squad</title>
-  <meta name="description" content="Prérequis, installation des plugins stable et preview, mises à jour, solution de repli APM et première exécution de la squad." />
+  <meta name="description" content="Prérequis, installation, première exécution et configuration opt-in des connexions avec aperçu avant confirmation." />
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
   <script src="../assets/theme.js"></script>
   <link rel="stylesheet" href="../assets/style.css" />
@@ -275,7 +275,7 @@ targets:
         le message adaptés à son objectif. Il fonctionne avant toute initialisation.
         <strong>Quand l'ignorer.</strong> Vous savez déjà ce que vous voulez (initialiser une équipe, puis envoyer une demande de travail), ou
         vous suivez un parcours figé comme
-        l'<a href="https://peter-n91.github.io/hve-squad-hands-on-workshop/">atelier pratique</a> ; commencez à l'étape 3.
+        l'<a href="https://microsoft.github.io/hve-squad/workshop/">atelier pratique</a> ; commencez à l'étape 3.
       </p>
       <p>
         <strong>Les mots qu'il emploie.</strong> Le Coach parle avec les termes définis sur la page <a href="concepts.html">Concepts</a> :
@@ -632,6 +632,35 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
         Les demandes en langage simple de diagrammes d'architecture Azure enregistrés dans Git (<code>HLD</code>, <code>LLD</code>, <code>landing-zone</code>, <code>operations</code>, <code>recovery</code>) sélectionnent par défaut <code>mode: committed</code> (<code>renderer: python-diagrams</code>) et écrivent un ensemble de quatre fichiers de même radical sous <code>docs/architecture/views/</code> (<code>views/&lt;id&gt;.diagram.json</code>, <code>views/&lt;id&gt;.svg</code>, <code>views/&lt;id&gt;.png</code> et <code>views/&lt;id&gt;.render.json</code>) référencé dans <code>docs/architecture/diagram-index.json</code>. Mermaid intégré (<code>mode: inline</code>) ne sert qu'aux esquisses explicites dans la conversation ou une PR, et draw.io (<code>mode: drawio</code>) uniquement sur demande explicite. Les <code>24</code> empreintes SHA-256 des membres de l'archive V25 sont désormais vérifiées et renseignées dans <code>config/azure-icons-v25.lock.json</code> (<code>member_hashes_verified: true</code>), de sorte que <code>icons prepare</code> et <code>preflight --require-icons</code> réussissent directement lorsque vous fournissez l'archive vérifiée non incluse <code>Azure_Public_Service_Icons_V25.zip</code> ou le cache d'icônes préparé (aucune archive zip ni ressource d'icône n'est incluse dans le dépôt ou le plugin). L'aperçu Windows (<code>azure-diagrams-windows-v1</code>) utilise Python <code>3.12</code> (<code>--require-hashes</code>), Graphviz <code>16.</code> (<code>dot</code>), <code>Segoe UI</code> et le convertisseur SVG-vers-PNG déclaré dans le profil <code>msedge-headless</code> (qui vérifie les chemins Microsoft Edge préinstallés/actuels et bloque le contrôle préalable s'il est indisponible), reste non canonique et exige <code>--scratch</code> ; la CI Linux canonique (<code>azure-diagrams-ci-v1</code>) utilise Graphviz <code>2.43.</code> avec Cairo ainsi que <code>rsvg-convert</code> issu de <code>librsvg2-bin</code>, Python <code>3.12</code>, <code>DejaVu Sans</code> et un cache V25 préprovisionné sur un exécuteur canonique auto-hébergé (qui reste externe s'il n'est pas configuré). Sans ces prérequis, la squad ne se replie jamais silencieusement sur Mermaid : elle renvoie <code>pending</code> uniquement lorsqu'un fichier <code>views/&lt;id&gt;.diagram.json</code> valide est associé à un job CI canonique existant, configuré et autorisé, et <code>blocked</code> dans tous les autres cas ; la validation mécanique ne prouve toujours pas la conformité WAF/CAF. Consultez <a href="usage.html#azure-architecture-diagrams">Utilisation &rarr; Diagrammes d'architecture Azure enregistrés dans Git</a> et <a href="troubleshooting.html#azure-diagram-troubleshooting">Dépannage &rarr; Diagrammes d'architecture Azure</a>.
       </p>
       <p>Consultez <a href="usage.html">Utilisation → Couche d'exécution Azure</a> pour la procédure complète de mise en place.</p>
+
+      <h2 id="external-connection-isolation">Facultatif : isoler les connexions externes avec <code>connections.json</code></h2>
+      <p>
+        Lorsque plusieurs squads, membres de fédération ou sessions partagent un espace de travail et se connectent à des
+        outils de suivi ou clouds externes (tels que <code>azure-devops</code>, <code>github</code>, <code>jira</code>,
+        <code>azure</code>, <code>webhook</code>, <code>custom-connector</code> ou <code>generic-mcp</code>),
+        définissez un fichier <code>1.0</code> <code>connections.json</code> versionné au niveau de l'espace de travail
+        (<code>.copilot-tracking/squad/workspace-connections.json</code>), de la squad
+        (<code>.copilot-tracking/squad/connections.json</code>) ou du membre de fédération
+        (<code>.copilot-tracking/squad/members/&lt;member&gt;/connections.json</code>). Chaque
+        liaison associe un <code>bindingId</code> stable à un <code>authRef</code> non secret
+        (par exemple <code>env:ADO_MCP_AUTH_TOKEN_ALPHA</code> ou <code>secret:ado-alpha</code>) et à une
+        cible explicite afin que les délégations simultanées ne partagent jamais d'organisation, de projet ou
+        d'identifiant implicite. N'insérez jamais de jetons bruts ou de secrets dans <code>connections.json</code>.
+      </p>
+
+      <h3 id="squad-connection-setup">Configuration guidée avec Squad Connection Setup</h3>
+      <p>
+        Sélectionnez l'agent opt-in <strong>Squad Connection Setup</strong> lorsque vous souhaitez
+        que HVE Squad recueille et applique les détails de connexion manquants. L'agent demande la
+        portée, l'alias du serveur MCP, la cible du fournisseur, l'<code>authRef</code> non secret,
+        les rôles et opérations autorisés ainsi que les sélecteurs par défaut. Il exécute
+        <code>Set-SquadConnectionBinding.ps1</code> en mode aperçu, affiche la destination exacte et
+        l'empreinte de la cible. Il ne dispose d'aucune autorité de mutation tant que vous n'avez
+        pas confirmé cet aperçu. Après confirmation, le même script applique la modification et
+        <code>Resolve-SquadConnectionBinding.ps1</code> vérifie que la liaison sélectionnée se
+        résout comme prévu. Squad Coach reste le point d'entrée de conseil : il peut expliquer le
+        choix et vous orienter vers Squad Connection Setup, mais il n'écrit pas les fichiers de connexion.
+      </p>
 
       <div class="pager">
         <a class="prev" href="concepts.html">

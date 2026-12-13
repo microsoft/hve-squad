@@ -163,6 +163,7 @@ try {
         members = $members
         naming = @('skip', 'aliases', 'custom', 'mixed')
         aliases = $data.aliases
+        connections = Get-SquadConnectionInventorySummary -RepoRoot $RepoRoot -SquadRoot (Join-Path $RepoRoot '.copilot-tracking' 'squad') -MemberName ''
         requiredAnswers = @('structure (unless scoped/inherited)', 'profile and packs', 'pack resource dispositions (when listed)', 'naming (unless inherited)', 'notify (unless inherited)')
         confirmationRequired = $true
         stateWritten = $false

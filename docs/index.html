@@ -8,7 +8,7 @@ Licensed under the MIT license.
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>hve-squad — Copilot plugin for HVE Core + HVE Squad</title>
-  <meta name="description" content="A GitHub Copilot plugin that bundles the pinned HVE Core cast with HVE Squad agents, skills, rules, and hooks; APM remains the repository fallback." />
+  <meta name="description" content="A GitHub Copilot plugin that bundles HVE Core and HVE Squad, with an opt-in connection setup agent that previews binding changes before confirmation." />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <script src="assets/theme.js"></script>
   <link rel="stylesheet" href="assets/style.css" />
@@ -47,7 +47,9 @@ Licensed under the MIT license.
       <p class="lead">
         hve-squad installs one self-contained plugin for VS Code, Copilot CLI, and the Copilot app.
         It bundles the pinned HVE Core cast with HVE Squad agents, skills, rules, and hooks, while APM
-        remains available when the same customizations must be copied into a repository.
+        remains available when the same customizations must be copied into a repository. Its opt-in
+        Squad Connection Setup agent previews every external binding write and stops for your
+        confirmation before applying it.
       </p>
       <a class="btn btn-primary" href="getting-started.html#chat-with-the-squad-coach">New here? Chat with the Squad Coach</a>
       <a class="btn btn-ghost" href="getting-started.html">Install</a>

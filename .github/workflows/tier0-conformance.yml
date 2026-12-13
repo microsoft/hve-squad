@@ -191,7 +191,7 @@ jobs:
     name: Tier 0 (${{ matrix.shard }})
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.plan.outputs.modern == 'true' && 25 || 60 }}
+    timeout-minutes: ${{ needs.plan.outputs.modern == 'true' && 35 || 60 }}
     strategy:
       fail-fast: true
       matrix:

@@ -64,7 +64,7 @@ An orchestration entry uses the dispatch entry shape below with the `#### Consum
 ```
 ````
 
-Write every one of those four prose fields. The turn number and the work the turn covered have no field in the block — the set is closed at ten — so an entry that omits the prose leaves them nowhere to go and they leak into the JSON as `turn` and `task`, which breaks the field-order contract and drops the block out of the ledger rewrite.
+Write all four prose fields. Turn and task have no JSON field in the closed ten-field block; omitting prose leaks `turn` and `task` into JSON, breaking field order and dropping the block from the ledger rewrite.
 
 ```markdown
 ---
@@ -108,7 +108,7 @@ Every appended dispatch entry uses exactly this shape. The `#### Consumption` he
 ```
 ````
 
-Field order is contractual and every numeric field is a bare number. The block records consumption only: rates, `est_cost_usd`, and `est_credits` are the ledger's, and `priced_as` is what tells it which rate row to use. See *Consumption Accounting* in [scribe-procedure.md](scribe-procedure.md) for how each value is resolved and how the ledger prices them.
+Field order is contractual and numeric fields are bare numbers. The block records consumption only: rates, `est_cost_usd`, and `est_credits` live in the ledger via `priced_as` (see *Consumption Accounting* in [scribe-procedure.md](scribe-procedure.md)).
 
 **Optional identity bullets.** When a `routing=` mode other than `off` resolved this dispatch's model, the entry additionally carries four narrative bullets immediately beneath the `#### Consumption` block, using exactly this wording, per [model-routing.md](model-routing.md) § *Identity Bullets*:
 
@@ -121,7 +121,7 @@ Field order is contractual and every numeric field is a bare number. The block r
 
 These bullets are additive and never a new JSON key — the closed ten-field block above is unchanged whether or not they are present. Omit all four entirely when no routing policy applied to this dispatch: a no-policy entry keeps exactly the block shape above with nothing beneath it.
 
-**Connector provenance.** Only `Squad Connector` uses `externalProvenance` (`connector-role-modes.md` §9): no extra/missing keys. Literal `* ` bullets only. Validated reports go in `Deliverable:`; source changes go in `Outcome:`.
+**Connector and connection provenance.** Only `Squad Connector` uses `externalProvenance` (`connector-role-modes.md` §9): no extra/missing keys. When an external connection binding applies, record `- Connection: <bindingId> (<provider>, target=<targetFingerprint>, scope=<scope>, isolation=<isolationStatus>)` ([connection-binding-contract.md](connection-binding-contract.md)). Literal `* ` bullets only. Validated reports go in `Deliverable:`; source changes go in `Outcome:`.
 
 When Cost Preflight is configured, the `Cost Preflight Ref` and `Cost Preflight Slot` pair is also unique across history. One admitted slot authorizes one dispatch; a second entry carrying the same run, round, and slot is a replay and must be rejected before any write.
 

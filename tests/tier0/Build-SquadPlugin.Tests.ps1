@@ -237,6 +237,32 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $skills.Contains('squad-doctor') | Should -BeFalse
     }
 
+    It 'ships Squad Connection Setup with deterministic preview and apply scripts' {
+        $agent = Get-Content -LiteralPath (
+            Join-Path $script:OutputRoot 'agents/squad/squad-connection-setup.agent.md'
+        ) -Raw
+        $agent | Should -Match '(?m)^name: Squad Connection Setup\r?$'
+        $agent | Should -Match '(?m)^user-invocable: true\r?$'
+        $agent | Should -Match 'Set-SquadConnectionBinding\.ps1'
+        $agent | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
+        $skill = Get-Content -LiteralPath (
+            Join-Path $script:OutputRoot 'skills/squad/invocations/squad-connection-setup/SKILL.md'
+        ) -Raw
+        $skill | Should -Match 'Dispatch to \*\*Squad Connection Setup\*\*'
+        $skill | Should -Match 'Opt-in Squad Connection Setup'
+        $skill | Should -Match 'preview one validated external binding'
+        $skill | Should -Match 'explicit confirmation'
+        Test-Path -LiteralPath (
+            Join-Path $script:OutputRoot 'skills/squad/scripts/Set-SquadConnectionBinding.ps1'
+        ) | Should -BeTrue
+        $plugin = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'plugin.json') -Raw | ConvertFrom-Json
+        $plugin.description | Should -Match 'opt-in Squad Connection Setup'
+        $plugin.description | Should -Match 'preview-before-confirm binding writes'
+        $source = [pscustomobject]@{ Mode = 'Source'; SourceRoot = (Join-Path $TestDrive 'no-connection-setup') }
+        $skills = New-InvocationSkillContent -Source $source -RepoRoot $script:SourceRootResolved
+        $skills.Contains('squad-connection-setup') | Should -BeFalse
+    }
+
     It 'ships both user-invocable builders with their invocation and deterministic runtime' {
         $expected = @(
             @{
@@ -885,7 +911,9 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             } | ConvertTo-Json -Depth 5 -Compress
             $output = Invoke-PluginHookEntry -Entry $entry -InputText $payload
             $LASTEXITCODE | Should -Be 0 -Because $output
-            ($output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'ask'
+            $decision = $output | ConvertFrom-Json
+            $decision.permissionDecision | Should -BeExactly 'deny'
+            $decision.permissionDecisionReason | Should -Match 'connection-binding-not-found'
         }
         finally {
             if ($locationPushed) { Pop-Location }

@@ -21,7 +21,10 @@
 #      collaborator with write access). Unauthorized actors are ignored.
 #   3. Parses ONLY the recognized keyword/label as the control signal; free-form
 #      prose is never treated as a command (prompt-injection guard).
-#   4. Records the decision back on the issue and as a workflow output your
+#   4. Verifies the admission markers against the pinned initiating work commit,
+#      then requires the current trusted work-repository policy to authorize
+#      the relay. The approval checkout is never the policy authority.
+#   5. Records the decision back on the issue and as a workflow output your
 #      squad host (poll loop or a follow-on job) consumes to resume the run.
 #
 # What it intentionally does NOT do
@@ -31,8 +34,11 @@
 #
 # Required permissions / secrets
 #   Uses the built-in GITHUB_TOKEN with `issues: write`. No extra secret is
-#   needed for same-repo approval. Branch protections and environment approvals
-#   on your side still apply to any downstream deploy job you wire up.
+#   needed for same-repo approval or a publicly readable distinct work repo.
+#   A private distinct work repo requires a repository/token arrangement that
+#   grants the watcher read access to the pinned work commit; without it the
+#   relay fails closed and remains in-chat pending. Branch protections and
+#   environment approvals on your side still apply to any downstream deploy job.
 
 name: Squad Approval Watcher
 
@@ -50,6 +56,7 @@ jobs:
     if: contains(join(github.event.issue.labels.*.name, ','), 'squad-approval') && !github.event.issue.pull_request
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
       - name: Resolve and authorize the decision
@@ -64,10 +71,199 @@ jobs:
             function sanitizeNote(raw) {
               return String(raw || '')
                 .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+                .replace(/\bconnection\s*=\s*[^\s,;]+/gi, '')
                 .replace(/`/g, "'")
                 .replace(/[<>]/g, '')
                 .trim()
                 .slice(0, 500);
+            }
+
+            function validatePinnedConnectionDocument(doc, expectedScope, expectedBindingId) {
+              const plainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+              const assertClosed = (value, allowed, required, label) => {
+                if (!plainObject(value)) throw new Error(`${label} must be an object`);
+                const keys = Object.keys(value);
+                if (required.some((key) => !keys.includes(key))) throw new Error(`${label} is missing required fields`);
+                if (keys.some((key) => !allowed.includes(key))) throw new Error(`${label} contains unsupported fields`);
+              };
+              const schemas = {
+                'azure-devops': {
+                  required: ['organization', 'project'],
+                  optional: ['tenant', 'repository'],
+                  patterns: {
+                    organization: /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/,
+                    project: /^[^/\\:\u0000-\u001f]{1,64}$/,
+                    tenant: /^[A-Za-z0-9._-]{1,128}$/,
+                    repository: /^[^/\\:\u0000-\u001f]{1,128}$/,
+                  },
+                },
+                github: {
+                  required: ['host', 'account', 'repository', 'purpose'],
+                  optional: [],
+                  patterns: {
+                    host: /^[A-Za-z0-9.-]{1,128}$/,
+                    account: /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/,
+                    repository: /^[A-Za-z0-9._-]{1,100}$/,
+                    purpose: /^(work|approval)$/,
+                  },
+                },
+                jira: {
+                  required: ['site', 'projectKey'],
+                  optional: ['account'],
+                  patterns: {
+                    site: /^[A-Za-z0-9.-]{1,128}$/,
+                    projectKey: /^[A-Z][A-Z0-9_]{1,31}$/,
+                    account: /^[A-Za-z0-9._:@-]{1,128}$/,
+                  },
+                },
+                azure: {
+                  required: ['tenantId', 'subscriptionId'],
+                  optional: ['resourceGroup', 'environment'],
+                  patterns: {
+                    tenantId: /^[A-Za-z0-9._-]{1,128}$/,
+                    subscriptionId: /^[A-Za-z0-9._-]{1,128}$/,
+                    resourceGroup: /^[A-Za-z0-9._()-]{1,90}$/,
+                    environment: /^[A-Za-z0-9._-]{1,64}$/,
+                  },
+                },
+                webhook: {
+                  required: ['endpointHost', 'channelId', 'purpose'],
+                  optional: [],
+                  patterns: {
+                    endpointHost: /^[A-Za-z0-9.-]{1,128}$/,
+                    channelId: /^[A-Za-z0-9._:-]{1,128}$/,
+                    purpose: /^notify$/,
+                  },
+                },
+                'custom-connector': {
+                  required: ['connectorId', 'endpointNamespace', 'targetId'],
+                  optional: [],
+                  patterns: {
+                    connectorId: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+                    endpointNamespace: /^[A-Za-z0-9._:-]{1,128}$/,
+                    targetId: /^[A-Za-z0-9._:/-]{1,128}$/,
+                  },
+                },
+                'generic-mcp': {
+                  required: ['serverName', 'endpointNamespace', 'targetScope'],
+                  optional: ['resourceId'],
+                  patterns: {
+                    serverName: /^[A-Za-z0-9._:-]{1,128}$/,
+                    endpointNamespace: /^[A-Za-z0-9._:-]{1,128}$/,
+                    targetScope: /^[A-Za-z0-9._:/-]{1,128}$/,
+                    resourceId: /^[A-Za-z0-9._:/-]{1,128}$/,
+                  },
+                },
+                'reference-mock': {
+                  required: ['namespace', 'targetId'],
+                  optional: ['tenant'],
+                  patterns: {
+                    namespace: /^[A-Za-z0-9._:-]{1,128}$/,
+                    targetId: /^[A-Za-z0-9._:/-]{1,128}$/,
+                    tenant: /^[A-Za-z0-9._-]{1,128}$/,
+                  },
+                },
+              };
+              const validOps = new Set(['read', 'write', 'approve', 'notify', 'diagnose']);
+              const bindingKeys = [
+                'bindingId', 'provider', 'serverId', 'target', 'authRef', 'allowedRoles',
+                'allowedConnectors', 'allowedOperations', 'isolationMode', 'status', 'metadata',
+              ];
+              assertClosed(
+                doc,
+                ['schemaVersion', 'scope', 'bindings', 'defaultBindings'],
+                ['schemaVersion', 'scope', 'bindings'],
+                'Pinned connection document',
+              );
+              if (doc.schemaVersion !== '1.0' || doc.scope !== expectedScope || !Array.isArray(doc.bindings)) {
+                throw new Error('Pinned connection document version, scope, or bindings shape is invalid');
+              }
+              const ids = new Set();
+              const normalized = [];
+              for (const binding of doc.bindings) {
+                assertClosed(
+                  binding,
+                  bindingKeys,
+                  ['bindingId', 'provider', 'serverId', 'target', 'authRef', 'allowedRoles', 'allowedOperations'],
+                  'Connection binding',
+                );
+                const bindingId = String(binding.bindingId);
+                if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(bindingId) || bindingId.length > 64 || ids.has(bindingId)) {
+                  throw new Error('Connection binding id is invalid or duplicated');
+                }
+                ids.add(bindingId);
+                const provider = String(binding.provider);
+                const schema = schemas[provider];
+                if (!schema) throw new Error(`Connection provider '${provider}' is invalid`);
+                if (!/^[A-Za-z0-9._:-]{1,128}$/.test(String(binding.serverId))) {
+                  throw new Error('Connection serverId is invalid');
+                }
+                if (!/^[A-Za-z0-9._:-]{1,128}$/.test(String(binding.authRef))) {
+                  throw new Error('Connection authRef is invalid');
+                }
+                if (!plainObject(binding.target)) throw new Error('Connection target must be an object');
+                const targetKeys = Object.keys(binding.target);
+                const allowedTargetKeys = schema.required.concat(schema.optional);
+                if (schema.required.some((key) => !targetKeys.includes(key)) ||
+                    targetKeys.some((key) => !allowedTargetKeys.includes(key))) {
+                  throw new Error('Connection target keys do not match the provider contract');
+                }
+                const status = String(binding.status || 'active');
+                const pending = ['pending-connection-binding-298', 'target-specific-pending-298'].includes(status);
+                if (!['active', 'pending-connection-binding-298', 'target-specific-pending-298'].includes(status)) {
+                  throw new Error('Connection status is invalid');
+                }
+                for (const key of targetKeys) {
+                  const value = binding.target[key];
+                  if (typeof value !== 'string' || !value ||
+                      /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value) ||
+                      /[\u0000-\u001f]/.test(value) ||
+                      (!pending && !schema.patterns[key].test(value))) {
+                    throw new Error(`Connection target ${key} is invalid`);
+                  }
+                }
+                if (!Array.isArray(binding.allowedRoles) || binding.allowedRoles.length === 0 ||
+                    binding.allowedRoles.some((role) =>
+                      String(role) !== '*' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(role)))) {
+                  throw new Error('Connection allowedRoles is invalid');
+                }
+                if (!Array.isArray(binding.allowedOperations) || binding.allowedOperations.length === 0 ||
+                    binding.allowedOperations.some((operation) => !validOps.has(String(operation)))) {
+                  throw new Error('Connection allowedOperations is invalid');
+                }
+                if (binding.allowedConnectors !== undefined &&
+                    (!Array.isArray(binding.allowedConnectors) ||
+                     binding.allowedConnectors.some((connector) =>
+                       String(connector) !== '*' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(connector))))) {
+                  throw new Error('Connection allowedConnectors is invalid');
+                }
+                const isolationMode = String(binding.isolationMode || 'strict');
+                if (!['strict', 'legacy-single-target'].includes(isolationMode) ||
+                    (isolationMode === 'legacy-single-target' &&
+                     binding.allowedOperations.some((operation) =>
+                       ['write', 'approve', 'notify'].includes(String(operation))))) {
+                  throw new Error('Connection isolationMode is invalid');
+                }
+                if (binding.metadata !== undefined) {
+                  assertClosed(binding.metadata, ['description', 'updatedAt'], [], 'Connection metadata');
+                  if (Object.values(binding.metadata).some((value) => value !== undefined && typeof value !== 'string')) {
+                    throw new Error('Connection metadata values must be strings');
+                  }
+                }
+                normalized.push(binding);
+              }
+              if (doc.defaultBindings !== undefined) {
+                const defaultKeys = ['roles', 'connectors', 'capabilities', 'providers'];
+                assertClosed(doc.defaultBindings, defaultKeys, [], 'Connection defaultBindings');
+                for (const map of Object.values(doc.defaultBindings)) {
+                  if (!plainObject(map) || Object.values(map).some((value) => !ids.has(String(value)))) {
+                    throw new Error('Connection defaultBindings reference is invalid');
+                  }
+                }
+              }
+              const matches = normalized.filter((binding) => binding.bindingId === expectedBindingId);
+              if (matches.length !== 1) throw new Error('Expected binding is missing or ambiguous');
+              return matches[0];
             }
 
             if (!issue || issue.pull_request) {
@@ -85,12 +281,180 @@ jobs:
               }
             }
 
-            // 1) Authorization: registered approver or a write/admin collaborator.
-            // The registered approver handle is read from the standalone issue body
-            // marker line `Approver: @handle` that the squad writes into the issue.
+            // 1) Reload the admitted binding from the pinned work-squad identity.
+            // The approval repository checkout is never treated as a work-squad.
             const body = issue.body || '';
-            const approverMatch = body.match(/^[-*\s]*Approver:\s*@([A-Za-z0-9-]+)\s*$/m);
-            const registered = approverMatch ? approverMatch[1].toLowerCase() : '';
+            function singleMarker(pattern) {
+              const flags = `${pattern.flags.replace('g', '')}g`;
+              const matches = [...body.matchAll(new RegExp(pattern.source, flags))];
+              return matches.length === 1 ? matches[0] : null;
+            }
+            const workRepoMatch = singleMarker(/^[-*\s]*Work Squad Repository:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s*$/m);
+            const workRefMatch = singleMarker(/^[-*\s]*Work Squad Ref:\s*([0-9a-f]{40})\s*$/im);
+            const connectionPathMatch = singleMarker(/^[-*\s]*Work Squad Connection Path:\s*(\.copilot-tracking\/(?:squad\/(?:members\/[a-z0-9]+(?:-[a-z0-9]+)*\/)?connections\.json|squad\/workspace-connections\.json|connections\.json))\s*$/m);
+            const targetMatch = singleMarker(/^[-*\s]*Target:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\s*$/m);
+            const purposeMatch = singleMarker(/^[-*\s]*Connection Purpose:\s*([A-Za-z0-9_-]+)\s*$/m);
+            const bindingIdMatch = singleMarker(/^[-*\s]*Connection Binding:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/m);
+            const authRefMatch = singleMarker(/^[-*\s]*Connection Auth Ref:\s*([A-Za-z0-9:_./-]+)\s*$/m);
+            const approverMatch = singleMarker(/^[-*\s]*Approver:\s*@([A-Za-z0-9-]+)\s*$/m);
+            if (
+              !workRepoMatch || !workRefMatch || !connectionPathMatch ||
+              !targetMatch || !purposeMatch || !bindingIdMatch || !authRefMatch || !approverMatch
+            ) {
+              core.info('Ignoring approval issue without complete binding admission metadata.');
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
+
+            async function readWorkJson(repoSlug, ref, filePath) {
+              const slash = repoSlug.indexOf('/');
+              const owner = repoSlug.slice(0, slash);
+              const repo = repoSlug.slice(slash + 1);
+              const response = await github.rest.repos.getContent({ owner, repo, path: filePath, ref });
+              const data = response && response.data;
+              if (!data || data.type !== 'file' || data.encoding !== 'base64' || typeof data.content !== 'string') {
+                throw new Error(`Work-squad path is not a file at ref '${ref}': ${filePath}`);
+              }
+              const bytes = Buffer.from(data.content.replace(/\s+/g, ''), 'base64');
+              if (bytes.byteLength > 128 * 1024) throw new Error(`Work-squad file is too large at ref '${ref}': ${filePath}`);
+              const text = bytes.toString('utf8');
+              if (/(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{10,})\b|\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@)/i.test(text)) {
+                throw new Error(`Work-squad file contains credential-like content at ref '${ref}': ${filePath}`);
+              }
+              return JSON.parse(text);
+            }
+
+            const expectedBindingId = bindingIdMatch[1];
+            const workRepo = workRepoMatch[1];
+            const workRef = workRefMatch[1].toLowerCase();
+            const connectionPath = connectionPathMatch[1];
+            const memberPath = connectionPath.match(/^\.copilot-tracking\/squad\/members\/([a-z0-9]+(?:-[a-z0-9]+)*)\/connections\.json$/);
+            const statePath = memberPath
+              ? `.copilot-tracking/squad/members/${memberPath[1]}/state.json`
+              : '.copilot-tracking/squad/state.json';
+            let pinnedDocument;
+            let pinnedState;
+            let currentDocument;
+            let currentState;
+            let currentRef;
+            try {
+              pinnedDocument = await readWorkJson(workRepo, workRef, connectionPath);
+              pinnedState = await readWorkJson(workRepo, workRef, statePath);
+              const repoResponse = await github.rest.repos.get({
+                owner: workRepo.slice(0, workRepo.indexOf('/')),
+                repo: workRepo.slice(workRepo.indexOf('/') + 1),
+              });
+              const currentBranch = String(repoResponse && repoResponse.data && repoResponse.data.default_branch || '').trim();
+              if (!currentBranch || !/^[A-Za-z0-9._/-]{1,255}$/.test(currentBranch)) {
+                throw new Error('Work repository default branch is unavailable or invalid');
+              }
+              const branchResponse = await github.rest.repos.getBranch({
+                owner: workRepo.slice(0, workRepo.indexOf('/')),
+                repo: workRepo.slice(workRepo.indexOf('/') + 1),
+                branch: currentBranch,
+              });
+              currentRef = String(branchResponse && branchResponse.data && branchResponse.data.commit && branchResponse.data.commit.sha || '').toLowerCase();
+              if (!/^[0-9a-f]{40}$/.test(currentRef)) {
+                throw new Error('Work repository default-branch HEAD is unavailable or invalid');
+              }
+              currentDocument = await readWorkJson(workRepo, currentRef, connectionPath);
+              currentState = await readWorkJson(workRepo, currentRef, statePath);
+            } catch (error) {
+              core.warning(`Approval relay remains blocked because the pinned or current work-squad policy is unavailable or invalid: ${String(error && error.message || error)}`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
+            const expectedScope = (
+              connectionPath.endsWith('/workspace-connections.json') ||
+              connectionPath === '.copilot-tracking/connections.json'
+            )
+              ? 'workspace'
+              : (memberPath ? 'member' : 'squad');
+            let pinnedBinding;
+            let binding;
+            try {
+              pinnedBinding = validatePinnedConnectionDocument(pinnedDocument, expectedScope, expectedBindingId);
+              binding = validatePinnedConnectionDocument(currentDocument, expectedScope, expectedBindingId);
+            } catch (error) {
+              core.warning(`Ignoring approval relay because the pinned or current work-squad connections document is invalid: ${String(error && error.message || error)}`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
+
+            const registered = approverMatch[1].toLowerCase();
+            const expectedRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+            let eventHost = '';
+            try {
+              eventHost = new URL(String(process.env.GITHUB_SERVER_URL || '')).hostname.toLowerCase();
+            } catch {
+              eventHost = '';
+            }
+            function bindingPolicyMatches(candidate, candidateState) {
+              const trustedTarget = candidate.target || {};
+              const trustedTargetKeys = Object.keys(trustedTarget).sort().join(',');
+              const trustedHost = String(trustedTarget.host || '').toLowerCase();
+              const trustedOwner = String(trustedTarget.account || trustedTarget.owner || '').toLowerCase();
+              const trustedRepo = String(trustedTarget.repository || '').toLowerCase();
+              const trustedPurpose = String(trustedTarget.purpose || '').toLowerCase();
+              const trustedStatus = String(candidate.status || 'active').toLowerCase();
+              const trustedAuthRef = String(candidate.authRef || '');
+              const trustedOperations = Array.isArray(candidate.allowedOperations)
+                ? candidate.allowedOperations.map((operation) => String(operation).toLowerCase())
+                : [];
+              const trustedRoles = Array.isArray(candidate.allowedRoles)
+                ? candidate.allowedRoles.map((role) => String(role))
+                : [];
+              const notify = candidateState && candidateState.notify;
+              const notifyGithub = notify && notify.github;
+              return (
+                String(candidate.provider || '').toLowerCase() === 'github' &&
+                String(candidate.serverId || '').match(/^[A-Za-z0-9._:-]{1,128}$/) &&
+                trustedStatus === 'active' &&
+                String(candidate.isolationMode || 'strict') === 'strict' &&
+                trustedTargetKeys === 'account,host,purpose,repository' &&
+                eventHost &&
+                trustedHost === eventHost &&
+                `${trustedOwner}/${trustedRepo}` === expectedRepo &&
+                targetMatch[1].toLowerCase() === expectedRepo &&
+                trustedPurpose === 'approval' &&
+                purposeMatch[1].toLowerCase() === 'approval' &&
+                trustedAuthRef === authRefMatch[1] &&
+                trustedRoles.length > 0 &&
+                trustedOperations.includes('approve') &&
+                notify &&
+                notify.approvalChannel === 'github-issue' &&
+                notify.enabled === true &&
+                notifyGithub &&
+                String(notifyGithub.repo || '').toLowerCase() === expectedRepo &&
+                String(notifyGithub.handle || '').toLowerCase() === registered
+              );
+            }
+            function canonicalTarget(target) {
+              return Object.fromEntries(
+                Object.keys(target || {}).sort().map((key) => [key, String(target[key])]),
+              );
+            }
+            const pinnedIdentity = JSON.stringify({
+              provider: String(pinnedBinding.provider || ''),
+              serverId: String(pinnedBinding.serverId || ''),
+              target: canonicalTarget(pinnedBinding.target),
+              authRef: String(pinnedBinding.authRef || ''),
+            });
+            const currentIdentity = JSON.stringify({
+              provider: String(binding.provider || ''),
+              serverId: String(binding.serverId || ''),
+              target: canonicalTarget(binding.target),
+              authRef: String(binding.authRef || ''),
+            });
+            if (
+              !bindingPolicyMatches(pinnedBinding, pinnedState) ||
+              !bindingPolicyMatches(binding, currentState) ||
+              pinnedIdentity !== currentIdentity
+            ) {
+              core.warning(`Approval relay remains blocked because binding '${expectedBindingId}' is disabled, drifted, revoked, disallowed, or not attached to both pinned identity and current trusted policy at ref '${currentRef}'.`);
+              core.setOutput('decision', 'ignored-target-mismatch');
+              return;
+            }
 
             let authorized = Boolean(registered) && actor.toLowerCase() === registered;
             if (!authorized) {
@@ -172,7 +536,8 @@ jobs:
         if: >-
           steps.decide.outputs.decision != '' &&
           steps.decide.outputs.decision != 'none' &&
-          steps.decide.outputs.decision != 'ignored-unauthorized'
+          steps.decide.outputs.decision != 'ignored-unauthorized' &&
+          steps.decide.outputs.decision != 'ignored-target-mismatch'
         env:
           DECISION: ${{ steps.decide.outputs.decision }}
           ISSUE: ${{ steps.decide.outputs.issue }}

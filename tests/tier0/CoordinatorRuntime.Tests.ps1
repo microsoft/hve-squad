@@ -20,6 +20,7 @@ BeforeAll {
     $script:Helpers = Join-Path $SourceRoot 'squad-src' '.github' 'skills' 'squad' 'scripts'
     $script:References = Join-Path (Split-Path -Parent $script:Helpers) 'references'
     Import-Module (Join-Path $script:Helpers 'SquadCoordinator.psm1') -Force
+    Import-Module (Join-Path $script:Helpers 'SquadConnectionBinding.psm1') -Force
 
     function Write-FixtureText {
         param([string]$Path, [string]$Text)
@@ -1857,6 +1858,66 @@ Describe 'Actual completion evidence (COORD-07)' {
         Get-FixtureHash $script:ProofFixture.Root | Should -BeExactly $before
     }
 
+    It 'BR-F08 requires a bound completion snapshot and compares it with an independently admitted plan' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo
+        $relative = '.copilot-tracking/changes/bound-result.md'
+        Write-FixtureText (Join-Path $repo $relative) "# Bound result`n"
+        $binding = [ordered]@{
+            bindingId = 'ado-bound'; provider = 'azure-devops'; serverId = 'ado-bound'
+            target = [ordered]@{ organization = 'contoso'; project = 'Core' }
+            authRef = 'env:ADO_BOUND_TOKEN'; allowedRoles = @('developer'); allowedConnectors = @()
+            allowedOperations = @('read'); isolationMode = 'strict'
+        }
+        $snapshot = New-SquadConnectionDispatchSnapshot -Binding $binding -Scope 'squad' -RepoRoot $repo -SessionId 'completion-session' -Role 'developer' -Operation 'read'
+        $planPath = Join-Path $repo 'connection-admission.json'
+        Write-FixtureJson $planPath @{
+            status = 'ok'; kind = 'squad'; dispatchReady = $true; connectionBlockers = @(); admittedUnits = @('bound-work')
+            units = @(@{
+                id = 'bound-work'
+                endpoint = @{ role = 'developer'; agent = 'Squad Implementor'; memberName = ''; connectionSnapshot = $snapshot }
+            })
+        }
+        $payloadPath = Join-Path $repo 'bound-proof.json'
+        $payload = @{
+            runId = 'fixture-run'
+            connectionAdmissionPath = 'connection-admission.json'
+            historyRecords = @(@{
+                agent = 'Squad Implementor'; request = 'Implement bound fixture'; deliverable = $relative
+                outcome = 'Wrote the admitted result.'; connectionSnapshot = $snapshot
+            })
+            stateAdvance = @{ activeRoles = @('developer') }
+        }
+        Write-FixtureJson $payloadPath $payload
+        $written = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath, '-Quiet')
+        $written.ExitCode | Should -Be 0 -Because $written.Output
+
+        $turn = ($written.Output.Trim().Split("`n") | Where-Object { $_ -match '^\{' } | Select-Object -Last 1 | ConvertFrom-Json).turn
+        $verified = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @(
+            '-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', [string]$turn
+        )
+        $verified.ExitCode | Should -Be 0 -Because $verified.Output
+
+        $otherSnapshot = New-SquadConnectionDispatchSnapshot -Binding ([ordered]@{
+                bindingId = 'ado-other'; provider = 'azure-devops'; serverId = 'ado-other'
+                target = [ordered]@{ organization = 'other'; project = 'Other' }
+                authRef = 'env:ADO_OTHER_TOKEN'; allowedRoles = @('developer'); allowedConnectors = @()
+                allowedOperations = @('read'); isolationMode = 'strict'
+            }) -Scope 'squad' -RepoRoot $repo -SessionId 'completion-session' -Role 'developer' -Operation 'read'
+        Write-FixtureJson $planPath @{
+            status = 'ok'; kind = 'squad'; dispatchReady = $true; connectionBlockers = @(); admittedUnits = @('bound-work')
+            units = @(@{
+                id = 'bound-work'
+                endpoint = @{ role = 'developer'; agent = 'Squad Implementor'; memberName = ''; connectionSnapshot = $otherSnapshot }
+            })
+        }
+        $drift = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @(
+            '-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', [string]$turn
+        )
+        $drift.ExitCode | Should -Be 1
+        $drift.Output | Should -Match 'drifted from the independently admitted plan'
+    }
+
     It 'accepts the canonical roster role id in activeRoles for its mapped agent dispatch' {
         $repo = New-FixtureRepo
         $fixture = Initialize-Fixture $repo
@@ -2404,6 +2465,36 @@ if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRA
             sessionModel = 'gpt-5.6-sol'
             availableModels = @('gpt-5.6-sol')
         }
+        if ($Guard -eq 'targetBinding') {
+            $unit.provider = 'azure'
+            $unit.connectionBindingId = 'azure-sovereign-read'
+            $extra.hostIsolationCapabilities = @{
+                isolatedProcess = $true
+                isolatedAuth = $true
+            }
+            Write-SquadConnectionsFile -RepoRoot $case.Repo -DestinationPath (Join-Path $case.Root 'connections.json') `
+                -ExpectedScope 'squad' -Force -ConnectionsObject @{
+                    schemaVersion = '1.0'
+                    scope = 'squad'
+                    bindings = @(@{
+                            bindingId = 'azure-sovereign-read'
+                            provider = 'azure'
+                            serverId = 'azure-sovereign-read'
+                            status = 'active'
+                            target = @{
+                                tenantId = $unit.targetBinding.tenant
+                                subscriptionId = $unit.targetBinding.subscription
+                                resourceGroup = 'rg-qa'
+                                environment = $unit.targetBinding.cloud
+                            }
+                            authRef = 'env:AZURE_SOVEREIGN_READ'
+                            allowedRoles = @('azure-diagnose')
+                            allowedConnectors = @()
+                            allowedOperations = @('read')
+                            isolationMode = 'strict'
+                        })
+                } | Out-Null
+        }
         $before = Get-FixtureHash $case.Root
         $valid = Invoke-SovereignCase -Case $case -Unit $unit -Helpers (Join-Path $scratch 'scripts') `
             -Extra $extra -ApplyModelRouting
@@ -2411,6 +2502,9 @@ if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRA
         $plan = $valid.Output | ConvertFrom-Json
         $plan.routingReceipt.status | Should -BeExactly 'written' -Because 'the fixture writer must have inspected the actual transport file'
         $plan.units[0].endpoint.PSObject.Properties.Name | Should -Contain $Guard
+        if ($Guard -eq 'targetBinding') {
+            $plan.units[0].endpoint.connectionSnapshot.bindingId | Should -BeExactly 'azure-sovereign-read'
+        }
         [IO.File]::ReadAllText((Join-Path $case.Repo 'qa/model-routing-probe.txt')) | Should -BeExactly 'CLEAN'
         Get-FixtureHash $case.Root | Should -BeExactly $before
 
@@ -2429,6 +2523,38 @@ if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRA
         $invalid.Output | Should -Not -Match 'UNTRUSTED_SENTINEL|QA_TRANSPORT_LEAK'
         Test-Path -LiteralPath (Join-Path $case.Repo 'qa/model-routing-probe.txt') | Should -BeFalse
         Get-FixtureHash $case.Root | Should -BeExactly $before
+    }
+
+    It 'rejects an Azure connection snapshot that differs from the sovereign target binding' {
+        $case = New-SovereignCase
+        $unit = New-SovereignDiagnoseUnit
+        $unit.provider = 'azure'
+        $unit.connectionBindingId = 'azure-sovereign-other'
+        Write-SquadConnectionsFile -RepoRoot $case.Repo -DestinationPath (Join-Path $case.Root 'connections.json') `
+            -ExpectedScope 'squad' -Force -ConnectionsObject @{
+                schemaVersion = '1.0'
+                scope = 'squad'
+                bindings = @(@{
+                        bindingId = 'azure-sovereign-other'
+                        provider = 'azure'
+                        serverId = 'azure-sovereign-other'
+                        status = 'active'
+                        target = @{
+                            tenantId = $unit.targetBinding.tenant
+                            subscriptionId = '33333333-3333-4333-8333-333333333333'
+                            resourceGroup = 'rg-qa'
+                            environment = $unit.targetBinding.cloud
+                        }
+                        authRef = 'env:AZURE_SOVEREIGN_OTHER'
+                        allowedRoles = @('azure-diagnose')
+                        allowedConnectors = @()
+                        allowedOperations = @('read')
+                        isolationMode = 'strict'
+                    })
+            } | Out-Null
+
+        $result = Invoke-SovereignCase -Case $case -Unit $unit
+        Assert-SovereignRefusal $result 'SOVEREIGN_TARGET_BINDING_MISMATCH'
     }
 
     It 'keeps the active routing substitution in memory and default persisted routing unchanged' {

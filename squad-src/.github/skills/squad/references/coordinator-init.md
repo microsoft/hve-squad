@@ -71,7 +71,7 @@ Use only actual confirmed values. Optional fields: `packs` array; `roles` for
 `profile: custom`; `excludeRoles` for explicitly dropped non-spine roles;
 `names` role-to-name map; `modelRouting`, confirmed `models` map; `mode`,
 `resourceDecisions` for every listed pack skill; host-verified `availableSkills`;
-`modelOverrides`; and actual coordinator `usage`. Carry trusted active `routing=`
+`modelOverrides`; optional `connections` (`connections.json` per [connection-binding-contract.md](connection-binding-contract.md)); and actual coordinator `usage`. Carry trusted active `routing=`
 into `modelRouting`; do not lose it when Init interrupts the original request.
 Naming is `skip`, `aliases`,
 `custom` or `mixed`; custom supplies all names, mixed supplies selected ones.

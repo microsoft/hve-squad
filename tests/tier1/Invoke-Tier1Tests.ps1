@@ -109,6 +109,7 @@ else {
         Join-Path $PSScriptRoot 'ConnectorRoleModes.Tests.ps1'
         Join-Path $PSScriptRoot 'ConnectorResumeHarness.Tests.ps1'
         Join-Path $PSScriptRoot 'PortableSquadLifecycle.Tests.ps1'
+        Join-Path $PSScriptRoot 'ConnectionLifecycle.Tests.ps1'
         # U5 (routing-performance plan, Amendment 3 §5, P04-T04/T06): the live
         # pipelining benchmark's classification and void-rule logic is pure and
         # offline in the same way the containers above are -- no live squad

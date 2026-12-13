@@ -9,6 +9,7 @@
     "squad-backlog-executor.agent.md": "Claude Sonnet 5.5 (copilot)",
     "squad-challenger.agent.md": "Claude Sonnet 5.5 (copilot)",
     "squad-coach.agent.md": null,
+    "squad-connection-setup.agent.md": null,
     "squad-connector.agent.md": "Claude Sonnet 5.5 (copilot)",
     "squad-connector-builder.agent.md": null,
     "squad-coordinator.agent.md": null,

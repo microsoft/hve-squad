@@ -59,6 +59,20 @@ try {
     if ($plan -isnot [Collections.IDictionary] -or $plan.status -ne 'ok' -or $plan.kind -ne 'squad') {
         throw 'PlanPath must contain a successful single-squad dispatch plan.'
     }
+    if ($plan.Contains('connectionBlockers') -and @($plan.connectionBlockers).Count -gt 0) {
+        throw 'Cannot apply model routing while connection preflight is blocked.'
+    }
+    foreach ($planUnit in @($plan.units)) {
+        if ($planUnit -is [Collections.IDictionary] -and $planUnit.Contains('endpoint') -and $planUnit.endpoint -is [Collections.IDictionary]) {
+            $ep = $planUnit.endpoint
+            if ($ep.Contains('expectedConnectionSnapshotHash') -and -not [string]::IsNullOrWhiteSpace([string]$ep.expectedConnectionSnapshotHash)) {
+                $actualHash = if ($ep.Contains('connectionSnapshot') -and $ep.connectionSnapshot -is [Collections.IDictionary] -and $ep.connectionSnapshot.Contains('snapshotHash')) { [string]$ep.connectionSnapshot.snapshotHash } else { '' }
+                if ($actualHash -cne [string]$ep.expectedConnectionSnapshotHash) {
+                    throw "connection-identity-drift: unit '$($planUnit.id)' connectionSnapshot.snapshotHash '$actualHash' does not match expected '$($ep.expectedConnectionSnapshotHash)'."
+                }
+            }
+        }
+    }
     $refresh = $plan.routingRefresh
     if ($refresh -isnot [Collections.IDictionary]) { throw 'Dispatch plan has no routingRefresh object.' }
     if ($refresh.required -isnot [bool]) { throw 'routingRefresh.required must be boolean.' }

@@ -179,6 +179,7 @@ function Get-HistoryEntry {
         else { $null }
         $verification = [regex]::Match($body, '(?m)^\s*\*\s*Verification:\s*(?<value>.+?)\s*$')
         $unmetered = [regex]::Match($body, '(?m)^\s*\*\s*External-unmetered:\s*connector=(?<value>.+?)\s*$')
+        $connectionLine = [regex]::Match($body, '(?m)^\s*[*-]\s*Connection:\s*(?<value>.+?)\s*$')
 
         [pscustomobject]@{
             Source                    = Split-Path $Path -Leaf
@@ -198,6 +199,7 @@ function Get-HistoryEntry {
             ExternalTarget             = if ($null -ne $provenance -and $provenance.Success) { $provenance.Groups['target'].Value.Trim() } else { '' }
             Verification               = if ($verification.Success) { $verification.Groups['value'].Value.Trim() } else { '' }
             ExternalUnmeteredConnector = if ($unmetered.Success) { $unmetered.Groups['value'].Value.Trim() } else { '' }
+            Connection                 = if ($connectionLine.Success) { $connectionLine.Groups['value'].Value.Trim() } else { '' }
         }
     }
 }

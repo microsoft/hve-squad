@@ -94,7 +94,7 @@ No notifier (email or webhook) is ever the **sole** approval path. The squad alw
 
 This is the channel that lets a human validate an unattended run from a phone. When `approvalChannel` is `github-issue`, a Human Gate or final-outcome ping runs this protocol:
 
-1. **Open or reuse the issue.** The squad opens a tracking issue (or reuses the run's open issue) in `notify.github.repo`, labeled `squad-approval`, titled `Squad approval needed: <trigger> — <topic>`. It assigns and @mentions `notify.github.handle`, which triggers a GitHub mobile push notification. The issue body includes an `Approver: @<handle>` marker line so the watcher workflow can authorize the responder.
+1. **Open or reuse the issue.** The squad opens a tracking issue (or reuses the run's open issue) in `notify.github.repo`, labeled `squad-approval`, titled `Squad approval needed: <trigger> — <topic>`. It assigns and @mentions `notify.github.handle`, which triggers a GitHub mobile push notification. It includes `connection-binding-contract.md` markers plus `Approver: @<handle>`; metadata alone is not authorization.
 2. **Write the payload.** The issue body carries the Notification Payload below, including the **How to respond** block so the human can decide from the issue alone.
 3. **Record pending.** The Scribe appends a `Resolved: pending` notification entry referencing the issue number.
 4. **Wait for an authorized decision.** The squad watches the issue for a recognized approval signal from an authorized user (see *Authorization*). Recognized signals:
@@ -210,4 +210,4 @@ Disclose failed sends; never change destinations. Audit hooks are not consent.
 
 The approval contact is the user's own identity stored in their own project's runtime state under `.copilot-tracking/squad/`. Record only the GitHub handle, the approval repo, and an optional email in `state.json` and `notifications.md`; do not echo them into `decisions.md`, ADRs, commit messages, or any artifact shared more broadly than the project's squad state.
 
-Webhook URLs and any tokens are secrets: never store them in `state.json`, `notifications.md`, or any logged payload. Read a webhook URL at send time from a configured tool/MCP or the `SQUAD_WEBHOOK_URL` environment variable, and never echo the URL, query string, or any `Authorization` header into chat or state. When the user removes a contact or channel, the Scribe clears it from `state.json`.
+Webhook URLs and tokens are secrets: never store them in `state.json`, `connections.json`, `notifications.md`, or logs. Read the URL at send time from a configured tool/MCP or bound `secretRef` env var (`SQUAD_WEBHOOK_URL`), verify any `connections.json` target, and never echo the URL, query string, or `Authorization` header. When a contact or channel is removed, Scribe clears `state.json`.

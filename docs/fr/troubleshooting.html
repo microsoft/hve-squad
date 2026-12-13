@@ -356,6 +356,38 @@ python "$TRUSTED_SKILL/scripts/diagram.py" check --index docs/architecture/diagr
         Si un appelant ou un test aval échoue en cherchant <code>hld_mermaid</code> sur une conception enregistrée dans Git ou draw.io, mettez-le à jour pour <code>diagram_contract_version: 2</code> : <code>squad-azure-architect</code> renvoie désormais <code>diagram_views[]</code> (<code>planned_paths</code> et <code>validated_paths</code>) et n'émet <code>hld_mermaid</code> que lorsque <code>mode: inline</code> est demandé explicitement. Réussir <code>diagram.py check</code> prouve uniquement la synchronisation structurelle et documentaire ; cela ne prouve pas la conformité WAF ou CAF et ne remplace pas la revue d'architecture et visuelle humaine.
       </p>
 
+      <h2>Problèmes d'isolation des connexions externes</h2>
+      <p>
+        Lorsque <code>connections.json</code> est configuré ou que plusieurs cibles externes existent, le
+        coordinateur, les hooks et Squad Doctor échouent de manière fermée sur les liaisons non résolues ou ayant dérivé :
+      </p>
+      <ul>
+        <li>
+          <strong><code>connection-binding-not-found</code> ou <code>connection-binding-ambiguous</code> :</strong>
+          Aucune liaison correspondante n'a été trouvée dans <code>connections.json</code>, ou plusieurs liaisons candidates
+          correspondent sans valeur par défaut dans <code>defaultBindings</code> ni surcharge de confiance
+          <code>connection=&lt;bindingId&gt;</code> dans la demande
+          (ou <code>connection:&lt;role&gt;=&lt;bindingId&gt;</code> pour un rôle précis).
+        </li>
+        <li>
+          <strong><code>connection-isolation-unavailable</code> ou <code>pending-connection-binding-298</code> :</strong>
+          La liaison est encore un espace réservé <code>pending-connection-binding-298</code> issu d'un
+          bundle portable importé, ou l'isolation stricte exige des capacités hôtes inactives. Remappez la
+          cible de liaison et son <code>authRef</code> non secret dans <code>connections.json</code>, puis exécutez
+          Squad Doctor avec <code>-CheckConnectionIsolation</code> pour vérifier si
+          <code>isolationCheckStatus</code> vaut <code>not-checked</code>, <code>unsupported</code>,
+          <code>legacy-unisolated</code> ou <code>verified</code>.
+        </li>
+        <li>
+          <strong><code>connection-identity-drift</code> :</strong>
+          Un bail d'espace de noms actif, une transmission au Scribe ou une tâche <code>.squad-connector/&lt;taskId&gt;.state.json</code>
+          en attente a détecté un changement de cible ou d'<code>authRef</code> en cours d'exécution. Terminez ou annulez la
+          tâche en cours avant de modifier <code>connections.json</code>, ou exécutez Squad Doctor avec
+          <code>-Repair stale-connection-leases -Confirmed</code> ou <code>-Repair template-migration -Confirmed</code>
+          lors de la mise à niveau d'un fichier <code>connections.json</code> hérité.
+        </li>
+      </ul>
+
       <h2>Gestion des versions</h2>
       <ul>
         <li>Les versions suivent le <a href="https://semver.org/">versionnement sémantique</a>.</li>

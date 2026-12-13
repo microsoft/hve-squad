@@ -3,7 +3,8 @@ Copyright (c) Microsoft Corporation.
 
 This product is licensed under the MIT License (see LICENSE.TXT). The MIT
 License applies to the original work authored in this repository: the
-`squad-src/` tree, `docs/`, `scripts/`, and package metadata files.
+`squad-src/` tree, `docs/`, `scripts/`, and package metadata files. The integrated
+`workshop/` tree retains its own MIT copyright notice in `workshop/LICENSE`.
 
 This product is a distribution and composition layer and depends on third-party
 software that retains its own licensing. The plugin distribution bundles the
@@ -48,6 +49,13 @@ github/awesome-copilot
 --------------------------------------------------------------------------------
 Included resources and documentation assets
 --------------------------------------------------------------------------------
+
+HVE Squad hands-on workshop
+  Originally published in Peter-N91/hve-squad-hands-on-workshop.
+  Copyright (c) 2026 Peter-N91.
+  Licensed under the MIT License.
+  The original copyright and permission notice are preserved in:
+  workshop/LICENSE
 
 microsoft/microsoft-sql
   https://github.com/microsoft/microsoft-sql

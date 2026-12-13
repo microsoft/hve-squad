@@ -118,6 +118,10 @@ for (const [filename, $] of renderedDocuments) {
 assert(existsSync(resolve(output, "pagefind/pagefind.js")), "Missing search index.");
 assert(existsSync(resolve(output, "assets/vendor/mermaid.min.js")), "Missing self-hosted Mermaid.");
 assert(existsSync(resolve(output, "assets/vendor/mermaid-LICENSE.txt")), "Missing Mermaid licence.");
+const workshop = resolve(output, "workshop");
+assert(existsSync(resolve(workshop, "index.html")), "Missing integrated workshop.");
+assert(existsSync(resolve(workshop, "starter", "manifest.json")), "Missing workshop starter manifest.");
+assert(existsSync(resolve(workshop, "starter", "northwind-workshop.zip")), "Missing workshop starter archive.");
 assert(!/\.woff2\b|@font-face/i.test(readFileSync(resolve(output, "assets/site.css"), "utf8")),
   "Site CSS must use Google Fonts rather than local font binaries.");
 const entry = JSON.parse(readFileSync(resolve(output, "pagefind/pagefind-entry.json"), "utf8"));

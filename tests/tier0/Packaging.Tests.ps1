@@ -256,7 +256,7 @@ Describe 'D7-1 Plugin build succeeds and carries every new reference file' {
         'ai-infra-blueprint.md', 'ai-infra-platform-options.md',
         'cloud-native-blueprint.md', 'cloud-native-platform-options.md',
         'azure-migrate-blueprint.md', 'azure-migrate-platform-options.md',
-        'portable-bundle-contract.md'
+        'portable-bundle-contract.md', 'connection-binding-contract.md'
     ) {
         Test-Path -LiteralPath (Join-Path $script:PluginReferencesRoot $_) -PathType Leaf |
             Should -BeTrue -Because 'the deliverable requires every new reference file to ship in the plugin build, not only in squad-src'
@@ -337,9 +337,29 @@ Describe 'Deterministic coordinator transactions ship with the runtime' {
         @{ Name = 'Get-SquadImportPlan.ps1' }
         @{ Name = 'Import-SquadBundle.ps1' }
         @{ Name = 'Test-SquadPortableBundle.ps1' }
+        @{ Name = 'SquadConnectionBinding.psm1' }
+        @{ Name = 'Resolve-SquadConnectionBinding.ps1' }
+        @{ Name = 'SquadProviderAdapter.psm1' }
+        @{ Name = 'Invoke-SquadProviderAdapter.ps1' }
+        @{ Name = 'Get-SquadDispatchBrief.ps1' }
+        @{ Name = 'Resolve-SquadModelRoute.ps1' }
     ) {
         $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/scripts/$Name"
         $delivered = Join-Path $script:PluginOutputRoot "skills/squad/scripts/$Name"
+        Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
+    }
+
+    It 'delivers hook script <HookName> unchanged in hooks/scripts' -ForEach @(
+        @{ HookName = 'dispatch-guards.ps1' }
+        @{ HookName = 'dispatch-guards.sh' }
+        @{ HookName = 'impactful-action-gate.ps1' }
+        @{ HookName = 'impactful-action-gate.sh' }
+        @{ HookName = 'notification-audit.ps1' }
+        @{ HookName = 'notification-audit.sh' }
+    ) {
+        $source = Join-Path $script:SourceRootResolved "scripts/plugin-hooks/$HookName"
+        $delivered = Join-Path $script:PluginOutputRoot "hooks/scripts/$HookName"
         Test-Path -LiteralPath $delivered -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath $delivered).Hash | Should -Be (Get-FileHash -LiteralPath $source).Hash
     }
@@ -533,7 +553,40 @@ Describe 'GATE-48 Repository Watch Mode and Sync-and-Adapt workflows enforce ful
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('Restore-SquadWatchRuntimeOverlay'))
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('New-SquadWatchBaseline'))
         $script:RepoSquadWatch | Should -Match ([regex]::Escape('ExpectedBaselineHash'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('SOURCE_SHA: ${{ steps.source.outputs.sha }}'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('& $pinModule -ApmFile $manifestPath -Ref $sourceHead'))
+        $pinAt = $script:RepoSquadWatch.IndexOf('& $pinModule -ApmFile $manifestPath -Ref $sourceHead')
+        $installAt = $script:RepoSquadWatch.IndexOf('Install-SquadPackage -Destination $staging -SourceRoot .')
+        $pinAt | Should -BeGreaterOrEqual 0
+        $installAt | Should -BeGreaterThan $pinAt
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('[System.IO.File]::WriteAllBytes($manifestPath, $manifestBytes)'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('Failed to restore apm.yml after PR-head self-reference provisioning.'))
+        $script:RepoSquadWatch | Should -Match ([regex]::Escape('scripts/Set-SquadSelfRefPin.ps1'))
         $script:RepoSquadWatch | Should -Not -Match ([regex]::Escape("'.agents', 'apm_modules', 'install.log'"))
+    }
+
+    It 'uses base-compatible escalation routes without importing head-only Watch helpers' {
+        $unauthorized = [regex]::Match(
+            $script:RepoSquadWatch,
+            '(?ms)^  escalate-unauthorized:\r?\n.*?(?=^  escalate-failure:|\z)'
+        ).Value
+        $failure = [regex]::Match(
+            $script:RepoSquadWatch,
+            '(?ms)^  escalate-failure:\r?\n.*?(?=^  [A-Za-z0-9_-]+:|\z)'
+        ).Value
+        $unauthorized | Should -Not -BeNullOrEmpty
+        $failure | Should -Not -BeNullOrEmpty
+        foreach ($job in @($unauthorized, $failure)) {
+            $job | Should -Not -Match 'SquadWatch\.psm1'
+            $job | Should -Not -Match 'SquadWatch\.Delivery\.ps1'
+            $job | Should -Not -Match 'Test-SquadWatchConnectionTarget'
+            $job | Should -Not -Match 'continue-on-error:\s*true'
+            $job | Should -Match 'github\.rest\.repos\.getContent'
+            $job | Should -Match 'SOURCE_SHA:'
+            $job | Should -Match 'github\.rest\.issues\.createComment'
+        }
+        $unauthorized | Should -Match 'uses:\s+actions/github-script@[0-9a-f]{40}'
+        $failure | Should -Match 'uses:\s+actions/github-script@[0-9a-f]{40}'
     }
 
     It 'pins a Watch CLI version compatible with the Haiku 5.5 subagent smoke test' {
@@ -1145,7 +1198,8 @@ print(json.dumps({
         @($meta.topPermKeys).Count | Should -Be 0 -Because 'workflow-level permissions must be empty ({})'
         $meta.jobIf | Should -Match '!github\.event\.issue\.pull_request'
         $meta.jobPerm.issues | Should -Be 'write'
-        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 1 -Because 'relay-approval needs only issues: write'
+        $meta.jobPerm.contents | Should -Be 'read'
+        @($meta.jobPerm.PSObject.Properties.Name) | Should -HaveCount 2 -Because 'relay-approval needs contents: read and issues: write'
         $meta.summaryIf | Should -Match 'ignored-unauthorized'
         @($meta.summaryEnvKeys) | Should -Be @('ACTOR', 'DECISION', 'ISSUE')
 
@@ -1156,28 +1210,99 @@ print(json.dumps({
         Set-Content -LiteralPath $scriptPath -Value $meta.script -Encoding utf8
         $driver = @'
 const fs = require('fs');
+const path = require('path');
 const code = fs.readFileSync(process.argv[2], 'utf8');
-const fn = new Function('context', 'github', 'core', `return (async () => {\n${code}\n})();`);
+const fn = new Function('context', 'github', 'core', 'require', 'process', `return (async () => {\n${code}\n})();`);
+const workspace = process.argv[3];
+process.env.GITHUB_WORKSPACE = workspace;
+process.env.GITHUB_SERVER_URL = 'https://github.com';
+const configDir = path.join(workspace, '.copilot-tracking', 'squad');
+fs.mkdirSync(configDir, { recursive: true });
+const activeBinding = {
+  bindingId: 'gh-approval',
+  provider: 'github',
+  serverId: 'github-mcp-server',
+  status: 'active',
+  target: { host: 'github.com', account: 'org', repository: 'app', purpose: 'approval' },
+  authRef: 'env:GH_TOKEN',
+  allowedRoles: ['*'],
+  allowedOperations: ['approve'],
+  isolationMode: 'strict',
+};
+const activeState = {
+  schemaVersion: '1.4',
+  notify: {
+    approvalChannel: 'github-issue',
+    enabled: true,
+    github: { handle: 'alice', repo: 'org/app' },
+  },
+};
+const workRef = '1111111111111111111111111111111111111111';
+const currentRef = '2222222222222222222222222222222222222222';
+const markers = `
+Work Squad Repository: build/work
+Work Squad Ref: ${workRef}
+Work Squad Connection Path: .copilot-tracking/squad/connections.json
+Target: org/app
+Connection Purpose: approval
+Connection Binding: gh-approval
+Connection Auth Ref: env:GH_TOKEN`;
 
 async function runCase(c) {
   const outputs = {};
   const comments = [];
+  const warnings = [];
   const core = {
     info: () => {},
+    warning: (message) => { warnings.push(String(message)); },
     setOutput: (k, v) => { outputs[k] = v; },
+  };
+  const pinnedDocuments = {
+    '.copilot-tracking/squad/connections.json': {
+      schemaVersion: '1.0',
+      scope: 'squad',
+      bindings: [c.pinnedBinding || c.binding || activeBinding],
+    },
+    '.copilot-tracking/squad/state.json': c.state || activeState,
+  };
+  const currentDocuments = {
+    '.copilot-tracking/squad/connections.json': {
+      schemaVersion: '1.0',
+      scope: 'squad',
+      bindings: [c.currentBinding || c.binding || activeBinding],
+    },
+    '.copilot-tracking/squad/state.json': c.currentState || c.state || activeState,
   };
   const github = {
     rest: {
       repos: {
+        get: async () => ({ data: { default_branch: 'main' } }),
+        getBranch: async () => ({ data: { commit: { sha: currentRef } } }),
         getCollaboratorPermissionLevel: async () => ({ data: { permission: c.perm || 'read' } }),
+        getContent: async (req) => {
+          if (c.unavailable) throw new Error('pinned work repository unavailable');
+          if (req.owner !== 'build' || req.repo !== 'work' || ![workRef, currentRef].includes(req.ref)) {
+            throw new Error('unexpected work repository identity');
+          }
+          const docs = req.ref === workRef ? pinnedDocuments : currentDocuments;
+          const doc = docs[req.path];
+          if (!doc) throw new Error(`unexpected work path ${req.path}`);
+          return {
+            data: {
+              type: 'file',
+              encoding: 'base64',
+              content: Buffer.from(JSON.stringify(doc), 'utf8').toString('base64'),
+            },
+          };
+        },
       },
       issues: {
         createComment: async (req) => { comments.push(req.body); },
       },
     },
   };
-  await fn(c.context, github, core);
-  return { name: c.name, outputs, comments };
+  await fn(c.context, github, core, require, process);
+  return { name: c.name, outputs, comments, warnings };
 }
 
 (async () => {
@@ -1234,7 +1359,146 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'rejects a disabled trusted binding',
+      perm: 'write',
+      binding: { ...activeBinding, status: 'disabled' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 43, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a trusted binding without approve permission',
+      perm: 'write',
+      binding: { ...activeBinding, allowedOperations: ['read'] },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 44, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a binding for another GitHub host',
+      perm: 'write',
+      binding: { ...activeBinding, target: { ...activeBinding.target, host: 'github.example' } },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 45, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'accepts a pinned binding from a distinct work repository',
+      perm: 'read',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 46, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'fails visibly when the distinct work repository is unavailable',
+      unavailable: true,
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 47, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects an existing issue with duplicate binding markers',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 48, body: '- Approver: @alice\nConnection Binding: other-binding\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects a binding disabled after issue creation',
+      currentBinding: { ...activeBinding, status: 'disabled' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 49, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects notification policy disabled after issue creation',
+      currentState: {
+        ...activeState,
+        notify: { ...activeState.notify, enabled: false },
+      },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 50, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects current target drift after issue creation',
+      currentBinding: {
+        ...activeBinding,
+        target: { ...activeBinding.target, repository: 'other' },
+      },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 51, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
+    {
+      name: 'rejects current auth reference drift after issue creation',
+      currentBinding: { ...activeBinding, authRef: 'env:GH_REPLACEMENT_TOKEN' },
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 52, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
+  for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
   for (const c of cases) {
     results.push(await runCase(c));
@@ -1243,7 +1507,7 @@ async function runCase(c) {
 })();
 '@
         Set-Content -LiteralPath $driverPath -Value $driver -Encoding utf8
-        $out = & $node.Source $driverPath $scriptPath
+        $out = & $node.Source $driverPath $scriptPath $dir
         $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
         $results = @($out | ConvertFrom-Json)
 
@@ -1263,6 +1527,29 @@ async function runCase(c) {
         $results[3].outputs.note | Should -Not -Match '[\r\n`<>]'
         @($results[3].comments).Count | Should -Be 1
         $results[3].comments[0] | Should -Match ([regex]::Escape("Note: ``Fix 'auth' scriptalert(1)/script ping @sec-team Closes #99``"))
+
+        $results[4].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[4].comments).Count | Should -Be 0
+        $results[5].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[5].comments).Count | Should -Be 0
+        $results[6].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[6].comments).Count | Should -Be 0
+        $results[7].outputs.decision | Should -Be 'approve'
+        @($results[7].comments).Count | Should -Be 1
+        $results[8].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[8].comments).Count | Should -Be 0
+        @($results[8].warnings).Count | Should -BeGreaterThan 0
+        $results[8].warnings[0] | Should -Match 'remains blocked'
+        $results[9].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[9].comments).Count | Should -Be 0
+        $results[10].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[10].comments).Count | Should -Be 0
+        $results[11].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[11].comments).Count | Should -Be 0
+        $results[12].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[12].comments).Count | Should -Be 0
+        $results[13].outputs.decision | Should -Be 'ignored-target-mismatch'
+        @($results[13].comments).Count | Should -Be 0
     }
 }
 

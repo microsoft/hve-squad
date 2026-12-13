@@ -102,6 +102,45 @@ Describe 'Squad Doctor deterministic checks (SDOC-02)' {
         Get-DoctorSnapshot $f.Repo | Should -BeExactly $before
     }
 
+    It 'reports connection isolation as unchecked, unsupported, or verified from the admitted host adapter' {
+        $f = New-DoctorFixture
+        $adoPath = Join-Path $f.Root 'connections.json'
+        $ado = [ordered]@{
+            schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+            bindings = @([ordered]@{
+                bindingId = 'doctor-ado'; provider = 'azure-devops'; serverId = 'ado-doctor'
+                target = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                authRef = 'env:ADO_DOCTOR_TOKEN'; allowedRoles = @('*'); allowedConnectors = @()
+                allowedOperations = @('read'); isolationMode = 'strict'
+            })
+        }
+        Write-DoctorFile $adoPath ($ado | ConvertTo-Json -Depth 12)
+
+        $unchecked = Invoke-Doctor $f
+        $unchecked.Data.isolationCheckStatus | Should -Be 'not-checked'
+        @($unchecked.Data.findings | Where-Object id -eq 'connections-isolation').Count | Should -Be 0
+
+        $unsupported = Invoke-Doctor $f -Extra @('-CheckConnectionIsolation')
+        $unsupported.Data.isolationCheckStatus | Should -Be 'unsupported'
+        @($unsupported.Data.findings | Where-Object { $_.id -eq 'connections-isolation' -and $_.status -eq 'fail' }) |
+            Should -HaveCount 1
+
+        $referenceMock = [ordered]@{
+            schemaVersion = '1.0'; scope = 'squad'; defaultBindings = [ordered]@{}
+            bindings = @([ordered]@{
+                bindingId = 'doctor-mock'; provider = 'reference-mock'; serverId = 'mock-doctor'
+                target = [ordered]@{ namespace = 'doctor'; targetId = 'fixture' }
+                authRef = 'host:doctor-mock'; allowedRoles = @('*'); allowedConnectors = @()
+                allowedOperations = @('read'); isolationMode = 'strict'
+            })
+        }
+        Write-DoctorFile $adoPath ($referenceMock | ConvertTo-Json -Depth 12)
+        $verified = Invoke-Doctor $f -Extra @('-CheckConnectionIsolation')
+        $verified.Data.isolationCheckStatus | Should -Be 'verified'
+        @($verified.Data.findings | Where-Object { $_.id -eq 'connections-isolation' -and $_.status -eq 'pass' }) |
+            Should -HaveCount 1
+    }
+
     It 'distinguishes unavailable inventory from an empty host inventory' {
         $f = New-DoctorFixture
         $unknown = Invoke-Doctor $f -WithoutInventory

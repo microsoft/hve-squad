@@ -149,5 +149,14 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions' -or
         $script:Policy | Should -Match 'Review Topic and Detail for secrets before sending'
         $script:Policy | Should -Match 'On transport failure, disclose the failure'
         $script:Policy | Should -Match 'it does not enforce consent'
+        $contract | Should -Match 'connection-binding-contract\.md'
+        $contract | Should -Match 'metadata alone is not authorization'
+        $bindingContract = [IO.File]::ReadAllText((Join-Path $SourceRoot 'squad-src/.github/skills/squad/references/connection-binding-contract.md'))
+        $bindingContract | Should -Match 'Target: <approval-owner/repo>'
+        $bindingContract | Should -Match 'Connection Purpose: approval'
+        $bindingContract | Should -Match 'Connection Binding: <bindingId>'
+        $bindingContract | Should -Match 'Connection Auth Ref: <validated-authRef>'
+        $bindingContract | Should -Match 'Reuse an open issue only'
+        $bindingContract | Should -Match 'approval repository is never the configuration authority'
     }
 }

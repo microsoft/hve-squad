@@ -105,6 +105,30 @@ Describe 'Selected-source replacement' {
         }
     }
 
+    Describe 'PR-head self-reference provisioning' {
+        It 'pins a PR-added Setup agent and prompt to the verified head without changing the package version' {
+            $source = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+            $manifest = Join-Path $source 'apm.yml'
+            $ref = '1234567890abcdef1234567890abcdef12345678'
+            New-Item -ItemType Directory -Path $source -Force | Out-Null
+            Set-Content -LiteralPath $manifest -Value @(
+                'name: hve-squad'
+                'version: 0.22.0'
+                'dependencies:'
+                '  apm:'
+                '    - microsoft/hve-core/.github/agents/code-review.agent.md#abcdef1234567890abcdef1234567890abcdef12'
+                '    - microsoft/hve-squad/squad-src/.github/agents/squad/squad-connection-setup.agent.md'
+                '    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connection-setup.prompt.md'
+            )
+            & (Join-Path $PSScriptRoot '../../scripts/Set-SquadSelfRefPin.ps1') -ApmFile $manifest -Ref $ref
+            $pinned = Get-Content -LiteralPath $manifest -Raw
+            $pinned | Should -Match ([regex]::Escape("squad-connection-setup.agent.md#$ref"))
+            $pinned | Should -Match ([regex]::Escape("squad-connection-setup.prompt.md#$ref"))
+            $pinned | Should -Match '(?m)^version: 0\.22\.0\r?$'
+            $pinned | Should -Match 'microsoft/hve-core/.github/agents/code-review\.agent\.md#abcdef1234567890abcdef1234567890abcdef12'
+        }
+    }
+
     It 'tracks renamed nonreserved package paths across prepared overlays' {
         $Install = Join-Path $TestDrive 'prepared'
         $Older = Join-Path $TestDrive 'older-source'; $Selected = Join-Path $TestDrive 'newer-source'

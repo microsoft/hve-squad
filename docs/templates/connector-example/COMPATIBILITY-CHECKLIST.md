@@ -63,5 +63,14 @@ and this one is a convenience copy.
       binding, route, resolved alignment, and explicit deliverable root.
 * [ ] Keeps worktree source changes separate from transported report artifacts;
       parallel writers have independent approved scopes, not merely separate reports.
+* [ ] When the connector requires an external provider or MCP target (`1.0`
+      `connections.json`), declares `connectionCapabilities`
+      (`requiresConnectionBinding`, `supportedProviders`, `supportsSnapshotPin`)
+      in `manifest.json` without embedding `connectionBindingId` or credentials,
+      binds `connectionBindingId` in `connections.json` `defaultBindings.connectors`
+      (distinct from the roster `bindingId`), and honors pinned
+      `connectionSnapshotHash` and `dispatchIdentityDigest` across resume so
+      mid-flight target or credential drift fails closed as
+      `connection-identity-drift`.
 * [ ] Tests the real consumer-host round trip and checks Scribe history and
       member/binding attribution under the owning squad, including federation use.

@@ -1,13 +1,34 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { load } from "cheerio";
 import nunjucks from "nunjucks";
 import { assembleContent, buildPages, embedConnectorTemplates, enhanceContent, headingIds, readLocales, pageOrder, readSource } from "../../scripts/docs-content.mjs";
 import { resolveReleaseInfo } from "../../scripts/docs-release.mjs";
+import { validateWorkshopInputs } from "../../scripts/docs-inputs.mjs";
+
+test("workshop validation ignores installed dependencies but rejects source symlinks", () => {
+  const temp = mkdtempSync(join(tmpdir(), "hve-doc-inputs-"));
+  try {
+    const workshop = join(temp, "workshop");
+    const installed = join(temp, "installed");
+    mkdirSync(join(workshop, "node_modules"), { recursive: true });
+    mkdirSync(join(workshop, "src"), { recursive: true });
+    mkdirSync(installed);
+    const type = process.platform === "win32" ? "junction" : "dir";
+    symlinkSync(installed, join(workshop, "node_modules", ".bin"), type);
+    assert.doesNotThrow(() => validateWorkshopInputs(temp));
+    symlinkSync(installed, join(workshop, "src", "linked"), type);
+    assert.throws(() => validateWorkshopInputs(temp), /Symlinks must not be published/);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 test("shared pages load Google Fonts without local binaries or a JavaScript font dependency", () => {
   const latest = {
@@ -58,6 +79,19 @@ test("every declared language has the complete navigation and UI contract", () =
   }
 });
 
+test("the workshop is a same-site guide in every language", () => {
+  const latest = {
+    tag_name: "v1.0.0", draft: false, prerelease: false, published_at: "2024-01-01T00:00:00Z",
+  };
+  const release = resolveReleaseInfo({ latest, releases: [latest] }, []);
+  for (const page of buildPages(undefined, release).filter(item => item.slug === "index")) {
+    const workshop = page.nav.flatMap(group => group.pages).find(item => item.id === "workshop");
+    assert(workshop);
+    assert.equal(workshop.url, page.language === "fr" ? "../workshop/" : "workshop/");
+    assert.equal(workshop.external, false);
+  }
+});
+
 test("section anchors preserve existing IDs and disambiguate repeated headings", () => {
   const $ = load('<main><h2 id="kept">One</h2><h2>Déjà vu</h2><h2>Déjà vu</h2><h3 id="deja-vu">Nested</h3></main>');
   assert.deepEqual(headingIds($), ["kept", "deja-vu-2", "deja-vu-3", "deja-vu"]);
@@ -77,6 +111,41 @@ test("translated pages use their English section identity and preserve code", ()
 
 test("incomplete translations fail rather than silently dropping sections", () => {
   assert.throws(() => enhanceContent(load("<main><h2>Un</h2></main>"), ["one", "two"], readLocales().fr.ui, "../"), /preserve all section/);
+});
+
+test("connection troubleshooting examples use resolver-supported overrides in both languages", () => {
+  for (const prefix of ["", "fr/"]) {
+    const { $, raw } = readSource("troubleshooting", prefix);
+    const text = $("main").text();
+    assert(raw.includes("connection=&lt;bindingId&gt;"),
+      `${prefix}troubleshooting: missing supported binding override`);
+    assert(raw.includes("connection:&lt;role&gt;=&lt;bindingId&gt;"),
+      `${prefix}troubleshooting: missing role-scoped override`);
+    assert(!raw.includes("connection-binding=&lt;bindingId&gt;"),
+      `${prefix}troubleshooting: legacy resolver syntax must not remain`);
+    assert(text.includes("connection=<bindingId>"), `${prefix}troubleshooting: rendered override changed`);
+  }
+});
+
+test("package and bilingual docs describe opt-in preview-before-confirm connection setup", () => {
+  const apm = readFileSync(new URL("../../apm.yml", import.meta.url), "utf8");
+  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+  const packageJson = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const pullRequestTemplate = readFileSync(
+    new URL("../../.github/pull_request_template.md", import.meta.url), "utf8");
+  assert.match(apm, /opt-in Squad Connection Setup agent for preview-before-confirm/i);
+  assert.match(readme, /opt-in Squad Connection Setup agent previews external binding writes/i);
+  assert.match(packageJson.description, /opt-in preview-before-confirm connection setup/i);
+  assert.match(pullRequestTemplate,
+    /Adding, removing, or regenerating `apm\.yml` dependency entries is valid/i);
+  for (const prefix of ["", "fr/"]) {
+    const docs = ["index", "getting-started", "concepts"]
+      .map(slug => readSource(slug, prefix).raw).join("\n");
+    assert.match(docs, /Squad Connection Setup/);
+    assert.match(docs, /opt-in/i);
+    assert.match(docs, prefix ? /aperçu/i : /preview/i);
+    assert.match(docs, prefix ? /confirmation/i : /confirmation|confirm/i);
+  }
 });
 
 test("linked card headings do not acquire nested anchors or clutter the contents", () => {

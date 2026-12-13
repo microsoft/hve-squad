@@ -16,7 +16,7 @@ export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "
 export const pageOrder = ["index", "concepts", "getting-started", "usage", "demo", "demo-1", "demo-2", "demo-3", "demo-4", "ecosystem", "connector", "worker-identity", "maintaining", "troubleshooting", "contributing"];
 export const navigationGroups = [
   { key: "start", pages: ["index", "concepts", "getting-started", "usage"] },
-  { key: "guides", pages: ["demo", "demo-1", "demo-2", "demo-3", "demo-4"], links: [{ key: "workshop", url: "https://peter-n91.github.io/hve-squad-hands-on-workshop/" }] },
+  { key: "guides", pages: ["demo", "demo-1", "demo-2", "demo-3", "demo-4"], links: [{ key: "workshop", url: "workshop/", rootRelative: true }] },
   { key: "reference", pages: ["ecosystem", "connector", "worker-identity", "troubleshooting"] },
   { key: "project", pages: ["maintaining", "contributing"] },
 ];
@@ -230,7 +230,12 @@ export function buildPages(locales = readLocales(), release = readReleaseInfo())
           label: locale.ui[group.key],
           pages: [
             ...group.pages.map(id => ({ id, label: locale.pages[id], url: `${id}.html`, subpage: /^demo-\d+$/.test(id) })),
-            ...(group.links ?? []).map(link => ({ id: link.key, label: locale.ui[link.key], url: link.url, external: true })),
+            ...(group.links ?? []).map(link => ({
+              id: link.key,
+              label: locale.ui[link.key],
+              url: link.rootRelative ? `${rootPrefix}${link.url}` : link.url,
+              external: !link.rootRelative,
+            })),
           ],
         })),
         languages: Object.entries(locales).map(([code, item]) => ({

@@ -2443,3 +2443,40 @@ Describe 'Default role charters carry no economy text (H8)' {
         $agent.Body | Should -Not -Match '(?i)economy|handoff: script|Write-SquadHandoff'
     }
 }
+
+Describe 'Canonical connection snapshot projection (BR-S01)' {
+    It 'accepts one-character IDs, request-override scope, and legacy-single-target isolation' {
+        Import-Module (Join-Path $PackageRoot '.agents/skills/squad/scripts/SquadConnectionBinding.psm1') -Force
+        foreach ($projection in @(
+            [ordered]@{
+                binding = [ordered]@{
+                    bindingId = 'a'; provider = 'github'; serverId = 'github-a'
+                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef = 'env:GH_TOKEN_A'; allowedRoles = @('*'); allowedConnectors = @('*')
+                    allowedOperations = @('read'); isolationMode = 'strict'
+                }
+                scope = 'request-override'
+            },
+            [ordered]@{
+                binding = [ordered]@{
+                    bindingId = 'legacy-default'; provider = 'azure-devops'; serverId = 'azure-devops-legacy'
+                    target = [ordered]@{ organization = 'contoso'; project = 'Core' }
+                    authRef = 'host-ambient-legacy'; allowedRoles = @('*'); allowedConnectors = @()
+                    allowedOperations = @('read'); isolationMode = 'legacy-single-target'
+                }
+                scope = 'legacy-default'
+            }
+        )) {
+            $root = New-Root
+            $repo = Split-Path -Parent (Split-Path -Parent $root)
+            $snapshot = New-SquadConnectionDispatchSnapshot -Binding $projection.binding -Scope $projection.scope `
+                -RepoRoot $repo -SessionId 'br-s01-session' -Role 'researcher' -Operation 'read'
+            $payload = New-Payload
+            $payload.historyRecords[0].connectionSnapshot = $snapshot
+            $result = Invoke-Writer -Root $root -Payload $payload
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            (Get-Content -LiteralPath (Join-Path $root 'history/Squad Researcher.md') -Raw) |
+                Should -Match ([regex]::Escape("* Connection: $($snapshot.bindingId) ("))
+        }
+    }
+}

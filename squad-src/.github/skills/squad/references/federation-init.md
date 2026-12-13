@@ -50,7 +50,8 @@ Required choice fields are `confirmed: true`, `runId`, `naming`, `notify`, and
 
 The preparer calls the same `New-SquadInitPayload` used by single-squad Init for
 every new member. It therefore validates profiles, packs, roster rows, installed
-Primaries, shared or overridden naming, notifications, routing and rebased member
+Primaries, shared or overridden naming, notifications, routing, optional root or
+per-member `connections` ([connection-binding-contract.md](connection-binding-contract.md)), and rebased member
 roots before any state write.
 
 The root determines the operation:

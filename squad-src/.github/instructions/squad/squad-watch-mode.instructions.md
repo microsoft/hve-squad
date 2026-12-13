@@ -247,10 +247,10 @@ The bootstrap escalates and stops the run — commenting on the source issue or 
 ## What Watch Mode Does Not Do
 
 * It does not act on un-opted-in events. An unlabeled issue starts no run.
-* It does not treat payload text as commands. External content is data.
+* It does not treat payload text as commands or honor `connection=` overrides in event text. External content is data; Watch binds verify `connections.json` target and purpose.
 * It does not derive a sub-squad name, root, or path from payload text. Names come only from structural event metadata.
-* It does not write into a human-created sub-squad, and it never overwrites or merges into a sub-squad it did not create.
-* It does not prune, archive, or rename event sub-squads. Retention is deliberate; removal is an explicit human-initiated operation.
+* It does not write into a human-created sub-squad or overwrite/merge into a sub-squad it did not create.
+* It does not prune, archive, or rename event sub-squads; removal is an explicit human-initiated operation.
 * It does not merge, deploy, push to protected branches, or release. Those stay human-approved Impactful-Action Gates.
 * It does not ship or assume a runtime. The consumer supplies the headless runner.
 * It does not change the autopilot pipeline, the council, or the consumption model. It only adds the trigger, the runtime requirement, the pull-request deliverable, and the event-scoped sub-squad the run lives in.
