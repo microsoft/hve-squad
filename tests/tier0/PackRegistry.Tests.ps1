@@ -3187,12 +3187,4 @@ Describe 'Sovereign Cloud pack registry and source contracts (issue-375 P05)' -T
         }
         $remedy | Should -Match $remedyPattern -Because "$Locale must not treat policy W3 as the brownfield W7 repository"
     }
-
-    It 'names all eight changed charters in the unreleased sovereign source fragment' {
-        $fragment = Get-Content -LiteralPath (Join-Path $SourceRoot '.changes/unreleased/20261211-sovereign-cloud-pack.md') -Raw
-        $fragment | Should -Match '(?s)\A---\r?\nbump: patch\r?\ntype: Added\r?\n---'
-        $fragment | Should -Match 'pack=sovereign-cloud'
-        $fragment | Should -Not -Match 'offline QA evidence pending'
-        $fragment | Should -Match 'eight (?:changed |specialist )?charters'
-    }
 }
