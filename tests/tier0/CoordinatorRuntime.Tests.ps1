@@ -469,7 +469,7 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $withPack = Invoke-Local 'Get-SquadInitContext.ps1' $repo @('-RepoRoot', $repo, '-Pack', 'dotnet')
         $withPack.ExitCode | Should -Be 0 -Because $withPack.Output
         $context = $withPack.Output | ConvertFrom-Json
-        @($context.packResources) | Should -HaveCount 20
+        @($context.packResources) | Should -HaveCount 18
         @($context.members | ForEach-Object role | Sort-Object) | Should -Be @('developer', 'modernizer', 'performance', 'tester')
         $preview = @($context.packResources | Where-Object resource -eq 'migrate-dotnet10-to-dotnet11')[0]
         $preview.installedOnDisk | Should -BeTrue
@@ -509,7 +509,7 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $choices.resourceDecisions['migrate-dotnet10-to-dotnet11'] = 'declined'
 
         $payload = New-SquadInitPayload -Choices $choices -RepoRoot $repo
-        $payload.packResources.Count | Should -Be 20
+        $payload.packResources.Count | Should -Be 18
         $payload.packResources['migrate-dotnet10-to-dotnet11'] | Should -BeExactly 'declined'
         $payload.packResources['exp-mock-usage-analysis'] | Should -BeExactly 'declined'
         @($payload.roster | ForEach-Object Role | Sort-Object) |
@@ -531,7 +531,7 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $allLine = @($all.Output -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]
         $allReceipt = $allLine | ConvertFrom-Json
         $allReceipt.status | Should -BeExactly 'PLANNED'
-        @($allReceipt.resources) | Should -HaveCount 20
+        @($allReceipt.resources) | Should -HaveCount 18
         (@($allReceipt.resources | ForEach-Object commands) -join "`n") | Should -Not -Match '/SKILL\.md'
         (@($allReceipt.resources | ForEach-Object commands) -join "`n") | Should -Match 'migrate-dotnet9-to-dotnet10#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
 

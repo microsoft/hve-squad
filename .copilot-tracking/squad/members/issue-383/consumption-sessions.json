@@ -1,0 +1,4105 @@
+{
+  "schemaVersion": 1,
+  "sessions": [
+    {
+      "sessionId": "7a0143e4-e711-4574-ab1a-f12294435109",
+      "source": "native-log",
+      "first": "2026-12-14T07:18:35.783Z",
+      "last": "2026-12-14T10:25:56.989Z",
+      "through": "2026-12-14T10:25:56.987Z",
+      "records": 395,
+      "identityDigest": "8B3D9B6A7BAD76930147B96DF722BC031A23EC55C5D9CDB2C1D136891EE41171",
+      "requestDetailStatus": "complete",
+      "historyCoverage": {
+        "autopilot-run-49233861290.md": [],
+        "Squad Implementor.md": [
+          "fbdce482",
+          "ff2afd90",
+          "0f391ce5",
+          "2943491a"
+        ],
+        "Squad Lead.md": [
+          "16244aee",
+          "a53b21d1",
+          "e012c2dd"
+        ],
+        "Squad Researcher.md": [
+          "c419452c",
+          "3fcbf71b",
+          "d4c41802"
+        ],
+        "Squad Reviewer.md": [
+          "7f84582b",
+          "1ebc7919",
+          "28475564",
+          "a1da4511"
+        ],
+        "Squad Scribe.md": [
+          "e6a2e365",
+          "53316662",
+          "2a532887",
+          "a3fbf54c",
+          "3bd81863",
+          "e8471c5e",
+          "d0863580",
+          "e8da533d",
+          "5753ef62",
+          "10ec5743",
+          "4a48c68e",
+          "7c24c197",
+          "9d01533c",
+          "ad453cde",
+          "3f071dc6"
+        ]
+      },
+      "rows": [
+        {
+          "role": "researcher",
+          "member": "",
+          "agent": "Squad Researcher",
+          "models": [
+            "Claude Sonnet 5.5 (copilot)"
+          ],
+          "tier": "default",
+          "runs": 1,
+          "requests": 9,
+          "inputTokens": 2373,
+          "cacheReadTokens": 376420,
+          "cacheWriteTokens": 63983,
+          "outputTokens": 11901,
+          "nanoAiu": 32135550000.0,
+          "descendants": [],
+          "requestDetails": [
+            {
+              "identityHash": "F4A2D9F231C065F5FA5F617F79FF1BFF861705D28DA96E4AA36EB0E54475F557",
+              "timestamp": "2026-12-14T07:28:36.013Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2357,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 31517,
+              "outputTokens": 415,
+              "nanoAiu": 8765650000.0
+            },
+            {
+              "identityHash": "7C05757E861CCDC43D1EF1E4E2E7682B3A6A655A23458941016246CB8F5B100F",
+              "timestamp": "2026-12-14T07:28:39.906Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 31517,
+              "cacheWriteTokens": 4038,
+              "outputTokens": 461,
+              "nanoAiu": 1786070000.0
+            },
+            {
+              "identityHash": "039CF2554D2FDC802AA97724E6E298FCC228C312D622261BCC43498297CF4976",
+              "timestamp": "2026-12-14T07:28:42.740Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 35555,
+              "cacheWriteTokens": 492,
+              "outputTokens": 443,
+              "nanoAiu": 921950000.0
+            },
+            {
+              "identityHash": "8D194BEC3529D797C15BE6CE32515D7BB7D641493A567D47D7015FAE47FCDE04",
+              "timestamp": "2026-12-14T07:28:48.565Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 36047,
+              "cacheWriteTokens": 9565,
+              "outputTokens": 745,
+              "nanoAiu": 3497120000.0
+            },
+            {
+              "identityHash": "EF2271EC4EB336D44C402AE1EF2461CBED3092E0FF2655C2689B29F4FD635E46",
+              "timestamp": "2026-12-14T07:28:52.628Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 45612,
+              "cacheWriteTokens": 6370,
+              "outputTokens": 528,
+              "nanoAiu": 2577020000.0
+            },
+            {
+              "identityHash": "9EC1B8F9AFAE5BF3EC5F54D3D54FEF13059FBE38DB836AF75669C3493A41E5F8",
+              "timestamp": "2026-12-14T07:29:25.810Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 51982,
+              "cacheWriteTokens": 3398,
+              "outputTokens": 4696,
+              "nanoAiu": 6065720000.0
+            },
+            {
+              "identityHash": "6974A04F01B04DB569F8C118FF64CA21D1723A17136C14ED5216C8A62F88A311",
+              "timestamp": "2026-12-14T07:29:26.188Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 55380,
+              "cacheWriteTokens": 4723,
+              "outputTokens": 98,
+              "nanoAiu": 1832950000.0
+            },
+            {
+              "identityHash": "C4F32957BFCA7AE55747D7F4761DE812E29173910BFED2D02135FAB412931DC0",
+              "timestamp": "2026-12-14T07:29:47.877Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 60103,
+              "cacheWriteTokens": 121,
+              "outputTokens": 3724,
+              "nanoAiu": 4355680000.0
+            },
+            {
+              "identityHash": "9B841B1AD976906D64E6DF431E5A6760DF08C5F047D9811C77D090F8A2978132",
+              "timestamp": "2026-12-14T07:29:52.991Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 60224,
+              "cacheWriteTokens": 3759,
+              "outputTokens": 791,
+              "nanoAiu": 2333390000.0
+            }
+          ]
+        },
+        {
+          "role": "lead",
+          "member": "",
+          "agent": "Squad Lead",
+          "models": [
+            "Claude Sonnet 5.5 (copilot)"
+          ],
+          "tier": "default",
+          "runs": 1,
+          "requests": 3,
+          "inputTokens": 1915,
+          "cacheReadTokens": 85794,
+          "cacheWriteTokens": 20239,
+          "outputTokens": 3337,
+          "nanoAiu": 9637690000.0,
+          "descendants": [],
+          "requestDetails": [
+            {
+              "identityHash": "9D221933EE99432E42BE443BC29B902F69491E7B915D2205D3D2D220E018DDDD",
+              "timestamp": "2026-12-14T07:31:02.879Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 1911,
+              "cacheReadTokens": 18534,
+              "cacheWriteTokens": 12208,
+              "outputTokens": 173,
+              "nanoAiu": 3792540000.0
+            },
+            {
+              "identityHash": "0671E924D53D488EF4BC9A50DE3FFB497D461211AFB8719DA0455B939628B360",
+              "timestamp": "2026-12-14T07:31:17.419Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 30742,
+              "cacheWriteTokens": 5776,
+              "outputTokens": 2232,
+              "nanoAiu": 3983820000.0
+            },
+            {
+              "identityHash": "A89C70003DFB068F1CB53830E8025B581069FBE07F6CC4C8AEE69EA04F26C325",
+              "timestamp": "2026-12-14T07:31:22.586Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 36518,
+              "cacheWriteTokens": 2255,
+              "outputTokens": 932,
+              "nanoAiu": 1861330000.0
+            }
+          ]
+        },
+        {
+          "role": "developer",
+          "member": "",
+          "agent": "Squad Implementor",
+          "models": [
+            "Claude Sonnet 5.5 (copilot)"
+          ],
+          "tier": "default",
+          "runs": 2,
+          "requests": 20,
+          "inputTokens": 3012,
+          "cacheReadTokens": 773514,
+          "cacheWriteTokens": 127327,
+          "outputTokens": 9168,
+          "nanoAiu": 49337290000.0,
+          "descendants": [],
+          "requestDetails": [
+            {
+              "identityHash": "E7CDC0BD06E4A8D514B9EABF709987F4267648587CF0C4837DDB9F278C038462",
+              "timestamp": "2026-12-14T07:32:22.726Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 1948,
+              "cacheReadTokens": 18534,
+              "cacheWriteTokens": 15551,
+              "outputTokens": 168,
+              "nanoAiu": 4630690000.0
+            },
+            {
+              "identityHash": "7C7FB59B5EBB1BD849C69EF0F858FA0CF2A2FDEA124D75E1E62776A02FE7616A",
+              "timestamp": "2026-12-14T07:32:24.277Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 34085,
+              "cacheWriteTokens": 2482,
+              "outputTokens": 171,
+              "nanoAiu": 1132750000.0
+            },
+            {
+              "identityHash": "F5D642004346C7C9EA2962D84075E672BF8D3DC5DEFC598D834B41AC220BC10D",
+              "timestamp": "2026-12-14T07:32:27.409Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 36567,
+              "cacheWriteTokens": 6154,
+              "outputTokens": 420,
+              "nanoAiu": 2324570000.0
+            },
+            {
+              "identityHash": "1136602062A2550608B33B1F7DE5C643F07C9DED7B59395F1A075E14F723F76C",
+              "timestamp": "2026-12-14T07:32:30.400Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 42721,
+              "cacheWriteTokens": 4001,
+              "outputTokens": 381,
+              "nanoAiu": 1808860000.0
+            },
+            {
+              "identityHash": "EB248809595D73C9FFA8FA9E6CFF7E42A7C04619295490F2274B01552E45C756",
+              "timestamp": "2026-12-14T07:32:33.227Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 46722,
+              "cacheWriteTokens": 3375,
+              "outputTokens": 340,
+              "nanoAiu": 1651370000.0
+            },
+            {
+              "identityHash": "DC2783D2E40BB36240590F8E99BC6BACF4E6EE7B8B3A2675A7AAADD66E0428B6",
+              "timestamp": "2026-12-14T07:32:34.951Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 50097,
+              "cacheWriteTokens": 1868,
+              "outputTokens": 212,
+              "nanoAiu": 1180370000.0
+            },
+            {
+              "identityHash": "D5817AB7041A2014314E578079C5E27BFE8C3AC1BE254D65EAB44C3B8D757323",
+              "timestamp": "2026-12-14T07:32:44.672Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 51965,
+              "cacheWriteTokens": 2883,
+              "outputTokens": 1634,
+              "nanoAiu": 2874800000.0
+            },
+            {
+              "identityHash": "5488E6609EBEFFDE14E5893EE6B7578F87D270CE4D130E8B0C5B23ED82DB9135",
+              "timestamp": "2026-12-14T07:32:48.758Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 54848,
+              "cacheWriteTokens": 2134,
+              "outputTokens": 529,
+              "nanoAiu": 1611380000.0
+            },
+            {
+              "identityHash": "77DC9372C93E61E9E423B49EE18008CA47B4803853169A06B66C7A995C2968DD",
+              "timestamp": "2026-12-14T07:32:55.585Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 56982,
+              "cacheWriteTokens": 1258,
+              "outputTokens": 962,
+              "nanoAiu": 1846720000.0
+            },
+            {
+              "identityHash": "85C0DDA876575AA3A81A841CDB7E020982C2AF827381953A1B6DDD425AD38932",
+              "timestamp": "2026-12-14T07:33:01.055Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 58240,
+              "cacheWriteTokens": 992,
+              "outputTokens": 922,
+              "nanoAiu": 1752800000.0
+            },
+            {
+              "identityHash": "55B5A8FA052A191A0D837278266CB95789D28D6A2722EEE279933088D1CCF959",
+              "timestamp": "2026-12-14T08:00:33.671Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 1028,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 34085,
+              "outputTokens": 219,
+              "nanoAiu": 8945850000.0
+            },
+            {
+              "identityHash": "2FCB2D9A37FF8196D7D1B90011E11ED9F5E42AA705CDDE29AA8D1FA8ED062AA5",
+              "timestamp": "2026-12-14T08:00:38.079Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 34085,
+              "cacheWriteTokens": 4472,
+              "outputTokens": 731,
+              "nanoAiu": 2190250000.0
+            },
+            {
+              "identityHash": "9CDD2720C2BF2A17916D79C9031D84DF5BB8B424ABE6BDE2F61AFC4062DB6D30",
+              "timestamp": "2026-12-14T08:00:41.371Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 38557,
+              "cacheWriteTokens": 1431,
+              "outputTokens": 254,
+              "nanoAiu": 997720000.0
+            },
+            {
+              "identityHash": "6099836DE16CA67411234E790E8925E4686A97560B68CFCE99D1345C3E94B766",
+              "timestamp": "2026-12-14T08:00:46.372Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 39988,
+              "cacheWriteTokens": 701,
+              "outputTokens": 250,
+              "nanoAiu": 825530000.0
+            },
+            {
+              "identityHash": "347DB958C5724809F114DC018F429D67AA30474D7B8D22FDAC857D67AA51BCF4",
+              "timestamp": "2026-12-14T08:00:53.489Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 40689,
+              "cacheWriteTokens": 668,
+              "outputTokens": 289,
+              "nanoAiu": 863290000.0
+            },
+            {
+              "identityHash": "86387B0FC873CC7E9235113E0358FE995A3B1A6A011559309ED8DF90E5265A29",
+              "timestamp": "2026-12-14T08:01:11.380Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 41357,
+              "cacheWriteTokens": 763,
+              "outputTokens": 309,
+              "nanoAiu": 913720000.0
+            },
+            {
+              "identityHash": "28C90CAA18C037EA9F073435BD797C9128CFB195F0551EAABDEE0043CE4D750D",
+              "timestamp": "2026-12-14T08:01:14.222Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 42120,
+              "cacheWriteTokens": 514,
+              "outputTokens": 204,
+              "nanoAiu": 754100000.0
+            },
+            {
+              "identityHash": "65CEC429B0C2B06E2C65B9E725F10A0C9F03B0E4D6D040F352E3E59E5F07CE8B",
+              "timestamp": "2026-12-14T08:01:22.682Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 42634,
+              "cacheWriteTokens": 423,
+              "outputTokens": 199,
+              "nanoAiu": 731490000.0
+            },
+            {
+              "identityHash": "F0FFB6D653AAE0748957AE6B18EBA0C6A8CDCFD08A6A2BD8B13F4353F7AF4195",
+              "timestamp": "2026-12-14T08:11:23.953Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 43323,
+              "outputTokens": 72,
+              "nanoAiu": 10903150000.0
+            },
+            {
+              "identityHash": "610B2AF7299332F8005FED99D3C50FA8442F7A8381692C1B72E5D3BE006E16D7",
+              "timestamp": "2026-12-14T08:11:33.279Z",
+              "model": "Claude Sonnet 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 43323,
+              "cacheWriteTokens": 249,
+              "outputTokens": 902,
+              "nanoAiu": 1397880000.0
+            }
+          ]
+        },
+        {
+          "role": "tester",
+          "member": "",
+          "agent": "Squad Reviewer",
+          "models": [
+            "Claude Haiku 5.5 (copilot)"
+          ],
+          "tier": "fast",
+          "runs": 2,
+          "requests": 32,
+          "inputTokens": 3121,
+          "cacheReadTokens": 1566594,
+          "cacheWriteTokens": 236609,
+          "outputTokens": 33291,
+          "nanoAiu": 6219966500.0,
+          "descendants": [],
+          "requestDetails": [
+            {
+              "identityHash": "07C0DC01B45DB9B76A2C6AFC660A175DC49B716C0BF452155C8D8ABFBAB43F86",
+              "timestamp": "2026-12-14T07:37:46.269Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 1828,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 32348,
+              "outputTokens": 524,
+              "nanoAiu": 448830000.0
+            },
+            {
+              "identityHash": "8A5055C104A10F679CA7921F55420EA3CCEC1C6A93FEA0BB216E70289B740D88",
+              "timestamp": "2026-12-14T07:37:49.332Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 32348,
+              "cacheWriteTokens": 6984,
+              "outputTokens": 661,
+              "nanoAiu": 152718000.0
+            },
+            {
+              "identityHash": "4E9E5A5A7CE22AFDDDE673879AD26C9DA3FF41185AFECEF2903B6F076AA602EC",
+              "timestamp": "2026-12-14T07:37:51.968Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 39332,
+              "cacheWriteTokens": 2327,
+              "outputTokens": 514,
+              "nanoAiu": 94139500.0
+            },
+            {
+              "identityHash": "0CDB9ECECCE363205AD88D47D78BF1B03323E45EE403D587880A09AE5FF14EBB",
+              "timestamp": "2026-12-14T07:37:54.709Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 41659,
+              "cacheWriteTokens": 1588,
+              "outputTokens": 597,
+              "nanoAiu": 91379000.0
+            },
+            {
+              "identityHash": "1128BF53FA6E1C1C0202F45CF5D2524BFA47D086A355F78524DA6845D57295A0",
+              "timestamp": "2026-12-14T07:37:58.958Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 43247,
+              "cacheWriteTokens": 9878,
+              "outputTokens": 933,
+              "nanoAiu": 213392000.0
+            },
+            {
+              "identityHash": "52056E74B015FE6AC787AD6AC6DAC2480FE6757763AA3CFB92D5AA43E29B529D",
+              "timestamp": "2026-12-14T07:38:06.889Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 53125,
+              "cacheWriteTokens": 4064,
+              "outputTokens": 1400,
+              "nanoAiu": 173945000.0
+            },
+            {
+              "identityHash": "D03FD45187CB7308D20CDF91294635528C01DD4F5B5736148C536B0F07C71602",
+              "timestamp": "2026-12-14T07:38:12.871Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 57189,
+              "cacheWriteTokens": 3071,
+              "outputTokens": 811,
+              "nanoAiu": 136146500.0
+            },
+            {
+              "identityHash": "02ADA25FA9C30B974D40DAE6EB0A16A57E856153355B7D8F44A407E375E46EBA",
+              "timestamp": "2026-12-14T07:38:18.432Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 60260,
+              "cacheWriteTokens": 1706,
+              "outputTokens": 1221,
+              "nanoAiu": 142655000.0
+            },
+            {
+              "identityHash": "ED13715BA72DCEEB945685403CF26F6BBCB690C5C6300DF0DD5C5C0448B7720A",
+              "timestamp": "2026-12-14T07:38:36.647Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 61966,
+              "cacheWriteTokens": 1267,
+              "outputTokens": 933,
+              "nanoAiu": 124473500.0
+            },
+            {
+              "identityHash": "2017F70CFF1FDB6D5A18598DE8FDDA3E428E51F304F3A9D1BD22FA8807872392",
+              "timestamp": "2026-12-14T07:38:41.917Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 63233,
+              "cacheWriteTokens": 1169,
+              "outputTokens": 870,
+              "nanoAiu": 121365500.0
+            },
+            {
+              "identityHash": "7BC6257B38A20F9766411B2D99179FCF4238F98EA29BB384B79DF816F52BA5DD",
+              "timestamp": "2026-12-14T07:38:46.474Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 64402,
+              "cacheWriteTokens": 675,
+              "outputTokens": 916,
+              "nanoAiu": 118659500.0
+            },
+            {
+              "identityHash": "EF228CFF22110E249A8E3579BBCAB3837045AFCBDF1A7C6F34A9178F4ABD886B",
+              "timestamp": "2026-12-14T07:38:50.736Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 65077,
+              "cacheWriteTokens": 775,
+              "outputTokens": 656,
+              "nanoAiu": 107584500.0
+            },
+            {
+              "identityHash": "CD51223A34B4875EF6675ECBD176D6C4D23E0AD81944A01586EFDBA60E15F7EB",
+              "timestamp": "2026-12-14T07:43:51.856Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 65852,
+              "cacheWriteTokens": 572,
+              "outputTokens": 72,
+              "nanoAiu": 76622000.0
+            },
+            {
+              "identityHash": "BEAE01F011157B0E4C87A86CF24423685E3B3E1AF1D5211BAF50A28176FD27C4",
+              "timestamp": "2026-12-14T07:45:34.163Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 66424,
+              "cacheWriteTokens": 116,
+              "outputTokens": 725,
+              "nanoAiu": 104144000.0
+            },
+            {
+              "identityHash": "D7139E4F0D23E41DAE865C21F799CF4CB768800C1AA6725B33C768535F85F045",
+              "timestamp": "2026-12-14T07:45:35.405Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 66540,
+              "cacheWriteTokens": 544,
+              "outputTokens": 157,
+              "nanoAiu": 81210000.0
+            },
+            {
+              "identityHash": "C1B2ACC8514FC1A819B1AE3DC8873685398C44B029D7EDB0FC78317152E969C5",
+              "timestamp": "2026-12-14T07:50:17.005Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 67084,
+              "cacheWriteTokens": 180,
+              "outputTokens": 168,
+              "nanoAiu": 77754000.0
+            },
+            {
+              "identityHash": "58C33FC2710CBD4C156574ADE5D45BA68F5477F5DAE4556A84D5ADA8648760C3",
+              "timestamp": "2026-12-14T07:58:38.927Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 67638,
+              "outputTokens": 313,
+              "nanoAiu": 861145000.0
+            },
+            {
+              "identityHash": "9314F1EC3099AAB00126346FA18F72C0EEB9EEC8D18045F578B7DA37BA3631F9",
+              "timestamp": "2026-12-14T07:58:40.518Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 67638,
+              "cacheWriteTokens": 1990,
+              "outputTokens": 240,
+              "nanoAiu": 104533000.0
+            },
+            {
+              "identityHash": "9ADF5FCE1C550F09565EFD0C292C7DE3AB5A4364AB6BCD01607B5E70EB65985C",
+              "timestamp": "2026-12-14T07:58:46.924Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 69628,
+              "cacheWriteTokens": 686,
+              "outputTokens": 1377,
+              "nanoAiu": 147073000.0
+            },
+            {
+              "identityHash": "B2A1E61475F0690966081A198C2B38601637A96A8AF31184A83C5684EA808884",
+              "timestamp": "2026-12-14T07:59:15.025Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 70314,
+              "cacheWriteTokens": 1072,
+              "outputTokens": 6467,
+              "nanoAiu": 407084000.0
+            },
+            {
+              "identityHash": "44CD5B1D8A4EB9F7C1DDD205B02F31D0BE91F06E8B268A035E563EEC9485DBA0",
+              "timestamp": "2026-12-14T07:59:19.012Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 71386,
+              "cacheWriteTokens": 5662,
+              "outputTokens": 1033,
+              "nanoAiu": 193831000.0
+            },
+            {
+              "identityHash": "DFF3DBD61F7C8378CDD77C5B37096E7C0197B699B1C9FBD0872D1D8D8BF63BE5",
+              "timestamp": "2026-12-14T07:59:51.836Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 77048,
+              "cacheWriteTokens": 579,
+              "outputTokens": 5311,
+              "nanoAiu": 349855500.0
+            },
+            {
+              "identityHash": "96BAD559B3D8C7D31FB8524F881FBA3AE51F12939422F99FB9BC12EB0708F274",
+              "timestamp": "2026-12-14T07:59:55.080Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 77627,
+              "cacheWriteTokens": 5331,
+              "outputTokens": 897,
+              "nanoAiu": 189134500.0
+            },
+            {
+              "identityHash": "3176AF1E6EEF4327D1902D8D200D3FB529118F733CD84A78714D4126F0579FBB",
+              "timestamp": "2026-12-14T08:12:08.197Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 1233,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 32348,
+              "outputTokens": 710,
+              "nanoAiu": 452180000.0
+            },
+            {
+              "identityHash": "E168650EA73A8ED8DD8405DFD09FEB972A783FD32BCDBE3C999B96828E586F02",
+              "timestamp": "2026-12-14T08:12:12.253Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 32348,
+              "cacheWriteTokens": 6615,
+              "outputTokens": 836,
+              "nanoAiu": 156855500.0
+            },
+            {
+              "identityHash": "064FE85D1DC4E2D1833BEA7DA446FE76BB739A5DD368ED82173A1C7ED58A5A87",
+              "timestamp": "2026-12-14T08:12:16.789Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 38963,
+              "cacheWriteTokens": 982,
+              "outputTokens": 746,
+              "nanoAiu": 88558000.0
+            },
+            {
+              "identityHash": "1CEC5D49C7103B075C92123BA7293430C53931A170B2881E2840C369CFC5783B",
+              "timestamp": "2026-12-14T08:18:58.064Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 40571,
+              "outputTokens": 72,
+              "nanoAiu": 510757500.0
+            },
+            {
+              "identityHash": "34370FD92499ECFCAD1D69187AAC1C061872866CB9B72DEE096D1F2B6970FCF9",
+              "timestamp": "2026-12-14T08:22:17.188Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 40571,
+              "cacheWriteTokens": 1184,
+              "outputTokens": 488,
+              "nanoAiu": 79791000.0
+            },
+            {
+              "identityHash": "8C82341AFD45BDC0708BB48B7016C1302E39A8550AB8A81266199F0D544564F8",
+              "timestamp": "2026-12-14T08:22:20.487Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 41755,
+              "cacheWriteTokens": 1522,
+              "outputTokens": 368,
+              "nanoAiu": 79200000.0
+            },
+            {
+              "identityHash": "5AE66349006C98732E0CD7E86DC409BC236D99F55EEA1001CF3A60D832031D17",
+              "timestamp": "2026-12-14T08:22:22.283Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 43277,
+              "cacheWriteTokens": 578,
+              "outputTokens": 387,
+              "nanoAiu": 69872000.0
+            },
+            {
+              "identityHash": "9AC0E164E93C55390A13436419B09F11769BF0EB161D49261B91D9EECB20F8BA",
+              "timestamp": "2026-12-14T08:22:45.716Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 43855,
+              "cacheWriteTokens": 591,
+              "outputTokens": 2282,
+              "nanoAiu": 165362500.0
+            },
+            {
+              "identityHash": "861BB90B050EEA3566A3FC74BE6A23F9BE86FFF5C7D28E6B331E74BA07A23F7B",
+              "timestamp": "2026-12-14T08:22:48.378Z",
+              "model": "Claude Haiku 5.5 (copilot)",
+              "inputTokens": 2,
+              "cacheReadTokens": 44446,
+              "cacheWriteTokens": 1996,
+              "outputTokens": 606,
+              "nanoAiu": 99716000.0
+            }
+          ]
+        },
+        {
+          "role": "orchestration",
+          "member": "",
+          "agent": "Coordinator+Scribe",
+          "models": [
+            "claude-sonnet-5"
+          ],
+          "tier": "mixed",
+          "runs": 1,
+          "requests": 331,
+          "inputTokens": 65003,
+          "cacheReadTokens": 75154570,
+          "cacheWriteTokens": 1426857,
+          "outputTokens": 174542,
+          "nanoAiu": 2047348250000.0,
+          "descendants": [],
+          "requestDetails": [
+            {
+              "identityHash": "6D7DA2D5A93825A1CCC1F39A826AE4787E6206F1E66BEA699938621E81EFCFC9",
+              "timestamp": "2026-12-14T07:18:40.324Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 7355,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 40372,
+              "outputTokens": 356,
+              "nanoAiu": 11920000000.0
+            },
+            {
+              "identityHash": "618E34754B82818F697C3CA3644D6367B36CBA0E97D12AE4144D1B23D67E58A8",
+              "timestamp": "2026-12-14T07:18:42.687Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 40372,
+              "cacheWriteTokens": 8008,
+              "outputTokens": 206,
+              "nanoAiu": 3015840000.0
+            },
+            {
+              "identityHash": "0B8D08946679DCA4353B901D907E6436FA968D7AFDC2D5BCCC955B63292CF033",
+              "timestamp": "2026-12-14T07:18:45.255Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 48380,
+              "cacheWriteTokens": 256,
+              "outputTokens": 231,
+              "nanoAiu": 1263000000.0
+            },
+            {
+              "identityHash": "F0D443B892BEA699522E666CDADFC6C7F1F5DE3E16339FF6E492728F67B1853D",
+              "timestamp": "2026-12-14T07:18:48.868Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 48636,
+              "cacheWriteTokens": 367,
+              "outputTokens": 324,
+              "nanoAiu": 1388870000.0
+            },
+            {
+              "identityHash": "D32928BCAB0610498B9A902C10D549BE253ED87C1F45D0C673A46090E65D0A03",
+              "timestamp": "2026-12-14T07:18:52.693Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 49003,
+              "cacheWriteTokens": 957,
+              "outputTokens": 399,
+              "nanoAiu": 1618710000.0
+            },
+            {
+              "identityHash": "F0E4DDD198C87C2725F4B8A3B26118EEBC1EDF76C460F91D3498E0852DC2EF3F",
+              "timestamp": "2026-12-14T07:18:54.650Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 49960,
+              "cacheWriteTokens": 294,
+              "outputTokens": 188,
+              "nanoAiu": 1261100000.0
+            },
+            {
+              "identityHash": "919FD0E1ECE3CDE272AD5E98212803A3428AA466BEA0DAD52AE5AE502BDD7451",
+              "timestamp": "2026-12-14T07:18:56.841Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 50254,
+              "cacheWriteTokens": 188,
+              "outputTokens": 173,
+              "nanoAiu": 1225480000.0
+            },
+            {
+              "identityHash": "52ACA47E1C72AC56A0C7AED2F3F9F5720CECCE8F06BCE1DAA4FEBAD05B39E6CD",
+              "timestamp": "2026-12-14T07:18:58.817Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 50442,
+              "cacheWriteTokens": 224,
+              "outputTokens": 104,
+              "nanoAiu": 1169240000.0
+            },
+            {
+              "identityHash": "A15D15814AAE720AD81040FB0E3CBAAD918D27F492C4902F5E7174F280A2592F",
+              "timestamp": "2026-12-14T07:19:00.187Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 50666,
+              "cacheWriteTokens": 120,
+              "outputTokens": 123,
+              "nanoAiu": 1166720000.0
+            },
+            {
+              "identityHash": "4AE79B313BF75D57E49259A8847EF72BCC5C69BDD15F5653647F26998863E975",
+              "timestamp": "2026-12-14T07:19:01.932Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 50786,
+              "cacheWriteTokens": 153,
+              "outputTokens": 97,
+              "nanoAiu": 1151370000.0
+            },
+            {
+              "identityHash": "0B08E3E7E0FD0A536E7A91DC6552EF7545D13C982E68BCA4DEE99D4D077B5682",
+              "timestamp": "2026-12-14T07:19:04.296Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 50939,
+              "cacheWriteTokens": 106,
+              "outputTokens": 193,
+              "nanoAiu": 1238680000.0
+            },
+            {
+              "identityHash": "287D8A3DB8CDE5D993DDEA2CDF3446B0B6D3A3A8EC053E56AA40F4F35E4DBFA1",
+              "timestamp": "2026-12-14T07:19:05.835Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51045,
+              "cacheWriteTokens": 163,
+              "outputTokens": 114,
+              "nanoAiu": 1176050000.0
+            },
+            {
+              "identityHash": "3BA033AA4510D6EF175AC10D45DBAFED5A6F4229450186EBF365522E51B308E7",
+              "timestamp": "2026-12-14T07:19:07.908Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51208,
+              "cacheWriteTokens": 117,
+              "outputTokens": 168,
+              "nanoAiu": 1221810000.0
+            },
+            {
+              "identityHash": "CFFA011DA652A45BF88D081684583FF9F6FEEC488CD10F5469C544AD189A4880",
+              "timestamp": "2026-12-14T07:19:11.221Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51325,
+              "cacheWriteTokens": 159,
+              "outputTokens": 230,
+              "nanoAiu": 1296650000.0
+            },
+            {
+              "identityHash": "6F11180AE8BBC26BDD9511CAB5DA28DB4A5CE978B02FF3D3061AD6F8E6C38395",
+              "timestamp": "2026-12-14T07:19:14.056Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51484,
+              "cacheWriteTokens": 140,
+              "outputTokens": 248,
+              "nanoAiu": 1313080000.0
+            },
+            {
+              "identityHash": "B35CF14B7C8F67228ABD12922B65418DBE6DF75B6A8C8F6F40CD1A0AD4CD99F7",
+              "timestamp": "2026-12-14T07:19:16.425Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51624,
+              "cacheWriteTokens": 181,
+              "outputTokens": 199,
+              "nanoAiu": 1277130000.0
+            },
+            {
+              "identityHash": "4B2B0ABE5BD76131078E7F5B8CCADA0355A128273C3431D325D7B97A1DD72D48",
+              "timestamp": "2026-12-14T07:19:18.283Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51805,
+              "cacheWriteTokens": 168,
+              "outputTokens": 134,
+              "nanoAiu": 1212500000.0
+            },
+            {
+              "identityHash": "C04FAB56CAAB3E6FEB951E0DDFB725189FD965A16D0BBB4B93FFD3EC18812B60",
+              "timestamp": "2026-12-14T07:19:20.906Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 51973,
+              "cacheWriteTokens": 108,
+              "outputTokens": 183,
+              "nanoAiu": 1249860000.0
+            },
+            {
+              "identityHash": "0BD1517D95D0D1FEE074AC89632ECAE178CCE224473321832C776BAE6DFF4751",
+              "timestamp": "2026-12-14T07:19:25.377Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 52081,
+              "cacheWriteTokens": 143,
+              "outputTokens": 360,
+              "nanoAiu": 1437770000.0
+            },
+            {
+              "identityHash": "F97E56C8252043CE742E8BC3C4670CFA4041F31C23C0C07641A34D61754E9801",
+              "timestamp": "2026-12-14T07:19:27.660Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 52224,
+              "cacheWriteTokens": 143,
+              "outputTokens": 196,
+              "nanoAiu": 1276630000.0
+            },
+            {
+              "identityHash": "B25C4FFBFA173E9AB863A40D4A2582E25EEEBE54C079599128F696C75FE64CB7",
+              "timestamp": "2026-12-14T07:19:31.016Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 52367,
+              "cacheWriteTokens": 150,
+              "outputTokens": 240,
+              "nanoAiu": 1325240000.0
+            },
+            {
+              "identityHash": "F9AACF9DFFC84217780F39E1F5B576006234626C92AAE6727F2E2D9CB2B84DE5",
+              "timestamp": "2026-12-14T07:19:41.391Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 52517,
+              "cacheWriteTokens": 173,
+              "outputTokens": 929,
+              "nanoAiu": 2022990000.0
+            },
+            {
+              "identityHash": "85D081764BB2B306461A1C84C5EC4E881A771D9272C9365BA3A00A347D80FD75",
+              "timestamp": "2026-12-14T07:19:42.577Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 52690,
+              "cacheWriteTokens": 369,
+              "outputTokens": 87,
+              "nanoAiu": 1233450000.0
+            },
+            {
+              "identityHash": "55784375647EA4B88B21FC4DC9DAE06209D48BBCA46936FD4880C6983487BA4F",
+              "timestamp": "2026-12-14T07:19:44.100Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 14094,
+              "cacheReadTokens": 53059,
+              "cacheWriteTokens": 135,
+              "outputTokens": 117,
+              "nanoAiu": 4030730000.0
+            },
+            {
+              "identityHash": "7D09D5B4DF128922C97858D45AE4C0AE62A148F88537E74E128C7C8461CA3679",
+              "timestamp": "2026-12-14T07:19:46.202Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 4358,
+              "cacheReadTokens": 53194,
+              "cacheWriteTokens": 14203,
+              "outputTokens": 200,
+              "nanoAiu": 5686230000.0
+            },
+            {
+              "identityHash": "47A06D55CB5E836E6AE064D3D1D496C17CB5FA52F33FB46CE211D39C4A668FB1",
+              "timestamp": "2026-12-14T07:19:47.342Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 67397,
+              "cacheWriteTokens": 4625,
+              "outputTokens": 84,
+              "nanoAiu": 2588590000.0
+            },
+            {
+              "identityHash": "D1E7775D6CF170DD50A2794BB021E2979563CC8061C9109E816616EB2A1B363B",
+              "timestamp": "2026-12-14T07:19:49.732Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 72022,
+              "cacheWriteTokens": 3236,
+              "outputTokens": 246,
+              "nanoAiu": 2495840000.0
+            },
+            {
+              "identityHash": "D90DC67F85229F33AD7379960444EF3731E737425A1FA79A84B9DE4328CE2B36",
+              "timestamp": "2026-12-14T07:19:52.742Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 75258,
+              "cacheWriteTokens": 1211,
+              "outputTokens": 289,
+              "nanoAiu": 2097310000.0
+            },
+            {
+              "identityHash": "7D1C097C0DB6667297120C20961156D1C7D78D0C6D722AE7032EAD4F27527AEB",
+              "timestamp": "2026-12-14T07:19:58.525Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 76469,
+              "cacheWriteTokens": 442,
+              "outputTokens": 447,
+              "nanoAiu": 2087280000.0
+            },
+            {
+              "identityHash": "99FEEC5EDC0480C236E351744F64B3D35C24F742FCDE1FC3964A2F0D241ADBCC",
+              "timestamp": "2026-12-14T07:20:00.885Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 76911,
+              "cacheWriteTokens": 4452,
+              "outputTokens": 195,
+              "nanoAiu": 2846620000.0
+            },
+            {
+              "identityHash": "07BC437D3187EC6648E381F682FD00FDA1C170982FB5B1BA8D7D906269F715CF",
+              "timestamp": "2026-12-14T07:20:02.580Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 81363,
+              "cacheWriteTokens": 188,
+              "outputTokens": 134,
+              "nanoAiu": 1808660000.0
+            },
+            {
+              "identityHash": "2B93B851FE44693613155CE36D3B1D8722272E45C2B7A12B6F1026CC6DF11FE9",
+              "timestamp": "2026-12-14T07:20:04.663Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 81551,
+              "cacheWriteTokens": 1724,
+              "outputTokens": 151,
+              "nanoAiu": 2213420000.0
+            },
+            {
+              "identityHash": "98FCF6EA1CEB5E1CBA3CBE5458104F8B599698E674D86F4B85277C4EAD1E2E0F",
+              "timestamp": "2026-12-14T07:20:06.044Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 83275,
+              "cacheWriteTokens": 199,
+              "outputTokens": 124,
+              "nanoAiu": 1839650000.0
+            },
+            {
+              "identityHash": "55BD2FAB4361D000BC4898461EE00FC99A83ACCB07AA5318AF2E4D656D57421E",
+              "timestamp": "2026-12-14T07:20:07.304Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 83474,
+              "cacheWriteTokens": 185,
+              "outputTokens": 108,
+              "nanoAiu": 1824130000.0
+            },
+            {
+              "identityHash": "D66895168B67817ED93DD0F5487D6751EF9CF2A50540585AA216DFD0B76974C8",
+              "timestamp": "2026-12-14T07:20:11.917Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 83659,
+              "cacheWriteTokens": 7231,
+              "outputTokens": 417,
+              "nanoAiu": 3898330000.0
+            },
+            {
+              "identityHash": "7BCDB4D9470DFEE59193DAB65520DFAF088ECA7942BFE7C4C160855B3F8268CF",
+              "timestamp": "2026-12-14T07:20:14.293Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 90890,
+              "cacheWriteTokens": 1432,
+              "outputTokens": 190,
+              "nanoAiu": 2366200000.0
+            },
+            {
+              "identityHash": "7DACFA6DD408F70E4AC05EFE9725AB7A168800D72DC8AAB08A96A62D15D2F2D4",
+              "timestamp": "2026-12-14T07:20:17.070Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 92322,
+              "cacheWriteTokens": 1239,
+              "outputTokens": 218,
+              "nanoAiu": 2374590000.0
+            },
+            {
+              "identityHash": "28E6E8691EA7A6CCBB99A356479B30514B95D0D0E2EBEF745C85C96C8C038C23",
+              "timestamp": "2026-12-14T07:20:18.149Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 93561,
+              "cacheWriteTokens": 239,
+              "outputTokens": 82,
+              "nanoAiu": 2013370000.0
+            },
+            {
+              "identityHash": "C8F898463AE38E4F10599FC8562EA01BDBD92D938D9AF2F9DE2A76A05CE348E2",
+              "timestamp": "2026-12-14T07:20:20.558Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 93800,
+              "cacheWriteTokens": 1802,
+              "outputTokens": 214,
+              "nanoAiu": 2540900000.0
+            },
+            {
+              "identityHash": "1D8F110D0489AEDC2BAEFD52AF1ECFFD23C2B9994B277623839A7373AEE85470",
+              "timestamp": "2026-12-14T07:20:22.601Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 95602,
+              "cacheWriteTokens": 407,
+              "outputTokens": 195,
+              "nanoAiu": 2209190000.0
+            },
+            {
+              "identityHash": "D370CD515B07E538AA16D69C96609DB87841AAAE25D75EDC55CF80E06F3C2F56",
+              "timestamp": "2026-12-14T07:20:23.892Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 96009,
+              "cacheWriteTokens": 1595,
+              "outputTokens": 112,
+              "nanoAiu": 2431330000.0
+            },
+            {
+              "identityHash": "6933B24EFC862C821D50F01132C0758736941AA11164ADA1ED94ED91FAB1A806",
+              "timestamp": "2026-12-14T07:20:27.393Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 97604,
+              "cacheWriteTokens": 886,
+              "outputTokens": 313,
+              "nanoAiu": 2486980000.0
+            },
+            {
+              "identityHash": "E13DF8B1F9442AEA25952362BCD27A64814F2B2DB92D18DB45E03A9392D7FCAA",
+              "timestamp": "2026-12-14T07:20:31.384Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 98490,
+              "cacheWriteTokens": 4482,
+              "outputTokens": 332,
+              "nanoAiu": 3422700000.0
+            },
+            {
+              "identityHash": "93DCE37698B1DD2AFF067F67E3581DFB3AA7AE08ACB8D8C2D754C9C58AE564A8",
+              "timestamp": "2026-12-14T07:20:34.818Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 102972,
+              "cacheWriteTokens": 2040,
+              "outputTokens": 375,
+              "nanoAiu": 2944840000.0
+            },
+            {
+              "identityHash": "66FE963608451B6F59960CE72AF2AC34760356EE3DDFF656E9A4DC34E2AEA39C",
+              "timestamp": "2026-12-14T07:20:37.739Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 105012,
+              "cacheWriteTokens": 595,
+              "outputTokens": 278,
+              "nanoAiu": 2527390000.0
+            },
+            {
+              "identityHash": "4FBFB39AC90601DE8C5A52CDE7F6DC58BF0E60BB13A5808B1E6DA3B4CA7F17FB",
+              "timestamp": "2026-12-14T07:20:48.054Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 105607,
+              "cacheWriteTokens": 339,
+              "outputTokens": 764,
+              "nanoAiu": 2961290000.0
+            },
+            {
+              "identityHash": "7FCCA29A3E7497BC75948ADE7A6A745EA7C1D8EB3A15C313B492E811886962CA",
+              "timestamp": "2026-12-14T07:20:52.181Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 105946,
+              "cacheWriteTokens": 278,
+              "outputTokens": 337,
+              "nanoAiu": 2525820000.0
+            },
+            {
+              "identityHash": "1FEB7C00464CF42592BEBDF4A6A81C23DBF80378D26AC3216438002046FE81C7",
+              "timestamp": "2026-12-14T07:20:58.378Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 106224,
+              "cacheWriteTokens": 3713,
+              "outputTokens": 591,
+              "nanoAiu": 3644130000.0
+            },
+            {
+              "identityHash": "E58E74C38EBE065FE5BB4E2F2920A78E8CFF25C4EEFC1006237A272AA447B531",
+              "timestamp": "2026-12-14T07:21:03.453Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 109937,
+              "cacheWriteTokens": 292,
+              "outputTokens": 430,
+              "nanoAiu": 2702140000.0
+            },
+            {
+              "identityHash": "F91B747528D6FEF8CB37F9439684A2FD81FE6651147EDA51F0BBD5B14A2E83F1",
+              "timestamp": "2026-12-14T07:21:05.993Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 110229,
+              "cacheWriteTokens": 285,
+              "outputTokens": 213,
+              "nanoAiu": 2489230000.0
+            },
+            {
+              "identityHash": "9768AA1BE7AAE8005B64A61BF4332E39402CC718CCC28C23B0736E674E3E6D22",
+              "timestamp": "2026-12-14T07:21:27.900Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 110514,
+              "cacheWriteTokens": 4533,
+              "outputTokens": 1955,
+              "nanoAiu": 5298930000.0
+            },
+            {
+              "identityHash": "0E86AD35A4953B57D5AEB9C4AB8B67A5782CC5938749F5A66F54D50090442AF6",
+              "timestamp": "2026-12-14T07:21:36.178Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 115047,
+              "cacheWriteTokens": 1027,
+              "outputTokens": 794,
+              "nanoAiu": 3352090000.0
+            },
+            {
+              "identityHash": "8E5AB4E1124B554693DAB0EDB258DBECF84CBC47140676CA3487043EEE450926",
+              "timestamp": "2026-12-14T07:21:41.399Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 116074,
+              "cacheWriteTokens": 319,
+              "outputTokens": 498,
+              "nanoAiu": 2899630000.0
+            },
+            {
+              "identityHash": "E6F275A7BF7D8867A554F54E8A9C7A1B2E2C22C5E0FB6DED09BA42290C21D1FF",
+              "timestamp": "2026-12-14T07:22:01.412Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 116393,
+              "cacheWriteTokens": 829,
+              "outputTokens": 1801,
+              "nanoAiu": 4336510000.0
+            },
+            {
+              "identityHash": "42F0A958B221888426FD256B208FCA2F7ECC1B65343562D9E0C2DA4CA6991FEB",
+              "timestamp": "2026-12-14T07:22:07.570Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 117222,
+              "cacheWriteTokens": 304,
+              "outputTokens": 649,
+              "nanoAiu": 3069840000.0
+            },
+            {
+              "identityHash": "319AE5E070473A1EC59280A55EC743A91C09F98CAC2C75C1B47D17D517BF86EA",
+              "timestamp": "2026-12-14T07:22:22.790Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 117526,
+              "cacheWriteTokens": 1131,
+              "outputTokens": 1225,
+              "nanoAiu": 3858670000.0
+            },
+            {
+              "identityHash": "2D70E56EEAE27B52DAE9A03D19B5907C39E64AA80B49087238FFEA6BB98C0156",
+              "timestamp": "2026-12-14T07:22:37.633Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 118657,
+              "cacheWriteTokens": 387,
+              "outputTokens": 1374,
+              "nanoAiu": 3844290000.0
+            },
+            {
+              "identityHash": "AE6DFF835B9D519C5EEB930B46B4D4844828F07C97659EA6E57B77770E89370C",
+              "timestamp": "2026-12-14T07:23:00.678Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 119044,
+              "cacheWriteTokens": 258,
+              "outputTokens": 2021,
+              "nanoAiu": 4466780000.0
+            },
+            {
+              "identityHash": "738BA74BC95222B0E7AEF021F8F0F4D3D26450AF1A18CAB9723331F163FEF32D",
+              "timestamp": "2026-12-14T07:23:03.308Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 119302,
+              "cacheWriteTokens": 198,
+              "outputTokens": 190,
+              "nanoAiu": 2625940000.0
+            },
+            {
+              "identityHash": "13F8275BA931CF45E0E418B8D1C7EE37D93E0128E3A013597686A55F79AFF620",
+              "timestamp": "2026-12-14T07:23:27.501Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 119500,
+              "cacheWriteTokens": 149,
+              "outputTokens": 2055,
+              "nanoAiu": 4482650000.0
+            },
+            {
+              "identityHash": "82EA2C222E5D48A11E6B0B1917794FC57C0F15D5D2DFA7989D60E05586580810",
+              "timestamp": "2026-12-14T07:23:54.174Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 119649,
+              "cacheWriteTokens": 1003,
+              "outputTokens": 2308,
+              "nanoAiu": 4952130000.0
+            },
+            {
+              "identityHash": "07CACECD233F740A5255BC13C5F53ED06C51EDC5C38D1E51B2A799376884A3D8",
+              "timestamp": "2026-12-14T07:24:01.127Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 120652,
+              "cacheWriteTokens": 389,
+              "outputTokens": 657,
+              "nanoAiu": 3167690000.0
+            },
+            {
+              "identityHash": "727A4AF0868E2086859D9E2B4D83F837C11AC8842C2810592393BF431B77B5C0",
+              "timestamp": "2026-12-14T07:24:05.138Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 121041,
+              "cacheWriteTokens": 321,
+              "outputTokens": 250,
+              "nanoAiu": 2751470000.0
+            },
+            {
+              "identityHash": "5F9322A0AEF29B6BAE83B9F1E967B814EF3D6EB0FDC8B532232113A83BA72A86",
+              "timestamp": "2026-12-14T07:24:12.795Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 121362,
+              "cacheWriteTokens": 456,
+              "outputTokens": 288,
+              "nanoAiu": 2829640000.0
+            },
+            {
+              "identityHash": "06DFC0F535AD520A7EE275C1F4EA7287ACF0FC4417FF9DFD0899532E3656F7A6",
+              "timestamp": "2026-12-14T07:24:18.449Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 121818,
+              "cacheWriteTokens": 1639,
+              "outputTokens": 552,
+              "nanoAiu": 3398510000.0
+            },
+            {
+              "identityHash": "99ACB21A12CEAB171343BEA090FD6274F17E0EE3EDEA8E0B7374314D0D7AA8F7",
+              "timestamp": "2026-12-14T07:24:20.545Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 123457,
+              "cacheWriteTokens": 319,
+              "outputTokens": 174,
+              "nanoAiu": 2723290000.0
+            },
+            {
+              "identityHash": "D63103023FB028520D1939AB04B857A52980E23E9F84D4309DA1D3EC5BB6205E",
+              "timestamp": "2026-12-14T07:24:28.557Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 123776,
+              "cacheWriteTokens": 196,
+              "outputTokens": 696,
+              "nanoAiu": 3220920000.0
+            },
+            {
+              "identityHash": "790CF4740B5A4667565C07766641079A0C7D2CFA4C78580E53381A79EA3D6029",
+              "timestamp": "2026-12-14T07:24:32.654Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 123972,
+              "cacheWriteTokens": 3157,
+              "outputTokens": 355,
+              "nanoAiu": 3624090000.0
+            },
+            {
+              "identityHash": "7EA95FD8DA2B45619ACC99442B883B0F67EBD60F6E8748330F1DBA83A86C1665",
+              "timestamp": "2026-12-14T07:24:38.719Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 127129,
+              "cacheWriteTokens": 2079,
+              "outputTokens": 546,
+              "nanoAiu": 3608730000.0
+            },
+            {
+              "identityHash": "2A7BA6D1649FBC82B70F0E97B9804ED7944A3E4735CDA0411D45572B75301686",
+              "timestamp": "2026-12-14T07:24:40.594Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 129208,
+              "cacheWriteTokens": 220,
+              "outputTokens": 159,
+              "nanoAiu": 2798560000.0
+            },
+            {
+              "identityHash": "875B850D04CB9D73CF2FD023FA07D089F8BB98D0D94471C3DB3A663F25351A18",
+              "timestamp": "2026-12-14T07:24:51.659Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 129428,
+              "cacheWriteTokens": 233,
+              "outputTokens": 1019,
+              "nanoAiu": 3666210000.0
+            },
+            {
+              "identityHash": "2EDC79CF0801AA80B24A0CD52FEDE97E62B3511EA9A2C0337C97B47AB6B4FA47",
+              "timestamp": "2026-12-14T07:24:53.768Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 129661,
+              "cacheWriteTokens": 187,
+              "outputTokens": 179,
+              "nanoAiu": 2819370000.0
+            },
+            {
+              "identityHash": "6A65DDD42DAAD66BB9F0347AD14E7A3FDBEF5724900B2CD69B1B79E5DDDBCF5F",
+              "timestamp": "2026-12-14T07:24:56.335Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 129848,
+              "cacheWriteTokens": 1513,
+              "outputTokens": 237,
+              "nanoAiu": 3212610000.0
+            },
+            {
+              "identityHash": "C7C020580B4257A79F1D1386F46AEB506090C09A93D3F9DAC2315643E6B679E1",
+              "timestamp": "2026-12-14T07:24:57.559Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 131361,
+              "cacheWriteTokens": 319,
+              "outputTokens": 86,
+              "nanoAiu": 2793370000.0
+            },
+            {
+              "identityHash": "46211F2080E3198847A9B99342290280BAD4C5C9AB5F5DE0508FD52CC29061E5",
+              "timestamp": "2026-12-14T07:25:07.961Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 131680,
+              "cacheWriteTokens": 6781,
+              "outputTokens": 853,
+              "nanoAiu": 5182250000.0
+            },
+            {
+              "identityHash": "923EE42F8A79A0367864F4D5864624C63613F20ACD32D0036851CB9D556DF78F",
+              "timestamp": "2026-12-14T07:25:11.978Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 138461,
+              "cacheWriteTokens": 797,
+              "outputTokens": 280,
+              "nanoAiu": 3248870000.0
+            },
+            {
+              "identityHash": "C002F7E4AC58B4CE3B09A0BBCCDD1110A183A79E5D5CF305EDAD9466DDD7EB48",
+              "timestamp": "2026-12-14T07:25:15.133Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 139258,
+              "cacheWriteTokens": 1657,
+              "outputTokens": 273,
+              "nanoAiu": 3472810000.0
+            },
+            {
+              "identityHash": "9294B91AC45487AD4475B3A3F664F33335177B69F1066EE848F580FE146A8938",
+              "timestamp": "2026-12-14T07:25:27.575Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 140915,
+              "cacheWriteTokens": 2412,
+              "outputTokens": 1184,
+              "nanoAiu": 4605700000.0
+            },
+            {
+              "identityHash": "AB606BF372EC28BC98D815F7EEBA02E1AFC107BC3431AA81D93D7E1CDE474BE9",
+              "timestamp": "2026-12-14T07:25:30.710Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 143327,
+              "cacheWriteTokens": 374,
+              "outputTokens": 294,
+              "nanoAiu": 3254440000.0
+            },
+            {
+              "identityHash": "F831CDAC9E09226F40165B0EC9928B344AED0BBA4E6C3083DC9890DFD69841A1",
+              "timestamp": "2026-12-14T07:25:34.443Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 143701,
+              "cacheWriteTokens": 419,
+              "outputTokens": 268,
+              "nanoAiu": 3247170000.0
+            },
+            {
+              "identityHash": "13F27CECBAA6AA5CE171B6DC87AE418DBCE0381EE4533F87E5D6F2BC2486A953",
+              "timestamp": "2026-12-14T07:25:37.231Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 144120,
+              "cacheWriteTokens": 319,
+              "outputTokens": 202,
+              "nanoAiu": 3164550000.0
+            },
+            {
+              "identityHash": "6B57D9BBA58D0FAC6F652A190895DA7D6B5C49EB0C87C67A0CABE70ADF8369B6",
+              "timestamp": "2026-12-14T07:25:40.757Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 144439,
+              "cacheWriteTokens": 878,
+              "outputTokens": 306,
+              "nanoAiu": 3414680000.0
+            },
+            {
+              "identityHash": "F1617C4F541A981B0FCDA781488D0DEBB92CFF2DBFBF71938B9BC15A595C5902",
+              "timestamp": "2026-12-14T07:25:43.328Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 145317,
+              "cacheWriteTokens": 421,
+              "outputTokens": 224,
+              "nanoAiu": 3235990000.0
+            },
+            {
+              "identityHash": "809D62E4EA58213E537AFB585612BF19AC13D373BAE87866268869A03FA39F01",
+              "timestamp": "2026-12-14T07:26:02.926Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 145738,
+              "cacheWriteTokens": 707,
+              "outputTokens": 1609,
+              "nanoAiu": 4700910000.0
+            },
+            {
+              "identityHash": "29874FA074AA3DD0FDDFF2A644A70AC7A556DB153F5EC98CAE737EB5F148397F",
+              "timestamp": "2026-12-14T07:26:06.299Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 146445,
+              "cacheWriteTokens": 2191,
+              "outputTokens": 299,
+              "nanoAiu": 3776050000.0
+            },
+            {
+              "identityHash": "C7DDDF9D73C06177FF136F25FA4F11036FA688B4DFA609FAFF673395A9AB27B5",
+              "timestamp": "2026-12-14T07:26:11.020Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 148636,
+              "cacheWriteTokens": 743,
+              "outputTokens": 460,
+              "nanoAiu": 3618870000.0
+            },
+            {
+              "identityHash": "FE5143EBEC9B49FC3FEABB3EDE4EA5FB892262182D5FF21553600B515A5A706E",
+              "timestamp": "2026-12-14T07:26:14.318Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 149379,
+              "cacheWriteTokens": 582,
+              "outputTokens": 283,
+              "nanoAiu": 3416480000.0
+            },
+            {
+              "identityHash": "781897C3388233CD03D42E75948AADEF507FA675751E5736C212EFCF575AFAB0",
+              "timestamp": "2026-12-14T07:26:16.440Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 149961,
+              "cacheWriteTokens": 863,
+              "outputTokens": 209,
+              "nanoAiu": 3424370000.0
+            },
+            {
+              "identityHash": "3A26574D0769D395D0425CF1DC81FD02261991179CFB7DFB33CC0F9A3574AC73",
+              "timestamp": "2026-12-14T07:26:19.190Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 150824,
+              "cacheWriteTokens": 244,
+              "outputTokens": 286,
+              "nanoAiu": 3363880000.0
+            },
+            {
+              "identityHash": "CCED3E406A40749AE0C54978D7FF26170806BF0E78EA9FD3A2FE1AB14FDD08B5",
+              "timestamp": "2026-12-14T07:26:27.564Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 151068,
+              "cacheWriteTokens": 1639,
+              "outputTokens": 710,
+              "nanoAiu": 4141510000.0
+            },
+            {
+              "identityHash": "40AE4B472980932C531889E15B8D6FD7724ECA9536650243761A81B47FDFC9A3",
+              "timestamp": "2026-12-14T07:26:30.495Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 152707,
+              "cacheWriteTokens": 716,
+              "outputTokens": 314,
+              "nanoAiu": 3547540000.0
+            },
+            {
+              "identityHash": "B30A727B181EEBD40E0B307DD4C6FF933CD615F86A4BB9096BDE81CE5EF648D5",
+              "timestamp": "2026-12-14T07:26:33.410Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 153423,
+              "cacheWriteTokens": 426,
+              "outputTokens": 274,
+              "nanoAiu": 3449360000.0
+            },
+            {
+              "identityHash": "E91A128E620A5957C11365B8711B30F5F9336D138B05C3910D72C79C905D1D26",
+              "timestamp": "2026-12-14T07:26:35.401Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 153849,
+              "cacheWriteTokens": 325,
+              "outputTokens": 214,
+              "nanoAiu": 3372630000.0
+            },
+            {
+              "identityHash": "72FE05C72DDBD870D23055D0C54353E4149EFCB4E37D054B9C886E0EB9A976C8",
+              "timestamp": "2026-12-14T07:26:39.009Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 154174,
+              "cacheWriteTokens": 306,
+              "outputTokens": 385,
+              "nanoAiu": 3545380000.0
+            },
+            {
+              "identityHash": "343154F631C6783CDC2C4830E0C283EC23289D96FAA124157A658EA1F99059DA",
+              "timestamp": "2026-12-14T07:26:40.645Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 154480,
+              "cacheWriteTokens": 643,
+              "outputTokens": 131,
+              "nanoAiu": 3381750000.0
+            },
+            {
+              "identityHash": "2C3336685D7B06D67B61A29D869F9565EE96187A59C81B0D05D05A227EFC47CC",
+              "timestamp": "2026-12-14T07:26:51.211Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 155123,
+              "cacheWriteTokens": 168,
+              "outputTokens": 1424,
+              "nanoAiu": 4568860000.0
+            },
+            {
+              "identityHash": "AC86F3AC58B1257553E942316B79232E92E1DDBCED2C023177BF5E07E65A2943",
+              "timestamp": "2026-12-14T07:26:57.019Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 155291,
+              "cacheWriteTokens": 1475,
+              "outputTokens": 749,
+              "nanoAiu": 4223970000.0
+            },
+            {
+              "identityHash": "7122084E6D61790741D0BFE1EEC09A56D008AA7D4CB19BDD2C6EA97A63AE187E",
+              "timestamp": "2026-12-14T07:27:07.949Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 156766,
+              "cacheWriteTokens": 803,
+              "outputTokens": 1342,
+              "nanoAiu": 4678470000.0
+            },
+            {
+              "identityHash": "E0256BB0E6C38DCE876D05D92EB2D7F4E82CD200F7D5DF4E739CA4A9B7650DCF",
+              "timestamp": "2026-12-14T07:27:13.373Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 157569,
+              "cacheWriteTokens": 1394,
+              "outputTokens": 686,
+              "nanoAiu": 4186280000.0
+            },
+            {
+              "identityHash": "4C4FB1E679D3A2C574970C2850D2991FC85BE7059FC9B4BF5C9195B8D88B1168",
+              "timestamp": "2026-12-14T07:27:16.426Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 158963,
+              "cacheWriteTokens": 736,
+              "outputTokens": 304,
+              "nanoAiu": 3667660000.0
+            },
+            {
+              "identityHash": "0DBC64AF8BB692BFDF66220EE0C07E9C101C6BC5E4ADBBEF5721FCDFC531174C",
+              "timestamp": "2026-12-14T07:27:18.809Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 159699,
+              "cacheWriteTokens": 343,
+              "outputTokens": 227,
+              "nanoAiu": 3507130000.0
+            },
+            {
+              "identityHash": "6E8B0B26353FE08D85BFBA7437132E05FBFFB59FA9C2CA259216EC6077E9E589",
+              "timestamp": "2026-12-14T07:27:23.611Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 160042,
+              "cacheWriteTokens": 706,
+              "outputTokens": 562,
+              "nanoAiu": 3939740000.0
+            },
+            {
+              "identityHash": "E91BC1E738BD381B42FEE8959F2800BD07399ED93A2B37B3E5C8871D1FD23798",
+              "timestamp": "2026-12-14T07:27:26.473Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 160748,
+              "cacheWriteTokens": 617,
+              "outputTokens": 284,
+              "nanoAiu": 3653610000.0
+            },
+            {
+              "identityHash": "F65F43736BA17990FCECC68E747BD72D04805B618B9446C6F788D563D1CF18CE",
+              "timestamp": "2026-12-14T07:27:30.152Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 161365,
+              "cacheWriteTokens": 4150,
+              "outputTokens": 204,
+              "nanoAiu": 4469200000.0
+            },
+            {
+              "identityHash": "122EEAB0183C2B24F2086F7450D8B6C2DBD6985CD77A61DE048A4CA58CFE73C3",
+              "timestamp": "2026-12-14T07:27:35.129Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 165515,
+              "cacheWriteTokens": 528,
+              "outputTokens": 484,
+              "nanoAiu": 3926700000.0
+            },
+            {
+              "identityHash": "AF6EE139074262143A5BA375DF5F11A3DA468A5B03EDCC84C2F1AC92B17E8066",
+              "timestamp": "2026-12-14T07:27:37.082Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 166043,
+              "cacheWriteTokens": 540,
+              "outputTokens": 164,
+              "nanoAiu": 3620260000.0
+            },
+            {
+              "identityHash": "612B804CCDD5F165C4907820B4985F4C8E82DD508663C6D5818F396B2179B363",
+              "timestamp": "2026-12-14T07:27:39.873Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 166583,
+              "cacheWriteTokens": 3441,
+              "outputTokens": 280,
+              "nanoAiu": 4472310000.0
+            },
+            {
+              "identityHash": "F193B39320C2B508F6E19C2948692C7358074C49C57063B1E3CABFBF551BDB3B",
+              "timestamp": "2026-12-14T07:27:46.524Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 170024,
+              "cacheWriteTokens": 1549,
+              "outputTokens": 430,
+              "nanoAiu": 4218130000.0
+            },
+            {
+              "identityHash": "71ED7DF26E69130A8502143B68B37916C2D0826FADA60247BD262D32D800FD24",
+              "timestamp": "2026-12-14T07:27:51.421Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 171573,
+              "cacheWriteTokens": 2231,
+              "outputTokens": 486,
+              "nanoAiu": 4475610000.0
+            },
+            {
+              "identityHash": "5780F53AD2B31563D02CDCC8DE882D9DC220ED1A58A9FEC78EB18D4E9C6F9A96",
+              "timestamp": "2026-12-14T07:27:55.065Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 173804,
+              "cacheWriteTokens": 471,
+              "outputTokens": 171,
+              "nanoAiu": 3765230000.0
+            },
+            {
+              "identityHash": "177CAF38B54BB8D0AA3E57A9D847067F4EE0163A92A1A192028FE307850D6359",
+              "timestamp": "2026-12-14T07:27:56.721Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 174275,
+              "cacheWriteTokens": 283,
+              "outputTokens": 138,
+              "nanoAiu": 3694650000.0
+            },
+            {
+              "identityHash": "1E27AE68462705285A311C516B445995C96820DCC62AF1B5B4ED35937960D583",
+              "timestamp": "2026-12-14T07:27:59.028Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 174558,
+              "cacheWriteTokens": 1524,
+              "outputTokens": 194,
+              "nanoAiu": 4066560000.0
+            },
+            {
+              "identityHash": "3C07F48C4559754B5855CD87B88A154F65D1661DD322FE38557632AA2D1722E5",
+              "timestamp": "2026-12-14T07:28:00.714Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 176082,
+              "cacheWriteTokens": 217,
+              "outputTokens": 134,
+              "nanoAiu": 3710290000.0
+            },
+            {
+              "identityHash": "7F59FDEE799D36513BADB6DF53CBCA435E6B6453D64AAFF8A5CE31CA0107EF3A",
+              "timestamp": "2026-12-14T07:28:04.406Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 176299,
+              "cacheWriteTokens": 708,
+              "outputTokens": 428,
+              "nanoAiu": 4131380000.0
+            },
+            {
+              "identityHash": "C529960B44A0A17A9CEB3B329D59D13A907602D25C47ABE6C817697F3B75D30E",
+              "timestamp": "2026-12-14T07:28:33.060Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 177007,
+              "cacheWriteTokens": 1415,
+              "outputTokens": 2436,
+              "nanoAiu": 6330290000.0
+            },
+            {
+              "identityHash": "639E02F4786CA5C12A000B7C35EB61EFBA80DBCF8F2306DA929013801D70CCCF",
+              "timestamp": "2026-12-14T07:29:55.347Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 178422,
+              "cacheWriteTokens": 3230,
+              "outputTokens": 204,
+              "nanoAiu": 4580340000.0
+            },
+            {
+              "identityHash": "46A0EBCE471B227BBCDAB9076BDECF4FC51FE2719582F329D1733C73507FA22E",
+              "timestamp": "2026-12-14T07:29:57.051Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 181652,
+              "cacheWriteTokens": 364,
+              "outputTokens": 124,
+              "nanoAiu": 3848440000.0
+            },
+            {
+              "identityHash": "801CB57BED75A65C2498252438DDC05C04E0A44800CDCABC053CFE2DD7B2C771",
+              "timestamp": "2026-12-14T07:29:59.572Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 182016,
+              "cacheWriteTokens": 3020,
+              "outputTokens": 173,
+              "nanoAiu": 4568720000.0
+            },
+            {
+              "identityHash": "0B3E61073FC7646D2BEEF890AF7B4A48FE4B4AA79714DA438678A1676F4C0A30",
+              "timestamp": "2026-12-14T07:30:03.124Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 185036,
+              "cacheWriteTokens": 1444,
+              "outputTokens": 316,
+              "nanoAiu": 4378120000.0
+            },
+            {
+              "identityHash": "51305B058EDCEBC00A7297B1DDC4B79E00BCE37416E90C31D775FEA1D233C5B0",
+              "timestamp": "2026-12-14T07:30:11.506Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 186480,
+              "cacheWriteTokens": 2007,
+              "outputTokens": 905,
+              "nanoAiu": 5136750000.0
+            },
+            {
+              "identityHash": "051B1F3983BAD9455B1AECFEBEDF6C625CA031F2DC3347C401AF43E0BEA07394",
+              "timestamp": "2026-12-14T07:30:15.824Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 188487,
+              "cacheWriteTokens": 969,
+              "outputTokens": 229,
+              "nanoAiu": 4241390000.0
+            },
+            {
+              "identityHash": "6D164DD2B50F2E783DF5DBFE16080DD602C304C51996999A35C00BCF639EBB9B",
+              "timestamp": "2026-12-14T07:30:18.164Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 189456,
+              "cacheWriteTokens": 859,
+              "outputTokens": 226,
+              "nanoAiu": 4230270000.0
+            },
+            {
+              "identityHash": "56332D040865D74D8C6D4287D07B5C5D65BA639E518AAA2153E0D0E4A47B8FE7",
+              "timestamp": "2026-12-14T07:30:29.160Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 190315,
+              "cacheWriteTokens": 481,
+              "outputTokens": 302,
+              "nanoAiu": 4228950000.0
+            },
+            {
+              "identityHash": "E189222596C2468CA7569C782069A56F30BFE3252DC9BD449B5F20B728C26EBD",
+              "timestamp": "2026-12-14T07:30:32.715Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 190796,
+              "cacheWriteTokens": 895,
+              "outputTokens": 329,
+              "nanoAiu": 4369070000.0
+            },
+            {
+              "identityHash": "44A20B150DE9188BE710EC67987E16028C88D47E2DB30B0E9E5F20BF964158E6",
+              "timestamp": "2026-12-14T07:30:39.525Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 191691,
+              "cacheWriteTokens": 775,
+              "outputTokens": 441,
+              "nanoAiu": 4468970000.0
+            },
+            {
+              "identityHash": "BD6ECC9FC3A040DCC2224B83B3E0DAED005E79964CEFDC331D0B26689802ADAD",
+              "timestamp": "2026-12-14T07:31:01.049Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 192466,
+              "cacheWriteTokens": 1422,
+              "outputTokens": 1941,
+              "nanoAiu": 6146220000.0
+            },
+            {
+              "identityHash": "2C2882015C1A86982AB8251673B4B8E93DEBACD9A37F68514AC0BA5A499DF23E",
+              "timestamp": "2026-12-14T07:31:24.531Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 193888,
+              "cacheWriteTokens": 2876,
+              "outputTokens": 174,
+              "nanoAiu": 4771160000.0
+            },
+            {
+              "identityHash": "1CEAF969E58F352D1D895925EE746DBBD8CC32ACE50CC5A0587B5BD9A830206E",
+              "timestamp": "2026-12-14T07:31:30.775Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 196764,
+              "cacheWriteTokens": 320,
+              "outputTokens": 804,
+              "nanoAiu": 4819680000.0
+            },
+            {
+              "identityHash": "95298D423AC35DC609B82C4620139D1A04175171B43640752B77B519E65B0B79",
+              "timestamp": "2026-12-14T07:31:40.748Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 197084,
+              "cacheWriteTokens": 974,
+              "outputTokens": 287,
+              "nanoAiu": 4472580000.0
+            },
+            {
+              "identityHash": "B8E96A26767AC2E04FDEBCC371299E5DE6B78CBA3F1969EB814EA51783A85098",
+              "timestamp": "2026-12-14T07:31:45.546Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 198058,
+              "cacheWriteTokens": 634,
+              "outputTokens": 140,
+              "nanoAiu": 4260060000.0
+            },
+            {
+              "identityHash": "E294B81AD4EB9522C1F922A4C648046AAD872EBD99035AD84CBBE8E174DE359C",
+              "timestamp": "2026-12-14T07:31:57.658Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 38276,
+              "cacheReadTokens": 198692,
+              "cacheWriteTokens": 676,
+              "outputTokens": 1149,
+              "nanoAiu": 12947040000.0
+            },
+            {
+              "identityHash": "7F96FC1B7AA701F4B38708425415DC914E6EB662CC9BD1B10B52BD347D1FA0CF",
+              "timestamp": "2026-12-14T07:32:21.117Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 199368,
+              "cacheWriteTokens": 39872,
+              "outputTokens": 2003,
+              "nanoAiu": 15958760000.0
+            },
+            {
+              "identityHash": "4C5B2E9E9BE5DC1F93B869ABD3E377818D3C1F92AD28FBC142D1383D4FF03FCC",
+              "timestamp": "2026-12-14T07:33:02.822Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 239240,
+              "cacheWriteTokens": 2928,
+              "outputTokens": 153,
+              "nanoAiu": 5670200000.0
+            },
+            {
+              "identityHash": "3B1608379D33CE2CAC8F2DB29BA61E5D79F62FA2D4EC3BF4F797E84DB3D22207",
+              "timestamp": "2026-12-14T07:33:04.837Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 242168,
+              "cacheWriteTokens": 447,
+              "outputTokens": 140,
+              "nanoAiu": 5095510000.0
+            },
+            {
+              "identityHash": "640C118805983E6C775DC748E43B5334FFD7A181FB07F003F11337AC24E8AB33",
+              "timestamp": "2026-12-14T07:33:12.211Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 242615,
+              "cacheWriteTokens": 187,
+              "outputTokens": 848,
+              "nanoAiu": 5747450000.0
+            },
+            {
+              "identityHash": "7BFD4F3A4A907D25DA11D96F468EF4125331AED93ED26EE22FB583E5E2AE098A",
+              "timestamp": "2026-12-14T07:33:22.235Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 242802,
+              "cacheWriteTokens": 1021,
+              "outputTokens": 235,
+              "nanoAiu": 5346690000.0
+            },
+            {
+              "identityHash": "624AE1F797C3C15E9959E0A7503819FFE85C2329FB31E52A771E373410EAB1BF",
+              "timestamp": "2026-12-14T07:33:25.556Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 243823,
+              "cacheWriteTokens": 291,
+              "outputTokens": 185,
+              "nanoAiu": 5134610000.0
+            },
+            {
+              "identityHash": "6823969549C03A0DA321901EFE7E3842A55CFC0DDA0AE0971BD6C7D87E31AF4D",
+              "timestamp": "2026-12-14T07:33:28.640Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 244114,
+              "cacheWriteTokens": 510,
+              "outputTokens": 306,
+              "nanoAiu": 5316180000.0
+            },
+            {
+              "identityHash": "9A57A5DE5EA2F33301C36E58A2B59A2C1A092FF93EC14A4EB1AD4BE96D2284C5",
+              "timestamp": "2026-12-14T07:33:33.379Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 244624,
+              "cacheWriteTokens": 312,
+              "outputTokens": 525,
+              "nanoAiu": 5495880000.0
+            },
+            {
+              "identityHash": "76976BBB3019873C019FCE06BCEBA32B526A72FE4219B2FDA6D38D288EA231F6",
+              "timestamp": "2026-12-14T07:33:35.823Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 244936,
+              "cacheWriteTokens": 555,
+              "outputTokens": 197,
+              "nanoAiu": 5234870000.0
+            },
+            {
+              "identityHash": "E7ADDBA5635669A89737D911E379682996F819862855E6DBCA6FAB91C64A128E",
+              "timestamp": "2026-12-14T07:33:47.899Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 245491,
+              "cacheWriteTokens": 267,
+              "outputTokens": 1074,
+              "nanoAiu": 6050970000.0
+            },
+            {
+              "identityHash": "2E005B47093DD9084639BFBA081A5E634D86340978856C0C12FF519A85A1FBA3",
+              "timestamp": "2026-12-14T07:33:58.177Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 245758,
+              "cacheWriteTokens": 416,
+              "outputTokens": 913,
+              "nanoAiu": 5932560000.0
+            },
+            {
+              "identityHash": "7A73F474CF61F0C16AD07E1C3DF8C95F384831EECBA859A5696B3CE11F29C1B0",
+              "timestamp": "2026-12-14T07:34:07.270Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 246174,
+              "cacheWriteTokens": 260,
+              "outputTokens": 772,
+              "nanoAiu": 5760880000.0
+            },
+            {
+              "identityHash": "5C72447D7D1B36FCF0FD5BBE7E42EB706A36DA373A3C574F3E985F72E77051D3",
+              "timestamp": "2026-12-14T07:34:48.660Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 246434,
+              "cacheWriteTokens": 1376,
+              "outputTokens": 3653,
+              "nanoAiu": 8926080000.0
+            },
+            {
+              "identityHash": "15B5A259EB5469B172A7A4ED64B0671B4880DA18493657B3F7E09DDD086C1C6A",
+              "timestamp": "2026-12-14T07:34:51.491Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 247810,
+              "cacheWriteTokens": 390,
+              "outputTokens": 221,
+              "nanoAiu": 5275100000.0
+            },
+            {
+              "identityHash": "819EDC2BCAF6485F6463B9B194C51E1B5A8B093BE505A92A992EA3E0889A3F49",
+              "timestamp": "2026-12-14T07:35:35.908Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 248200,
+              "cacheWriteTokens": 1087,
+              "outputTokens": 3948,
+              "nanoAiu": 9184150000.0
+            },
+            {
+              "identityHash": "36811AD7F6233EEDC8B3597DAAEAF6C0CE6CD25358E163810F705E15038F71A9",
+              "timestamp": "2026-12-14T07:35:55.583Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 249287,
+              "cacheWriteTokens": 384,
+              "outputTokens": 1694,
+              "nanoAiu": 6776140000.0
+            },
+            {
+              "identityHash": "42DECA7131483668A96189AB9A70C85D7566C5D39248E5618C10167CC82C1A6F",
+              "timestamp": "2026-12-14T07:35:58.338Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 249671,
+              "cacheWriteTokens": 1471,
+              "outputTokens": 275,
+              "nanoAiu": 5636570000.0
+            },
+            {
+              "identityHash": "BEB24349E35991C73AEEBB56492A0072D7330021EEB8B545F0C0EC6068CAF543",
+              "timestamp": "2026-12-14T07:36:34.618Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 251142,
+              "cacheWriteTokens": 331,
+              "outputTokens": 2829,
+              "nanoAiu": 7934990000.0
+            },
+            {
+              "identityHash": "CB2B4E29D8FFC32674BB5DE9D5A494F810440393724844FDDDB9881DF1F4CBE7",
+              "timestamp": "2026-12-14T07:36:40.617Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 251473,
+              "cacheWriteTokens": 1186,
+              "outputTokens": 528,
+              "nanoAiu": 5854360000.0
+            },
+            {
+              "identityHash": "E5F798A65C1FBEE0FE485BC2425D9FECCF73B6E99065532E16BF773D484CF50D",
+              "timestamp": "2026-12-14T07:36:44.858Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 252659,
+              "cacheWriteTokens": 595,
+              "outputTokens": 339,
+              "nanoAiu": 5541330000.0
+            },
+            {
+              "identityHash": "9F5EB53E979298A72DE2607F93F62382E5FC52E22B3964E519A7F119383E4812",
+              "timestamp": "2026-12-14T07:36:58.855Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 253254,
+              "cacheWriteTokens": 665,
+              "outputTokens": 1156,
+              "nanoAiu": 6387730000.0
+            },
+            {
+              "identityHash": "20109E168DE4C876D5AC09388909E94DF16252A3F36C6B2360A2C7914A1590B7",
+              "timestamp": "2026-12-14T07:37:14.257Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 253919,
+              "cacheWriteTokens": 363,
+              "outputTokens": 1289,
+              "nanoAiu": 6458530000.0
+            },
+            {
+              "identityHash": "DE963EAD4C4ECC3DD1B6FFA58987E065B3BBCFE70029CF041E306A065DDBE7A5",
+              "timestamp": "2026-12-14T07:37:16.920Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 254282,
+              "cacheWriteTokens": 362,
+              "outputTokens": 259,
+              "nanoAiu": 5435540000.0
+            },
+            {
+              "identityHash": "4D392F72C3D0BD9FB15D7FE21D34145BF88356EF08571D3E507DBF11DB4BA393",
+              "timestamp": "2026-12-14T07:37:23.398Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 254644,
+              "cacheWriteTokens": 603,
+              "outputTokens": 431,
+              "nanoAiu": 5675030000.0
+            },
+            {
+              "identityHash": "29FD934F3A821862158C30F4F642A509EB5FC6A7B4536D436CF243CBFCA8AC77",
+              "timestamp": "2026-12-14T07:37:43.611Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 255247,
+              "cacheWriteTokens": 1423,
+              "outputTokens": 1909,
+              "nanoAiu": 7370090000.0
+            },
+            {
+              "identityHash": "D202FF5CEE37D5E1D17CE53FEB8A595B61B0C137697C5FEAD060E37398A83306",
+              "timestamp": "2026-12-14T07:59:59.424Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 259479,
+              "outputTokens": 296,
+              "nanoAiu": 65166150000.0
+            },
+            {
+              "identityHash": "D29AB96AC30F079402EABC75F65102FDF44838B72A41B64E173BE1D3B43E2646",
+              "timestamp": "2026-12-14T08:00:07.108Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 259479,
+              "cacheWriteTokens": 305,
+              "outputTokens": 869,
+              "nanoAiu": 6135230000.0
+            },
+            {
+              "identityHash": "E80B6423873EEE210C1C55D68587D149D796C06069B192FF67C2C5E94FFEADB8",
+              "timestamp": "2026-12-14T08:00:17.884Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 259784,
+              "cacheWriteTokens": 1045,
+              "outputTokens": 235,
+              "nanoAiu": 5692330000.0
+            },
+            {
+              "identityHash": "3FD57A0CE9588570D85EDE88DC04F030FE9A29AF5A702B1613F5259C185F0790",
+              "timestamp": "2026-12-14T08:00:31.794Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 260829,
+              "cacheWriteTokens": 582,
+              "outputTokens": 1094,
+              "nanoAiu": 6456480000.0
+            },
+            {
+              "identityHash": "C742027196CB2681E22B3B327A47EC6D71834FB9B86F4C81C0B839AF560827D4",
+              "timestamp": "2026-12-14T08:11:40.114Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 263410,
+              "outputTokens": 749,
+              "nanoAiu": 66601900000.0
+            },
+            {
+              "identityHash": "669B426EF844E0BA2E52EAEA94A56E0EA20E6595736459CFA6880E21CF89981B",
+              "timestamp": "2026-12-14T08:11:50.488Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 263410,
+              "cacheWriteTokens": 840,
+              "outputTokens": 237,
+              "nanoAiu": 5715600000.0
+            },
+            {
+              "identityHash": "A044D5EEFA23386B7E3F9E41BE36EB851A9C7A41DFF9FA100B1611D6D87EEF63",
+              "timestamp": "2026-12-14T08:12:04.908Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 264250,
+              "cacheWriteTokens": 579,
+              "outputTokens": 1295,
+              "nanoAiu": 6725150000.0
+            },
+            {
+              "identityHash": "9BDFE1F909F0C1A2D39F5FF34FBD633165B4EBAE52A2FE9617AE7158B453EB97",
+              "timestamp": "2026-12-14T08:22:51.489Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 266733,
+              "outputTokens": 222,
+              "nanoAiu": 66905650000.0
+            },
+            {
+              "identityHash": "18C0DC2FDD98BC0921DCCA4E146BE7E3AEE7546A9A107ED700D3E7A3FCE20A2F",
+              "timestamp": "2026-12-14T08:22:53.724Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 266733,
+              "cacheWriteTokens": 185,
+              "outputTokens": 187,
+              "nanoAiu": 5568310000.0
+            },
+            {
+              "identityHash": "7B20215C6253629DE791F546E30A73CCEE61ABE2DBA0CD02E4F427446C28E575",
+              "timestamp": "2026-12-14T08:22:55.721Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 266918,
+              "cacheWriteTokens": 295,
+              "outputTokens": 175,
+              "nanoAiu": 5587510000.0
+            },
+            {
+              "identityHash": "F6AE9A53C050063824B31B3E2BC02C9BFC28C4FD06EE03D70CE664390D7A3BE1",
+              "timestamp": "2026-12-14T08:22:57.518Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 267213,
+              "cacheWriteTokens": 273,
+              "outputTokens": 138,
+              "nanoAiu": 5550910000.0
+            },
+            {
+              "identityHash": "5F922A9AF47FC59D6267FE2D35217643F07E5F32A2F2687A9965F820AD11837A",
+              "timestamp": "2026-12-14T08:22:59.427Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 267486,
+              "cacheWriteTokens": 234,
+              "outputTokens": 148,
+              "nanoAiu": 5556620000.0
+            },
+            {
+              "identityHash": "921D8CED5BFA59F32D51C4D4366EA5C82F8E881EC83E20953B3EBF6B23B3A92C",
+              "timestamp": "2026-12-14T08:23:01.724Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 267720,
+              "cacheWriteTokens": 424,
+              "outputTokens": 197,
+              "nanoAiu": 5657800000.0
+            },
+            {
+              "identityHash": "B7F479EC56A8BFF1B81347673A6683D1AAFF6BA360163303B3E4EE8A98E775B3",
+              "timestamp": "2026-12-14T08:23:04.719Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 268144,
+              "cacheWriteTokens": 946,
+              "outputTokens": 238,
+              "nanoAiu": 5837780000.0
+            },
+            {
+              "identityHash": "B91A4601B229CF0347319BCEC42FEFB0C6AC3F64859DD99B21C8969A02E743D5",
+              "timestamp": "2026-12-14T08:28:06.739Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 269090,
+              "cacheWriteTokens": 331,
+              "outputTokens": 91,
+              "nanoAiu": 5555950000.0
+            },
+            {
+              "identityHash": "DDA1C10C0DD5F00256E9E918710163BDFF8B348DF8821BF44280E59E88F0F16F",
+              "timestamp": "2026-12-14T08:33:06.207Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 269421,
+              "cacheWriteTokens": 3310,
+              "outputTokens": 85,
+              "nanoAiu": 6301320000.0
+            },
+            {
+              "identityHash": "1B123A2A4D9CD39D0A3B51C2EDD69DD5EFB1BFD417F6EF2A8B4EACB24F48CEA1",
+              "timestamp": "2026-12-14T08:33:07.570Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 272731,
+              "cacheWriteTokens": 108,
+              "outputTokens": 81,
+              "nanoAiu": 5563020000.0
+            },
+            {
+              "identityHash": "57B3F4AEF30CB258A4E7D0CF455E447A9BCDE58C51CFBFBCF89A6F21DFBAAEE1",
+              "timestamp": "2026-12-14T08:33:09.013Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 272839,
+              "cacheWriteTokens": 109,
+              "outputTokens": 92,
+              "nanoAiu": 5576430000.0
+            },
+            {
+              "identityHash": "3CB0BE9CC386FA7F35ECEA9A55C65F17A1EC26CFD37CDE0C14FB122FEA8D7D1F",
+              "timestamp": "2026-12-14T08:33:10.991Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 272948,
+              "cacheWriteTokens": 115,
+              "outputTokens": 77,
+              "nanoAiu": 5565110000.0
+            },
+            {
+              "identityHash": "75BF285CAED803ABCBE720751F0CD3DC29329079B0CA7C2EC9FB4852E90A7601",
+              "timestamp": "2026-12-14T08:33:13.850Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 273063,
+              "cacheWriteTokens": 380,
+              "outputTokens": 231,
+              "nanoAiu": 5787660000.0
+            },
+            {
+              "identityHash": "1F8A8748169A26CAC3422B0682F189C8CEA877F8731ED7E1324D45B98782BAC0",
+              "timestamp": "2026-12-14T08:33:19.975Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 273443,
+              "cacheWriteTokens": 350,
+              "outputTokens": 433,
+              "nanoAiu": 5989760000.0
+            },
+            {
+              "identityHash": "5098708377512C5B69DADB4352E16B659C66C4E47BEBF27B328E19F766EA47C5",
+              "timestamp": "2026-12-14T08:33:23.823Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 273793,
+              "cacheWriteTokens": 345,
+              "outputTokens": 345,
+              "nanoAiu": 5907510000.0
+            },
+            {
+              "identityHash": "B3E9AF9A10BECCB5898DF58911DFF6BB6090ECC78D30CE27866D0815569C48EE",
+              "timestamp": "2026-12-14T08:33:25.796Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 274138,
+              "cacheWriteTokens": 253,
+              "outputTokens": 153,
+              "nanoAiu": 5699410000.0
+            },
+            {
+              "identityHash": "2FCDC325FCB5DA586A78F45620E70AA86D5C9CC7F54332CE6F567FBC4D32806E",
+              "timestamp": "2026-12-14T08:34:28.304Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 274391,
+              "cacheWriteTokens": 308,
+              "outputTokens": 210,
+              "nanoAiu": 5775220000.0
+            },
+            {
+              "identityHash": "F37E469F1BA25396B68B6A4E2520A0D28352160E38B545BCB30716888ED5192A",
+              "timestamp": "2026-12-14T08:39:30.473Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 274699,
+              "cacheWriteTokens": 596,
+              "outputTokens": 93,
+              "nanoAiu": 5736380000.0
+            },
+            {
+              "identityHash": "3698809064F1F39B7DD68ADE976CADA0295A1033885BFA990F5E1966395DFEE7",
+              "timestamp": "2026-12-14T08:39:32.318Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 275295,
+              "cacheWriteTokens": 165,
+              "outputTokens": 103,
+              "nanoAiu": 5650550000.0
+            },
+            {
+              "identityHash": "BC51372158FD3EC643FC4C4ACB8625C1FE7F73589B4F234D2F2ADFD238CF3768",
+              "timestamp": "2026-12-14T08:39:35.088Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 275460,
+              "cacheWriteTokens": 208,
+              "outputTokens": 238,
+              "nanoAiu": 5799600000.0
+            },
+            {
+              "identityHash": "23A0ECA9C1435F5171C9217B72C18B387091DCBD5586A0A016CBD3701F15982E",
+              "timestamp": "2026-12-14T08:44:37.360Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 275668,
+              "cacheWriteTokens": 2791,
+              "outputTokens": 202,
+              "nanoAiu": 6413510000.0
+            },
+            {
+              "identityHash": "6D97FA001F20E3BFE2501549632B79BDA43A29980B03E76B416538E2CACD5BBD",
+              "timestamp": "2026-12-14T08:49:40.248Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 278459,
+              "cacheWriteTokens": 1374,
+              "outputTokens": 213,
+              "nanoAiu": 6126080000.0
+            },
+            {
+              "identityHash": "7188178F37328104A82C2963A1ECE925CD0FB0B9B062E529AA892AE92A971113",
+              "timestamp": "2026-12-14T08:54:43.207Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 279833,
+              "cacheWriteTokens": 1057,
+              "outputTokens": 219,
+              "nanoAiu": 6080310000.0
+            },
+            {
+              "identityHash": "0CE7788D031288CB600F00A7A229B9DE15ADFA067CDE2BF93F62FCD51705D524",
+              "timestamp": "2026-12-14T08:59:45.739Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 280890,
+              "cacheWriteTokens": 1402,
+              "outputTokens": 206,
+              "nanoAiu": 6174700000.0
+            },
+            {
+              "identityHash": "9016A74020D9D512518A721B4662D019CE181D6B7C04EE69A30C269E7FAA5E1F",
+              "timestamp": "2026-12-14T09:04:48.238Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 282292,
+              "cacheWriteTokens": 1053,
+              "outputTokens": 180,
+              "nanoAiu": 6089490000.0
+            },
+            {
+              "identityHash": "8998E7B9C7F675F12ED23454B0151C009A47066E541FDB2EFC89A7100639937A",
+              "timestamp": "2026-12-14T09:09:50.929Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 283345,
+              "cacheWriteTokens": 908,
+              "outputTokens": 228,
+              "nanoAiu": 6122300000.0
+            },
+            {
+              "identityHash": "AE53934D86856C2D85EF82AD352D170D5DA9B7801C150BD4C704EA92DB4FF848",
+              "timestamp": "2026-12-14T09:14:54.520Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 284253,
+              "cacheWriteTokens": 1450,
+              "outputTokens": 299,
+              "nanoAiu": 6346960000.0
+            },
+            {
+              "identityHash": "FD0B0D8D33058009185C9C89334442473BE82FEEC27EED51BED88C3298BA7A9E",
+              "timestamp": "2026-12-14T09:19:57.118Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 285703,
+              "cacheWriteTokens": 1104,
+              "outputTokens": 226,
+              "nanoAiu": 6216460000.0
+            },
+            {
+              "identityHash": "D2B75C4391F2CD2DA6FC6AE83DA1BB0D7E73E15F3E4A46535A42812D3625BF42",
+              "timestamp": "2026-12-14T09:24:59.622Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 286807,
+              "cacheWriteTokens": 1040,
+              "outputTokens": 212,
+              "nanoAiu": 6208540000.0
+            },
+            {
+              "identityHash": "802BFEFEE13783A41E737B7A4496BB1499515230054B7248D7F8D8B4D44C7E6C",
+              "timestamp": "2026-12-14T09:30:01.282Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 287847,
+              "cacheWriteTokens": 851,
+              "outputTokens": 112,
+              "nanoAiu": 6082090000.0
+            },
+            {
+              "identityHash": "270F19575805E92DA07C64372DAD918C04833EAF29F251B6563CC3C0CBF18AAE",
+              "timestamp": "2026-12-14T09:30:03.227Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 288698,
+              "cacheWriteTokens": 251,
+              "outputTokens": 121,
+              "nanoAiu": 5958110000.0
+            },
+            {
+              "identityHash": "9F22AA4A760F380B824BE37C0DDAA32F4BC25E6CF8E1650C3283CA6174797E85",
+              "timestamp": "2026-12-14T09:30:05.103Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 288949,
+              "cacheWriteTokens": 1424,
+              "outputTokens": 152,
+              "nanoAiu": 6287380000.0
+            },
+            {
+              "identityHash": "B3D09FA0FA0C323CF4FC9500D30FA6DE156A24096A672B00BAD8A451935381B0",
+              "timestamp": "2026-12-14T09:30:08.236Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 290373,
+              "cacheWriteTokens": 1895,
+              "outputTokens": 280,
+              "nanoAiu": 6561610000.0
+            },
+            {
+              "identityHash": "55F6D4277AD5FD9104DF1B9852D27DEB8E12DF4E1ACED29F72BFD8B22CCACC90",
+              "timestamp": "2026-12-14T09:30:10.924Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 292268,
+              "cacheWriteTokens": 1223,
+              "outputTokens": 163,
+              "nanoAiu": 6314510000.0
+            },
+            {
+              "identityHash": "F80010692288B032C1AE9AF89463DD6C7A72750B7642929976DE15C300C61229",
+              "timestamp": "2026-12-14T09:30:13.755Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 293491,
+              "cacheWriteTokens": 269,
+              "outputTokens": 237,
+              "nanoAiu": 6174470000.0
+            },
+            {
+              "identityHash": "A8156130850291A7FFA86F688EBB23EAF273270BB79DBECB64234C45DE6500F0",
+              "timestamp": "2026-12-14T09:30:16.266Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 293760,
+              "cacheWriteTokens": 290,
+              "outputTokens": 221,
+              "nanoAiu": 6169100000.0
+            },
+            {
+              "identityHash": "28581F946D4D8F4131D2171FDE3F2875587CA5E79263FA917D44D081FC6A9556",
+              "timestamp": "2026-12-14T09:30:19.671Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 294050,
+              "cacheWriteTokens": 7641,
+              "outputTokens": 245,
+              "nanoAiu": 8036650000.0
+            },
+            {
+              "identityHash": "BBD10A6D1B8C01B89C031A2DCD716EB10FEDEEFFF6107991C92A4B867B1B4DDD",
+              "timestamp": "2026-12-14T09:30:22.893Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 301691,
+              "cacheWriteTokens": 1688,
+              "outputTokens": 283,
+              "nanoAiu": 6739220000.0
+            },
+            {
+              "identityHash": "4C3D588BCF5BBE48F2B8F4E9DB87DD29648168CD28783CD9C4498F2F101F0F51",
+              "timestamp": "2026-12-14T09:30:25.991Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 303379,
+              "cacheWriteTokens": 1364,
+              "outputTokens": 253,
+              "nanoAiu": 6661980000.0
+            },
+            {
+              "identityHash": "E927C23EA991ADACFD1282C5171597D8A6A95C2FD757F23EDAD6949622D70BC4",
+              "timestamp": "2026-12-14T09:30:31.991Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 304743,
+              "cacheWriteTokens": 1467,
+              "outputTokens": 512,
+              "nanoAiu": 6974010000.0
+            },
+            {
+              "identityHash": "3BDCEDF23D6D27A8EE3E54C1CCC351559C32360139EB494C54ADB460F5E441AC",
+              "timestamp": "2026-12-14T09:30:39.046Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 306210,
+              "cacheWriteTokens": 397,
+              "outputTokens": 604,
+              "nanoAiu": 6827850000.0
+            },
+            {
+              "identityHash": "9F184AC131ADDB3903C3D943DB0B0C097FE90459714DDF5CE167D5674B2CF049",
+              "timestamp": "2026-12-14T09:30:42.670Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 306607,
+              "cacheWriteTokens": 554,
+              "outputTokens": 303,
+              "nanoAiu": 6574040000.0
+            },
+            {
+              "identityHash": "3DFDE713996171950A63BE94113A13CFC94F75BEAD4A90B5BE405606BCCE4509",
+              "timestamp": "2026-12-14T09:30:44.952Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 307161,
+              "cacheWriteTokens": 326,
+              "outputTokens": 139,
+              "nanoAiu": 6364120000.0
+            },
+            {
+              "identityHash": "08CABC17AB348CBD1AD6B29116FCF1DCDCA8FBE03C1FACE7F7EBF6D056560482",
+              "timestamp": "2026-12-14T09:30:47.256Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 307487,
+              "cacheWriteTokens": 245,
+              "outputTokens": 182,
+              "nanoAiu": 6393390000.0
+            },
+            {
+              "identityHash": "ACB5CFC4D0DCAB5617B39E5B8681AFB95814D29FAF329BF4D6AAEB021183057D",
+              "timestamp": "2026-12-14T09:35:49.118Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 307732,
+              "cacheWriteTokens": 728,
+              "outputTokens": 112,
+              "nanoAiu": 6449040000.0
+            },
+            {
+              "identityHash": "4E642F8DAB009C8AA51B007967D679F442DB0F7EE83F57A3DCD7D5340C39EF36",
+              "timestamp": "2026-12-14T09:35:51.426Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 308460,
+              "cacheWriteTokens": 371,
+              "outputTokens": 195,
+              "nanoAiu": 6457350000.0
+            },
+            {
+              "identityHash": "B494C3ADE6F78054F64755F6958543E2A3FADE811AF86EAC58AAB0B0CF6499CD",
+              "timestamp": "2026-12-14T09:35:53.683Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 308831,
+              "cacheWriteTokens": 3478,
+              "outputTokens": 200,
+              "nanoAiu": 7246520000.0
+            },
+            {
+              "identityHash": "6919B19598B2952D0ABD330663FEDFB5086B9F4CE3B68D7AA264AA9E44D8A4D8",
+              "timestamp": "2026-12-14T09:35:55.621Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 312309,
+              "cacheWriteTokens": 1789,
+              "outputTokens": 174,
+              "nanoAiu": 6867830000.0
+            },
+            {
+              "identityHash": "8A3819F9E3FEF33E3C3B8D0E9DEA1E080642CECD1078696EAE290A9BE82A9497",
+              "timestamp": "2026-12-14T09:35:57.566Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314098,
+              "cacheWriteTokens": 232,
+              "outputTokens": 172,
+              "nanoAiu": 6512360000.0
+            },
+            {
+              "identityHash": "FB0033CE9EFC2636C7825DB27E7805661CBC32D2603FCBD6E12F66C8CACA0E1C",
+              "timestamp": "2026-12-14T09:35:59.922Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314330,
+              "cacheWriteTokens": 230,
+              "outputTokens": 197,
+              "nanoAiu": 6541500000.0
+            },
+            {
+              "identityHash": "8D43FB2601F7D8EE3AA87B866AFB3BD8C146102B2E5D11461274B28EBEA8C4C9",
+              "timestamp": "2026-12-14T09:36:01.771Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314560,
+              "cacheWriteTokens": 375,
+              "outputTokens": 142,
+              "nanoAiu": 6527350000.0
+            },
+            {
+              "identityHash": "577582B1BE8AA4C1A63E1231485CE644A73C1C623D843AA6EC1AC07B374CD66B",
+              "timestamp": "2026-12-14T09:36:04.218Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314935,
+              "cacheWriteTokens": 651,
+              "outputTokens": 198,
+              "nanoAiu": 6659850000.0
+            },
+            {
+              "identityHash": "B262488653AC986FE930FC49E43299754FA6A9DD80BE0485DA34258F2FFEF506",
+              "timestamp": "2026-12-14T09:36:06.847Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 315586,
+              "cacheWriteTokens": 256,
+              "outputTokens": 216,
+              "nanoAiu": 6592120000.0
+            },
+            {
+              "identityHash": "CF387AEC1B6F45375A0595DB6137DEE509F131730DE341D27DAF15E2E17C0A54",
+              "timestamp": "2026-12-14T09:36:10.240Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 315842,
+              "cacheWriteTokens": 302,
+              "outputTokens": 293,
+              "nanoAiu": 6685740000.0
+            },
+            {
+              "identityHash": "A05E264ED408D117E87E2A9D2262B9C92B873AA18196A16C28782C1FE1CADDFF",
+              "timestamp": "2026-12-14T09:36:13.439Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 316144,
+              "cacheWriteTokens": 316,
+              "outputTokens": 276,
+              "nanoAiu": 6678280000.0
+            },
+            {
+              "identityHash": "664D584C23A68F7F625A66E8833C255E957F23785C360223233267BD25622A93",
+              "timestamp": "2026-12-14T09:36:15.679Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 316460,
+              "cacheWriteTokens": 299,
+              "outputTokens": 163,
+              "nanoAiu": 6567350000.0
+            },
+            {
+              "identityHash": "0584FB06B90CC59BBD5733B9DA9ADCD7651C2D62A43CAA9F1CBE85BB78932397",
+              "timestamp": "2026-12-14T09:36:18.230Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 316759,
+              "cacheWriteTokens": 686,
+              "outputTokens": 177,
+              "nanoAiu": 6684080000.0
+            },
+            {
+              "identityHash": "6A78EBC99F9488B292ECDC53B90183985B21F0594D5B00070BE204FF010DF4C5",
+              "timestamp": "2026-12-14T09:36:20.952Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 317445,
+              "cacheWriteTokens": 283,
+              "outputTokens": 228,
+              "nanoAiu": 6648050000.0
+            },
+            {
+              "identityHash": "3223AB2D9CB8F8A00D9ABEFC156616E5A1CB7558B136FD06A73D368084B7E9ED",
+              "timestamp": "2026-12-14T09:36:25.186Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 317728,
+              "cacheWriteTokens": 509,
+              "outputTokens": 411,
+              "nanoAiu": 6893210000.0
+            },
+            {
+              "identityHash": "9BAEB79856596F6DAFE99950788F8568415B0C8B4DDB4F615639155104DFC67B",
+              "timestamp": "2026-12-14T09:36:43.564Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 318237,
+              "cacheWriteTokens": 588,
+              "outputTokens": 388,
+              "nanoAiu": 6900140000.0
+            },
+            {
+              "identityHash": "DF80315EC88E33A2295A23CCC277BE406CC301888D00E6E0769B8B1CECC4452D",
+              "timestamp": "2026-12-14T09:36:52.343Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 318825,
+              "cacheWriteTokens": 560,
+              "outputTokens": 238,
+              "nanoAiu": 6754900000.0
+            },
+            {
+              "identityHash": "E4AE28684234BDE708558D55EF6A3C014A5FFF7416D8C0A392EEB0DCCCBE8E1B",
+              "timestamp": "2026-12-14T09:36:55.617Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 319385,
+              "cacheWriteTokens": 1603,
+              "outputTokens": 265,
+              "nanoAiu": 7053850000.0
+            },
+            {
+              "identityHash": "8DCB3B023B965DF26B3A4D031F07A1F97B89796A0110F4C27A4460230C6334DB",
+              "timestamp": "2026-12-14T09:41:58.410Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 320988,
+              "cacheWriteTokens": 379,
+              "outputTokens": 203,
+              "nanoAiu": 6717910000.0
+            },
+            {
+              "identityHash": "2629F11A037D482FADF7AD0D919E697AD38FDA7346F1375BA0A2EFB54BB118FA",
+              "timestamp": "2026-12-14T09:42:06.848Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 321367,
+              "cacheWriteTokens": 584,
+              "outputTokens": 690,
+              "nanoAiu": 7263740000.0
+            },
+            {
+              "identityHash": "62DCCF98AF57DBE7CAC1175F21841000DDC3A458A4F664EEAA9E07C473307E8E",
+              "timestamp": "2026-12-14T09:42:08.781Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 321951,
+              "cacheWriteTokens": 719,
+              "outputTokens": 154,
+              "nanoAiu": 6773170000.0
+            },
+            {
+              "identityHash": "8CC8DB1DDB5704027D66402F54D9DA391BDD9B069D2B6364598A03792D9FC747",
+              "timestamp": "2026-12-14T09:47:10.400Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 322670,
+              "cacheWriteTokens": 537,
+              "outputTokens": 108,
+              "nanoAiu": 6696050000.0
+            },
+            {
+              "identityHash": "1697729995085BEF1CC4BC6E0C6E9BCB0BBFC7D8B9A9DE5F2CFFAE2CB527C572",
+              "timestamp": "2026-12-14T09:47:15.086Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 323207,
+              "cacheWriteTokens": 187,
+              "outputTokens": 525,
+              "nanoAiu": 7036290000.0
+            },
+            {
+              "identityHash": "949D8F391D48E77B6D1A195BDB79F2CA6DE54DC94E2D31518D153F2F950ABA63",
+              "timestamp": "2026-12-14T09:47:17.272Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 323394,
+              "cacheWriteTokens": 554,
+              "outputTokens": 162,
+              "nanoAiu": 6768780000.0
+            },
+            {
+              "identityHash": "9B1BA5A7B428513E5C6CDA421D941CBF1AB6F4E78CC02CE2BCF466FF0AC1BF30",
+              "timestamp": "2026-12-14T09:52:19.043Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 323948,
+              "cacheWriteTokens": 547,
+              "outputTokens": 94,
+              "nanoAiu": 6710110000.0
+            },
+            {
+              "identityHash": "63DB354D13273CF92935728D3444DF1EC68C459ACBC94D9A065A74B598756851",
+              "timestamp": "2026-12-14T09:52:21.473Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 324495,
+              "cacheWriteTokens": 212,
+              "outputTokens": 191,
+              "nanoAiu": 6734300000.0
+            },
+            {
+              "identityHash": "8259252A9B0D66E80DBA3358CB27B8788FB7E499A164D38CC177FDE2DC71491F",
+              "timestamp": "2026-12-14T09:52:23.403Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 324707,
+              "cacheWriteTokens": 251,
+              "outputTokens": 135,
+              "nanoAiu": 6692290000.0
+            },
+            {
+              "identityHash": "3DC0D013B4EC47F7DB6FEB7F390D29608C8392BFD59AF20B08E9A99B50609457",
+              "timestamp": "2026-12-14T09:52:25.634Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 324958,
+              "cacheWriteTokens": 520,
+              "outputTokens": 145,
+              "nanoAiu": 6774560000.0
+            },
+            {
+              "identityHash": "C6223661158423AB7529C9F219138D73DB0A2C218B83A43D4669043FBC5FD2A1",
+              "timestamp": "2026-12-14T09:52:28.124Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 325478,
+              "cacheWriteTokens": 528,
+              "outputTokens": 151,
+              "nanoAiu": 6792960000.0
+            },
+            {
+              "identityHash": "FBB6FC4886A09859B20630B051400270117435402D0A72DFC823DF5E37DA3690",
+              "timestamp": "2026-12-14T09:52:30.001Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 326006,
+              "cacheWriteTokens": 153,
+              "outputTokens": 177,
+              "nanoAiu": 6735770000.0
+            },
+            {
+              "identityHash": "FAEDB3A4EF0AC3CE1D3673E88A17C35D96D5A0D22FD4A6FBA7157EC0B377081B",
+              "timestamp": "2026-12-14T09:57:32.775Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 326159,
+              "cacheWriteTokens": 396,
+              "outputTokens": 210,
+              "nanoAiu": 6832580000.0
+            },
+            {
+              "identityHash": "7980969FEFB039FF7B5D0426B02F80301AB9EAC441694E0402749650086B39AD",
+              "timestamp": "2026-12-14T10:02:35.289Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 326555,
+              "cacheWriteTokens": 501,
+              "outputTokens": 210,
+              "nanoAiu": 6866750000.0
+            },
+            {
+              "identityHash": "1409E3BD14695FD043AD93ED2D2E5A4C1CCDD6942F9D2CD4B461799AEB1D342C",
+              "timestamp": "2026-12-14T10:06:38.133Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 327056,
+              "cacheWriteTokens": 502,
+              "outputTokens": 216,
+              "nanoAiu": 6883020000.0
+            },
+            {
+              "identityHash": "CA895FAD79D4263F037A3CDBB6F2DA0696F79EA44485E7319FAB4A15FAD23C4E",
+              "timestamp": "2026-12-14T10:11:41.644Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 327558,
+              "cacheWriteTokens": 606,
+              "outputTokens": 309,
+              "nanoAiu": 7012060000.0
+            },
+            {
+              "identityHash": "85B6999EB8DFCD22B1D8BE6A6E334E2EBB7A0C318841553CA178D4697AC20CFA",
+              "timestamp": "2026-12-14T10:11:45.685Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 328164,
+              "cacheWriteTokens": 487,
+              "outputTokens": 166,
+              "nanoAiu": 6851430000.0
+            },
+            {
+              "identityHash": "FAAA232891A0BD97A2062DFF35E9A40D196978DD92415196DEB4771890E084F6",
+              "timestamp": "2026-12-14T10:11:55.571Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 328651,
+              "cacheWriteTokens": 528,
+              "outputTokens": 1017,
+              "nanoAiu": 7722420000.0
+            },
+            {
+              "identityHash": "703382BE1164D95829F100C07A21DF3567CBFB162D3F0C2A3B14006C5792E9D3",
+              "timestamp": "2026-12-14T10:12:06.784Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 329179,
+              "cacheWriteTokens": 1109,
+              "outputTokens": 235,
+              "nanoAiu": 7096230000.0
+            },
+            {
+              "identityHash": "4BAB95DA77C79E084B4E199A78071B8D419B8D118056A528CBC7CFFF45D1934A",
+              "timestamp": "2026-12-14T10:12:12.314Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 330288,
+              "cacheWriteTokens": 588,
+              "outputTokens": 137,
+              "nanoAiu": 6890160000.0
+            },
+            {
+              "identityHash": "DFB0732B2077DBEE35A01323749D1E30666FE62A0B22BA54F453F8726D9ED387",
+              "timestamp": "2026-12-14T10:12:32.468Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 330876,
+              "cacheWriteTokens": 690,
+              "outputTokens": 2073,
+              "nanoAiu": 8863420000.0
+            },
+            {
+              "identityHash": "BFBC35D2352A9FBD8C9B27B3205816ECF595D47D87C3B6F8668B71AAF5C6C8DE",
+              "timestamp": "2026-12-14T10:12:34.287Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 331566,
+              "cacheWriteTokens": 2089,
+              "outputTokens": 109,
+              "nanoAiu": 7262970000.0
+            },
+            {
+              "identityHash": "FED07F733B2D832DC1E3B1CCDA0B8153609DBC1FFDCDC30635FACADD76A76974",
+              "timestamp": "2026-12-14T10:12:50.861Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 333655,
+              "cacheWriteTokens": 624,
+              "outputTokens": 2234,
+              "nanoAiu": 9063500000.0
+            },
+            {
+              "identityHash": "EE30AA009B0D9CA2A2D427DBD16BC1ACB82F1688F8982EE5B730BB777CCC3506",
+              "timestamp": "2026-12-14T10:12:58.555Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 334279,
+              "cacheWriteTokens": 2133,
+              "outputTokens": 783,
+              "nanoAiu": 8002230000.0
+            },
+            {
+              "identityHash": "EB28844FC8FC29C1145D7B7DCD3880CC68D1E843D8FF2A9AAD773344BB0C01D6",
+              "timestamp": "2026-12-14T10:13:11.202Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 336412,
+              "cacheWriteTokens": 852,
+              "outputTokens": 1212,
+              "nanoAiu": 8153640000.0
+            },
+            {
+              "identityHash": "837953082A7B59BB737875A8E54FF645E6897BBF3D398388E90F3EECA0EBDC74",
+              "timestamp": "2026-12-14T10:13:14.835Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 337264,
+              "cacheWriteTokens": 239,
+              "outputTokens": 287,
+              "nanoAiu": 7092430000.0
+            },
+            {
+              "identityHash": "4F9852473C7AE6E40A2D9E1742D02941528396FEA10FDDEE60A5FBA355E421ED",
+              "timestamp": "2026-12-14T10:13:25.511Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 337503,
+              "cacheWriteTokens": 1207,
+              "outputTokens": 827,
+              "nanoAiu": 7879210000.0
+            },
+            {
+              "identityHash": "56D1E93B1779A8F5DF0C94FDBBE72DC739032EFB7FAFC017CBD656FAA624D173",
+              "timestamp": "2026-12-14T10:13:28.137Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 338710,
+              "cacheWriteTokens": 261,
+              "outputTokens": 183,
+              "nanoAiu": 7022850000.0
+            },
+            {
+              "identityHash": "A7EEAA32217AAC5CB2FD7DE04F1A2283C9DC272917F1EE6CE790ACCE47F0A4E1",
+              "timestamp": "2026-12-14T10:13:30.497Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 338971,
+              "cacheWriteTokens": 205,
+              "outputTokens": 144,
+              "nanoAiu": 6975070000.0
+            },
+            {
+              "identityHash": "8A5FBE97895C8E140346FB5A0D977FC478CC1D2B180950EF7B3693EF150FEE1B",
+              "timestamp": "2026-12-14T10:13:33.698Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339176,
+              "cacheWriteTokens": 138,
+              "outputTokens": 159,
+              "nanoAiu": 6977420000.0
+            },
+            {
+              "identityHash": "4847972F5FD1325A4025AC0FF0ED21784C1C5D2A26B558DB318348AFE5BBBE3F",
+              "timestamp": "2026-12-14T10:13:38.808Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339314,
+              "cacheWriteTokens": 210,
+              "outputTokens": 399,
+              "nanoAiu": 7238180000.0
+            },
+            {
+              "identityHash": "FD4B47CBAEFEFD9869BB4AAC5333ABA0F9E351594BFCE59209B967F10B7C8450",
+              "timestamp": "2026-12-14T10:13:45.005Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339524,
+              "cacheWriteTokens": 578,
+              "outputTokens": 555,
+              "nanoAiu": 7490380000.0
+            },
+            {
+              "identityHash": "E92C7B83848C2ECB366044DCB4CB6B5A637CCB932D9BE7301960D54487B0BA3F",
+              "timestamp": "2026-12-14T10:14:12.722Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 268,
+              "cacheReadTokens": 40204,
+              "cacheWriteTokens": 248087,
+              "outputTokens": 154,
+              "nanoAiu": 63033430000.0
+            },
+            {
+              "identityHash": "FD4AF6467FDD2C65091B7EFBE0B7F05FFB6F0ACA1682B50E20C41466964FA9AF",
+              "timestamp": "2026-12-14T10:14:15.929Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 288291,
+              "cacheWriteTokens": 584,
+              "outputTokens": 289,
+              "nanoAiu": 6201220000.0
+            },
+            {
+              "identityHash": "92EAF58A133087EC484F2EE1E3BC6A11AC53762E6F467B35BFB0DAE6860FCCA1",
+              "timestamp": "2026-12-14T10:14:21.843Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 288875,
+              "cacheWriteTokens": 338,
+              "outputTokens": 294,
+              "nanoAiu": 6156400000.0
+            },
+            {
+              "identityHash": "A11179C63E1D86643AE88EA414D13EDB1A50E880FCB9765F1793D347468AC96D",
+              "timestamp": "2026-12-14T10:14:24.786Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 289213,
+              "cacheWriteTokens": 3514,
+              "outputTokens": 247,
+              "nanoAiu": 6910160000.0
+            },
+            {
+              "identityHash": "0E22F23AA74442E3B13DD01442EC98D624FADB3E7A8D7CF5AB4F1D8078201007",
+              "timestamp": "2026-12-14T10:14:26.665Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 292727,
+              "cacheWriteTokens": 1621,
+              "outputTokens": 156,
+              "nanoAiu": 6416190000.0
+            },
+            {
+              "identityHash": "7FE0F090C4832E96D75EAE1F02F1DA606EDB7253EE914A32D9A5DDFC5F8E2DF5",
+              "timestamp": "2026-12-14T10:14:29.208Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 294348,
+              "cacheWriteTokens": 1806,
+              "outputTokens": 206,
+              "nanoAiu": 6544860000.0
+            },
+            {
+              "identityHash": "0170E7D834870396D4A0946CFFF6B25884219FF35D3BE251C4195805201B3BD0",
+              "timestamp": "2026-12-14T10:14:34.087Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 296154,
+              "cacheWriteTokens": 681,
+              "outputTokens": 426,
+              "nanoAiu": 6519730000.0
+            },
+            {
+              "identityHash": "09A24BBBE3804910CB886AB22DB8B4F39ED9DB7606789221D227622BC8DF2230",
+              "timestamp": "2026-12-14T10:14:36.795Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 296835,
+              "cacheWriteTokens": 1985,
+              "outputTokens": 219,
+              "nanoAiu": 6652350000.0
+            },
+            {
+              "identityHash": "F9EC827ED4ADC363C71E53D4F128E5DFABB0D13C7F5682BF766380CA70D90B78",
+              "timestamp": "2026-12-14T10:14:42.579Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 298820,
+              "cacheWriteTokens": 2678,
+              "outputTokens": 456,
+              "nanoAiu": 7102300000.0
+            },
+            {
+              "identityHash": "7147FECE6407C9819E6EF4BAAC9CE426509C3C740D0A8EFF2522723E7E7BCDA5",
+              "timestamp": "2026-12-14T10:14:45.802Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 301498,
+              "cacheWriteTokens": 789,
+              "outputTokens": 300,
+              "nanoAiu": 6527610000.0
+            },
+            {
+              "identityHash": "BAA6862E3E2AE81B76BC2F5164216CAEC2B677AD4DB93B622C8EA39C75C5241E",
+              "timestamp": "2026-12-14T10:14:51.384Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 302287,
+              "cacheWriteTokens": 571,
+              "outputTokens": 564,
+              "nanoAiu": 6752890000.0
+            },
+            {
+              "identityHash": "E50B20262673462FEFD276BAE991A676E4DC7D1E3E01B4EBD53FFF1F15C59A9A",
+              "timestamp": "2026-12-14T10:14:55.682Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 302858,
+              "cacheWriteTokens": 1273,
+              "outputTokens": 360,
+              "nanoAiu": 6735810000.0
+            },
+            {
+              "identityHash": "58EDFA1F50A50F0ABBDEF28AD2D3907993C5974B0700F4EEEAD47E959FCAF4BE",
+              "timestamp": "2026-12-14T10:15:01.359Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 304131,
+              "cacheWriteTokens": 889,
+              "outputTokens": 483,
+              "nanoAiu": 6788270000.0
+            },
+            {
+              "identityHash": "99245521693A0FAC84EE2A27F64163EFAB2BE13F2B3F0CD47FFEE70759016896",
+              "timestamp": "2026-12-14T10:15:05.414Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 305020,
+              "cacheWriteTokens": 217,
+              "outputTokens": 366,
+              "nanoAiu": 6521050000.0
+            },
+            {
+              "identityHash": "219816769DB585FE19B36C32A2289E8AC5D62AF65C089729E3D1D50BA5AF84D2",
+              "timestamp": "2026-12-14T10:15:09.148Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 305237,
+              "cacheWriteTokens": 456,
+              "outputTokens": 344,
+              "nanoAiu": 6563140000.0
+            },
+            {
+              "identityHash": "613611BD6D7F00436F9D204388B0751A4F5332BCA009355D024E63277491E30A",
+              "timestamp": "2026-12-14T10:15:12.747Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 305693,
+              "cacheWriteTokens": 329,
+              "outputTokens": 296,
+              "nanoAiu": 6492510000.0
+            },
+            {
+              "identityHash": "428B2012BDA7188C726575C52D1F3F92EE9217D0F37CF965090DF496A475C762",
+              "timestamp": "2026-12-14T10:15:15.258Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 306022,
+              "cacheWriteTokens": 705,
+              "outputTokens": 207,
+              "nanoAiu": 6504090000.0
+            },
+            {
+              "identityHash": "BD57B27315578DCD6601E4473048943EC9BE35A7FFCECCA7CDE2DEE991A37A0C",
+              "timestamp": "2026-12-14T10:15:18.867Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 306727,
+              "cacheWriteTokens": 726,
+              "outputTokens": 250,
+              "nanoAiu": 6566440000.0
+            },
+            {
+              "identityHash": "75424C9288F5E919FAB6E3C07AF0ACDCBB1BD27F874D4F79694CF4F6E7AD6D0A",
+              "timestamp": "2026-12-14T10:15:25.206Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 307453,
+              "cacheWriteTokens": 273,
+              "outputTokens": 687,
+              "nanoAiu": 6904710000.0
+            },
+            {
+              "identityHash": "D9EEF0E5FA5403A1D01F014D8F830372D38279214D514C7116FB5963590B5C93",
+              "timestamp": "2026-12-14T10:15:28.631Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 307726,
+              "cacheWriteTokens": 607,
+              "outputTokens": 274,
+              "nanoAiu": 6580670000.0
+            },
+            {
+              "identityHash": "55AE7EC32141591C61637345B3C6E491FF2786B518D79D1DE3A9530343B0B677",
+              "timestamp": "2026-12-14T10:15:32.826Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 308333,
+              "cacheWriteTokens": 1025,
+              "outputTokens": 232,
+              "nanoAiu": 6655310000.0
+            },
+            {
+              "identityHash": "02683F964AE25943BD459AD7389C82658A9E4848B394CF561D674273B44C7463",
+              "timestamp": "2026-12-14T10:15:39.219Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 309358,
+              "cacheWriteTokens": 680,
+              "outputTokens": 542,
+              "nanoAiu": 6899560000.0
+            },
+            {
+              "identityHash": "9664F4A990741C5C09C09B83BE19D4D312AAC75A7C37BEB8410B9738DFAB7DFF",
+              "timestamp": "2026-12-14T10:15:51.092Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 310038,
+              "cacheWriteTokens": 961,
+              "outputTokens": 1014,
+              "nanoAiu": 7455410000.0
+            },
+            {
+              "identityHash": "3A8BC32C6157DE3B412E20C6D85B95ED218D37D768EC9CFDC34E29A07C5294A7",
+              "timestamp": "2026-12-14T10:16:12.896Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 310999,
+              "cacheWriteTokens": 489,
+              "outputTokens": 1722,
+              "nanoAiu": 8064630000.0
+            },
+            {
+              "identityHash": "C5EA2BA4F5183262AFB2F56BA0D7FBE32F0BA5B77E859C613FF17BDE6198349B",
+              "timestamp": "2026-12-14T10:16:17.529Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 311488,
+              "cacheWriteTokens": 1685,
+              "outputTokens": 351,
+              "nanoAiu": 7002410000.0
+            },
+            {
+              "identityHash": "5234231AB864C77ED454F6DA5B1A22A648BCEFCBF16682A11E9FA62EB75027E1",
+              "timestamp": "2026-12-14T10:16:24.008Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 313173,
+              "cacheWriteTokens": 974,
+              "outputTokens": 606,
+              "nanoAiu": 7113360000.0
+            },
+            {
+              "identityHash": "D33A6F05400033A8DAFC65C950D53BC02F00CCFED26E31755EF113F59A062CA7",
+              "timestamp": "2026-12-14T10:16:31.564Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314147,
+              "cacheWriteTokens": 467,
+              "outputTokens": 604,
+              "nanoAiu": 7004090000.0
+            },
+            {
+              "identityHash": "877E3866F1683C06492C4CAD7235C40FB170FB4135A78D7D0FA786975A8FCD2D",
+              "timestamp": "2026-12-14T10:17:34.414Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 314614,
+              "cacheWriteTokens": 590,
+              "outputTokens": 5283,
+              "nanoAiu": 11723180000.0
+            },
+            {
+              "identityHash": "47AFDFDF518551CC3268DE033FA06A28E97D0947EF092900FC85813D4A3C773C",
+              "timestamp": "2026-12-14T10:18:03.269Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 315204,
+              "cacheWriteTokens": 1574,
+              "outputTokens": 2618,
+              "nanoAiu": 9315980000.0
+            },
+            {
+              "identityHash": "5A47C6B58196C0FE4DAB9A198FF7F5ED1006FAA4AD9C6367EAB9A1638A95731F",
+              "timestamp": "2026-12-14T10:18:38.545Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 316778,
+              "cacheWriteTokens": 530,
+              "outputTokens": 3076,
+              "nanoAiu": 9544460000.0
+            },
+            {
+              "identityHash": "0E4491FE83808A4E068642FF1D4A7766B0B9BB3FC124641BB4460D664729E163",
+              "timestamp": "2026-12-14T10:18:43.450Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 317308,
+              "cacheWriteTokens": 645,
+              "outputTokens": 354,
+              "nanoAiu": 6861810000.0
+            },
+            {
+              "identityHash": "B6A2B0C7BE4EE6E5587297B2F335E1E2CF8439FE282703F95CE0D573A0F711DB",
+              "timestamp": "2026-12-14T10:19:15.804Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 317953,
+              "cacheWriteTokens": 928,
+              "outputTokens": 3237,
+              "nanoAiu": 9828460000.0
+            },
+            {
+              "identityHash": "6FB902582DB311BC1C2DE514490278286ECC4B605404DAC567F284B78BB36EEE",
+              "timestamp": "2026-12-14T10:19:29.485Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 318881,
+              "cacheWriteTokens": 1449,
+              "outputTokens": 1130,
+              "nanoAiu": 7870270000.0
+            },
+            {
+              "identityHash": "5B661A9E890EC5A19E0E74078FE568C8764D586A7F14ADE9B0A3F36D403736EA",
+              "timestamp": "2026-12-14T10:19:48.474Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 320330,
+              "cacheWriteTokens": 342,
+              "outputTokens": 1644,
+              "nanoAiu": 8136500000.0
+            },
+            {
+              "identityHash": "36492C824DA3BEBE46A7BD951B15C5B0FCC7D722994C33AD677EA350690ADD2B",
+              "timestamp": "2026-12-14T10:20:39.191Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 320672,
+              "cacheWriteTokens": 800,
+              "outputTokens": 4453,
+              "nanoAiu": 11066840000.0
+            },
+            {
+              "identityHash": "F08C6A02A814B33E9579CEA556A43E315F8428548CB6BAC2C2174D1B2054BE3E",
+              "timestamp": "2026-12-14T10:20:43.604Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 321472,
+              "cacheWriteTokens": 383,
+              "outputTokens": 368,
+              "nanoAiu": 6893590000.0
+            },
+            {
+              "identityHash": "30AC8B7C1E764681F86A7D99490787B2C0465559C1039D9918DA03212850875B",
+              "timestamp": "2026-12-14T10:21:56.230Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 321855,
+              "cacheWriteTokens": 1045,
+              "outputTokens": 6279,
+              "nanoAiu": 12977750000.0
+            },
+            {
+              "identityHash": "2EB2F5BFC34BE29E6FE95B0FACCC795BDA5D5B0793D3C0BD841C42C0F5B37A41",
+              "timestamp": "2026-12-14T10:22:06.266Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 322900,
+              "cacheWriteTokens": 945,
+              "outputTokens": 1027,
+              "nanoAiu": 7721650000.0
+            },
+            {
+              "identityHash": "9B9EC479C38726237E375154D9E173FB8A4A4498B80AAB0DE1326BC3F432E360",
+              "timestamp": "2026-12-14T10:22:17.940Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 323845,
+              "cacheWriteTokens": 543,
+              "outputTokens": 910,
+              "nanoAiu": 7523050000.0
+            },
+            {
+              "identityHash": "7BA69D37E155808D145080B23EC29EA29A4D423D168D0B642F01EA13C4C1BF14",
+              "timestamp": "2026-12-14T10:22:21.129Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 324388,
+              "cacheWriteTokens": 994,
+              "outputTokens": 266,
+              "nanoAiu": 7002660000.0
+            },
+            {
+              "identityHash": "2A95A1CABCF272E3480A5E8B9D4CC11410D336E6779F7513FFB0D4CA88A72AE6",
+              "timestamp": "2026-12-14T10:22:23.526Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 325382,
+              "cacheWriteTokens": 289,
+              "outputTokens": 222,
+              "nanoAiu": 6802290000.0
+            },
+            {
+              "identityHash": "5D4EEE40F7231298DF5E6DDEEDD38207E8CEECE4594E207FEFE017E418B51B08",
+              "timestamp": "2026-12-14T10:22:26.873Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 325671,
+              "cacheWriteTokens": 246,
+              "outputTokens": 299,
+              "nanoAiu": 6874320000.0
+            },
+            {
+              "identityHash": "33A5B6AD0D2BCA2E7090A6B10E91A02B3D3CB3003C255D4F5DB80D1261658B82",
+              "timestamp": "2026-12-14T10:22:33.637Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 325917,
+              "cacheWriteTokens": 323,
+              "outputTokens": 843,
+              "nanoAiu": 7442490000.0
+            },
+            {
+              "identityHash": "75E3FB1AC30E6F4EA4A496491D57BACDFA74C2A62262012408CE62BF04054543",
+              "timestamp": "2026-12-14T10:22:37.194Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 326240,
+              "cacheWriteTokens": 1569,
+              "outputTokens": 288,
+              "nanoAiu": 7205450000.0
+            },
+            {
+              "identityHash": "D89C900927E3FAEBD678F17EB6C991C1C7970D7F21B044E2C769A16A681F7790",
+              "timestamp": "2026-12-14T10:22:41.139Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 327809,
+              "cacheWriteTokens": 376,
+              "outputTokens": 283,
+              "nanoAiu": 6933580000.0
+            },
+            {
+              "identityHash": "78B994984A7E726EE311DA2E45AD64E6F1BA0E28C98D93981DE5772112C53A67",
+              "timestamp": "2026-12-14T10:22:44.872Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 328185,
+              "cacheWriteTokens": 1891,
+              "outputTokens": 318,
+              "nanoAiu": 7354850000.0
+            },
+            {
+              "identityHash": "EB6FF24B87E6129CE0D738EFB985964BA6A310D17D18F7B5073CF5EE64C667F2",
+              "timestamp": "2026-12-14T10:22:50.391Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 330076,
+              "cacheWriteTokens": 331,
+              "outputTokens": 335,
+              "nanoAiu": 7019670000.0
+            },
+            {
+              "identityHash": "410701C7D2809EFAE190B14784C887425A0B8D9C93F86A76D7971383E84EE3F0",
+              "timestamp": "2026-12-14T10:22:52.815Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 330407,
+              "cacheWriteTokens": 445,
+              "outputTokens": 233,
+              "nanoAiu": 6952790000.0
+            },
+            {
+              "identityHash": "5031ECB12F5D277F35EA24934CA1B03B99219F19EF850E139FF98FD5BA9AEA36",
+              "timestamp": "2026-12-14T10:22:57.360Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 330852,
+              "cacheWriteTokens": 387,
+              "outputTokens": 236,
+              "nanoAiu": 6950190000.0
+            },
+            {
+              "identityHash": "6EB5918DD99E7BD1A2427E2CB9116A7BB0F73FE71283788467AB935B36EB3663",
+              "timestamp": "2026-12-14T10:23:00.946Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 331239,
+              "cacheWriteTokens": 399,
+              "outputTokens": 350,
+              "nanoAiu": 7074930000.0
+            },
+            {
+              "identityHash": "10915BDD6EEE0670327535A485763F38A4788DEB1DAB24F8383C83C1EE0B1AA0",
+              "timestamp": "2026-12-14T10:23:03.392Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 331638,
+              "cacheWriteTokens": 604,
+              "outputTokens": 236,
+              "nanoAiu": 7020160000.0
+            },
+            {
+              "identityHash": "92827CBE818A47D38C8C74F9C38C63743A9B543D28EA7706B1BC1CA3FEE12990",
+              "timestamp": "2026-12-14T10:23:07.217Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 332242,
+              "cacheWriteTokens": 328,
+              "outputTokens": 180,
+              "nanoAiu": 6907240000.0
+            },
+            {
+              "identityHash": "E8AEE21595F429BE85499F133AF624BCF3AD491E6B7315575346534C10029DE6",
+              "timestamp": "2026-12-14T10:23:13.155Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 332570,
+              "cacheWriteTokens": 334,
+              "outputTokens": 441,
+              "nanoAiu": 7176300000.0
+            },
+            {
+              "identityHash": "24878918E8D23FD778D4756B3178FFDFDC0B18E950418CC776E819E4FF3D0DD5",
+              "timestamp": "2026-12-14T10:23:32.949Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 332904,
+              "cacheWriteTokens": 918,
+              "outputTokens": 1585,
+              "nanoAiu": 8472980000.0
+            },
+            {
+              "identityHash": "5AE4F52617C6898CA296BFBF1EBBBB1823E70F941D58009E151B21A10379EC3E",
+              "timestamp": "2026-12-14T10:23:36.152Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 333822,
+              "cacheWriteTokens": 411,
+              "outputTokens": 297,
+              "nanoAiu": 7076590000.0
+            },
+            {
+              "identityHash": "7B6FC7AE2A4FFB6B7DED23564565D8281F8577E5DF6E27C9CE55BEE1F5A91E5A",
+              "timestamp": "2026-12-14T10:23:41.640Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 334233,
+              "cacheWriteTokens": 628,
+              "outputTokens": 551,
+              "nanoAiu": 7393060000.0
+            },
+            {
+              "identityHash": "1D1634268A28BE2461C5F84F24BB2C7EBFDDDABE5B7776E835354A916F5733D8",
+              "timestamp": "2026-12-14T10:23:46.697Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 334861,
+              "cacheWriteTokens": 767,
+              "outputTokens": 466,
+              "nanoAiu": 7355370000.0
+            },
+            {
+              "identityHash": "E0DE24335CA492DF07D60F66EDC396AE28ECCF6F71B83A690615951E1AE02601",
+              "timestamp": "2026-12-14T10:23:58.804Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 335628,
+              "cacheWriteTokens": 335,
+              "outputTokens": 322,
+              "nanoAiu": 7118710000.0
+            },
+            {
+              "identityHash": "DF62BF9FEA2C5F70BABF5B0D3A4DB45CE8B63CC9E2AC44C5A1F4CDFAAC6868CD",
+              "timestamp": "2026-12-14T10:24:02.890Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 335963,
+              "cacheWriteTokens": 458,
+              "outputTokens": 222,
+              "nanoAiu": 7056160000.0
+            },
+            {
+              "identityHash": "6F7FA4D4E1BCFA01D514448E1138C1C75CC988B4955C1A354272026D3EB8299C",
+              "timestamp": "2026-12-14T10:24:10.977Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 336421,
+              "cacheWriteTokens": 511,
+              "outputTokens": 664,
+              "nanoAiu": 7520570000.0
+            },
+            {
+              "identityHash": "C9453AB491D618F1F7DF387625E910332947E829CBCE6ED6C5FF1C0A7F4F3520",
+              "timestamp": "2026-12-14T10:24:13.479Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 336932,
+              "cacheWriteTokens": 880,
+              "outputTokens": 233,
+              "nanoAiu": 7192040000.0
+            },
+            {
+              "identityHash": "8FFE63041DEBEBF64DC350F54F41F7C927C0EE497047B36030C85F246D123F81",
+              "timestamp": "2026-12-14T10:24:25.533Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 337812,
+              "cacheWriteTokens": 323,
+              "outputTokens": 379,
+              "nanoAiu": 7216390000.0
+            },
+            {
+              "identityHash": "FCB9D94A3BC17B2A26A8B1205A11038F0B0AFCC058DD6B75F44B9291905ECF10",
+              "timestamp": "2026-12-14T10:24:37.447Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 338135,
+              "cacheWriteTokens": 470,
+              "outputTokens": 332,
+              "nanoAiu": 7212600000.0
+            },
+            {
+              "identityHash": "08EDCF6D476B06008D35FC38FDB9E5C179CCAF66C7A7F960215C4C1AE2A4FE73",
+              "timestamp": "2026-12-14T10:24:49.191Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 338605,
+              "cacheWriteTokens": 424,
+              "outputTokens": 275,
+              "nanoAiu": 7153500000.0
+            },
+            {
+              "identityHash": "616C88AC5EB189945A00EE49C90ECCE61AD1C31CC291EB1308035F22EA172523",
+              "timestamp": "2026-12-14T10:24:51.688Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339029,
+              "cacheWriteTokens": 330,
+              "outputTokens": 186,
+              "nanoAiu": 7049480000.0
+            },
+            {
+              "identityHash": "8C0AFCDAF7288B8DD2075615A8138BD50F92A43AFC0C7D2456CEDCBBFC42C6D9",
+              "timestamp": "2026-12-14T10:24:58.470Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339359,
+              "cacheWriteTokens": 511,
+              "outputTokens": 398,
+              "nanoAiu": 7313330000.0
+            },
+            {
+              "identityHash": "1A4D674706DDB24FA06DDFC4F494FFCCC4CA18358E75B1582BE158E3DDB74B94",
+              "timestamp": "2026-12-14T10:25:02.571Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 339870,
+              "cacheWriteTokens": 610,
+              "outputTokens": 325,
+              "nanoAiu": 7275300000.0
+            },
+            {
+              "identityHash": "8CB9D366F7F890A514E5B0C61AEAF2E679434246E38C7EA00BF946A138EF142E",
+              "timestamp": "2026-12-14T10:25:08.352Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 340480,
+              "cacheWriteTokens": 442,
+              "outputTokens": 613,
+              "nanoAiu": 7533500000.0
+            },
+            {
+              "identityHash": "063EF77A03919D16B370513AF88FF617F02336C662E1CBAE00E11012A25A68EE",
+              "timestamp": "2026-12-14T10:25:14.776Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 340922,
+              "cacheWriteTokens": 637,
+              "outputTokens": 792,
+              "nanoAiu": 7770090000.0
+            },
+            {
+              "identityHash": "AAE61E9C6570905F39B7353C6403C73AD853F60CB42F408AA615F21B823CFF77",
+              "timestamp": "2026-12-14T10:25:17.388Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 341559,
+              "cacheWriteTokens": 904,
+              "outputTokens": 237,
+              "nanoAiu": 7294580000.0
+            },
+            {
+              "identityHash": "0B510FC47DD62915B8CA77FF9F4EF31383CA9566E066C9101244130A4E78123E",
+              "timestamp": "2026-12-14T10:25:28.399Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 342463,
+              "cacheWriteTokens": 328,
+              "outputTokens": 236,
+              "nanoAiu": 7167660000.0
+            },
+            {
+              "identityHash": "2AD5E8AA93BF6865A71E276DFC932D82196D1C3FABCB27998409FE7FD7636B23",
+              "timestamp": "2026-12-14T10:25:33.571Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 342791,
+              "cacheWriteTokens": 394,
+              "outputTokens": 374,
+              "nanoAiu": 7328720000.0
+            },
+            {
+              "identityHash": "F447F3DF7701FBB41A6062215A8146E74151EDBFE532F1E3338F20B32A49A315",
+              "timestamp": "2026-12-14T10:25:45.265Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 343185,
+              "cacheWriteTokens": 464,
+              "outputTokens": 309,
+              "nanoAiu": 7289100000.0
+            },
+            {
+              "identityHash": "A94B40249D69276951BB30FF9B0098D4953056E62AA72B5286FA69F955323236",
+              "timestamp": "2026-12-14T10:25:56.987Z",
+              "model": "claude-sonnet-5",
+              "inputTokens": 2,
+              "cacheReadTokens": 343649,
+              "cacheWriteTokens": 400,
+              "outputTokens": 322,
+              "nanoAiu": 7295380000.0
+            }
+          ]
+        }
+      ],
+      "contentDigest": "5E9EF80B4E000B9C61EC547E0FF528C6E7E4774600948CF1D1D4C8A14A9A17DD"
+    }
+  ]
+}

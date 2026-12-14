@@ -210,7 +210,7 @@ BeforeAll {
                             'migrate-dotnet8-to-dotnet9', 'migrate-dotnet9-to-dotnet10',
                             'migrate-dotnet10-to-dotnet11', 'migrate-nullable-references',
                             'dotnet-aot-compat', 'msbuild-modernization', 'convert-to-cpm',
-                            'migrate-vstest-to-mtp', 'test-value-evidence', 'coverage-analysis',
+                            'migrate-vstest-to-mtp',
                             'dotnet-breaking-changes', 'exp-mock-usage-analysis',
                             'analyzing-dotnet-performance', 'microbenchmarking',
                             'dotnet-trace-collect', 'dotnet-webapi', 'author-component',
@@ -1146,7 +1146,7 @@ Describe 'All-present registered pack expansion' {
         }
         $plan.Result.ExitCode | Should -Be 0 -Because $plan.Result.Output
         (@($plan.Receipt.addedRoles | Sort-Object) -join ',') | Should -BeExactly 'modernizer,performance'
-        $plan.Receipt.packResources.Count | Should -Be 20
+        $plan.Receipt.packResources.Count | Should -Be 18
         $plan.Receipt.packResources['migrate-dotnet10-to-dotnet11'] | Should -BeExactly 'declined'
         $plan.Receipt.packResources['exp-mock-usage-analysis'] | Should -BeExactly 'declined'
         (Invoke-Expansion -Repo $repo -Plan $plan).ExitCode | Should -Be 0

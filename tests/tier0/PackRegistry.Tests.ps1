@@ -859,7 +859,7 @@ Describe 'Fabric and Power BI official pack' -Tag 'Unit' {
 }
 
 Describe '.NET official pack' -Tag 'Unit' {
-    It 'reuses existing roles, offers all twenty pinned directory skills through shared preflight, and blocklists upstream agents (SRC-14)' {
+    It 'reuses existing roles, offers all eighteen pinned directory skills through shared preflight, and blocklists upstream agents (SRC-14)' {
         function Get-RoleSet {
             param([string]$Body, [string]$Header, [string]$Name)
             $rows = @(Get-MarkdownTableRows -Body $Body -HeaderCell $Header)
@@ -894,7 +894,7 @@ Describe '.NET official pack' -Tag 'Unit' {
                 ForEach-Object { $_[2].Trim().Trim('`') } |
                 Sort-Object
         )
-        $mapped | Should -HaveCount 20
+        $mapped | Should -HaveCount 18
         ($mapped -join ',') | Should -BeExactly (@($dotnetSkills | ForEach-Object { $_[3].Trim().Trim('`') } | Sort-Object) -join ',')
         $profileRow = @(Get-MarkdownTableRows -Body $script:ProfilesBody -HeaderCell 'Resource pack' |
                 Where-Object { $_[1].Trim().Trim('`') -eq 'dotnet' })[0]

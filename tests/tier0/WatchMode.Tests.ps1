@@ -2438,7 +2438,7 @@ $(Format-WatchSelectionMarkdown)
         $catalog.PackSkills['m365-copilot'] | Should -HaveCount 14
         $catalog.PackSkills['foundry'] | Should -HaveCount 13
         $catalog.PackSkills['fabric'] | Should -HaveCount 15
-        $catalog.PackSkills['dotnet'] | Should -HaveCount 20
+        $catalog.PackSkills['dotnet'] | Should -HaveCount 18
         $catalog.PackSkills['aks'] | Should -HaveCount 7
         $catalog.PackSkills['azure-functions'] | Should -HaveCount 10
         $catalog.PackSkills['azure-cloud'] | Should -HaveCount 14
