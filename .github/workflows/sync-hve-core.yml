@@ -415,7 +415,16 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./tests/tier0/Invoke-Tier0Tests.ps1 -SourceRoot . -Output Detailed
+        run: |
+          $shards = @('Contracts', 'Handoff', 'Lifecycle', 'Coordinator')
+          foreach ($shard in $shards) {
+            Write-Host "Running Tier 0 shard $shard in an isolated PowerShell process."
+            & pwsh -NoProfile -NonInteractive -File ./tests/tier0/Invoke-Tier0Tests.ps1 `
+              -SourceRoot . -Output Detailed -Shard $shard
+            if ($LASTEXITCODE -ne 0) {
+              throw "Tier 0 shard '$shard' failed."
+            }
+          }
 
       # ── Record the pin move as a change fragment ─────────────────────────
       #    A pin move is a change like any other, so it queues the same way a

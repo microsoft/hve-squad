@@ -153,7 +153,8 @@ Describe 'CI-02 hve-core sync validates before publication' {
         }
 
         $validation = Get-WorkflowStepBlock -Body $script:SyncWorkflow -Name 'Validate candidate package before push'
-        $validation | Should -Match 'Invoke-Tier0Tests\.ps1 -SourceRoot \. -Output Detailed'
+        $validation | Should -Match '(?s)& pwsh .*?Invoke-Tier0Tests\.ps1 `\s*\r?\n\s*-SourceRoot \. -Output Detailed -Shard \$shard'
+        $validation | Should -Match '\$shards = @\(''Contracts'', ''Handoff'', ''Lifecycle'', ''Coordinator''\)'
         $validation | Should -Match "steps\.castguard\.outputs\.is_breaking == 'false'"
         $validation | Should -Match "inputs\.dry_run != 'true'"
         $script:SyncWorkflow | Should -Not -Match 'git push origin main'

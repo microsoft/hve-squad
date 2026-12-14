@@ -59,7 +59,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+$script:SquadCoordinatorModule = Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force -PassThru
 Import-Module (Join-Path $PSScriptRoot 'SquadUsage.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadProviderAdapter.psm1') -Force
@@ -491,7 +491,9 @@ function Invoke-SquadSovereignPrepass {
     )
     $connectorState = $null
     try {
-        $connectorState = & (Get-Module SquadCoordinator) { param($p) Get-SquadConnectorRosterState -TeamPath $p } (Join-Path $SquadRoot 'team.md')
+        $connectorState = & $script:SquadCoordinatorModule {
+            param($p) Get-SquadConnectorRosterState -TeamPath $p
+        } (Join-Path $SquadRoot 'team.md')
     }
     catch {
         $connectorState = $null

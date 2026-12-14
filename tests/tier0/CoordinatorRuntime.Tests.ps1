@@ -19,7 +19,7 @@ BeforeAll {
     $null = [IO.Directory]::CreateDirectory($env:COPILOT_HOME)
     $script:Helpers = Join-Path $SourceRoot 'squad-src' '.github' 'skills' 'squad' 'scripts'
     $script:References = Join-Path (Split-Path -Parent $script:Helpers) 'references'
-    Import-Module (Join-Path $script:Helpers 'SquadCoordinator.psm1') -Force
+    $script:CoordinatorModule = Import-Module (Join-Path $script:Helpers 'SquadCoordinator.psm1') -Force -PassThru
     Import-Module (Join-Path $script:Helpers 'SquadConnectionBinding.psm1') -Force
 
     function Write-FixtureText {
@@ -2853,7 +2853,7 @@ if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRA
 | qa-replace | qa | connectors/local.json | agent | replace | role | role:fact-checker | Alpha | | | connector |
 '@
         Write-FixtureText $case.Team ([IO.File]::ReadAllText($case.Team) + $bindings)
-        $parsed = & (Get-Module SquadCoordinator) {
+        $parsed = & $script:CoordinatorModule {
             param($teamPath) Get-SquadConnectorRosterState -TeamPath $teamPath
         } $case.Team
         @($parsed.Bindings) | Should -HaveCount 3 -Because 'the fixture must be visible to the real module parser'
