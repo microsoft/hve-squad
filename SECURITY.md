@@ -32,9 +32,10 @@ not patched. See [CHANGELOG.md](CHANGELOG.md) for what shipped in each version.
 
 ## Threat model and scope
 
-hve-squad is a distribution and composition layer for AI agent assets. It ships
-markdown assets, PowerShell build scripts, and CI workflows; the repository does
-not operate a hosted inference service. When used, agents and helpers can
+hve-squad is an independent framework based on the HVE methodology for
+coordinating AI agent work with official metadata and artifacts from authoritative
+sources. It ships markdown assets, PowerShell build scripts, and CI workflows; the
+repository does not operate a hosted inference service. When used, agents and helpers can
 process repository/task content and write local state, histories, usage
 accounting, and notification contacts. Watch workflows can publish selected
 artifacts through pull requests, and optional notifications send configured

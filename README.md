@@ -1,6 +1,6 @@
 ---
 title: hve-squad
-description: A GitHub Copilot plugin composing HVE Core and HVE Squad, including an opt-in preview-before-confirm connection setup agent.
+description: An independent framework based on the HVE methodology for coordinating GitHub Copilot work with official metadata and artifacts from authoritative sources.
 ---
 
 <p align="center">
@@ -10,10 +10,13 @@ description: A GitHub Copilot plugin composing HVE Core and HVE Squad, including
 <h1 align="center">hve-squad</h1>
 
 <p align="center">
-  A GitHub Copilot plugin that bundles the pinned HVE Core cast with HVE Squad agents, skills, rules,
-  and hooks, and ships a Squad Coordinator that routes your request to agents in parallel. The
-  opt-in Squad Connection Setup agent previews external binding writes and applies them only after
-  explicit confirmation. The APM package remains available as a repository-local fallback.
+  HVE Squad is an independent framework based on the HVE methodology. It coordinates roles,
+  workflows, gates, and project state using official metadata and artifacts from authoritative
+  sources. The self-contained GitHub Copilot plugin includes the HVE Squad framework and the
+  HVE Core components pinned for that release; HVE Core is an upstream artifact source, not the
+  parent framework. The opt-in Squad Connection Setup agent previews external binding writes and
+  applies them only after explicit confirmation. The APM package remains available as a
+  repository-local fallback.
 </p>
 
 <!-- markdownlint-disable MD013 MD033 -->
@@ -487,11 +490,12 @@ for attribution details.
 
 ## Acknowledgements
 
-hve-squad is a distribution and composition layer built on top of
-[microsoft/hve-core](https://github.com/microsoft/hve-core), which is licensed
-under the MIT License (© Microsoft Corporation). The plugin bundles the pinned
-HVE Core content and its upstream notices. The APM fallback declares dependencies
-in [apm.yml](apm.yml) and fetches them at install time into `apm_modules/`.
+HVE Squad is an independent framework based on the HVE methodology. It uses
+official metadata and artifacts from their authoritative sources, including the
+MIT-licensed [microsoft/hve-core](https://github.com/microsoft/hve-core)
+artifacts pinned by a release. The plugin bundles that pinned HVE Core content and
+its upstream notices. The APM fallback declares dependencies in [apm.yml](apm.yml)
+and fetches them at install time into `apm_modules/`.
 
 Some `hve-core` skill content is derived from OWASP Foundation publications and
 is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/);

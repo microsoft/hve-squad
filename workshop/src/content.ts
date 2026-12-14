@@ -82,7 +82,7 @@ export const glossary: Term[] = [
   { id: 'connector', label: 'Squad Connector', meaning: 'Contract 1.1 file-envelope bridge that delegates bounded work roles to your own external agents or orchestrators.', url: docsPage('connector.html', 'consumer-walkthrough') },
   { id: 'worker-identity', label: 'worker identity', meaning: 'A prompt boundary in a local client becomes a hard Azure security boundary only when a cloud-hosted worker gets its own Entra Agent Identity and scoped RBAC.', url: docsPage('worker-identity.html', 'why-per-worker-identity') },
   { id: 'inputs', label: 'what the squad works from', meaning: 'There is no required folder layout: you name the files the team should read.', url: docsPage('concepts.html', 'inputs') },
-  { id: 'hve-core', label: 'HVE Core', meaning: 'The library of agents and skills that does the engineering work. HVE Squad bundles and pins it.', url: docsPage('concepts.html', 'hve-squad-and-hve-core') },
+  { id: 'hve-core', label: 'HVE Core', meaning: 'An upstream library of agents and skills that HVE Squad can use from its authoritative source. The plugin pins the release validated for HVE Squad.', url: docsPage('concepts.html', 'hve-squad-and-hve-core') },
 ]
 
 export const modeRule = {

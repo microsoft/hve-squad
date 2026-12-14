@@ -41,7 +41,6 @@
       "next": "Next",
       "source": "View page source",
       "license": "MIT licensed.",
-      "builtOn": "Built on",
       "ecosystem": "Part of the HVE Squad family",
       "version": "Version",
       "release": {
@@ -129,7 +128,6 @@
       "next": "Suivant",
       "source": "Voir le fichier source",
       "license": "Sous licence MIT.",
-      "builtOn": "Basé sur",
       "ecosystem": "Un membre de la famille HVE Squad",
       "version": "Version",
       "release": {

@@ -142,10 +142,12 @@ apm run install-sync</code></pre>
 
       <h2>Mettre hve-core à jour : les deux voies</h2>
       <p>
-        Le roster de la squad associe chaque rôle à un agent hve-core par la valeur exacte de <code>name:</code>
-        dans son frontmatter. Une mise à jour de hve-core recouvre donc deux opérations différentes en
-        apparence semblables, dont une seule peut être automatisée de bout en bout sans risque. La distinction repose sur une
-        question : <em>cette révision de hve-core déplace-t-elle un agent que la squad désigne encore ?</em>
+        Le roster de la squad associe chaque rôle au <code>name:</code> exact d'un agent dans le
+        catalogue. Les lignes du catalogue peuvent être propres à HVE Squad, fournies par une source
+        amont épinglée comme hve-core ou enregistrées depuis une autre source de référence. Une mise
+        à jour de hve-core suit donc deux voies différentes, dont une seule peut être automatisée de
+        bout en bout sans risque. La distinction repose sur une question : <em>cette révision de
+        hve-core déplace-t-elle un agent que la squad désigne encore ?</em>
       </p>
       <div class="mermaid">
 flowchart TD
@@ -875,8 +877,8 @@ pwsh -File scripts/Invoke-ReleasePrep.ps1 -Version 1.0.0    # force an exact ver
   <footer class="footer">
     <div class="container">
       <p>
-        hve-squad · basé sur les agents et conventions de <a href="https://github.com/microsoft/hve-core">Microsoft HVE Core</a>
-        · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
+        hve-squad · framework indépendant fondé sur la méthodologie HVE, utilisant des métadonnées
+        et artefacts officiels issus de sources de référence · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
       </p>
     </div>
   </footer>

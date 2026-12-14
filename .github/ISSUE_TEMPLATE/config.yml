@@ -10,4 +10,4 @@ contact_links:
     about: Getting started, usage, maintaining, and troubleshooting guides.
   - name: Issue in an upstream hve-core asset
     url: https://github.com/microsoft/hve-core/issues
-    about: hve-squad composes hve-core agents, prompts, instructions, and skills.
+    about: Report defects owned by an HVE Core artifact to its authoritative source.

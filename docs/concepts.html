@@ -65,8 +65,8 @@ Licensed under the MIT license.
             <tr><th>Term</th><th>In one sentence</th><th>Details</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>HVE Core</strong></td><td>The library of agents, prompts, instructions and skills that does the engineering work.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
-            <tr><td><strong>HVE Squad</strong></td><td>The layer on top of HVE Core that routes your request to a cast of those agents and remembers what happened.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
+            <tr><td><strong>HVE Core</strong></td><td>One upstream library of official agents, prompts, instructions and skills available to HVE Squad.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
+            <tr><td><strong>HVE Squad</strong></td><td>An independent framework based on the HVE methodology that coordinates official agents and artifacts through rosters, gates and state.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
             <tr><td><strong>Agent</strong> and <strong>skill</strong></td><td>An agent is a persona that acts; a skill is a procedure an agent loads.</td><td><a href="#agents-and-skills">Agents and skills</a></td></tr>
             <tr><td><strong>Squad Coach</strong></td><td>An advice-only agent that explains HVE Squad and hands you copy-ready messages.</td><td><a href="#squad-coach">Squad Coach</a></td></tr>
             <tr><td><strong>Team</strong> (also: squad)</td><td>One roster of agents with one plan, one decision log and one history.</td><td><a href="#teams-and-federations">Teams and federations</a></td></tr>
@@ -97,35 +97,37 @@ flowchart LR
 
       <h3 id="hve-squad-and-hve-core">HVE Squad and HVE Core</h3>
       <p>
-        <a href="https://github.com/microsoft/hve-core">HVE Core</a> is a library of agents, prompts,
-        instructions and skills for structured engineering work: research, planning, implementation,
-        review, requirements, architecture and more. Used directly, you pick one agent at a time.
+        <a href="https://github.com/microsoft/hve-core">HVE Core</a> is one upstream library of
+        officially published agents, prompts, instructions and skills for structured engineering
+        work. Used directly, you pick one of its agents at a time.
       </p>
       <p>
-        <strong>HVE Squad</strong> sits on top of it. It adds coordinators that read your request,
-        choose the roles that should handle it, dispatch the matching HVE Core agents, and write down
-        what happened. HVE Squad pins a specific HVE Core revision and keeps that pin aligned with each of
-        its releases, so the agents it dispatches are the ones that release was tested with.
+        <strong>HVE Squad is an independent framework based on the HVE methodology.</strong> It owns
+        profiles, roster mapping, routing, gates, coordination, durable state, and delivery flow. It
+        uses official metadata and artifacts from their authoritative sources, including the HVE Core
+        revision pinned for a release. HVE Core is therefore an upstream artifact source and
+        integration dependency, not the parent framework.
       </p>
       <p>
-        A practical rule when something surprises you: if the question is about <em>how a research,
-        plan or review agent itself behaves</em>, it is an HVE Core convention. If it is about
-        <em>teams, profiles, packs, routing, approvals or the files the squad writes</em>, it is HVE
-        Squad.
+        A practical rule when something surprises you: if the question is about <em>how a selected
+        agent or skill itself behaves</em>, follow that artifact's authoritative source. If it is about
+        <em>teams, profiles, packs, routing, approvals or the files the squad writes</em>, it belongs
+        to HVE Squad.
       </p>
 
       <h3 id="agents-and-skills">Agents and skills</h3>
       <p>
         An <strong>agent</strong> is a persona with a job and a set of tools. A <strong>skill</strong>
-        is a reusable procedure that an agent loads when it needs it, such as the HVE Core research,
-        planning, implementation and review skills.
+        is a reusable procedure that an agent loads when it needs it, such as research, planning,
+        implementation and review procedures published by an upstream source.
       </p>
       <p>
-        That is why you will see two shapes in a roster. A Squad-prefixed worker such as Squad
-        Researcher, Squad Lead, Squad Implementor or Squad Reviewer is a thin agent that loads the
-        matching HVE Core skill. Other roles, such as the BRD Builder or the UX UI Designer, dispatch an
-        HVE Core agent directly. This is configured explicitly in the team's roster
-        (<code>team.md</code>); the model does not decide it on the fly.
+        A roster can combine several shapes. A Squad-prefixed worker such as Squad Researcher, Squad
+        Lead, Squad Implementor or Squad Reviewer is a thin HVE Squad-owned agent that loads a skill
+        from its authoritative source. Other roles, such as the BRD Builder or UX UI Designer, resolve
+        directly to an upstream agent. Additional registered upstream resources can be enabled
+        explicitly. Every mapping is recorded in the team's roster (<code>team.md</code>); the model
+        does not decide it on the fly.
       </p>
       <p>You only ever select a few agents yourself. The rest are dispatched for you:</p>
       <div class="table-wrap">
@@ -535,8 +537,8 @@ flowchart LR
   <footer class="footer">
     <div class="container">
       <p>
-        hve-squad · built on <a href="https://github.com/microsoft/hve-core">Microsoft HVE Core</a>
-        agents and conventions · <a href="https://github.com/microsoft/hve-squad">Source on GitHub</a>
+        hve-squad · independent HVE methodology framework using official metadata and artifacts
+        from authoritative sources · <a href="https://github.com/microsoft/hve-squad">Source on GitHub</a>
       </p>
     </div>
   </footer>

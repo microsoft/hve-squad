@@ -15,10 +15,12 @@ body:
           See [SECURITY.md](https://github.com/microsoft/hve-squad/blob/main/SECURITY.md).
         - **Want the squad to do work for you?** Use the *Squad task* template instead.
 
-        hve-squad composes assets from
-        [microsoft/hve-core](https://github.com/microsoft/hve-core). If the problem is in an
-        hve-core agent rather than in how hve-squad packages or routes it, that repository is
-        the better place. When in doubt, file here and it will be redirected.
+        hve-squad uses official metadata and artifacts from their authoritative
+        sources. If a defect belongs to an upstream-owned asset rather than to
+        HVE Squad coordination, packaging, or documentation, report it to that
+        asset's repository. For
+        [microsoft/hve-core](https://github.com/microsoft/hve-core) assets, use
+        its issue tracker. When in doubt, file here and it will be redirected.
 
   - type: input
     id: version

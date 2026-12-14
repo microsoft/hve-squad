@@ -7,8 +7,8 @@ Licensed under the MIT license.
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hve-squad — Plugin Copilot pour HVE Core + HVE Squad</title>
-  <meta name="description" content="Un plugin GitHub Copilot qui inclut HVE Core et HVE Squad, avec un agent de configuration des connexions opt-in qui affiche un aperçu avant confirmation." />
+  <title>hve-squad — Framework HVE indépendant pour Copilot</title>
+  <meta name="description" content="Un framework HVE indépendant pour GitHub Copilot qui coordonne le travail à l'aide de métadonnées et d'artefacts officiels provenant de sources de référence." />
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
   <script src="../assets/theme.js"></script>
   <link rel="stylesheet" href="../assets/style.css" />
@@ -45,11 +45,13 @@ Licensed under the MIT license.
       <div class="eyebrow">Documentation · Copilot CLI · Copilot App · VS Code</div>
       <h1>hve-squad</h1>
       <p class="lead">
-        hve-squad installe un plugin autonome unique pour VS Code, Copilot CLI et l'application
-        Copilot. Il inclut l'équipe HVE Core épinglée avec les agents, skills, règles et hooks HVE Squad,
-        tandis qu'APM reste disponible lorsque les mêmes personnalisations doivent être copiées dans un dépôt.
-        Son agent opt-in Squad Connection Setup affiche un aperçu de chaque écriture de liaison externe
-        et s'arrête pour obtenir votre confirmation avant de l'appliquer.
+        HVE Squad est un framework indépendant fondé sur la méthodologie HVE. Il coordonne les rôles,
+        les workflows, les points de contrôle et l'état du projet à l'aide de métadonnées et
+        d'artefacts officiels provenant de sources de référence. Un plugin autonome unique pour
+        VS Code, Copilot CLI et l'application Copilot installe ce framework avec les composants HVE
+        Core épinglés pour la version ; APM reste disponible lorsque les mêmes personnalisations
+        doivent être copiées dans un dépôt. L'agent opt-in Squad Connection Setup affiche un aperçu
+        de chaque écriture de liaison externe et attend la confirmation avant de l'appliquer.
       </p>
       <a class="btn btn-primary" href="getting-started.html#chat-with-the-squad-coach">Vous débutez ? Discutez avec le Squad Coach</a>
       <a class="btn btn-ghost" href="getting-started.html">Installer</a>
@@ -123,8 +125,9 @@ Licensed under the MIT license.
       <div class="container">
         <p class="section-label">Ce que fait ce projet</p>
         <p>
-          Ce dépôt publie un plugin Copilot unique contenant HVE Squad et chaque composant déclaré
-          par le commit exact de <a href="https://github.com/microsoft/hve-core">microsoft/hve-core</a>
+          Ce dépôt publie le framework HVE Squad sous la forme d'un plugin Copilot unique. Le plugin
+          inclut les ressources de coordination propres à HVE Squad et chaque composant déclaré par
+          le commit exact de <a href="https://github.com/microsoft/hve-core">microsoft/hve-core</a>
           épinglé dans <code>apm.yml</code>. Le même manifeste continue d'alimenter la solution de
           repli APM. L'automatisation régénère la liste des dépendances et les branches du plugin
           publiées manuellement.
@@ -133,7 +136,7 @@ Licensed under the MIT license.
           <div class="card">
             <div class="icon">📦</div>
             <h3>Un seul ensemble</h3>
-            <p>Installe HVE Squad et son équipe HVE Core validée depuis une seule racine et une seule version de plugin.</p>
+            <p>Installe HVE Squad et les artefacts HVE Core validés pour cette version depuis une seule racine et une seule version de plugin.</p>
           </div>
           <div class="card">
             <div class="icon">♻️</div>
@@ -204,9 +207,9 @@ Licensed under the MIT license.
             <div class="icon">🧩</div>
             <h3>Plugin HVE Squad</h3>
             <p>
-              La branche <code>plugin</code> de ce dépôt inclut HVE Squad et son équipe HVE Core
-              exactement épinglée pour VS Code, Copilot CLI et l'application Copilot. APM reste la
-              solution de repli locale au dépôt.
+              La branche <code>plugin</code> de ce dépôt installe le framework HVE Squad avec les
+              artefacts HVE Core épinglés pour cette version sur VS Code, Copilot CLI et l'application
+              Copilot. APM reste la solution de repli locale au dépôt.
             </p>
             <span class="tag">Plugin</span>
           </div>
@@ -246,8 +249,8 @@ copilot plugin install hve-squad@hve-squad</code></pre>
   <footer class="footer">
     <div class="container">
       <p>
-        hve-squad · construit sur les agents et conventions de <a href="https://github.com/microsoft/hve-core">Microsoft HVE Core</a>
-        · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
+        hve-squad · framework indépendant fondé sur la méthodologie HVE, utilisant des métadonnées
+        et artefacts officiels issus de sources de référence · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
       </p>
     </div>
   </footer>

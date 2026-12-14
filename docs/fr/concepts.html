@@ -65,8 +65,8 @@ Licensed under the MIT license.
             <tr><th>Terme</th><th>En une phrase</th><th>Détails</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>HVE Core</strong></td><td>La bibliothèque d'agents, de prompts, d'instructions et de compétences qui réalise le travail d'ingénierie.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
-            <tr><td><strong>HVE Squad</strong></td><td>La couche au-dessus de HVE Core qui aiguille votre demande vers une distribution d'agents et garde la trace de ce qui s'est passé.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
+            <tr><td><strong>HVE Core</strong></td><td>Une bibliothèque amont d'agents, de prompts, d'instructions et de compétences officiels accessibles à HVE Squad.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
+            <tr><td><strong>HVE Squad</strong></td><td>Un framework indépendant fondé sur la méthodologie HVE qui coordonne des agents et artefacts officiels au moyen de rosters, de points de contrôle et d'un état persistant.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
             <tr><td><strong>Agent</strong> et <strong>compétence</strong></td><td>Un agent est un rôle qui agit ; une compétence est une procédure qu'un agent charge.</td><td><a href="#agents-and-skills">Agents et compétences</a></td></tr>
             <tr><td><strong>Squad Coach</strong></td><td>Un agent de conseil seul qui explique HVE Squad et vous remet des messages prêts à copier.</td><td><a href="#squad-coach">Squad Coach</a></td></tr>
             <tr><td><strong>Équipe</strong> (ou : squad)</td><td>Un roster d'agents avec un plan, un journal de décisions et un historique.</td><td><a href="#teams-and-federations">Équipes et fédérations</a></td></tr>
@@ -97,35 +97,39 @@ flowchart LR
 
       <h3 id="hve-squad-and-hve-core">HVE Squad et HVE Core</h3>
       <p>
-        <a href="https://github.com/microsoft/hve-core">HVE Core</a> est une bibliothèque d'agents, de prompts,
-        d'instructions et de compétences pour un travail d'ingénierie structuré : recherche, planification,
-        implémentation, revue, exigences, architecture et plus encore. Utilisé directement, vous choisissez un agent à la fois.
+        <a href="https://github.com/microsoft/hve-core">HVE Core</a> est une bibliothèque amont
+        d'agents, de prompts, d'instructions et de compétences publiés officiellement pour un travail
+        d'ingénierie structuré. Utilisé directement, vous choisissez l'un de ses agents à la fois.
       </p>
       <p>
-        <strong>HVE Squad</strong> s'appuie dessus. Il ajoute des coordinateurs qui lisent votre demande,
-        choisissent les rôles qui doivent la traiter, délèguent aux agents HVE Core correspondants et consignent
-        ce qui s'est passé. HVE Squad épingle une révision précise de HVE Core et maintient cette référence alignée avec chacune de
-        ses versions, de sorte que les agents délégués sont ceux avec lesquels cette version a été testée.
+        <strong>HVE Squad est un framework indépendant fondé sur la méthodologie HVE.</strong> Il
+        prend en charge les profils, l'association des rôles, le routage, les points de contrôle, la
+        coordination, l'état persistant et le flux de livraison. Il utilise des métadonnées et
+        artefacts officiels provenant de leurs sources de référence, notamment la révision HVE Core
+        épinglée pour une version. HVE Core est donc une source d'artefacts amont et une dépendance
+        d'intégration, et non le framework parent.
       </p>
       <p>
-        Une règle pratique lorsqu'un comportement vous surprend : si la question porte sur <em>le comportement d'un agent de recherche,
-        de plan ou de revue lui-même</em>, il s'agit d'une convention de HVE Core. Si elle porte sur
-        <em>les équipes, les profils, les packs, l'aiguillage, les approbations ou les fichiers que la squad écrit</em>, il s'agit de HVE
+        Règle pratique lorsqu'un comportement vous surprend : si la question porte sur <em>le
+        comportement d'un agent ou d'une compétence sélectionné</em>, reportez-vous à la source de
+        référence de cet artefact. Si elle porte sur <em>les équipes, les profils, les packs,
+        l'aiguillage, les approbations ou les fichiers écrits par la squad</em>, elle relève de HVE
         Squad.
       </p>
 
       <h3 id="agents-and-skills">Agents et compétences</h3>
       <p>
         Un <strong>agent</strong> est un rôle doté d'une mission et d'outils. Une <strong>compétence</strong>
-        est une procédure réutilisable qu'un agent charge lorsqu'il en a besoin, comme les compétences HVE Core de recherche,
-        de planification, d'implémentation et de revue.
+        est une procédure réutilisable qu'un agent charge lorsqu'il en a besoin, comme les procédures
+        de recherche, de planification, d'implémentation et de revue publiées par une source amont.
       </p>
       <p>
-        C'est pourquoi un roster présente deux formes. Un exécutant préfixé Squad, comme Squad
-        Researcher, Squad Lead, Squad Implementor ou Squad Reviewer, est un agent léger qui charge la
-        compétence HVE Core correspondante. D'autres rôles, comme le BRD Builder ou l'UX UI Designer, délèguent
-        directement à un agent HVE Core. Ce choix est configuré explicitement dans le roster de l'équipe
-        (<code>team.md</code>) ; le modèle ne le décide pas au fil de l'eau.
+        Un roster peut combiner plusieurs formes. Un exécutant préfixé Squad, comme Squad Researcher,
+        Squad Lead, Squad Implementor ou Squad Reviewer, est un agent léger propre à HVE Squad qui
+        charge une compétence depuis sa source de référence. D'autres rôles, comme BRD Builder ou UX UI
+        Designer, sont associés directement à un agent amont. D'autres ressources amont enregistrées
+        peuvent être activées explicitement. Chaque association figure dans le roster de l'équipe
+        (<code>team.md</code>) ; le modèle ne la décide pas au fil de l'eau.
       </p>
       <p>Vous ne sélectionnez vous-même que quelques agents. Les autres sont délégués pour vous :</p>
       <div class="table-wrap">
@@ -534,8 +538,8 @@ flowchart LR
   <footer class="footer">
     <div class="container">
       <p>
-        hve-squad · construit sur les agents et conventions de <a href="https://github.com/microsoft/hve-core">Microsoft HVE Core</a>
-        · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
+        hve-squad · framework indépendant fondé sur la méthodologie HVE, utilisant des métadonnées
+        et artefacts officiels issus de sources de référence · <a href="https://github.com/microsoft/hve-squad">Code source sur GitHub</a>
       </p>
     </div>
   </footer>

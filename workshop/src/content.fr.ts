@@ -110,7 +110,7 @@ const glossary: Term[] = [
   { id: 'connector', label: 'Squad Connector', meaning: 'Pont par enveloppes fichiers (contrat 1.1) permettant de déléguer un rôle de travail à votre propre agent ou orchestrateur externe.', url: frPage('connector.html', 'consumer-walkthrough') },
   { id: 'worker-identity', label: 'identité d’un agent', meaning: 'Une limite logique par instruction devient une frontière de sécurité Azure seulement lorsqu’un agent hébergé dans le cloud reçoit son propre Entra Agent ID et des droits RBAC limités.', url: frPage('worker-identity.html', 'why-per-worker-identity') },
   { id: 'inputs', label: 'sources de travail de la squad', meaning: 'Aucune arborescence imposée : vous nommez simplement les fichiers que l’équipe doit lire.', url: frPage('concepts.html', 'inputs') },
-  { id: 'hve-core', label: 'HVE Core', meaning: 'La bibliothèque d’agents et de compétences qui réalise le travail d’ingénierie, embarquée et épinglée dans HVE Squad.', url: frPage('concepts.html', 'hve-squad-and-hve-core') },
+  { id: 'hve-core', label: 'HVE Core', meaning: 'Une bibliothèque amont d’agents et de compétences que HVE Squad peut utiliser depuis sa source de référence. Le plugin en épingle la version validée pour HVE Squad.', url: frPage('concepts.html', 'hve-squad-and-hve-core') },
 ]
 
 const cliInstallCommands = `copilot plugin marketplace add ${pluginMarketplace}\ncopilot plugin install ${pluginId}\ncopilot plugin list`
