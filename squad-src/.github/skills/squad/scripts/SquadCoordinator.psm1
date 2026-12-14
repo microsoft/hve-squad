@@ -128,6 +128,12 @@ function Get-SquadRoster {
     $members[0].Rows
 }
 
+function Test-SquadPowerShellHostStartupFailure {
+    param([AllowEmptyString()][string]$Text)
+    return $Text -match '(?m)^Unhandled exception\.' -and
+        $Text -match 'System\.Reflection\.AssemblyNameParser'
+}
+
 function Invoke-SquadLocalScript {
     param(
         [Parameter(Mandatory)][string]$Name,
@@ -135,28 +141,42 @@ function Invoke-SquadLocalScript {
         [int]$TimeoutSeconds = 120
     )
     if ($Name -notmatch '^[A-Za-z][A-Za-z0-9-]+\.ps1$') { throw 'A shipped script name is required.' }
-    $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = Join-Path $PSHOME 'pwsh'
-    $start.UseShellExecute = $false
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot $Name)) + $Arguments) {
-        $start.ArgumentList.Add($argument)
-    }
-    $process = [Diagnostics.Process]::new()
-    $process.StartInfo = $start
-    try {
-        $null = $process.Start()
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-            $process.Kill($true)
-            $process.WaitForExit()
-            throw "$Name exceeded its $TimeoutSeconds-second local execution timeout."
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $start = [Diagnostics.ProcessStartInfo]::new()
+        $start.FileName = Join-Path $PSHOME 'pwsh'
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        foreach ($argument in @('-NoProfile', '-File', (Join-Path $PSScriptRoot $Name)) + $Arguments) {
+            $start.ArgumentList.Add($argument)
         }
-        [pscustomobject]@{ exitCode = $process.ExitCode; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
+        $process = [Diagnostics.Process]::new()
+        $process.StartInfo = $start
+        try {
+            $null = $process.Start()
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+                $process.Kill($true)
+                $process.WaitForExit()
+                throw "$Name exceeded its $TimeoutSeconds-second local execution timeout."
+            }
+            $result = [pscustomobject]@{
+                exitCode = $process.ExitCode
+                stdout = $stdout.GetAwaiter().GetResult()
+                stderr = $stderr.GetAwaiter().GetResult()
+            }
+        }
+        finally { $process.Dispose() }
+        $text = @($result.stdout, $result.stderr) -join "`n"
+        if ($result.exitCode -eq 0 -or $attempt -eq 3 -or
+            -not (Test-SquadPowerShellHostStartupFailure $text)) {
+            Add-Member -InputObject $result -NotePropertyName hostStartupRetries -NotePropertyValue ($attempt - 1)
+            return $result
+        }
+        $jitter = [Random]::new($PID + $attempt).Next(0, 251)
+        Start-Sleep -Milliseconds ((250 * $attempt) + $jitter)
     }
-    finally { $process.Dispose() }
 }
 
 function Get-SquadInitData {

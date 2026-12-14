@@ -18,6 +18,7 @@ BeforeAll {
     else {
         Join-Path $PackageRoot '.agents/skills/squad'
     }
+    $script:SkillRoot = $skillRoot
     $script:Plan = Join-Path $skillRoot 'scripts/Get-SquadFederationInitPlan.ps1'
     $script:Initialize = Join-Path $skillRoot 'scripts/Initialize-SquadFederation.ps1'
     $script:MemberInitialize = Join-Path $skillRoot 'scripts/Initialize-Squad.ps1'
@@ -395,6 +396,62 @@ Describe 'Confirmed federation Init planning' {
 }
 
 Describe 'Deterministic fresh federation initialization' {
+    It 'retries recognized PowerShell host startup failures without accepting helper errors' {
+        $repo = Get-FederationRepoFixture
+        $fixtureRoot = Join-Path $TestDrive ("host-retry-$([guid]::NewGuid().ToString('N'))")
+        $fixtureSkillRoot = Join-Path $fixtureRoot 'skills/squad'
+        $null = [IO.Directory]::CreateDirectory($fixtureSkillRoot)
+        foreach ($child in Get-ChildItem -LiteralPath $script:SkillRoot -Force) {
+            Copy-Item -LiteralPath $child.FullName -Destination (Join-Path $fixtureSkillRoot $child.Name) -Recurse -Force
+        }
+        $ledgerPath = Join-Path $fixtureSkillRoot 'scripts/Measure-SquadLedger.ps1'
+        $ledger = [IO.File]::ReadAllText($ledgerPath)
+        $injection = @'
+Set-StrictMode -Version Latest
+if ($env:HVE_SQUAD_TEST_HOST_CRASH_DIR) {
+    $markerName = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($SquadRoot))
+    )).Substring(0, 16)
+    $marker = Join-Path $env:HVE_SQUAD_TEST_HOST_CRASH_DIR $markerName
+    if (-not (Test-Path -LiteralPath $marker)) {
+        [IO.File]::WriteAllText($marker, 'failed')
+        [Console]::Error.WriteLine('Unhandled exception. System.ArgumentException: String cannot have zero length.')
+        [Console]::Error.WriteLine('   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)')
+        exit 134
+    }
+}
+'@
+        $strictMode = [regex]::Match($ledger, '(?m)^Set-StrictMode -Version Latest\r?$')
+        $strictMode.Success | Should -BeTrue
+        $instrumentedLedger = $ledger.Substring(0, $strictMode.Index) + $injection +
+            $ledger.Substring($strictMode.Index + $strictMode.Length)
+        $instrumentedLedger | Should -Not -BeExactly $ledger
+        [IO.File]::WriteAllText($ledgerPath, $instrumentedLedger, [Text.UTF8Encoding]::new($false))
+        $crashDir = Join-Path $fixtureRoot 'crashes'
+        $null = [IO.Directory]::CreateDirectory($crashDir)
+        $plan = New-FederationPlan $repo
+        $fixtureInitialize = Join-Path $fixtureSkillRoot 'scripts/Initialize-SquadFederation.ps1'
+        $previousCrashDir = $env:HVE_SQUAD_TEST_HOST_CRASH_DIR
+        try {
+            $env:HVE_SQUAD_TEST_HOST_CRASH_DIR = $crashDir
+            $result = Invoke-Local $fixtureInitialize $repo @(
+                '-RepoRoot', $repo,
+                '-PayloadPath', $plan.Path,
+                '-ExpectedPayloadSha256', $plan.Result.payloadSha256,
+                '-Confirmed'
+            )
+        }
+        finally {
+            if ($null -eq $previousCrashDir) { Remove-Item Env:HVE_SQUAD_TEST_HOST_CRASH_DIR -ErrorAction SilentlyContinue }
+            else { $env:HVE_SQUAD_TEST_HOST_CRASH_DIR = $previousCrashDir }
+        }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Output | ConvertFrom-Json -AsHashtable
+        $receipt.verified | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $crashDir -File).Count | Should -Be 3
+    }
+
     It 'requires confirmation and the exact payload hash without writing state' {
         $repo = Get-FederationRepoFixture
         $plan = New-FederationPlan $repo
