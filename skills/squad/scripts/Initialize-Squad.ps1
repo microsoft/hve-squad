@@ -91,9 +91,10 @@ function Get-Seed {
 
 function Invoke-Helper {
     param([string]$Name, [string[]]$Arguments)
-    $Output = & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $PSScriptRoot $Name) @Arguments 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "$Name failed: $($Output -join "`n")" }
-    return (($Output -join "`n") -replace '\x1b\[[0-9;]*[A-Za-z]', '')
+    $Result = Invoke-SquadLocalScript -Name $Name -Arguments $Arguments
+    $Text = ((@($Result.stdout, $Result.stderr) | Where-Object { $_ }) -join "`n") -replace "`r`n", "`n" -replace "`r", "`n"
+    if ($Result.exitCode -ne 0) { throw "$Name failed: $Text" }
+    $Text -replace '\x1b\[[0-9;]*[A-Za-z]', ''
 }
 
 function Resolve-InitDeliverable {

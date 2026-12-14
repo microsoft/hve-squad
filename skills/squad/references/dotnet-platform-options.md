@@ -32,8 +32,6 @@ The pack adds no new catalog role and no external agent Primary or Alternate. It
 | Legacy MSBuild / `packages.config` to SDK-style migration plan | `Squad Modernization Planner` | `msbuild-modernization` |
 | NuGet Central Package Management (`Directory.Packages.props`) plan | `Squad Modernization Planner` | `convert-to-cpm` |
 | VSTest to `Microsoft.Testing.Platform` runner migration plan | `Squad Modernization Planner` | `migrate-vstest-to-mtp` |
-| Changed-behavior and regression-test review on a diff, PR, or commit | `Squad Reviewer` | `test-value-evidence` |
-| Supplied `.NET` Cobertura / coverage report and CRAP hotspot analysis | `Squad Reviewer` | `coverage-analysis` |
 | Public API, `ApiCompat`, multi-targeting, `InternalsVisibleTo`, or generated-partial compatibility review | `Squad Reviewer` | `dotnet-breaking-changes` |
 | `.NET` mock-setup control-flow audit across Moq, NSubstitute, or FakeItEasy (preview) | `Squad Reviewer` | `exp-mock-usage-analysis` |
 | C#/.NET hot-path performance anti-pattern scan | `Squad Performance Planner` | `analyzing-dotnet-performance` |
@@ -51,13 +49,13 @@ When `Squad Implementor` executes an approved modernization plan phase, it may a
 
 ## Installation and readiness
 
-Use the shared **Pack Resource Preflight** in `profiles-and-packs.md` at Init, pack addition, and a missing-resource escalation. `Registered Pack Skills` maps all twenty `.NET` skills to their exact opt-in entries: eighteen core official `dotnet/skills` entries and two separately approved preview entries (`migrate-dotnet10-to-dotnet11` and `exp-mock-usage-analysis`).
+Use the shared **Pack Resource Preflight** in `profiles-and-packs.md` at Init, pack addition, and a missing-resource escalation. `Registered Pack Skills` maps all eighteen `.NET` skills to their exact opt-in entries: sixteen core official `dotnet/skills` entries and two separately approved preview entries (`migrate-dotnet10-to-dotnet11` and `exp-mock-usage-analysis`).
 
-1. Explain the missing resources in plain language. Offer the eighteen core official `.NET` skills (upgrade, test review, diagnostics/performance, EF Core data, ASP.NET Core/Blazor, C# refactoring, and MSBuild), the two separately approved preview skills, a selected subset, or continuing without them. Preview is not the default; a generic install-all answer without preview disclosure is not preview approval. Say which requested job each choice enables.
+1. Explain the missing resources in plain language. Offer the sixteen core official `.NET` skills (upgrade, test review, diagnostics/performance, EF Core data, ASP.NET Core/Blazor, C# refactoring, and MSBuild), the two separately approved preview skills, a selected subset, or continuing without them. Preview is not the default; a generic install-all answer without preview disclosure is not preview approval. Say which requested job each choice enables.
 2. Before preview approval, disclose the preview posture and excluded execution steps for both preview entries:
    * `migrate-dotnet10-to-dotnet11` targets `.NET 11` while `.NET 11` is in preview (covering breaking changes documented through Preview 3). `Squad Modernization Planner` plans the upgrade read-only from its packaged reference files, and `Squad Implementor` edits target frameworks only under an approved plan; neither runs `dotnet-install` or `setup-local-sdk` to install a preview SDK.
    * `exp-mock-usage-analysis` ships in `dotnet/skills`'s `dotnet-experimental` plugin (`Experimental skills under active evaluation that may change or graduate to stable plugins`). `Squad Reviewer` uses it strictly for read-only mock-setup control-flow review and never edits test or production files.
-   * All twenty entries install as self-contained pinned skill directories with no hooks, no LSP configuration, and no `.mcp.json` or `mcpServers` entries.
+   * All eighteen entries install as self-contained pinned skill directories with no hooks, no LSP configuration, and no `.mcp.json` or `mcpServers` entries.
 3. After the user's resource choices, run `Install-SquadPackResources.ps1` with `-Pack dotnet`, the approved `-Resource` names, a new receipt path, and `-Confirmed`. The helper installs skill payloads only — never `.NET SDK`s, workloads, `dotnet tool` packages, or MCP servers. Preserve native confirmation prompts; a failed or cancelled command remains missing.
 4. Require a `PASS` receipt, then stop for a host reload. `PLANNED` is not installation, and an on-disk skill is not yet host-visible. After reload, rerun preflight with the actual native host inventory and record every listed skill as `available` or explicitly `declined`. Pass the preview approval's decision reference or current explicit request with its dispatch; an `available` flag alone is not preview permission. Declining preview skills does not prevent applying the pack or using the other approved resources.
 5. Check the packaged support files below before claiming the requested job is ready. Report installed payloads, host visibility, missing packaged support files, and `.NET SDK` or tool prerequisites separately. Resume a failed setup at the failed step, without inventing availability or overwriting existing files.
@@ -66,7 +64,7 @@ The shared installer runs the exact pinned APM entries without a `.NET`-specific
 
 ### Packaged support files and optional reference snapshot
 
-Each pinned `.NET` directory install carries its own `references/` and `scripts/` inside `.agents/skills/<skill>/` (and `apm_modules/`) with no parent-plugin `${PLUGIN_ROOT}` dependency, hooks, LSP server, or MCP configuration. Verify the required files below under the installed skill root before use; if they are missing, stop and give the setup remedy instead of answering from memory. Skills not listed in this table (`msbuild-modernization`, `migrate-vstest-to-mtp`, `test-value-evidence`, `exp-mock-usage-analysis`, `dotnet-webapi`, `optimizing-ef-core-queries`) are self-contained in `SKILL.md`.
+Each pinned `.NET` directory install carries its own `references/` and `scripts/` inside `.agents/skills/<skill>/` (and `apm_modules/`) with no parent-plugin `${PLUGIN_ROOT}` dependency, hooks, LSP server, or MCP configuration. Verify the required files below under the installed skill root before use; if they are missing, stop and give the setup remedy instead of answering from memory. Skills not listed in this table (`msbuild-modernization`, `migrate-vstest-to-mtp`, `exp-mock-usage-analysis`, `dotnet-webapi`, `optimizing-ef-core-queries`) are self-contained in `SKILL.md`.
 
 | Skills | Verified source | Required packaged support files |
 |---|---|---|
@@ -76,7 +74,6 @@ Each pinned `.NET` directory install carries its own `references/` and `scripts/
 | `migrate-nullable-references` | same pin | `references/aspnet-core.md`, `references/breaking-changes.md`, `references/ef-core.md`, `references/nullable-attributes.md`, and `scripts/Get-NullableReadiness.ps1` |
 | `dotnet-aot-compat` | same pin | `references/polyfills.md` |
 | `convert-to-cpm` | same pin | `references/audit-complexities.md`, `references/baseline-comparison.md`, `references/directory-packages-props.md`, `references/msbuild-property-handling.md`, `references/report-template.md`, and `references/validation-and-errors.md` |
-| `coverage-analysis` | same pin | `references/guidelines.md`, `references/output-format.md`, `references/report-generation.md`, `references/setup-discovery.md`, `scripts/Compute-CrapScores.ps1`, `scripts/CoverageData.ps1`, and `scripts/Extract-MethodCoverage.ps1` |
 | `dotnet-breaking-changes` | same pin | `references/public-api.md`, `references/multi-targeting.md`, `references/internals-visible-to.md`, and `references/source-generation.md` |
 | `analyzing-dotnet-performance` | same pin | `references/critical-patterns.md`, `references/async-patterns.md`, `references/collections-and-linq.md`, `references/io-and-serialization.md`, `references/memory-and-strings.md`, `references/regex-patterns.md`, and `references/structural-patterns.md` |
 | `microbenchmarking` | same pin | `references/comparison-strategies.md`, `references/writing-benchmarks.md`, `references/diagnosers-and-exporters.md`, `references/project-setup-and-running.md`, and `references/bdn-internals-and-tuning.md` |
