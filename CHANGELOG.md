@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.1] - 2026-12-15
+
+### Changed
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (38 catalog models; 357 score rows across 31 benchmarked models; digest `sha256:8905fc73d403788560315a1dacc1f9a3475833ffe8bf3d458fb5d847da0eecbc`).
+
+### Fixed
+
+- **PowerShell and Bash tool calls were blocked in GitHub Copilot App on Windows with `connection-member-context-invalid`.** Normalized Win32 verbatim `\\?\` and `\\?\UNC\` `cwd` paths across the PowerShell plugin hooks (`scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/notification-audit.ps1`, `scripts/plugin-hooks/session-start-check.ps1`, and `scripts/plugin-hooks/dispatch-guards.ps1`) so Windows PowerShell 5.1 `Join-Path` calls succeed, and added regression tests in `tests/tier0/ConnectionIsolation.Tests.ps1`.
+
+### Consumer install
+
+Pin to this version:
+
+```powershell
+apm install "microsoft/hve-squad#v0.23.1"
+```
+
+[0.23.1]: https://github.com/microsoft/hve-squad/releases/tag/v0.23.1
+
 ## [0.23.0] - 2026-12-15
 
 ### Added

@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 name: hve-squad
-version: 0.23.0
+version: 0.23.1
 description: Independent HVE methodology framework using official metadata and artifacts from authoritative sources, with an opt-in Squad Connection Setup agent for preview-before-confirm connection binding writes
 author: Microsoft
 # Which agent platforms to deploy to.
