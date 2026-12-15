@@ -8,6 +8,14 @@ Set-StrictMode -Version Latest
 
 # This module ships with the squad skill so copied Watch Mode workflows and the
 # source repository execute the same handoff enforcement.
+$script:SquadWatchConnectionModule = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (-not (Test-Path -LiteralPath $script:SquadWatchConnectionModule -PathType Leaf)) {
+    throw 'Squad Watch requires the shipped SquadConnectionBinding.psm1 dependency.'
+}
+Import-Module $script:SquadWatchConnectionModule -Scope Local -ErrorAction Stop
+if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
+    throw 'Squad Watch requires Test-SquadConnectionBindingSchema from SquadConnectionBinding.psm1.'
+}
 
 $script:RuntimeOverlayPaths = @(
     '.github/agents'
@@ -741,7 +749,7 @@ function Get-SquadWatchLatestHistoryEntry {
 
     $body = $raw.Substring($headings[-1].Index)
     $fields = @{}
-    foreach ($match in [regex]::Matches($body, '(?m)^\s*\*\s*(?<key>Turn|Request|Deliverable|Outcome):\s*(?<value>.+)$')) {
+    foreach ($match in [regex]::Matches($body, '(?m)^\s*\*\s*(?<key>Turn|Request|Deliverable|Outcome|Connection):\s*(?<value>.+)$')) {
         $fields[$match.Groups['key'].Value] = $match.Groups['value'].Value.Trim()
     }
 
@@ -767,6 +775,7 @@ function Get-SquadWatchLatestHistoryEntry {
         DeliverableText = [string]$fields['Deliverable']
         Deliverables    = @(Get-SquadWatchDeliverableToken -Value ([string]$fields['Deliverable']))
         Outcome         = [string]$fields['Outcome']
+        Connection      = [string]$fields['Connection']
         IsOrchestration = $consumptionMatch.Success -and [bool]$consumptionMatch.Groups['orchestration'].Success
         Consumption     = $consumption
     }
@@ -2131,4 +2140,5 @@ Export-ModuleMember -Function @(
     'Get-SquadWatchStagedQuestionsMarkdown'
     'Test-SquadWatchAppliedPublication'
     'Export-SquadWatchDispatchAudit'
+    'Test-SquadWatchConnectionTarget'
 )

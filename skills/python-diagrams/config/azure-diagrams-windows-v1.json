@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "azure-diagrams-windows-v1",
+  "canonical": false,
+  "os": "windows",
+  "distro": "windows-11",
+  "arch": "x86_64",
+  "python_version_prefix": "3.12.",
+  "python_packages": {
+    "diagrams": "0.25.1",
+    "graphviz": "0.20.3",
+    "Pillow": "12.3.0",
+    "jsonschema": "4.26.0",
+    "defusedxml": "0.7.1"
+  },
+  "graphviz": {
+    "binary": "dot",
+    "version_prefix": "16.",
+    "layout_engine": "dot",
+    "svg_renderer": "svg",
+    "png_renderer": "png"
+  },
+  "fonts": {
+    "family": "Segoe UI",
+    "monospace_family": "Consolas",
+    "fallback_family": "DejaVu Sans"
+  },
+  "svg_to_png": {
+    "converter": "msedge-headless",
+    "candidates": [
+      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"
+    ],
+    "width": 64,
+    "height": 64,
+    "background": "00000000"
+  },
+  "environment": {
+    "TZ": "UTC",
+    "PYTHONHASHSEED": "0",
+    "SOURCE_DATE_EPOCH": "1704067200"
+  },
+  "determinism": {
+    "strip_graphviz_timestamps": true,
+    "normalize_lf": true,
+    "png_strip_metadata_chunks": true,
+    "png_dpi": 96,
+    "allow_committed_root_write": false,
+    "noncanonical_reason": "Windows Pango/GDI+ font metrics and Graphviz builds are non-canonical; use --scratch for local preview and smoke rendering only."
+  }
+}

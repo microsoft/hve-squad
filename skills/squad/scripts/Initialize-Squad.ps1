@@ -91,9 +91,10 @@ function Get-Seed {
 
 function Invoke-Helper {
     param([string]$Name, [string[]]$Arguments)
-    $Output = & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $PSScriptRoot $Name) @Arguments 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "$Name failed: $($Output -join "`n")" }
-    return (($Output -join "`n") -replace '\x1b\[[0-9;]*[A-Za-z]', '')
+    $Result = Invoke-SquadLocalScript -Name $Name -Arguments $Arguments
+    $Text = ((@($Result.stdout, $Result.stderr) | Where-Object { $_ }) -join "`n") -replace "`r`n", "`n" -replace "`r", "`n"
+    if ($Result.exitCode -ne 0) { throw "$Name failed: $Text" }
+    $Text -replace '\x1b\[[0-9;]*[A-Za-z]', ''
 }
 
 function Resolve-InitDeliverable {
@@ -196,7 +197,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     try {
         Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
         $Payload = Get-Content -LiteralPath $PayloadPath -Raw | ConvertFrom-Json -AsHashtable
-        Assert-ObjectKey $Payload @('squadRoot', 'runId', 'roster', 'provenance') @('timestamp', 'usage', 'payloadType', 'turn', 'mode', 'modelRouting', 'sessionModel', 'modelOverrides', 'notify', 'stateAdvance', 'ledgerCommand', 'packs', 'packResources', 'availableSkills')
+        Assert-ObjectKey $Payload @('squadRoot', 'runId', 'roster', 'provenance') @('timestamp', 'usage', 'payloadType', 'turn', 'mode', 'modelRouting', 'sessionModel', 'modelOverrides', 'notify', 'stateAdvance', 'ledgerCommand', 'packs', 'packResources', 'availableSkills', 'connections')
         $Now = [DateTimeOffset]::UtcNow
         if (-not $Payload.Contains('timestamp')) { $Payload.timestamp = $Now.ToString('o') }
         if ($Payload.timestamp -is [DateTime]) { $Payload.timestamp = $Payload.timestamp.ToString('o') }
@@ -323,12 +324,15 @@ if ($MyInvocation.InvocationName -ne '.') {
         }
         if ('scribe' -notin $Roles -or @($Payload.roster | Where-Object { $_.Role -eq 'scribe' -and $_['Agent Name (Primary)'] -eq 'Squad Scribe' }).Count -ne 1) { throw 'Confirmed Squad Scribe roster row required.' }
         if ($Direct) {
-            $AgentRepository = (Resolve-Path -LiteralPath $AgentRepoRoot).ProviderPath
+            $AgentRepository = [IO.Path]::GetFullPath($AgentRepoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+            if (-not (Test-Path -LiteralPath $AgentRepository -PathType Container)) {
+                throw "AgentRepoRoot does not exist: $AgentRepository"
+            }
             Assert-UnlinkedPath $AgentRepository
-            if ($AgentRepository -ine $Repository) {
+            if ([IO.Path]::TrimEndingDirectorySeparator($AgentRepository) -ine [IO.Path]::TrimEndingDirectorySeparator($Repository)) {
                 $StageRelative = [IO.Path]::GetRelativePath($AgentRepository, $Repository) -replace '\\', '/'
-                if ($StageRelative -cnotmatch '^\.copilot-tracking/\.squad-federation-init-[a-f0-9]+/repository$') {
-                    throw 'AgentRepoRoot may differ only for the owned federation Init staging repository.'
+                if ($StageRelative -cnotmatch '^\.copilot-tracking/\.(?:squad-federation-init|squad-import)-[a-f0-9]+/repository$') {
+                    throw 'AgentRepoRoot may differ only for the owned federation Init staging repository or an owned portable-import staging repository.'
                 }
             }
             $AgentIndex = Get-SquadAgentIndex $AgentRepository
@@ -389,6 +393,14 @@ if ($MyInvocation.InvocationName -ne '.') {
             $RouteRoles = @($Cells[1].Trim() -split ',\s*' | ForEach-Object { $_ -replace ' \(optional\)$', '' })
             return ($Cells[0] -match 'council' -or @($RouteRoles | Where-Object { $_ -notin $Roles }).Count -eq 0)
         }
+        $ExpectedConnScope = if ($Relative -match '^\.copilot-tracking/squad/members/') { 'member' } else { 'squad' }
+        if ($Payload.Contains('connections') -and $null -ne $Payload.connections) {
+            $ConnNode = ConvertTo-SquadConnectionCanonicalNode -Value $Payload.connections
+            $ConnCheck = Test-SquadConnectionBindingSchema -JsonText (ConvertTo-Json -InputObject $ConnNode -Depth 32) -RepoRoot $Repository -ExpectedScope $ExpectedConnScope -Path "$Relative/connections.json"
+            if (-not $ConnCheck.valid) {
+                throw "Invalid Init connections ($($ConnCheck.reasonCode)): $($ConnCheck.errors -join ' ')"
+            }
+        }
         $Parent = Split-Path -Path $Root -Parent
         [System.IO.Directory]::CreateDirectory($Parent) | Out-Null
         Assert-UnlinkedPath $Parent
@@ -397,6 +409,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-Seed 'team.md' $Team
         Write-Seed 'routing.md' ($Routes -join "`n")
         Write-Seed 'state.json' ($State | ConvertTo-Json -Depth 20)
+        if ($Payload.Contains('connections') -and $null -ne $Payload.connections) {
+            $null = Write-SquadConnectionsFile -RepoRoot $Stage -DestinationPath (Join-Path $Stage 'connections.json') -ConnectionsObject $Payload.connections -ExpectedScope $ExpectedConnScope -Force
+        }
         $PackResourceLine = if ($PackResources.Count) {
             "`n* Pack resources: " + (@($PackResources.Keys | ForEach-Object { "$_=$($PackResources[$_])" }) -join '; ')
         }

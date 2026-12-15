@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "HVE Squad plugin marketplace published from microsoft/hve-squad.",
-    "version": "0.22.0"
+    "version": "0.23.0"
   },
   "plugins": [
     {
       "name": "hve-squad",
-      "description": "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: 36 Squad agents, 51 HVE Core agent entries, and 10 Squad invocation skills.",
-      "version": "0.22.0",
+      "description": "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: 38 Squad agents, 51 HVE Core agent entries, 12 Squad invocation skills, and opt-in Squad Connection Setup with preview-before-confirm binding writes.",
+      "version": "0.23.0",
       "source": ".",
       "author": {
         "name": "Microsoft",

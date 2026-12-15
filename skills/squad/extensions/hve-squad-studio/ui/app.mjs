@@ -742,13 +742,29 @@ function renderProgressTab(state) {
 
     const squadPacksEl = $('chosenSquadPacks');
     squadPacksEl.replaceChildren();
-    if (Array.isArray(squad.activePacks) && squad.activePacks.length > 0) {
+    const activePacks = Array.isArray(squad.activePacks) ? squad.activePacks : [];
+    const activeBindings = Array.isArray(state.connections?.bindings) ? state.connections.bindings : [];
+    if (activePacks.length > 0 || activeBindings.length > 0) {
         squadPacksEl.hidden = false;
-        for (const p of squad.activePacks) {
+        for (const p of activePacks) {
             const pill = document.createElement('span');
             pill.className = 'file-pill';
             pill.appendChild(svgIcon('puzzle'));
             pill.appendChild(document.createTextNode(`Specialist add-on: ${p.title}`));
+            squadPacksEl.appendChild(pill);
+        }
+        for (const b of activeBindings) {
+            const pill = document.createElement('span');
+            pill.className = 'file-pill connection-pill';
+            pill.dataset.scope = b.scope || 'squad';
+            pill.dataset.status = b.status || 'active';
+            const fpShort = String(b.targetFingerprint || '').replace(/^sha256:/, '').slice(0, 8);
+            const scopeLabel = b.memberName ? `${b.scope}:${b.memberName}` : (b.scope || 'squad');
+            pill.appendChild(
+                document.createTextNode(
+                    `Connection: ${b.bindingId} (${b.provider} · ${scopeLabel} · ${b.isolationMode || 'strict'}${fpShort ? ` · #${fpShort}` : ''})`,
+                ),
+            );
             squadPacksEl.appendChild(pill);
         }
     } else {

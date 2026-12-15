@@ -427,7 +427,7 @@ try {
     Assert-FieldSet $payload @(
         'schemaVersion', 'operation', 'runId', 'rootBaseline', 'notify', 'sessionModel',
         'modelOverrides', 'members', 'generatedAt'
-    ) @('orchestration')
+    ) @('orchestration', 'connections')
     if ($payload.schemaVersion -ne 2 -or $payload.operation -notin @('fresh', 'expand') -or
         $payload.members -isnot [array] -or
         $payload.members.Count -lt 1 -or $payload.members.Count -gt 16) {
@@ -755,6 +755,9 @@ $($decisionLines -join "`n")
         $receiptCredits = [double]$next['currentRun']['estCreditsTotal'].ToString()
         $totalMemberCount = $existingNames.Count + $payload.members.Count
     }
+    if ($payload.Contains('connections') -and $null -ne $payload.connections) {
+        $null = Write-SquadConnectionsFile -RepoRoot $stageRepo -DestinationPath (Join-Path $stageSquad 'connections.json') -ConnectionsObject $payload.connections -ExpectedScope 'squad' -Force
+    }
 
     $snapshot = Get-SquadFederationSnapshot -SquadRoot $stageSquad -RepoRoot $stageRepo
     if ($snapshot.members.Count -ne $totalMemberCount) { throw 'Staged federation member count mismatch.' }
@@ -805,6 +808,9 @@ $($decisionLines -join "`n")
         }
         if (-not (Test-Path -LiteralPath (Join-Path $root 'consumption-rates.md') -PathType Leaf)) {
             $publishFiles.Add('consumption-rates.md')
+        }
+        if ($payload.Contains('connections') -and $null -ne $payload.connections) {
+            $publishFiles.Add('connections.json')
         }
         $publishFiles.Add('state.json')
         foreach ($relative in $publishFiles) {

@@ -162,13 +162,12 @@ journal acts as `auto`; a write refuses, changing nothing, if another writer cha
 the journal meanwhile.
 
 For a federation member root, coordinator usage is accepted only when the native
-session is provably exclusive to that member: every model-dispatch prompt names the
-same `members/<name>` root and no federation-root lifecycle writer ran. Mixed-member,
-unscoped, promotion, initialization, or root-handoff sessions add nothing exact: a
-member with no accepted snapshot stays estimated, and one with accepted snapshots
-keeps them as of their timestamp, in a `NOTE:`. This lets targeted member runs keep
-exact cumulative accounting without assigning shared federation orchestration to an
-arbitrary member.
+session is provably exclusive to that member: every model-dispatch prompt targets the
+same `members/<name>` root, no other root's writer ran, and no federation-root
+lifecycle writer (promotion or federation init) ran. Single-member root handoffs stay
+exact; mixed-member, unscoped, promotion, or initialization sessions add nothing
+exact: a member with no accepted snapshot stays estimated, and one with accepted
+snapshots keeps them as of their timestamp, in a `NOTE:`.
 
 Earlier cumulative writers could serialize a session's intentionally empty
 per-file history suffix as `[null]` after prior sessions had already covered that

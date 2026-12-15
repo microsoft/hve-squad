@@ -1,0 +1,731 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/microsoft/hve-squad/schemas/azure-diagram-v1.schema.json",
+  "title": "Azure Architecture Diagram Declarative Source Schema v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "diagram_id",
+    "title",
+    "view",
+    "profile_ref",
+    "rule_pack_ref",
+    "icon_lock_ref",
+    "evidence_refs",
+    "alz_context",
+    "legend",
+    "containers",
+    "nodes",
+    "edges",
+    "associations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "diagram_id": {
+      "$ref": "#/$defs/kebab_id"
+    },
+    "title": {
+      "$ref": "#/$defs/safe_text"
+    },
+    "view": {
+      "$ref": "#/$defs/view_spec"
+    },
+    "profile_ref": {
+      "type": "string",
+      "enum": [
+        "azure-diagrams-ci-v1",
+        "azure-diagrams-windows-v1"
+      ]
+    },
+    "rule_pack_ref": {
+      "const": "azure-waf-caf-v1"
+    },
+    "icon_lock_ref": {
+      "const": "azure-icons-v25"
+    },
+    "evidence_refs": {
+      "$ref": "#/$defs/evidence_ref_list"
+    },
+    "alz_context": {
+      "$ref": "#/$defs/alz_context"
+    },
+    "legend": {
+      "$ref": "#/$defs/legend_spec"
+    },
+    "containers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/container"
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "associations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/association"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/safe_text"
+      }
+    }
+  },
+  "$defs": {
+    "kebab_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "element_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "safe_text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^[^<>\\r\\n]+$"
+    },
+    "icon_id": {
+      "type": "string",
+      "pattern": "^(?:azure\\.[a-z0-9_]+\\.[a-z0-9_]+|generic\\.(?:client|internet|integration_attachment))$"
+    },
+    "legend_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary_flow",
+        "private_link_or_integration",
+        "governance_or_association",
+        "ownership_badges",
+        "lifecycle_states"
+      ],
+      "properties": {
+        "primary_flow": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "private_link_or_integration": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "governance_or_association": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "ownership_badges": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "lifecycle_states": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        }
+      }
+    },
+    "owner_kind": {
+      "type": "string",
+      "enum": [
+        "platform",
+        "workload",
+        "shared"
+      ]
+    },
+    "state_kind": {
+      "type": "string",
+      "enum": [
+        "existing",
+        "proposed",
+        "inherited",
+        "unresolved"
+      ]
+    },
+    "scope_kind": {
+      "type": "string",
+      "enum": [
+        "platform",
+        "workload",
+        "shared",
+        "single-subscription"
+      ]
+    },
+    "evidence_ref": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200,
+      "pattern": "^(?![/\\\\]|[A-Za-z]:)(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))(?!.*://)[A-Za-z0-9._/-]+(?:#[A-Za-z0-9._-]+)?$"
+    },
+    "evidence_ref_list": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/evidence_ref"
+      }
+    },
+    "view_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "scope"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "hld",
+            "lld",
+            "landing-zone",
+            "operations",
+            "recovery"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/scope_kind"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "LR",
+            "TB"
+          ],
+          "default": "LR"
+        },
+        "description": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "companion_views": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/kebab_id"
+          }
+        }
+      }
+    },
+    "alz_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applicability",
+        "scope",
+        "evidence_refs",
+        "rationale"
+      ],
+      "properties": {
+        "applicability": {
+          "type": "string",
+          "enum": [
+            "applies",
+            "not-applicable",
+            "unknown"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/scope_kind"
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/evidence_ref_list"
+        },
+        "rationale": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "platform_subscriptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/element_id"
+          }
+        },
+        "workload_subscriptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/element_id"
+          }
+        },
+        "shared_services": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/safe_text"
+          }
+        }
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "parent_id",
+        "owner",
+        "state",
+        "evidence_refs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "label": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "tenant_root_group",
+            "management_group",
+            "subscription",
+            "region",
+            "availability_zone",
+            "resource_group",
+            "virtual_network",
+            "subnet",
+            "security_boundary",
+            "external_boundary"
+          ]
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/element_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owner": {
+          "$ref": "#/$defs/owner_kind"
+        },
+        "state": {
+          "$ref": "#/$defs/state_kind"
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/evidence_ref_list"
+        },
+        "icon_id": {
+          "$ref": "#/$defs/icon_id"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "cidr": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f.:]+/[0-9]{1,3}$"
+        },
+        "delegated_to": {
+          "$ref": "#/$defs/safe_text"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "resource_type",
+        "role",
+        "icon_id",
+        "container_id",
+        "owner",
+        "state",
+        "evidence_refs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "label": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "resource_type": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "compute",
+            "data",
+            "messaging",
+            "security",
+            "observability",
+            "networking",
+            "private_endpoint",
+            "integration_attachment",
+            "ingress",
+            "identity",
+            "governance",
+            "external"
+          ]
+        },
+        "icon_id": {
+          "$ref": "#/$defs/icon_id"
+        },
+        "container_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "owner": {
+          "$ref": "#/$defs/owner_kind"
+        },
+        "state": {
+          "$ref": "#/$defs/state_kind"
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/evidence_ref_list"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "sku": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "private_endpoint_target_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "integration_service_id": {
+          "$ref": "#/$defs/element_id"
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from_id",
+        "to_id",
+        "flow_kind",
+        "protocol",
+        "direction",
+        "state",
+        "evidence_refs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "from_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "to_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "flow_kind": {
+          "type": "string",
+          "enum": [
+            "request",
+            "outbound_integration",
+            "private_link",
+            "peering",
+            "routing",
+            "replication",
+            "telemetry"
+          ]
+        },
+        "protocol": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "forward",
+            "bidirectional"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/state_kind"
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/evidence_ref_list"
+        },
+        "label": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "boundary_crossings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/element_id"
+          }
+        }
+      }
+    },
+    "association": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source_id",
+        "target_id",
+        "association_kind",
+        "label",
+        "state",
+        "evidence_refs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "source_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "target_id": {
+          "$ref": "#/$defs/element_id"
+        },
+        "association_kind": {
+          "type": "string",
+          "enum": [
+            "dns_resolution",
+            "identity_binding",
+            "rbac_role_assignment",
+            "secret_reference",
+            "diagnostic_settings",
+            "policy_assignment",
+            "route_table_association",
+            "nsg_association"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "state": {
+          "$ref": "#/$defs/state_kind"
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/evidence_ref_list"
+        },
+        "render_in_view": {
+          "type": "boolean"
+        }
+      }
+    },
+    "diagram_index": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "workload_id",
+        "title",
+        "evidence_doc",
+        "views"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "workload_id": {
+          "$ref": "#/$defs/kebab_id"
+        },
+        "title": {
+          "$ref": "#/$defs/safe_text"
+        },
+        "evidence_doc": {
+          "$ref": "#/$defs/evidence_ref"
+        },
+        "views": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "diagram_id",
+              "kind",
+              "scope",
+              "source",
+              "svg",
+              "png",
+              "receipt"
+            ],
+            "properties": {
+              "diagram_id": {
+                "$ref": "#/$defs/kebab_id"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hld",
+                  "lld",
+                  "landing-zone",
+                  "operations",
+                  "recovery"
+                ]
+              },
+              "scope": {
+                "$ref": "#/$defs/scope_kind"
+              },
+              "source": {
+                "$ref": "#/$defs/evidence_ref"
+              },
+              "svg": {
+                "$ref": "#/$defs/evidence_ref"
+              },
+              "png": {
+                "$ref": "#/$defs/evidence_ref"
+              },
+              "receipt": {
+                "$ref": "#/$defs/evidence_ref"
+              },
+              "legacy_adapter": {
+                "$ref": "#/$defs/evidence_ref"
+              }
+            }
+          }
+        },
+        "retirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "diagram_id",
+              "rationale",
+              "evidence_ref"
+            ],
+            "properties": {
+              "diagram_id": {
+                "$ref": "#/$defs/kebab_id"
+              },
+              "rationale": {
+                "$ref": "#/$defs/safe_text"
+              },
+              "evidence_ref": {
+                "$ref": "#/$defs/evidence_ref"
+              }
+            }
+          }
+        }
+      }
+    },
+    "render_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "diagram_id",
+        "profile_id",
+        "distro",
+        "graphviz_version_prefix",
+        "layout_engine",
+        "svg_renderer",
+        "png_renderer",
+        "profile_sha256",
+        "schema_sha256",
+        "rule_pack_sha256",
+        "icon_lock_sha256",
+        "renderer_sha256",
+        "source_sha256",
+        "required_icons",
+        "svg_sha256",
+        "png_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "diagram_id": {
+          "$ref": "#/$defs/kebab_id"
+        },
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "distro": {
+          "type": "string",
+          "minLength": 1
+        },
+        "graphviz_version_prefix": {
+          "type": "string",
+          "minLength": 1
+        },
+        "layout_engine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "svg_renderer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "png_renderer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "schema_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "rule_pack_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "icon_lock_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "renderer_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "required_icons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "svg_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "png_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

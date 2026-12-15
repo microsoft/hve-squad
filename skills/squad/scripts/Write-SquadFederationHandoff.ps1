@@ -32,6 +32,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+$connectionBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
+if (Test-Path -LiteralPath $connectionBindingModulePath -PathType Leaf) {
+    Import-Module $connectionBindingModulePath -Force
+}
 $lock = $null
 $scratch = $null
 $originals = [ordered]@{}
@@ -138,11 +142,32 @@ try {
     $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $innerResults = [ordered]@{}
     $warnings = [Collections.Generic.List[string]]::new()
+    $memberConnections = [ordered]@{}
     foreach ($member in $payload.subSquads) {
-        Assert-Fields $member @('name', 'proofPath', 'turn', 'decisionRefs', 'request', 'outcome')
+        Assert-Fields $member @('name', 'proofPath', 'turn', 'decisionRefs', 'request', 'outcome') @('connectionSnapshot', 'connectionProvenance')
         Assert-Line $member.name
         Assert-Line $member.request
         Assert-Line $member.outcome
+        $memberConn = if ($member.Contains('connectionSnapshot') -and $null -ne $member.connectionSnapshot) { $member.connectionSnapshot } elseif ($member.Contains('connectionProvenance') -and $null -ne $member.connectionProvenance) { $member.connectionProvenance } else { $null }
+        if ($null -ne $memberConn) {
+            Assert-Fields $memberConn @('bindingId', 'provider', 'scope', 'targetFingerprint') @('isolationStatus', 'isolationMode', 'status', 'snapshotHash', 'dispatchIdentityDigest', 'namespaceKey', 'serverId', 'target', 'authRef', 'authRefDigest', 'allowedRoles', 'allowedConnectors', 'allowedOperations', 'sessionId', 'workspaceRootDigest', 'squadRootRel', 'memberName', 'schemaVersion')
+            foreach ($reqKey in @('bindingId', 'provider', 'scope', 'targetFingerprint')) { Assert-Line $memberConn[$reqKey] }
+            if (Get-Command -Name Test-SquadConnectionSecretContent -ErrorAction SilentlyContinue) {
+                $scan = Test-SquadConnectionSecretContent -InputObject $memberConn -FieldPath "subSquads.$($member.name).connectionSnapshot"
+                if (-not $scan.isClean) { throw "Secret-like text refused in subSquads.$($member.name).connectionSnapshot." }
+            }
+            $connIsolation = if ($memberConn.Contains('isolationStatus') -and $memberConn.isolationStatus) { [string]$memberConn.isolationStatus } elseif ($memberConn.Contains('isolationMode') -and $memberConn.isolationMode) { [string]$memberConn.isolationMode } elseif ($memberConn.Contains('status') -and $memberConn.status) { [string]$memberConn.status } else { 'strict' }
+            Assert-Line $connIsolation
+            $connParts = [Collections.Generic.List[string]]::new()
+            $connParts.Add([string]$memberConn.provider)
+            $connParts.Add("target=$($memberConn.targetFingerprint)")
+            $connParts.Add("scope=$($memberConn.scope)")
+            $connParts.Add("isolation=$connIsolation")
+            if ($memberConn.Contains('snapshotHash') -and $memberConn.snapshotHash) { Assert-Line $memberConn.snapshotHash; $connParts.Add("snapshot=$($memberConn.snapshotHash)") }
+            if ($memberConn.Contains('dispatchIdentityDigest') -and $memberConn.dispatchIdentityDigest) { Assert-Line $memberConn.dispatchIdentityDigest; $connParts.Add("dispatch=$($memberConn.dispatchIdentityDigest)") }
+            if ($memberConn.Contains('namespaceKey') -and $memberConn.namespaceKey) { Assert-Line $memberConn.namespaceKey; $connParts.Add("namespace=$($memberConn.namespaceKey)") }
+            $memberConnections[$member.name] = "$($memberConn.bindingId) ($($connParts -join ', '))"
+        }
         if (-not $current.members.Contains($member.name) -or -not $names.Add($member.name)) { throw 'Unknown or duplicate selected sub-squad.' }
         if ($member.decisionRefs -isnot [array] -or -not $member.decisionRefs.Count) { throw 'Inner decision references are required.' }
         $memberRoot = Join-Path $SquadRoot 'members' $member.name
@@ -261,6 +286,9 @@ try {
         $path = Join-Path $SquadRoot 'history' "$($member.name).md"
         $header = "---`ndescription: Append-only federation sub-squad history`n---`n`n# History: $($member.name)"
         $entry = "### $timestamp $($member.name)`n`n* Turn: $turn`n* Request: $($member.request)`n* Outcome: $($member.outcome)`n* Decision Refs: $($member.decisionRefs -join ', ')"
+        if ($memberConnections.Contains($member.name)) {
+            $entry += "`n* Connection: $($memberConnections[$member.name])"
+        }
         $plans[$path] = Add-EntryBytes -Path $path -Header $header -Entry $entry
     }
     $orchestrationPath = Join-Path $SquadRoot 'history' 'Squad Scribe.md'

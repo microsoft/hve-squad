@@ -50,7 +50,8 @@ Required choice fields are `confirmed: true`, `runId`, `naming`, `notify`, and
 
 The preparer calls the same `New-SquadInitPayload` used by single-squad Init for
 every new member. It therefore validates profiles, packs, roster rows, installed
-Primaries, shared or overridden naming, notifications, routing and rebased member
+Primaries, shared or overridden naming, notifications, routing, optional root or
+per-member `connections` ([connection-binding-contract.md](connection-binding-contract.md)), and rebased member
 roots before any state write.
 
 The root determines the operation:
@@ -99,4 +100,6 @@ The direct transaction records coordinator setup usage only; it never invents a
 Scribe dispatch. Each member keeps the standard single-squad state format under
 `members/<name>/`. Expansion preserves every existing member byte, appends root
 rows/history, advances aggregate state and invalidates any prior aggregate cost
-approval. Hosts without the scripts retain the cold compatibility procedure.
+approval. Portable federation and member bundle export/import use
+[portable-bundle-contract.md](portable-bundle-contract.md). Hosts without the
+scripts retain the cold compatibility procedure.

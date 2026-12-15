@@ -1,0 +1,32 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT license.
+schemaVersion: "1.0"
+kind: FoundryWorkerExport
+name: "{{CONNECTOR_ID}}"
+displayName: "{{DISPLAY_NAME}}"
+sourceSquadRole: "{{ROLE}}"
+sourceSquadAgent: "{{SOURCE_AGENT_NAME}}"
+hostingMode: "{{FOUNDRY_HOSTING}}"
+modelDeployment: "{{MODEL_DEPLOYMENT}}"
+instructionsFile: "docs/foundry/{{CONNECTOR_ID}}/instructions.md"
+identity:
+  mode: "microsoft-entra-agent-id"
+  principalKind: "agent-identity"
+  rbacScope: "{{RBAC_SCOPE}}"
+  recommendedAzureRoles:
+{{RECOMMENDED_ROLES_YAML}}
+  bicepTemplate: "docs/foundry/{{CONNECTOR_ID}}/entra-rbac.bicep"
+tools:
+{{FOUNDRY_TOOLS_YAML}}
+squadIntegration:
+  connectorContractVersion: "1.1"
+  connectorId: "{{CONNECTOR_ID}}"
+  manifestPath: "{{MANIFEST_PATH}}"
+  recommendedRoleMode: "replace"
+  targetRole: "{{ROLE}}"
+  defaultExecution: "connector"
+  runnerScript: "{{RUNNER_PATH}}"
+governanceBoundaries:
+  preservesImpactfulActionGate: true
+  writesSquadStateDirectly: false
+  acceptsAmbientUserArmToken: false

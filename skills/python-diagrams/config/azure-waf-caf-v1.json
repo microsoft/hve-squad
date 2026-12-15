@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.0.0",
+  "rule_pack_id": "azure-waf-caf-v1",
+  "title": "Azure Well-Architected and Cloud Adoption Framework Structural Diagram Rules v1",
+  "scope_note": "Enforces structural diagram honesty, containment legality, Private Endpoint and VNet integration placement, and view readability budgets. Passing these rules does not certify Azure WAF or CAF workload compliance.",
+  "view_kinds": [
+    "hld",
+    "lld",
+    "landing-zone",
+    "operations",
+    "recovery"
+  ],
+  "scopes": [
+    "platform",
+    "workload",
+    "shared",
+    "single-subscription"
+  ],
+  "alz_applicability_values": [
+    "applies",
+    "not-applicable",
+    "unknown"
+  ],
+  "states": [
+    "existing",
+    "proposed",
+    "inherited",
+    "unresolved"
+  ],
+  "owners": [
+    "platform",
+    "workload",
+    "shared"
+  ],
+  "allowed_parent_kinds": {
+    "tenant_root_group": [
+      null
+    ],
+    "management_group": [
+      null,
+      "tenant_root_group",
+      "management_group"
+    ],
+    "subscription": [
+      null,
+      "management_group",
+      "tenant_root_group"
+    ],
+    "region": [
+      null,
+      "subscription",
+      "resource_group"
+    ],
+    "availability_zone": [
+      "region",
+      "subscription",
+      "resource_group",
+      "virtual_network",
+      "subnet"
+    ],
+    "resource_group": [
+      null,
+      "subscription",
+      "region"
+    ],
+    "virtual_network": [
+      "subscription",
+      "resource_group",
+      "region"
+    ],
+    "subnet": [
+      "virtual_network"
+    ],
+    "security_boundary": [
+      null,
+      "subscription",
+      "resource_group",
+      "virtual_network",
+      "subnet"
+    ],
+    "external_boundary": [
+      null
+    ]
+  },
+  "non_vnet_resource_types": [
+    "Microsoft.Web/sites",
+    "Microsoft.Web/serverFarms",
+    "Microsoft.Sql/servers",
+    "Microsoft.Sql/servers/databases",
+    "Microsoft.Storage/storageAccounts",
+    "Microsoft.KeyVault/vaults",
+    "Microsoft.DocumentDB/databaseAccounts",
+    "Microsoft.ServiceBus/namespaces",
+    "Microsoft.EventGrid/topics",
+    "Microsoft.CognitiveServices/accounts",
+    "Microsoft.ManagedIdentity/userAssignedIdentities",
+    "Microsoft.OperationalInsights/workspaces",
+    "Microsoft.Insights/components",
+    "Microsoft.Network/privateDnsZones"
+  ],
+  "subnet_allowed_roles": [
+    "private_endpoint",
+    "integration_attachment",
+    "networking",
+    "security",
+    "ingress"
+  ],
+  "app_service_delegation": "Microsoft.Web/serverFarms",
+  "forbidden_edge_tokens": [
+    "managed identity",
+    "rbac",
+    "role assignment",
+    "secret reference",
+    "keyvault reference",
+    "private dns",
+    "dns resolution",
+    "policy assignment"
+  ],
+  "telemetry_allowed_view_kinds": [
+    "operations",
+    "recovery"
+  ],
+  "view_budgets": {
+    "max_nodes_per_view": 20,
+    "max_containers_per_view": 12,
+    "max_edges_per_view": 24,
+    "max_containment_depth": 5
+  }
+}

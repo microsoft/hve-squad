@@ -1,8 +1,8 @@
 # hve-squad plugin
 
 This generated branch contains the installable **hve-squad** GitHub Copilot
-plugin built from `microsoft/hve-squad@v0.22.0`. It bundles the HVE Core
-plugin components from commit `a81603f3fc7f93083910d8b5cb7f4095407ab786` in the same plugin root.
+plugin built from `microsoft/hve-squad@v0.23.0`. It bundles the HVE Core
+plugin components from commit `35cda9b22393efe80333de26155ae32bba919536` in the same plugin root.
 
 The plugin contains no MCP server configuration. Install and operate
 `hve-squad-mcp` separately when an MCP host needs the outbound Squad tools.

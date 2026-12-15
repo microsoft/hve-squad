@@ -104,7 +104,8 @@ It writes only:
 
 * new rows appended to the existing `team.md` Members table;
 * newly eligible canonical rows appended to the existing `routing.md` table;
-* one append-only `Roster Expansion` decision.
+* one append-only `Roster Expansion` decision;
+* optional `connections.json` when confirmed (`connections` in choices, verified against in-flight connector tasks per [connection-binding-contract.md](connection-binding-contract.md)).
 
 Existing rows, custom routes, connector sections, names, model cells, and edited
 Deliverable Roots remain byte-identical. New roots use the same resolver as Init,

@@ -82,6 +82,22 @@ try {
     if (Test-Path -LiteralPath (Join-Path $root 'members')) { throw 'A plain squad cannot be promoted while a top-level members directory already exists.' }
 
     $source = Get-SquadPromotionTreeSnapshot $root
+    $sourceConnectionsPath = Join-Path $root 'connections.json'
+    $connectionsPresent = Test-Path -LiteralPath $sourceConnectionsPath -PathType Leaf
+    if ($connectionsPresent) {
+        $connCheck = Test-SquadConnectionBindingSchema -Path $sourceConnectionsPath -RepoRoot $RepoRoot -ExpectedScope 'squad'
+        if (-not $connCheck.valid) {
+            throw "Plain squad connections.json is invalid ($($connCheck.reasonCode)): $($connCheck.errors -join ' ')"
+        }
+    }
+    $sourceWorkspaceConnectionsPath = Join-Path $root 'workspace-connections.json'
+    $workspaceConnectionsPresent = Test-Path -LiteralPath $sourceWorkspaceConnectionsPath -PathType Leaf
+    if ($workspaceConnectionsPresent) {
+        $wsConnCheck = Test-SquadConnectionBindingSchema -Path $sourceWorkspaceConnectionsPath -RepoRoot $RepoRoot -ExpectedScope 'workspace'
+        if (-not $wsConnCheck.valid) {
+            throw "Plain squad workspace-connections.json is invalid ($($wsConnCheck.reasonCode)): $($wsConnCheck.errors -join ' ')"
+        }
+    }
     $roster = @(Get-SquadRoster $root)
     $inferredProfile = Get-SquadPromotionProfile -DecisionsPath (Join-Path $root 'decisions.md') -Roster $roster -InitData (Get-SquadInitData -RepoRoot $RepoRoot)
     Assert-SquadPromotionText $inferredProfile
@@ -96,6 +112,21 @@ try {
     }
     $requiredDirectories = Get-SquadPromotionRequiredDirectoryMap -TeamPath (Join-Path $root 'team.md') -HistoryRoot (Join-Path $root 'history')
     $trackingRoot = Split-Path -Parent $root
+    foreach ($scanRoot in @($trackingRoot, $root)) {
+        if (-not (Test-Path -LiteralPath $scanRoot -PathType Container)) { continue }
+        foreach ($stale in @(Get-ChildItem -LiteralPath $scanRoot -Directory -Force | Where-Object {
+                    $_.Name -like '.squad-promotion-*' -or $_.Name -like '.squad-import-*'
+                })) {
+            $kind = if ($stale.Name -like '.squad-promotion-*') { 'promotion' } else { 'import' }
+            $message = if ($kind -eq 'promotion') {
+                "Stale promotion transaction directory requires cleanup before planning"
+            }
+            else {
+                "Stale import or promotion staging directory requires cleanup before planning"
+            }
+            throw "$message`: $($stale.Name)"
+        }
+    }
     $candidateNames = [string[]]@(Get-ChildItem -LiteralPath $trackingRoot -Directory -Force | Where-Object Name -cne 'squad' | ForEach-Object Name)
     [Array]::Sort($candidateNames, [StringComparer]::Ordinal)
     $candidates = @(
@@ -107,7 +138,7 @@ try {
             if ($directory.Name -in @('.', '..') -or $directory.Name -match '[/\\|\r\n\t\x00]') {
                 throw "Unsafe promotion candidate name: $($directory.Name)"
             }
-            if ($directory.Name -like '.squad-promotion-*') {
+            if ($directory.Name -like '.squad-promotion-*' -or $directory.Name -like '.squad-import-*') {
                 throw "Stale promotion transaction directory requires cleanup before planning: $($directory.Name)"
             }
             $snapshot = Get-SquadPromotionTreeSnapshot $directory.FullName

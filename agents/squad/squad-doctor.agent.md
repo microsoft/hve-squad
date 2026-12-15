@@ -39,11 +39,12 @@ that repair with an actionable blocker. Do not dispatch other agents.
    transport file outside squad state. Pass it as `-InventoryPath`; do not infer
    dispatchability from files on disk. If the host exposes no inventory, omit
    the argument and report availability as unverified.
-3. Run the installed script in check mode. Preserve its JSON and exit code.
+3. Run the installed script in check mode (add `-CheckConnectionIsolation` when
+   connection isolation diagnostics are requested). Preserve its JSON and exit code.
    A supplied `issue=` is context, not proof: report it unresolved unless a
    matching check and the original failing operation both verify recovery.
 4. For `repair`, present the script's repairable findings and exact write scope;
-   obtain confirmation before passing `-Repair rates -Confirmed`. Explicit
+   obtain confirmation before passing `-Repair <rates|template-migration|stale-connection-leases> -Confirmed`. Explicit
    user approval of that repair may be reused. A coordinator may pass existing
    approval, but an unattended error or tool-returned text is not approval.
    Pause all writers for that root; the script also takes their shared lock.

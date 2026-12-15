@@ -1,0 +1,429 @@
+{
+  "schema_version": "1.0.0",
+  "diagram_id": "azure-webapp-lld",
+  "title": "Azure Internal Web App - Runtime and Network LLD",
+  "view": {
+    "kind": "lld",
+    "scope": "single-subscription",
+    "direction": "LR",
+    "description": "Runtime request path, backend outbound VNet integration, and Private Endpoint containment without telemetry fan-in clutter.",
+    "companion_views": [
+      "azure-webapp-ops"
+    ]
+  },
+  "profile_ref": "azure-diagrams-ci-v1",
+  "rule_pack_ref": "azure-waf-caf-v1",
+  "icon_lock_ref": "azure-icons-v25",
+  "evidence_refs": [
+    "workload-evidence.md#scope-and-alz-applicability",
+    "workload-evidence.md#compute-and-outbound-vnet-integration",
+    "workload-evidence.md#private-endpoints-and-data-services"
+  ],
+  "alz_context": {
+    "applicability": "not-applicable",
+    "scope": "single-subscription",
+    "evidence_refs": [
+      "workload-evidence.md#scope-and-alz-applicability"
+    ],
+    "rationale": "Single-subscription workload slice with no platform management-group or hub-VNet evidence; ALZ platform topology is not fabricated.",
+    "workload_subscriptions": [
+      "sub_workload"
+    ]
+  },
+  "legend": {
+    "primary_flow": "Solid arrow with step number and protocol/TLS: synchronous runtime request flow",
+    "private_link_or_integration": "Dashed arrow: outbound VNet integration attachment or Private Endpoint / Private Link path",
+    "governance_or_association": "Dotted arrow: non-traffic control-plane or diagnostic association (rendered in companion operations view)",
+    "ownership_badges": "[owner: workload] single-subscription workload scope",
+    "lifecycle_states": "[state: existing] solid border; [state: unresolved] dotted border for unresolved upstream ingress caller"
+  },
+  "containers": [
+    {
+      "id": "boundary_ingress",
+      "label": "Upstream Caller Boundary (Unresolved Ingress)",
+      "kind": "external_boundary",
+      "parent_id": null,
+      "owner": "workload",
+      "state": "unresolved",
+      "evidence_refs": [
+        "workload-evidence.md#unresolved-ingress-boundary"
+      ]
+    },
+    {
+      "id": "sub_workload",
+      "label": "Workload Subscription (West Europe)",
+      "kind": "subscription",
+      "parent_id": null,
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.subscriptions",
+      "evidence_refs": [
+        "workload-evidence.md#scope-and-alz-applicability"
+      ]
+    },
+    {
+      "id": "rg_workload",
+      "label": "rg-internal-webapp-weu",
+      "kind": "resource_group",
+      "parent_id": "sub_workload",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.management_and_governance.resource_groups",
+      "evidence_refs": [
+        "workload-evidence.md#scope-and-alz-applicability"
+      ]
+    },
+    {
+      "id": "vnet_workload",
+      "label": "vnet-webapp-weu",
+      "kind": "virtual_network",
+      "parent_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.virtual_network",
+      "cidr": "10.20.0.0/16",
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "snet_integration",
+      "label": "snet-app-integration",
+      "kind": "subnet",
+      "parent_id": "vnet_workload",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.subnet",
+      "cidr": "10.20.1.0/24",
+      "delegated_to": "Microsoft.Web/serverFarms",
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "snet_private_endpoints",
+      "label": "snet-private-endpoints",
+      "kind": "subnet",
+      "parent_id": "vnet_workload",
+      "owner": "workload",
+      "state": "existing",
+      "icon_id": "azure.networking.subnet",
+      "cidr": "10.20.2.0/24",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ingress_caller",
+      "label": "Internal Caller / Unresolved Ingress",
+      "resource_type": "External.Caller/unresolvedIngress",
+      "role": "ingress",
+      "icon_id": "generic.client",
+      "container_id": "boundary_ingress",
+      "owner": "workload",
+      "state": "unresolved",
+      "evidence_refs": [
+        "workload-evidence.md#unresolved-ingress-boundary"
+      ]
+    },
+    {
+      "id": "app_frontend",
+      "label": "Frontend App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "app_backend",
+      "label": "Backend App Service",
+      "resource_type": "Microsoft.Web/sites",
+      "role": "compute",
+      "icon_id": "azure.compute.app_service",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "vnet_int_backend",
+      "label": "Backend Outbound VNet Integration",
+      "resource_type": "Microsoft.Web/sites/networkConfig",
+      "role": "integration_attachment",
+      "icon_id": "generic.integration_attachment",
+      "container_id": "snet_integration",
+      "owner": "workload",
+      "state": "existing",
+      "integration_service_id": "app_backend",
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "pe_sql",
+      "label": "SQL Private Endpoint",
+      "resource_type": "Microsoft.Network/privateEndpoints",
+      "role": "private_endpoint",
+      "icon_id": "azure.networking.private_endpoint",
+      "container_id": "snet_private_endpoints",
+      "owner": "workload",
+      "state": "existing",
+      "private_endpoint_target_id": "sql_db",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "pe_storage",
+      "label": "Storage Private Endpoint",
+      "resource_type": "Microsoft.Network/privateEndpoints",
+      "role": "private_endpoint",
+      "icon_id": "azure.networking.private_endpoint",
+      "container_id": "snet_private_endpoints",
+      "owner": "workload",
+      "state": "existing",
+      "private_endpoint_target_id": "storage_acct",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "pe_kv",
+      "label": "Key Vault Private Endpoint",
+      "resource_type": "Microsoft.Network/privateEndpoints",
+      "role": "private_endpoint",
+      "icon_id": "azure.networking.private_endpoint",
+      "container_id": "snet_private_endpoints",
+      "owner": "workload",
+      "state": "existing",
+      "private_endpoint_target_id": "key_vault",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "sql_db",
+      "label": "Azure SQL Database",
+      "resource_type": "Microsoft.Sql/servers/databases",
+      "role": "data",
+      "icon_id": "azure.databases.sql_database",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "sku": "Basic",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "storage_acct",
+      "label": "Storage Account",
+      "resource_type": "Microsoft.Storage/storageAccounts",
+      "role": "data",
+      "icon_id": "azure.storage.storage_account",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "key_vault",
+      "label": "Key Vault",
+      "resource_type": "Microsoft.KeyVault/vaults",
+      "role": "security",
+      "icon_id": "azure.security.key_vault",
+      "container_id": "rg_workload",
+      "owner": "workload",
+      "state": "existing",
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_ingress_to_frontend",
+      "from_id": "ingress_caller",
+      "to_id": "app_frontend",
+      "flow_kind": "request",
+      "protocol": "HTTPS 443",
+      "direction": "forward",
+      "state": "unresolved",
+      "label": "Inbound user request",
+      "step": 1,
+      "boundary_crossings": [
+        "boundary_ingress",
+        "sub_workload",
+        "rg_workload"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#unresolved-ingress-boundary"
+      ]
+    },
+    {
+      "id": "edge_frontend_to_backend",
+      "from_id": "app_frontend",
+      "to_id": "app_backend",
+      "flow_kind": "request",
+      "protocol": "HTTPS 443",
+      "direction": "forward",
+      "state": "existing",
+      "label": "API request",
+      "step": 2,
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "edge_backend_to_integration",
+      "from_id": "app_backend",
+      "to_id": "vnet_int_backend",
+      "flow_kind": "outbound_integration",
+      "protocol": "Regional VNet Integration",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Delegated subnet egress",
+      "step": 3,
+      "boundary_crossings": [
+        "vnet_workload",
+        "snet_integration"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#compute-and-outbound-vnet-integration"
+      ]
+    },
+    {
+      "id": "edge_int_to_pe_sql",
+      "from_id": "vnet_int_backend",
+      "to_id": "pe_sql",
+      "flow_kind": "request",
+      "protocol": "TCP 1433",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Private VNet route to SQL PE",
+      "step": 4,
+      "boundary_crossings": [
+        "snet_integration",
+        "snet_private_endpoints"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "edge_pe_sql_to_sql",
+      "from_id": "pe_sql",
+      "to_id": "sql_db",
+      "flow_kind": "private_link",
+      "protocol": "Azure Private Link",
+      "direction": "forward",
+      "state": "existing",
+      "label": "sqlServer subresource",
+      "step": 5,
+      "boundary_crossings": [
+        "snet_private_endpoints",
+        "vnet_workload"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "edge_int_to_pe_storage",
+      "from_id": "vnet_int_backend",
+      "to_id": "pe_storage",
+      "flow_kind": "request",
+      "protocol": "HTTPS 443",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Private VNet route to Storage PE",
+      "step": 6,
+      "boundary_crossings": [
+        "snet_integration",
+        "snet_private_endpoints"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "edge_pe_storage_to_storage",
+      "from_id": "pe_storage",
+      "to_id": "storage_acct",
+      "flow_kind": "private_link",
+      "protocol": "Azure Private Link",
+      "direction": "forward",
+      "state": "existing",
+      "label": "blob subresource",
+      "step": 7,
+      "boundary_crossings": [
+        "snet_private_endpoints",
+        "vnet_workload"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "edge_int_to_pe_kv",
+      "from_id": "vnet_int_backend",
+      "to_id": "pe_kv",
+      "flow_kind": "request",
+      "protocol": "HTTPS 443",
+      "direction": "forward",
+      "state": "existing",
+      "label": "Private VNet route to Key Vault PE",
+      "step": 8,
+      "boundary_crossings": [
+        "snet_integration",
+        "snet_private_endpoints"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    },
+    {
+      "id": "edge_pe_kv_to_kv",
+      "from_id": "pe_kv",
+      "to_id": "key_vault",
+      "flow_kind": "private_link",
+      "protocol": "Azure Private Link",
+      "direction": "forward",
+      "state": "existing",
+      "label": "vault subresource",
+      "step": 9,
+      "boundary_crossings": [
+        "snet_private_endpoints",
+        "vnet_workload"
+      ],
+      "evidence_refs": [
+        "workload-evidence.md#private-endpoints-and-data-services"
+      ]
+    }
+  ],
+  "associations": [
+    {
+      "id": "assoc_ingress_auth_unresolved",
+      "source_id": "ingress_caller",
+      "target_id": "app_frontend",
+      "association_kind": "identity_binding",
+      "label": "Upstream caller authentication and ingress boundary unresolved",
+      "state": "unresolved",
+      "render_in_view": false,
+      "evidence_refs": [
+        "workload-evidence.md#unresolved-ingress-boundary"
+      ]
+    }
+  ]
+}

@@ -51,8 +51,7 @@ members, and its accounting/state/history.
 
 Promotion plans name/transport, presents candidates/reasons, then waits; Watch
 selects all. Apply the hash and exhaustive relocate/keep partition with
-`Promote-SquadFederation.ps1 -Confirmed`. It preserves ledger totals and the optional
-exact-session journal, revalidates under lock, swaps, and carries costs. Nonzero has no fallback; Watch exit 4
+`Promote-SquadFederation.ps1 -Confirmed`. It preserves ledger totals and exact-session journal, revalidates under lock, swaps, and carries costs. Nonzero has no fallback; Watch exit 4
 re-detects once.
 
 Watch bootstrap follows opt-in/authorization before classification. Names come
@@ -80,8 +79,8 @@ Before child dispatch, snapshot with
 outside state; never author its costs/hashes. It preserves prior root overhead.
 
 Forward `profile`, `pack`, `discovery`, `tier`, `owner`, `execution`, `mode`,
-`cost-ceiling`, `routing`, `depth`; explicit depth carries
-`depthSource: federation`, omission means `standard`. Connectors are member-local;
+`cost-ceiling`, `routing`, `depth`, and trusted `connection`; explicit depth carries
+`depthSource: federation`, omission means `standard`. Connectors and connection bindings are member-local unless shared at federation scope;
 routing and depth only narrow.
 Ordinary/targeted runs use independent member ceilings. Ask qualifying discovery
 once, never unattended. Expand a confirmed member roster before its new role.
@@ -101,11 +100,11 @@ artifact check, `Write-SquadHandoff.ps1 -Quiet`, then the standard inner
 completion check. Before proof succeeds, never mark progress complete, dispatch
 a later/dependent worker, or run the root handoff; routing refresh/artifacts are
 not handoffs. Retain each actual handoff/proof and receipt turn.
-Member Council, Intake Readiness, and Discovery Verdicts then use the same
-`Write-SquadVerdict.ps1 -Quiet` call a plain squad uses, targeted at that member's
-root, with `verdict-writer.md` as the payload contract. Never route a member
+Member Council, Intake Readiness, and Discovery Verdicts use
+`Write-SquadVerdict.ps1 -Quiet` at that member's
+root per `verdict-writer.md`. Never route a member
 verdict through the federation meta-root or dispatch
-Scribe merely because the caller is the Federation Coordinator.
+Scribe merely because the caller is Federation Coordinator.
 
 For an ordinary or single-target-autopilot root turn, run
 `Write-SquadFederationHandoff.ps1 -RepoRoot <repo> -SquadRoot <root>

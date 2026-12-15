@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "azure-diagrams-ci-v1",
+  "canonical": true,
+  "os": "linux",
+  "distro": "ubuntu-24.04",
+  "arch": "x86_64",
+  "python_version_prefix": "3.12.",
+  "python_packages": {
+    "diagrams": "0.25.1",
+    "graphviz": "0.20.3",
+    "Pillow": "12.3.0",
+    "jsonschema": "4.26.0",
+    "defusedxml": "0.7.1"
+  },
+  "graphviz": {
+    "binary": "dot",
+    "version_prefix": "2.43.",
+    "layout_engine": "dot",
+    "svg_renderer": "svg:cairo",
+    "png_renderer": "png:cairo:gd"
+  },
+  "fonts": {
+    "family": "DejaVu Sans",
+    "monospace_family": "DejaVu Sans Mono",
+    "apt_packages": [
+      "graphviz",
+      "librsvg2-bin",
+      "fonts-dejavu-core",
+      "fontconfig"
+    ]
+  },
+  "svg_to_png": {
+    "converter": "rsvg-convert",
+    "binary": "rsvg-convert",
+    "apt_package": "librsvg2-bin",
+    "width": 64,
+    "height": 64
+  },
+  "environment": {
+    "LC_ALL": "C.UTF-8",
+    "LANG": "C.UTF-8",
+    "TZ": "UTC",
+    "PYTHONHASHSEED": "0",
+    "SOURCE_DATE_EPOCH": "1704067200"
+  },
+  "determinism": {
+    "strip_graphviz_timestamps": true,
+    "normalize_lf": true,
+    "png_strip_metadata_chunks": true,
+    "png_dpi": 96,
+    "allow_committed_root_write": true
+  }
+}
