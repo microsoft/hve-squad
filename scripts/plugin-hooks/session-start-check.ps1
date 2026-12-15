@@ -8,9 +8,33 @@
 # Cannot block; sessionStart only supports additionalContext injection.
 $ErrorActionPreference = 'SilentlyContinue'
 
+function ConvertFrom-VerbatimWindowsPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    if ($Path.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return '\\' + $Path.Substring(8)
+    }
+    if ($Path.StartsWith('\\?\', [System.StringComparison]::Ordinal)) {
+        return $Path.Substring(4)
+    }
+    return $Path
+}
+
 $input_raw = [Console]::In.ReadToEnd()
-$cwdMatch = [regex]::Match($input_raw, '"cwd"\s*:\s*"([^"]+)"')
-$cwd = if ($cwdMatch.Success) { $cwdMatch.Groups[1].Value } else { '.' }
+$cwd = ''
+try {
+    $payload = $input_raw | ConvertFrom-Json
+    if ($null -ne $payload -and $null -ne $payload.PSObject.Properties['cwd']) {
+        $cwd = [string]$payload.cwd
+    }
+} catch {
+    $cwd = ''
+}
+if ([string]::IsNullOrWhiteSpace($cwd)) {
+    $cwdMatch = [regex]::Match($input_raw, '"cwd"\s*:\s*"([^"]+)"')
+    $cwd = if ($cwdMatch.Success) { $cwdMatch.Groups[1].Value -replace '\\\\', '\' } else { '.' }
+}
+$cwd = ConvertFrom-VerbatimWindowsPath $cwd
 
 $context = ''
 

@@ -2036,6 +2036,63 @@ Describe 'PR 355 blocking-issue regressions' {
         $impactSnapshot.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-operation'
     }
 
+    It 'handles Windows verbatim \\?\ cwd paths under Windows PowerShell 5.1 across plugin hooks' {
+        $fx = New-ConnectionTestRepo
+        $windowsPowerShell = Get-Command powershell.exe -ErrorAction SilentlyContinue
+        if ($null -eq $windowsPowerShell) {
+            Set-ItResult -Skipped -Because 'Windows PowerShell is unavailable on this host.'
+            return
+        }
+
+        $verbatimRepoRoot = "\\?\$($fx.RepoRoot)"
+
+        # Benign PowerShell command must be allowed (regression: Join-Path failed on \\?\ in PS 5.1)
+        $benignPayload = [ordered]@{
+            cwd = $verbatimRepoRoot
+            toolArgs = [ordered]@{
+                command = 'Get-Date -Format o'
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $benignResult = ($benignPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $benignResult.permissionDecision | Should -Be 'allow'
+
+        # Connection-bound command must resolve connections.json cleanly under \\?\ cwd
+        [ordered]@{
+            schemaVersion = '1.0'
+            scope = 'squad'
+            defaultBindings = [ordered]@{}
+            bindings = @()
+        } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Encoding utf8NoBOM
+
+        $notifyPayload = [ordered]@{
+            cwd = $verbatimRepoRoot
+            toolArgs = [ordered]@{
+                command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify'
+            }
+        } | ConvertTo-Json -Depth 8 -Compress
+        $impactResult = ($notifyPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $impactResult.permissionDecision | Should -Be 'deny'
+        $impactResult.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+
+        $notifyAudit = ($notifyPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $notifyAudit.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
+
+        # session-start-check.ps1 must detect squad state under \\?\ cwd
+        '# Team' | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'team.md') -Encoding utf8NoBOM
+        '{"status":"idle"}' | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'state.json') -Encoding utf8NoBOM
+        $sessionPayload = [ordered]@{ cwd = $verbatimRepoRoot } | ConvertTo-Json -Compress
+        $sessionResult = ($sessionPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
+                Join-Path $script:RepoRoot 'scripts/plugin-hooks/session-start-check.ps1'
+            )) -join "`n" | ConvertFrom-Json
+        $sessionResult.additionalContext | Should -Match 'Squad state detected: single squad'
+    }
+
     It 'RV-001: enforces disk-backed closed-schema connections.json in SquadWatch.Delivery.ps1' {
         $fx = New-ConnectionTestRepo
         Import-Module (Join-Path $script:ScriptsRoot 'SquadWatch.psm1') -Force
