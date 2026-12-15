@@ -65,10 +65,26 @@ function Get-CanonicalTargetFingerprint {
     }
 }
 
+function ConvertFrom-VerbatimWindowsPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    if ($Path.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return '\\' + $Path.Substring(8)
+    }
+    if ($Path.StartsWith('\\?\', [System.StringComparison]::Ordinal)) {
+        return $Path.Substring(4)
+    }
+    return $Path
+}
+
 function Get-TrustedSquadMemberContext {
     param($HookPayload, [string]$RepoRoot, [string]$Provider)
 
-    $repoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\', '/')
+    $normalizedRepoRoot = ConvertFrom-VerbatimWindowsPath $RepoRoot
+    $repoFull = [System.IO.Path]::GetFullPath($normalizedRepoRoot).TrimEnd('\', '/')
+    if ([string]::IsNullOrWhiteSpace($repoFull)) {
+        return [pscustomobject]@{ Ok = $false; MemberName = ''; Error = "Invalid repository root '$RepoRoot'." }
+    }
     $squadBase = Join-Path $repoFull '.copilot-tracking/squad'
     $contexts = New-Object 'System.Collections.Generic.List[string]'
     $addContext = {
@@ -80,12 +96,14 @@ function Get-TrustedSquadMemberContext {
     $addRootContext = {
         param([string]$RawRoot)
         if ([string]::IsNullOrWhiteSpace($RawRoot)) { return }
-        $fullRoot = if ([System.IO.Path]::IsPathRooted($RawRoot)) {
-            [System.IO.Path]::GetFullPath($RawRoot)
+        $normalizedRawRoot = ConvertFrom-VerbatimWindowsPath $RawRoot
+        $fullRoot = if ([System.IO.Path]::IsPathRooted($normalizedRawRoot)) {
+            [System.IO.Path]::GetFullPath($normalizedRawRoot)
         }
         else {
-            [System.IO.Path]::GetFullPath((Join-Path $repoFull $RawRoot))
+            [System.IO.Path]::GetFullPath((Join-Path $repoFull $normalizedRawRoot))
         }
+        if ([string]::IsNullOrWhiteSpace($squadBase)) { return }
         $rootPrefix = $squadBase.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar + 'members' + [System.IO.Path]::DirectorySeparatorChar
         if ($fullRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             $relativeMember = $fullRoot.Substring($rootPrefix.Length).TrimEnd('\', '/')
@@ -197,8 +215,8 @@ function Get-TrustedSquadMemberContext {
 $payload = $null
 try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
 
-$cwd = [string](Get-PropValue $payload 'cwd')
-if ([string]::IsNullOrWhiteSpace($cwd)) { $cwd = (Get-Location).Path }
+$cwd = ConvertFrom-VerbatimWindowsPath ([string](Get-PropValue $payload 'cwd'))
+if ([string]::IsNullOrWhiteSpace($cwd)) { $cwd = ConvertFrom-VerbatimWindowsPath (Get-Location).Path }
 
 $toolArgs = Get-PropValue $payload 'toolArgs'
 if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'tool_input' }

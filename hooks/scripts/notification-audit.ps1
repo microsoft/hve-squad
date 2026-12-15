@@ -11,6 +11,18 @@ $ErrorActionPreference = 'SilentlyContinue'
 $input_raw = [Console]::In.ReadToEnd()
 $pattern = '(?i)gh\s+issue|gh\s+pr\s+(comment|review)|az\s+boards|az\s+devops|jira\s+issue|Invoke-RestMethod|Invoke-WebRequest|curl\s+.*(webhook|hooks\.)'
 
+function ConvertFrom-VerbatimWindowsPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    if ($Path.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return '\\' + $Path.Substring(8)
+    }
+    if ($Path.StartsWith('\\?\', [System.StringComparison]::Ordinal)) {
+        return $Path.Substring(4)
+    }
+    return $Path
+}
+
 function Get-PropValue {
     param($Obj, [string]$Name)
     if ($null -eq $Obj) { return $null }
@@ -64,8 +76,8 @@ function Get-CanonicalTargetFingerprint {
 if ($input_raw -match $pattern) {
     $payload = $null
     try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
-    $cwd = [string](Get-PropValue $payload 'cwd')
-    if ([string]::IsNullOrWhiteSpace($cwd)) { $cwd = (Get-Location).Path }
+    $cwd = ConvertFrom-VerbatimWindowsPath ([string](Get-PropValue $payload 'cwd'))
+    if ([string]::IsNullOrWhiteSpace($cwd)) { $cwd = ConvertFrom-VerbatimWindowsPath (Get-Location).Path }
 
     $toolArgs = Get-PropValue $payload 'toolArgs'
     if ($null -eq $toolArgs) { $toolArgs = Get-PropValue $payload 'tool_input' }

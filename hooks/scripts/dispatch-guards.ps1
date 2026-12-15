@@ -589,11 +589,24 @@ function Invoke-DirectProviderToolGuard {
     }
 }
 
+function ConvertFrom-VerbatimWindowsPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    if ($Path.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return '\\' + $Path.Substring(8)
+    }
+    if ($Path.StartsWith('\\?\', [System.StringComparison]::Ordinal)) {
+        return $Path.Substring(4)
+    }
+    return $Path
+}
+
 try {
     $inputText = [Console]::In.ReadToEnd()
     $hook = $inputText | ConvertFrom-Json -AsHashtable
     if ($hook -isnot [Collections.IDictionary]) { throw 'Expected a hook input object.' }
-    $repo = if ($hook['cwd']) { (Resolve-Path -LiteralPath $hook['cwd']).ProviderPath } else { (Get-Location).ProviderPath }
+    $rawCwd = if ($hook['cwd']) { ConvertFrom-VerbatimWindowsPath ([string]$hook['cwd']) } else { $null }
+    $repo = if ($rawCwd) { ConvertFrom-VerbatimWindowsPath (Resolve-Path -LiteralPath $rawCwd).ProviderPath } else { ConvertFrom-VerbatimWindowsPath (Get-Location).ProviderPath }
     $calls = @()
     $providerCalls = @()
     if ($hook.ContainsKey('toolCalls')) {
