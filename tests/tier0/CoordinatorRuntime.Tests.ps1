@@ -2405,7 +2405,7 @@ Describe 'Sovereign pack real-dispatch boundaries (issue-375 P05)' {
         $result = Invoke-SovereignCase $case $unit
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $plan = $result.Output | ConvertFrom-Json
-        $plan.units[0].endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $plan.units[0].endpoint.agent | Should -BeExactly 'Security Finding Verifier'
         $plan.units[0].endpoint.findingVerification.ref | Should -BeExactly 'qa/findings.json'
         $plan.units[0].endpoint.findingVerification.result | Should -BeExactly $FindingStatus
         $plan.units[0].endpoint.findingVerification.claim | Should -BeExactly $Claim
@@ -2734,7 +2734,7 @@ if ($raw -match 'findingVerification|targetBinding|targetHints') { throw 'QA_TRA
         @{ Variant = 'finding result'; Payload = '{"id":"check","role":"fact-checker","findingVerification":{"ref":"qa/findings.json","result":"FAIL","result":"PARTIAL","claim":"F-001"}}'; Code = 'SOVEREIGN_FINDING_VERIFICATION_REQUIRED' }
         @{ Variant = 'target confirmed'; Payload = '{"id":"check","role":"azure-diagnose","targetBinding":{"cloud":"AzureUSGovernment","tenant":"11111111-1111-4111-8111-111111111111","subscription":"22222222-2222-4222-8222-222222222222","resourceScope":"/subscriptions/22222222-2222-4222-8222-222222222222","confirmedByUser":false,"confirmedByUser":true}}'; Code = 'SOVEREIGN_TARGET_BINDING_REQUIRED' }
         @{ Variant = 'laundered guarded role'; Payload = '{"id":"check","role":"fact-checker","role":"researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
-        @{ Variant = 'laundered guarded agent'; Payload = '{"id":"check","role":"researcher","agent":"Finding Deep Verifier","agent":"Squad Researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
+        @{ Variant = 'laundered guarded agent'; Payload = '{"id":"check","role":"researcher","agent":"Security Finding Verifier","agent":"Squad Researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
         @{ Variant = 'laundered Diagnose role'; Payload = '{"id":"check","role":"azure-diagnose","role":"researcher"}'; Code = 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED' }
     ) {
         $case = New-SovereignCase

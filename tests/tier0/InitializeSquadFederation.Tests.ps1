@@ -303,9 +303,9 @@ Describe 'Confirmed federation Init planning' {
         $aiMissing.Output | Should -Match 'resourceDecisions'
 
         foreach ($agent in @(
-                'System Architecture Reviewer', 'Squad Azure Architect', 'Squad IaC Author',
+                'Squad Architect', 'Squad Azure Architect', 'Squad IaC Author',
                 'Squad Deployer', 'Squad Cost Manager', 'Squad Observability Planner',
-                'Squad Azure Diagnose', 'Squad As-Built Author', 'Security Planner')) {
+                'Squad Azure Diagnose', 'Squad As-Built Author', 'Security Framework Assessor')) {
             $file = ($agent.ToLowerInvariant() -replace '[^a-z0-9]+', '-') + '.agent.md'
             [IO.File]::WriteAllText(
                 (Join-Path -Path $repo -ChildPath ".github/agents/$file"),
@@ -326,7 +326,7 @@ Describe 'Confirmed federation Init planning' {
         Get-TreeHash -Root $root | Should -BeExactly $before
 
         foreach ($agent in @(
-                'Squad Modernization Planner', 'SSSC Planner', 'Squad Vulnerability Manager', 'Squad Risk Manager')) {
+                'Squad Modernization Planner', 'Squad Supply Chain Assessor', 'Squad Vulnerability Manager', 'Squad Risk Manager')) {
             $file = ($agent.ToLowerInvariant() -replace '[^a-z0-9]+', '-') + '.agent.md'
             [IO.File]::WriteAllText(
                 (Join-Path -Path $repo -ChildPath ".github/agents/$file"),

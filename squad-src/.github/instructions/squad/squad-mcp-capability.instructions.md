@@ -21,7 +21,7 @@ The coordinator passes a capability hint to each dispatched role when the role n
 |--------------------|----------------------------------------------|---------------------------------------------------------------------------------|
 | diagram-rendering  | Select mode from request first: explicit draw.io uses a configured draw.io MCP/extension | Committed diagram (default): `python-diagrams` skill (JSON + SVG + PNG; `pending`/`blocked` if unavailable). Explicit inline sketch: Mermaid |
 | ADO query          | `@azure-devops/mcp` (Microsoft official)     | Squad Researcher through target-admitted Azure DevOps REST reads with a managed `authRef`; never accept a raw PAT |
-| tracker-write      | `@azure-devops/mcp` (ADO), `github` MCP (GitHub), or the `jira` skill (Jira) | **None.** The role returns `blocked` — see *No Fallback for Writes* below   |
+| tracker-write      | `@azure-devops/mcp` (ADO), `github` MCP (GitHub), or the `backlog` skill (Jira) | **None.** The role returns `blocked` — see *No Fallback for Writes* below   |
 | Azure-pricing      | `msftnadavbh/AzurePricingMCP` community server | Squad Researcher against the Azure Retail Prices REST API (`https://prices.azure.com/api/retail/prices`) |
 | azure-resource     | `@azure/mcp` (official Azure MCP server)      | Squad Researcher against the Azure CLI (`az`) and the Azure Resource Graph / Resource Manager REST APIs using the user's `az login` context |
 | architecture-docs  | `microsoft-docs` MCP when configured         | Squad Researcher against `learn.microsoft.com` via web fetch                 |
@@ -40,7 +40,7 @@ The `azure-resource` capability backs Azure governance discovery, as-built inven
 
 `tracker-write` is the one capability with no fallback, deliberately. Other rows are **reads**, but their fallback still needs target admission; an unproven ambient route is not better than blocking. A write would create real work items through a path the user never configured, and guessing wrong is unrecallable.
 
-So a missing ADO MCP for `tracker=ado`, or unavailable `jira` skill, returns `blocked`. It never falls back to Azure DevOps REST with a raw PAT. Read and write are separate grants; the squad never promotes one into the other.
+So a missing ADO MCP for `tracker=ado`, or unavailable `backlog` skill, returns `blocked`. It never falls back to Azure DevOps REST with a raw PAT. Read and write are separate grants; the squad never promotes one into the other.
 
 The *Graceful Degradation* rule below therefore does not apply to `tracker-write`; the escalation path in its last paragraph does.
 
@@ -81,4 +81,4 @@ The consumer owns every write to `.vscode/mcp.json`. The hve-squad APM package s
 * Add servers the template does not include (for example, a community draw.io MCP, an Azure Cost MCP when one ships, or any other server they trust).
 * Remove servers from their own `.vscode/mcp.json` at any time; dispatched roles evaluate a target-admitted fallback per the capability map.
 
-The HVE Core installer follows the same boundary. For the canonical merge pattern that consumers may reuse when seeding `.vscode/mcp.json` from multiple templates, see `apm_modules/microsoft/hve-core/.github/skills/installer/hve-core-installer/SKILL.md`. Treat that skill as a reference; do not duplicate its content into the squad package.
+The HVE Core installer follows the same boundary. For the canonical merge pattern that consumers may reuse when seeding `.vscode/mcp.json` from multiple templates, see the `hve-setup` skill. Treat that skill as a reference; do not duplicate its content into the squad package.

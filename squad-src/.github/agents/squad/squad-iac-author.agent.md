@@ -95,4 +95,4 @@ Handoffs are advisory. The Squad Coordinator decides whether to dispatch the nex
 
 * `Squad Deployer` consumes `deploy_handoff` to run the deployment in the consumer environment, strictly behind the Impactful-Action Gate.
 * `Squad Cost Manager` consumes `cost_handoff` to produce an indicative estimate and WAF Cost Optimization findings before deploy.
-* `ADR Creator` (via the `adr-author` skill) consumes any architecturally significant IaC decision (module substitution, scope choice, state-backend design) so the rationale is captured as an ADR.
+* The `architecture` skill (ADR mode) consumes any architecturally significant IaC decision (module substitution, scope choice, state-backend design) so the rationale is captured as an ADR.

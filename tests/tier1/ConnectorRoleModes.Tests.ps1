@@ -111,7 +111,7 @@ Describe 'connector autopilot defaults apply to ordinary work roles' -Tag 'Unit'
         @{ Role = 'lead'; Primary = 'Squad Lead' },
         @{ Role = 'developer'; Primary = 'Squad Implementor' },
         @{ Role = 'tester'; Primary = 'Squad Reviewer' },
-        @{ Role = 'architect'; Primary = 'System Architecture Reviewer' },
+        @{ Role = 'architect'; Primary = 'Squad Architect' },
         @{ Role = 'azure-architect'; Primary = 'Squad Azure Architect' },
         @{ Role = 'technical-writer'; Primary = 'Squad Technical Writer' }
     ) {

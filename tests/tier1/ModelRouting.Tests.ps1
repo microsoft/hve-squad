@@ -710,7 +710,7 @@ Describe 'Resolve-SquadModelRoute.ps1 ranks by fit, not by name (case l)' {
                 '# Squad Roster', '', 'Model routing: manual', '', '## Members', ''
                 '| Role | Member Name | Agent Name (Primary) | Model Tier | Model | Deliverable Root |'
                 '|------|-------------|----------------------|------------|-------|------------------|'
-                "| architect | | System Architecture Reviewer | $Tier | $Cell | docs/architecture/ |"
+                "| architect | | Squad Architect | $Tier | $Cell | docs/architecture/ |"
             ) -join "`n")
         $result = Invoke-Resolver -Root $root -Extra @{ AvailableModels = $script:CliEnum }
         $result.recordedMode | Should -Be 'manual'
@@ -1919,7 +1919,7 @@ Describe 'model-benchmarks.md knowledge base and provenance contract (#166, case
                 '# Squad Roster', '', 'Model routing: ranked', '', '## Members', ''
                 '| Role | Member Name | Agent Name (Primary) | Model Tier | Deliverable Root |'
                 '|------|-------------|----------------------|------------|------------------|'
-                '| architect | | System Architecture Reviewer | extended | docs/architecture/ |'
+                '| architect | | Squad Architect | extended | docs/architecture/ |'
             ) -join "`n")
         $extended = & $script:Resolver -SquadRoot $extendedRoot -AvailableModels @('fusion-standard', 'hydrafusion', 'hydrafusion-max') -Mode ranked -Role @('architect') -AsOf ([datetime]$currentSnapshotDate) | ConvertFrom-Json
         $extended.roles[0].suggested | Should -Be 'hydrafusion-max'

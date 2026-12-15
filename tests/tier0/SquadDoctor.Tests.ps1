@@ -18,8 +18,8 @@ BeforeAll {
     $script:Seeder = Join-Path $script:Skill 'scripts/Initialize-SquadConsumptionRates.ps1'
     Import-Module (Join-Path $PSScriptRoot 'SquadPackage.psm1') -Force
     $script:Model = Get-SquadPackageModel -PackageRoot $PackageRoot
-    $script:Inventory = @('hve-core:security-planner', 'hve-core:rai-planner', 'hve-core:privacy-planner',
-        'hve-core:accessibility-framework-assessor', 'hve-core:prd-builder', 'hve-core:dt-coach')
+    $script:Inventory = @('hve-core:security-framework-assessor', 'hve-core:rai-governance-assessor', 'hve-core:privacy-control-assessor',
+        'hve-squad:squad-accessibility-assessor', 'hve-squad:squad-analyst', 'hve-squad:squad-designer')
 
     function Write-DoctorFile {
         param([string]$Path, [string]$Text)

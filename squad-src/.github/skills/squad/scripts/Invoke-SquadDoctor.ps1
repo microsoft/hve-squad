@@ -1082,12 +1082,12 @@ try {
         }
     }
     $domains = [ordered]@{
-        security = @('Security Planner', 'SSSC Planner', 'Skill Assessor', 'Supply Chain Skill Assessor', 'Finding Deep Verifier', 'Report Generator', 'CVE Analyzer')
-        rai = @('RAI Planner', 'RAI Skill Assessor')
-        privacy = @('Privacy Planner')
-        accessibility = @('Accessibility Framework Assessor', 'Accessibility Surface Inventory')
-        'project-planning' = @('PRD Builder', 'BRD Builder', 'Functional Planner', 'System Architecture Reviewer', 'ADR Creator', 'Meeting Analyst', 'UX UI Designer')
-        'design-thinking' = @('DT Coach', 'DT Learning Tutor')
+        security = @('Security Framework Assessor', 'Security Finding Verifier', 'CVE Reachability Assessor')
+        rai = @('RAI Governance Assessor')
+        privacy = @('Privacy Control Assessor')
+        accessibility = @('Squad Accessibility Assessor')
+        'project-planning' = @('Squad Analyst', 'Squad Architect', 'Squad Intake Validator', 'Issue Triage Agent')
+        'design-thinking' = @('Squad Designer')
     }
     foreach ($domain in $domains.Keys) {
         if ($Scope -ne 'all' -and $Scope -ne $domain) { continue }

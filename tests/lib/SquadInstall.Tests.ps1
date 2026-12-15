@@ -27,7 +27,7 @@ Describe 'Selected-source replacement' {
             '.agents/skills/squad/references/rules/squad-deleted.md',
             '.agents/skills/python-diagrams/deleted.txt'
         )) { Write-InstallFixture $Install $Path }
-        $Dependencies = @('.github/agents/brd-builder.agent.md', '.github/instructions/retained.instructions.md', '.agents/skills/requirements-author/SKILL.md')
+        $Dependencies = @('.github/agents/brd-builder.agent.md', '.github/instructions/retained.instructions.md', '.agents/skills/requirements/SKILL.md')
         foreach ($Path in $Dependencies) { Write-InstallFixture $Install $Path 'dependency bytes' }
         $Source = Join-Path $TestDrive 'selected'
         Write-InstallFixture $Source '.github/agents/squad/squad-new-name.agent.md' 'selected agent'

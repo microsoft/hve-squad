@@ -355,8 +355,17 @@ Describe 'The correctness inventory never regresses against the checked-in BEFOR
             # hve-core f425e94 removed the powerpoint skill and presenter role, so
             # the deck-builder sentence is retired with its capability.
             $removedCapability = '**Never author a substitute deck builder.**'
+            # hve-core 388c482 removed the RPI Researcher lane worker and the PRD/BRD
+            # quality reviewers, so Squad Researcher no longer delegates lanes, and the
+            # validator-must-not-be-author rule now names Squad Intake Validator.
+            $removedSentencePrefixes = @(
+                'Never dispatch `RPI Researcher` with a generic research prompt.'
+                'When a lane returns `Blocked` or `Needs clarification`, either re-dispatch it'
+                '**The validator must not be the author.** When the intake gate assesses a brief the squad itself just wrote, resolve `intake-validator` to an agent other than the one that authored it'
+            )
             foreach ($sentence in $Baseline) {
                 if ($sentence.StartsWith($removedCapability, [System.StringComparison]::Ordinal)) { continue }
+                if (@($removedSentencePrefixes | Where-Object { $sentence.StartsWith($_, [System.StringComparison]::Ordinal) }).Count -gt 0) { continue }
                 $required = if ($sentence -ceq $retired) { $replacement } else { $sentence }
                 if ($required -cnotin $Current) { $required }
             }
@@ -445,7 +454,9 @@ Describe 'The correctness inventory never regresses against the checked-in BEFOR
             $currentHeadings | Should -Contain $migration.After -Because 'the replacement heading identifies the approved contract'
         }
         # Retired with the removed powerpoint skill (hve-core f425e94).
-        $removedHeadings = @('Brand Template for PowerPoint Builds', 'The pipeline is the only supported path')
+        $removedHeadings = @('Brand Template for PowerPoint Builds', 'The pipeline is the only supported path',
+            # hve-core 388c482 removed RPI Researcher and the four Reviewer-class orchestrators.
+            'Step 3: Delegate Each Lane with the Full Contract', 'Deferred Reviewer-Class Agents')
         $migratedHeadings = @($migrations | ForEach-Object Before)
         $missing = @($baselineHeadings | Where-Object { $_ -notin $currentHeadings -and $_ -notin $migratedHeadings -and $_ -notin $removedHeadings })
         $missing.Count | Should -Be 0 -Because "these headings existed in the BEFORE baseline and are absent from the current tree: $($missing -join ' | ')"

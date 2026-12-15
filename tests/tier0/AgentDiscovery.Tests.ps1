@@ -45,15 +45,15 @@ BeforeAll {
         Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/instructions') -Destination $squad -Recurse
         $null = [IO.Directory]::CreateDirectory((Join-Path $squad 'agents'))
         Copy-Item -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/agents/squad') -Destination (Join-Path $squad 'agents') -Recurse
-        Write-AgentFile -Path (Join-Path $core '.github/agents/security/security-planner.agent.md') -Name 'Security Planner' -Extra 'model: claude-sonnet-5.5'
+        Write-AgentFile -Path (Join-Path $core '.github/agents/security/security-framework-assessor.agent.md') -Name 'Security Framework Assessor' -Extra 'model: claude-sonnet-5.5'
         if ($Bundled) {
             [IO.File]::WriteAllText(
                 (Join-Path $squad 'plugin.json'),
-                '{"name":"hve-squad","agents":["agents/squad/",".github/agents/security/security-planner.agent.md"]}'
+                '{"name":"hve-squad","agents":["agents/squad/",".github/agents/security/security-framework-assessor.agent.md"]}'
             )
         }
         else {
-            [IO.File]::WriteAllText((Join-Path $core 'plugin.json'), '{"name":"hve-core","agents":[".github/agents/security/security-planner.agent.md"]}')
+            [IO.File]::WriteAllText((Join-Path $core 'plugin.json'), '{"name":"hve-core","agents":[".github/agents/security/security-framework-assessor.agent.md"]}')
         }
         [pscustomobject]@{ Repo = $repo; Squad = $squad; Core = $core; Scripts = Join-Path $skill 'scripts'; Base = $base }
     }
@@ -83,8 +83,8 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $layout = New-AgentLayout -Synced -Bundled
         $index = Read-AgentIndex $layout
         $index.ContainsKey('Squad Researcher') | Should -BeTrue
-        $index['Security Planner'].path | Should -BeExactly (Join-Path $layout.Squad '.github/agents/security/security-planner.agent.md')
-        $index['Security Planner'].model | Should -BeExactly 'claude-sonnet-5.5'
+        $index['Security Framework Assessor'].path | Should -BeExactly (Join-Path $layout.Squad '.github/agents/security/security-framework-assessor.agent.md')
+        $index['Security Framework Assessor'].model | Should -BeExactly 'claude-sonnet-5.5'
     }
 
     It 'preserves the legacy sibling-plugin layout used by <HostName>' -ForEach @(
@@ -93,27 +93,27 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $layout = New-AgentLayout
         $index = Read-AgentIndex $layout
         $index.ContainsKey('Squad Researcher') | Should -BeTrue
-        $index['Security Planner'].path | Should -BeExactly (Join-Path $layout.Core '.github/agents/security/security-planner.agent.md')
-        $index['Security Planner'].model | Should -BeExactly 'claude-sonnet-5.5'
+        $index['Security Framework Assessor'].path | Should -BeExactly (Join-Path $layout.Core '.github/agents/security/security-framework-assessor.agent.md')
+        $index['Security Framework Assessor'].model | Should -BeExactly 'claude-sonnet-5.5'
     }
 
     It 'finds an explicitly active companion in the separately versioned VS Code layout' {
         $layout = New-AgentLayout -Synced
-        (Read-AgentIndex $layout).ContainsKey('Security Planner') | Should -BeFalse
+        (Read-AgentIndex $layout).ContainsKey('Security Framework Assessor') | Should -BeFalse
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         $index = Read-AgentIndex $layout
         $index.ContainsKey('Squad Researcher') | Should -BeTrue
-        $index['Security Planner'].dispatchable | Should -BeTrue
-        $index['Security Planner'].path | Should -BeExactly (Join-Path $layout.Core '.github/agents/security/security-planner.agent.md')
+        $index['Security Framework Assessor'].dispatchable | Should -BeTrue
+        $index['Security Framework Assessor'].path | Should -BeExactly (Join-Path $layout.Core '.github/agents/security/security-framework-assessor.agent.md')
     }
 
     It 'preserves Local-harness discovery from repository-deployed agents without a plugin inventory' {
         $layout = New-AgentLayout -Synced
-        $localAgent = Join-Path $layout.Repo '.github/agents/security-planner.agent.md'
-        Write-AgentFile $localAgent 'Security Planner'
+        $localAgent = Join-Path $layout.Repo '.github/agents/security-framework-assessor.agent.md'
+        Write-AgentFile $localAgent 'Security Framework Assessor'
         $index = Read-AgentIndex $layout
-        $index['Security Planner'].path | Should -BeExactly $localAgent
-        $index['Security Planner'].dispatchable | Should -BeTrue
+        $index['Security Framework Assessor'].path | Should -BeExactly $localAgent
+        $index['Security Framework Assessor'].dispatchable | Should -BeTrue
     }
 
     It 'discovers repository and explicit host skills without scanning unrelated plugin caches' {
@@ -131,7 +131,7 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         Write-SkillFile $pluginSkill 'microsoft-foundry'
         [IO.File]::WriteAllText(
             (Join-Path $layout.Core 'plugin.json'),
-            '{"name":"hve-core","agents":[".github/agents/security/security-planner.agent.md"],"skills":["skills/"]}'
+            '{"name":"hve-core","agents":[".github/agents/security/security-framework-assessor.agent.md"],"skills":["skills/"]}'
         )
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         (Read-SkillIndex $layout)['microsoft-foundry'].path | Should -BeExactly $pluginSkill
@@ -143,18 +143,18 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Get-SquadInitContext.ps1') -RepoRoot $layout.Repo -Role security 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $proposal = $output | ConvertFrom-Json
-        $proposal.members[0].primary | Should -BeExactly 'Security Planner'
+        $proposal.members[0].primary | Should -BeExactly 'Security Framework Assessor'
         $proposal.members[0].available | Should -BeTrue
     }
 
     It 'keeps repository-local precedence over the active companion' {
         $layout = New-AgentLayout -Synced
-        $override = Join-Path $layout.Repo '.github/agents/security-planner.agent.md'
-        Write-AgentFile -Path $override -Name 'Security Planner' -Extra 'model: local-pin'
+        $override = Join-Path $layout.Repo '.github/agents/security-framework-assessor.agent.md'
+        Write-AgentFile -Path $override -Name 'Security Framework Assessor' -Extra 'model: local-pin'
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         $index = Read-AgentIndex $layout
-        $index['Security Planner'].path | Should -BeExactly $override
-        $index['Security Planner'].model | Should -BeExactly 'local-pin'
+        $index['Security Framework Assessor'].path | Should -BeExactly $override
+        $index['Security Framework Assessor'].model | Should -BeExactly 'local-pin'
     }
 
     It 'initializes and prepares native security dispatch through the bundled plugin scripts' {
@@ -175,15 +175,15 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         ($output | ConvertFrom-Json).verified | Should -BeTrue
         $plan = @{
             squadRoot = '.copilot-tracking/squad'; units = @(@{ id = 'security'; role = 'security' })
-            agentTypes = @('hve-squad:security-planner')
+            agentTypes = @('hve-squad:security-framework-assessor')
         }
         $planPath = Join-Path $layout.Repo 'plan.json'
         [IO.File]::WriteAllText($planPath, ($plan | ConvertTo-Json -Depth 10))
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $layout.Repo -InputPath $planPath 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $dispatch = $output | ConvertFrom-Json
-        $dispatch.units[0].endpoint.agent | Should -BeExactly 'Security Planner'
-        $dispatch.units[0].endpoint.nativeAgentTypes.'Security Planner' | Should -BeExactly 'hve-squad:security-planner'
+        $dispatch.units[0].endpoint.agent | Should -BeExactly 'Security Framework Assessor'
+        $dispatch.units[0].endpoint.nativeAgentTypes.'Security Framework Assessor' | Should -BeExactly 'hve-squad:security-framework-assessor'
         $squadRoot = Join-Path $layout.Repo '.copilot-tracking/squad'
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Resolve-SquadModelRoute.ps1') -SquadRoot $squadRoot -Role security -SessionModel 'claude-haiku-5.5' 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
@@ -192,9 +192,9 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $artifactPath = Join-Path $layout.Repo $artifact
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $artifactPath))
         [IO.File]::WriteAllText($artifactPath, '# Actual fixture security artifact')
-        $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Write-SquadHandoff.ps1') -SquadRoot $squadRoot -RunId 'plugin-discovery' -Agent 'Security Planner' -Request 'Check fixture discovery' -Deliverable $artifact -Outcome 'Recorded fixture result' -Quiet 2>&1 | Out-String
+        $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Write-SquadHandoff.ps1') -SquadRoot $squadRoot -RunId 'plugin-discovery' -Agent 'Security Framework Assessor' -Request 'Check fixture discovery' -Deliverable $artifact -Outcome 'Recorded fixture result' -Quiet 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
-        Get-Content -LiteralPath (Join-Path $squadRoot 'history/Security Planner.md') -Raw |
+        Get-Content -LiteralPath (Join-Path $squadRoot 'history/Security Framework Assessor.md') -Raw |
             Should -Match 'agent-pinned'
         $plan.agentTypes = @('hve-squad:squad-researcher')
         [IO.File]::WriteAllText($planPath, ($plan | ConvertTo-Json -Depth 10))
@@ -215,21 +215,21 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $index.ContainsKey('Unlisted Agent') | Should -BeFalse
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = '[]'
         $index = Read-AgentIndex $layout
-        $index.ContainsKey('Security Planner') | Should -BeFalse
+        $index.ContainsKey('Security Framework Assessor') | Should -BeFalse
         $index.ContainsKey('Squad Researcher') | Should -BeTrue
     }
 
     It 'does not fall back to an installed sibling omitted from the active inventory' {
         $layout = New-AgentLayout
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = '[]'
-        (Read-AgentIndex $layout).ContainsKey('Security Planner') | Should -BeFalse
+        (Read-AgentIndex $layout).ContainsKey('Security Framework Assessor') | Should -BeFalse
     }
 
     It 'honors disable-model-invocation in an active plugin' {
         $layout = New-AgentLayout -Synced
-        Write-AgentFile -Path (Join-Path $layout.Core '.github/agents/security/security-planner.agent.md') -Name 'Security Planner' -Extra 'disable-model-invocation: true'
+        Write-AgentFile -Path (Join-Path $layout.Core '.github/agents/security/security-framework-assessor.agent.md') -Name 'Security Framework Assessor' -Extra 'disable-model-invocation: true'
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
-        (Read-AgentIndex $layout)['Security Planner'].dispatchable | Should -BeFalse
+        (Read-AgentIndex $layout)['Security Framework Assessor'].dispatchable | Should -BeFalse
     }
 
     It 'supports manifest-declared agent directories' {
@@ -237,7 +237,7 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         [IO.File]::WriteAllText((Join-Path $layout.Core 'plugin.json'), '{"agents":[".github/agents/"]}')
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         @(Get-SquadAgentFile -RepoRoot $layout.Repo -ScriptRoot $layout.Scripts).FullName |
-            Should -Contain (Join-Path $layout.Core '.github/agents/security/security-planner.agent.md')
+            Should -Contain (Join-Path $layout.Core '.github/agents/security/security-framework-assessor.agent.md')
     }
 
     It 'reports a missing companion without substituting a cached revision' {
@@ -255,7 +255,7 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         $index = Read-AgentIndex $layout
         $index.ContainsKey('Squad Researcher') | Should -BeTrue
-        $index.ContainsKey('Security Planner') | Should -BeFalse
+        $index.ContainsKey('Security Framework Assessor') | Should -BeFalse
     }
 
     It 'rejects an explicitly declared missing agent location' {

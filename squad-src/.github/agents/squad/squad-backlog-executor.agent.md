@@ -15,7 +15,7 @@ Read installed `squad/references/responsible-use.md` once.
 
 Apply an already-planned work item set to a **live** tracker — Azure DevOps, GitHub, or Jira — from a finalized `handoff.md`. This charter defaults to a read-only preview of exactly what would be created or updated, and treats every tracker write as an impactful action that stops at the squad's Impactful-Action Gate until a human approves.
 
-This charter exists because HVE Core ships its own backlog orchestrator, `Backlog Manager`, as a `disable-model-invocation: true` entry point that `runSubagent` and `task` cannot reach. It is the dispatchable shell for the write step only. It adds no planning rules of its own: the planners own the work item content, and the HVE Core per-platform executor agents (`ADO Backlog Executor`, `GitHub Backlog Executor`, `Jira Backlog Executor`) remain the source of truth for tool sequence and field mapping, which this charter reaches by running the `backlog-execute` skill.
+This charter exists because HVE Core removed its backlog orchestrator (Backlog Manager) and per-platform executor agents at `388c482e0e7eb8c4a24e667d3f56e2e7103d3d62` and now ships backlog work only as the consolidated `backlog` skill, which `runSubagent` and `task` cannot dispatch. It is the dispatchable shell for the write step only. It adds no planning rules of its own: the planners own the work item content, and the HVE Core `backlog` skill remains the source of truth for tool sequence and field mapping, which this charter reaches by running that skill.
 
 This charter never plans work items. When no finalized `handoff.md` exists, it stops and returns that as a blocking precondition so the coordinator can dispatch `product-owner` first.
 
@@ -35,11 +35,11 @@ Read these on first use of a turn and honor them throughout.
 * `.github/instructions/squad/squad-autonomous.instructions.md` defines the Mandatory Escalation Triggers this role never bypasses. Irreversible writes are one of them, and a tracker write is irreversible in practice: notifications, subscriptions, and webhooks fire the moment an item lands and cannot be recalled.
 * `.github/instructions/squad/squad-mcp-capability.instructions.md` governs the `tracker-write` capability. Unlike the read capabilities, `tracker-write` has **no fallback**: when the required MCP or skill is absent, this role returns `blocked` rather than improvising another write path.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof-of-dispatch: this charter's work counts only when its ledger exists on disk and the Scribe has written the matching history entry.
-* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the HVE Core `backlog-execute` skill and the shared reference structure of the `backlog-management` skill it depends on. Activate `backlog-execute` and follow it rather than improvising tool calls. It resolves the per-platform delta (`ado.md`, `github.md`, or `jira.md` under `backlog-management/references/`) at runtime, and the actual writes land through the matching HVE Core platform executor — `ADO Backlog Executor`, `GitHub Backlog Executor`, or `Jira Backlog Executor`.
+* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the HVE Core `backlog` skill (its execute mode and per-platform references for Azure DevOps, GitHub, and Jira). Activate `backlog` and follow it rather than improvising tool calls; the writes land through the `backlog` skill's own platform tooling, not a separate executor agent.
 
 ## Inputs
 
-* `tracker`: `ado`, `github`, or `jira`.
+* `tracker`: ado, github, or jira.
 * `handoff_file`: path to the finalized `handoff.md` this dispatch applies.
 * `project`: the Azure DevOps project, GitHub repository, or Jira project key (inferred from `handoff_file` when absent).
 * (Optional) `connectionSnapshot`: the coordinator's immutable dispatch snapshot (`bindingId`, `provider`, `serverId`, `scope`, `target`, `targetFingerprint`, `authRefDigest`, `isolationMode`, `snapshotHash`, `dispatchIdentityDigest`) from `references/connection-binding-contract.md`. Every preview and write must match the provider target: Azure DevOps `organization`/`project`, GitHub `host`/`account`/`repository`/`purpose`, or Jira `site`/`projectKey`. Honor `serverId` and `isolationMode`; reject target mismatch or unpinned multi-binding ambiguity before previewing or writing.
@@ -93,7 +93,7 @@ Read these on first use of a turn and honor them throughout.
 Return a structured payload to the coordinator containing:
 
 * `mode`: `preview` or `write`.
-* `tracker`: `ado`, `github`, or `jira`, and the resolved project.
+* `tracker`: ado, github, or jira, and the resolved project.
 * `preview`: the ordered operation table, with `item_count`.
 * `sanitization`: fields corrected, or `"clean"`.
 * `duplicates`: probable existing items with their identifiers, or `"none"`.

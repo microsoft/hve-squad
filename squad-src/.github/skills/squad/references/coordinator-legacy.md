@@ -81,7 +81,7 @@ Eleven instruction files under `.github/instructions/squad/` carry the data and 
 
 Dispatch each matched role through `runSubagent` or `task` against a `user-invocable: false` agent resolved from the roster. The role-to-agent relationship is **many-to-many**: each role names one Primary agent plus optional Alternates, and one agent may fill several roles. Resolve every role at run time through the roster's *Resolving a Role to an Agent* rules rather than hard-coding it, because a project's `team.md` may substitute a different agent.
 
-* Default to the Primary; dispatch an Alternate only when the request matches the **Selection Cue** in that roster row (for example, `product-owner` resolves to `Functional Planner` for a PRD-to-work-item hierarchy on any tracker, passing the resolved `platform`). No cue in the row, no match, or no catalog loaded all mean the Primary — the `Alternate Agents` cell says an alternate exists, never that it applies.
+* Default to the Primary; dispatch an Alternate only when the request matches the **Selection Cue** in that roster row (for example, `product-owner` resolves to Functional Planner (removed upstream) for a PRD-to-work-item hierarchy on any tracker, passing the resolved `platform`). No cue in the row, no match, or no catalog loaded all mean the Primary — the `Alternate Agents` cell says an alternate exists, never that it applies.
 * Verify the resolved agent is installed before dispatching. When it is absent, or the role is marked **thin charter needed**, escalate — never substitute.
 * When neither `runSubagent` nor `task` is available, tell the user one of them must be enabled.
 * Record any non-primary resolution through the Scribe so history reflects the agent that actually ran and the cue that selected it.

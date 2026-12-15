@@ -735,9 +735,9 @@ Describe 'Measure-SquadLedger -Check catches an illegal Model Source value' {
 }
 
 # R-LEDGER-ATTRIBUTION follow-up: the live root printed two `architect` rows
-# (team.md's Primary `System Architecture Reviewer` and Fallback `ADR Creator`,
+# (team.md's Primary `Squad Architect` and Fallback `ADR Creator`,
 # both actually dispatched in the same run) with identical Agent cells --
-# `System Architecture Reviewer` twice -- because Agent was set from the role's
+# `Squad Architect` twice -- because Agent was set from the role's
 # roster-declared Primary rather than from the history file each row actually
 # came from. The remedy: Agent always names the history file's own agent name,
 # so a Fallback dispatch is never misattributed to that role's Primary.
@@ -747,16 +747,16 @@ Describe 'Measure-SquadLedger Attribution names the actually-dispatched agent, n
         Copy-Item -LiteralPath (Join-Path $script:FixtureRoot 'applied') -Destination $script:PrimaryFallbackRoot -Recurse
 
         # A role with both a Primary and a Fallback agent, matching team.md's own
-        # live `architect` row shape (Primary `System Architecture Reviewer`,
+        # live `architect` row shape (Primary `Squad Architect`,
         # Fallback `ADR Creator`).
-        Add-Content -LiteralPath (Join-Path $script:PrimaryFallbackRoot 'team.md') -Value "| architect | Zeta | System Architecture Reviewer | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
+        Add-Content -LiteralPath (Join-Path $script:PrimaryFallbackRoot 'team.md') -Value "| architect | Zeta | Squad Architect | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
 
         $primaryHistory = @'
 ---
 description: "Append-only dispatch history for a single squad agent"
 ---
 
-# History: System Architecture Reviewer
+# History: Squad Architect
 
 ### 2026-09-27T12:00:00Z Reviewing the fixture-topic design tradeoffs
 
@@ -782,7 +782,7 @@ description: "Append-only dispatch history for a single squad agent"
 }
 ```
 '@
-        Set-Content -LiteralPath (Join-Path $script:PrimaryFallbackRoot 'history/System Architecture Reviewer.md') -Value $primaryHistory -NoNewline
+        Set-Content -LiteralPath (Join-Path $script:PrimaryFallbackRoot 'history/Squad Architect.md') -Value $primaryHistory -NoNewline
 
         $fallbackHistory = @'
 ---
@@ -830,7 +830,7 @@ description: "Append-only dispatch history for a single squad agent"
         $architectLines = @($attributionLines | Where-Object { $_ -match '^\|\s*architect\s*\|' })
         $architectLines.Count | Should -Be 2
         ($architectLines -join "`n") | Should -Match '\|\s*architect\s*\|\s*Zeta\s*\|\s*ADR Creator\s*\|'
-        ($architectLines -join "`n") | Should -Match '\|\s*architect\s*\|\s*Zeta\s*\|\s*System Architecture Reviewer\s*\|'
+        ($architectLines -join "`n") | Should -Match '\|\s*architect\s*\|\s*Zeta\s*\|\s*Squad Architect\s*\|'
     }
 }
 
@@ -850,20 +850,20 @@ Describe 'Measure-SquadLedger -Check compares each Primary/Fallback row to its o
         Copy-Item -LiteralPath (Join-Path $script:FixtureRoot 'applied') -Destination $script:CompositeKeyRoot -Recurse
 
         # Same Primary+Fallback `architect` shape as the Describe block above:
-        # team.md's own live convention (Primary `System Architecture Reviewer`,
+        # team.md's own live convention (Primary `Squad Architect`,
         # Fallback `ADR Creator`), each priced at a distinct, directly-hit rate
         # row (Claude Sonnet 4.6 / Claude Opus 5) so Model and Priced As are
         # identical within each row -- the swap in the second It below is only
         # detectable by comparing each row to its own aggregate, never by
         # comparing either row to itself.
-        Add-Content -LiteralPath (Join-Path $script:CompositeKeyRoot 'team.md') -Value "| architect | Zeta | System Architecture Reviewer | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
+        Add-Content -LiteralPath (Join-Path $script:CompositeKeyRoot 'team.md') -Value "| architect | Zeta | Squad Architect | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
 
         $primaryHistory = @'
 ---
 description: "Append-only dispatch history for a single squad agent"
 ---
 
-# History: System Architecture Reviewer
+# History: Squad Architect
 
 ### 2026-09-27T12:00:00Z Reviewing the fixture-topic design tradeoffs
 
@@ -889,7 +889,7 @@ description: "Append-only dispatch history for a single squad agent"
 }
 ```
 '@
-        Set-Content -LiteralPath (Join-Path $script:CompositeKeyRoot 'history/System Architecture Reviewer.md') -Value $primaryHistory -NoNewline
+        Set-Content -LiteralPath (Join-Path $script:CompositeKeyRoot 'history/Squad Architect.md') -Value $primaryHistory -NoNewline
 
         $fallbackHistory = @'
 ---
@@ -966,7 +966,7 @@ description: "Append-only dispatch history for a single squad agent"
         # Tier "default" (Tier is roster-sourced from team.md's single per-role
         # column, not block-derived, so it is identical for both the Primary and
         # the Fallback), so the lookahead anchor is " | default" for both.
-        $primaryPricedAsPattern = '(?<=System Architecture Reviewer \| Claude Sonnet 4\.6 \| agent-pinned \| )Claude Sonnet 4\.6(?= \| default)'
+        $primaryPricedAsPattern = '(?<=Squad Architect \| Claude Sonnet 4\.6 \| agent-pinned \| )Claude Sonnet 4\.6(?= \| default)'
         $fallbackPricedAsPattern = '(?<=ADR Creator \| Claude Opus 5 \| agent-pinned \| )Claude Opus 5(?= \| default)'
         $content = $content -replace $primaryPricedAsPattern, 'Claude Opus 5'
         $content = $content -replace $fallbackPricedAsPattern, 'Claude Sonnet 4.6'
@@ -974,7 +974,7 @@ description: "Append-only dispatch history for a single squad agent"
 
         $result = Invoke-Ledger -SquadRoot $swappedRoot -Check
         $result.ExitCode | Should -Be 1
-        $result.Output | Should -Match "role 'architect' agent 'System Architecture Reviewer' column 'Priced As'"
+        $result.Output | Should -Match "role 'architect' agent 'Squad Architect' column 'Priced As'"
         $result.Output | Should -Match "role 'architect' agent 'ADR Creator' column 'Priced As'"
     }
 }
@@ -2248,14 +2248,14 @@ Describe 'Measure-SquadLedger -Check: an empty Agent cell in the Attribution tab
         # rows sharing one Role, disambiguated only by Agent -- exactly the case
         # where Get-AttributionCompositeKeyLocal's lookup is load-bearing, so an
         # empty Agent cell on one row is guaranteed to reach it.
-        Add-Content -LiteralPath (Join-Path $script:EmptyAgentRoot 'team.md') -Value "| architect | Zeta | System Architecture Reviewer | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
+        Add-Content -LiteralPath (Join-Path $script:EmptyAgentRoot 'team.md') -Value "| architect | Zeta | Squad Architect | ADR Creator | — | runSubagent / task | default | docs/architecture/ |"
 
         $primaryHistory = @'
 ---
 description: "Append-only dispatch history for a single squad agent"
 ---
 
-# History: System Architecture Reviewer
+# History: Squad Architect
 
 ### 2026-09-27T12:00:00Z Reviewing the fixture-topic design tradeoffs
 
@@ -2281,7 +2281,7 @@ description: "Append-only dispatch history for a single squad agent"
 }
 ```
 '@
-        Set-Content -LiteralPath (Join-Path $script:EmptyAgentRoot 'history/System Architecture Reviewer.md') -Value $primaryHistory -NoNewline
+        Set-Content -LiteralPath (Join-Path $script:EmptyAgentRoot 'history/Squad Architect.md') -Value $primaryHistory -NoNewline
 
         $fallbackHistory = @'
 ---
@@ -3484,7 +3484,7 @@ description: "Append-only dispatch history for a single squad agent"
             $events = $script:CompleteBaseEvents + @(New-DispatchEventLinesLocal -AgentName 'ADR Creator' -Key 'adr-x' -StartTimestamp '2026-10-01T10:03:30.000Z' -UsageTimestamp '2026-10-01T10:03:40.000Z')
             $f = New-SessionFixtureLocal -EventLines $events
             $team = Join-Path $f.Root 'team.md'
-            Set-Content -LiteralPath $team -NoNewline -Value ((Get-Content -LiteralPath $team -Raw).TrimEnd() + "`n| architect | Beta | System Architecture Reviewer | ADR Creator | — | runSubagent / task | default | docs/ |`n")
+            Set-Content -LiteralPath $team -NoNewline -Value ((Get-Content -LiteralPath $team -Raw).TrimEnd() + "`n| architect | Beta | Squad Architect | ADR Creator | — | runSubagent / task | default | docs/ |`n")
 
             $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
             $result.ExitCode | Should -Be 0 -Because $result.Output

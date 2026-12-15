@@ -16,36 +16,19 @@ agents:
   - Squad Prompt Engineer
   - Squad Document
   - Squad Governance Report
-  - Codebase Profiler
-  - Meeting Analyst
-  - System Architecture Reviewer
-  - ADR Creator
-  - Security Planner
-  - SSSC Planner
-  - Skill Assessor
-  - Supply Chain Skill Assessor
-  - Finding Deep Verifier
-  - Report Generator
-  - Dependency Reviewer
-  - RAI Planner
-  - RAI Skill Assessor
-  - Privacy Planner
-  - Accessibility Framework Assessor
-  - Accessibility Surface Inventory
-  - UX UI Designer
-  - DT Coach
-  - DT Learning Tutor
-  - Functional Planner
+  - Security Framework Assessor
+  - Security Finding Verifier
+  - CVE Reachability Assessor
+  - RAI Governance Assessor
+  - Privacy Control Assessor
+  - Squad Architect
+  - Squad Designer
+  - Squad Analyst
+  - Squad Accessibility Assessor
+  - Squad Supply Chain Assessor
+  - Squad Intake Validator
   - Issue Triage Agent
-  - ADO Backlog Executor
-  - GitHub Backlog Executor
-  - Jira Backlog Executor
-  - PRD Builder
-  - BRD Builder
-  - PRD Quality Reviewer
-  - BRD Quality Reviewer
   - Squad Data Scientist
-  - Experiment Designer
   - Squad Cost Manager
   - Squad Azure Architect
   - Squad IaC Author

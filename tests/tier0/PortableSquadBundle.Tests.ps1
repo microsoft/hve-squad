@@ -965,7 +965,7 @@ Describe 'Portable Squad import transaction' {
 
     It 'previews and applies allowlisted 1.0 connector schema migrations through Doctor and Import' {
         $source = Initialize-TestSquadRepository -Name 'migration-source'
-        Set-Content -LiteralPath (Join-Path $source 'inventory.json') -Value '["hve-core:prd-builder"]' -Encoding utf8NoBOM
+        Set-Content -LiteralPath (Join-Path $source 'inventory.json') -Value '["hve-squad:squad-analyst"]' -Encoding utf8NoBOM
         $built = Invoke-PortableCli -Name 'New-SquadConnector.ps1' -Arguments @(
             '-WorkspaceRoot', $source, '-ConnectorId', 'acme-v10',
             '-EndpointKind', 'agent', '-Capabilities', 'research',

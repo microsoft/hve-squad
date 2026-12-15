@@ -40,6 +40,12 @@
     "squad-m365-agent-architect.agent.md": null,
     "squad-m365-agent-integrator.agent.md": null,
     "squad-pp-architect.agent.md": null,
-    "squad-pp-connector.agent.md": null
+    "squad-pp-connector.agent.md": null,
+    "squad-accessibility-assessor.agent.md": null,
+    "squad-analyst.agent.md": null,
+    "squad-architect.agent.md": null,
+    "squad-designer.agent.md": null,
+    "squad-supply-chain-assessor.agent.md": null,
+    "squad-intake-validator.agent.md": null
   }
 }

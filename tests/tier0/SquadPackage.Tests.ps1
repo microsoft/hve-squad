@@ -150,7 +150,7 @@ Describe 'Requirements document quality source contracts (RQ-01..15)' -Tag 'Requ
 
     It 'RQ-02 carries canonical author checks, exact relationships and honest business gaps' {
         $guide = Get-Content -LiteralPath $script:RequirementsGuide -Raw
-        $guide | Should -Match 'owning authors, not the coordinator, activate the canonical `requirements-author` skill'
+        $guide | Should -Match 'owning authors, not the coordinator, activate the canonical `requirements` skill'
         $guide | Should -Match 'actual selected template, configured taxonomy, and document-specific active phase'
         $guide | Should -Match 'Preserve prerequisite authoring phases and gates'
         $guide | Should -Match 'BRD quality work uses its Define/Govern context; Validate/Finalize applies only to appropriate PRD review work'
@@ -258,7 +258,7 @@ Describe 'Requirements document quality source contracts (RQ-01..15)' -Tag 'Requ
         $guide | Should -Match 'Do not request "exactly one file" or forbid that state sidecar'
         $guide | Should -Match 'stored marker is not proof of a current load'
         $guide | Should -Match 'Verify the state and artifacts before accepting the handoff; do not add load markers'
-        $guide | Should -Match 'Read-only reviewers load their own canonical requirements-author review references and both payload contracts before assessment'
+        $guide | Should -Match 'Read-only reviewers load their own canonical requirements review references and both payload contracts before assessment'
         $guide | Should -Match 'return actual load provenance without writing state or inventing a skill version'
         $guide | Should -Match 'closing tester loads its own canonical review skill before reviewing'
     }

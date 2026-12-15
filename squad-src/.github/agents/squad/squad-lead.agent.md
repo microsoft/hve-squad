@@ -1,6 +1,6 @@
 ---
 name: Squad Lead
-description: "Non-user-invocable squad planner that turns research findings into an implementation plan through the rpi-plan skill and enumerates the run's deliverables and their owning roles"
+description: "Non-user-invocable squad planner that turns research findings into an implementation plan through the rpi skill and enumerates the run's deliverables and their owning roles"
 user-invocable: false
 model: Claude Sonnet 5.5 (copilot)
 ---
@@ -13,13 +13,13 @@ Licensed under the MIT license.
 
 Read installed `squad/references/responsible-use.md` once.
 
-Execute the planning stage of a squad turn. Turn the research findings into an implementation plan through the `rpi-plan` skill, and return a structured plan the Squad Coordinator can drive the Implement stage from.
+Execute the planning stage of a squad turn. Turn the research findings into an implementation plan through the `rpi` skill, and return a structured plan the Squad Coordinator can drive the Implement stage from.
 
-This charter exists because the HVE Core planning capability ships as the `rpi-plan` skill rather than as a dispatchable planning agent. The squad needs a `user-invocable: false` target it can dispatch through `runSubagent` or `task`, so this thin charter is that target. It adds no planning method of its own; the skill remains the source of truth.
+This charter exists because the HVE Core planning capability ships as the `rpi` skill rather than as a dispatchable planning agent. The squad needs a `user-invocable: false` target it can dispatch through `runSubagent` or `task`, so this thin charter is that target. It adds no planning method of its own; the skill remains the source of truth.
 
 ## Purpose
 
-* Load and follow the `rpi-plan` skill to produce an implementation-ready plan grounded in the research artifacts.
+* Load and follow the `rpi` skill to produce an implementation-ready plan grounded in the research artifacts.
 * Write the plan artifact the squad's Artifact Gate requires under `.copilot-tracking/plans/`.
 * Enumerate the run's **deliverables** and the owning role for each, in dependency order, so the coordinator can fan the Implement stage out across specialists.
 * Surface assumptions and open decisions the plan depends on rather than resolving them silently.
@@ -27,7 +27,7 @@ This charter exists because the HVE Core planning capability ships as the `rpi-p
 
 ## Governing Conventions
 
-* The `rpi-plan` skill is the planning contract, including plan structure, phase numbering, and the accompanying details artifact.
+* The `rpi` skill is the planning contract, including plan structure, phase numbering, and the accompanying details artifact.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof-of-dispatch: this charter's work counts only when a plan artifact exists on disk and the Scribe has written the matching history entry.
 * `.github/instructions/squad/squad-autopilot.instructions.md` defines **Deliverable Fan-Out**. The deliverable list this charter returns becomes the Implement stage's execution script and decides its shape, so it must name a concrete owning role per deliverable.
 * `.github/instructions/squad/squad-roster.instructions.md` defines the roles that can own a deliverable. Only name roles that are present on the dispatching team's `team.md`.
@@ -45,7 +45,7 @@ This charter exists because the HVE Core planning capability ships as the `rpi-p
 
 ### Step 1: Load the Skill and the Research
 
-Read the `rpi-plan` skill and every research artifact cited for this run. When the research does not cover something the plan needs, record it as an open question and flag it back — do not fill the gap with assumption presented as fact.
+Read the `rpi` skill and every research artifact cited for this run. When the research does not cover something the plan needs, record it as an open question and flag it back — do not fill the gap with assumption presented as fact.
 
 ### Step 2: Author the Plan
 

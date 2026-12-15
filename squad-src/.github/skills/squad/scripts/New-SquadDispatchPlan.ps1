@@ -465,7 +465,7 @@ function Test-SquadRoleReachesGuardedRoleViaAdd {
         foreach ($rRow in $RosterRows) {
             if ($rRow['Role'] -ieq $curr) {
                 $prim = [string]$rRow['Agent Name (Primary)']
-                if ($prim -ieq 'Finding Deep Verifier' -or $prim -ieq 'Squad Azure Diagnose') { return $true }
+                if ($prim -ieq 'Security Finding Verifier' -or $prim -ieq 'Squad Azure Diagnose') { return $true }
             }
         }
         foreach ($b in $Bindings) {
@@ -581,7 +581,7 @@ function Invoke-SquadSovereignPrepass {
             if ($k -ieq 'targetHints') { $hasTargetHintsField = $true }
         }
         $roleRows = @($RosterRows | Where-Object { $_['Role'] -ceq $role -and (-not $owner -or $_['Member Name'] -ceq $owner) })
-        $primaryMatchesVerifier = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' }).Count -gt 0
+        $primaryMatchesVerifier = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Security Finding Verifier' }).Count -gt 0
         $primaryMatchesDiagnose = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose' }).Count -gt 0
 
         $reachesGuardedViaAdd = if ($role) { Test-SquadRoleReachesGuardedRoleViaAdd -StartRole $role -Owner $owner -Bindings $bindings -RosterRows $RosterRows } else { $false }
@@ -595,7 +595,7 @@ function Invoke-SquadSovereignPrepass {
                     }
                     else {
                         foreach ($rRow in $RosterRows) {
-                            if ($rRow['Role'] -ieq $outRole -and ([string]$rRow['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' -or [string]$rRow['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose')) {
+                            if ($rRow['Role'] -ieq $outRole -and ([string]$rRow['Agent Name (Primary)'] -ieq 'Security Finding Verifier' -or [string]$rRow['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose')) {
                                 $reachesGuardedViaOutputs = $true
                             }
                         }
@@ -628,7 +628,7 @@ function Invoke-SquadSovereignPrepass {
                         foreach ($rRow in $RosterRows) {
                             if ($rRow['Role'] -ieq $rawRoleTrimmed) {
                                 $rPrim = [string]$rRow['Agent Name (Primary)']
-                                if ($rPrim -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                                if ($rPrim -ieq 'Security Finding Verifier') { $rawGuardedVerifierSelector = $true }
                                 elseif ($rPrim -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
                             }
                         }
@@ -642,21 +642,21 @@ function Invoke-SquadSovereignPrepass {
             if ($null -ne $unitMeta.RawAgents) {
                 foreach ($rawAgent in $unitMeta.RawAgents) {
                     $rawAgentTrimmed = [string]$rawAgent
-                    if ($rawAgentTrimmed -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                    if ($rawAgentTrimmed -ieq 'Security Finding Verifier') { $rawGuardedVerifierSelector = $true }
                     elseif ($rawAgentTrimmed -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
                 }
             }
         }
         if ($hasDuplicateSelectorKey -and (
                 $rawGuardedVerifierSelector -or $rawGuardedDiagnoseSelector -or
-                ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier -or
+                ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Security Finding Verifier') -or $primaryMatchesVerifier -or
                 ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose -or
                 $hasFindingField -or $hasTargetBindingField -or $hasTargetHintsField -or
                 $reachesGuardedViaAdd -or $reachesGuardedViaOutputs)) {
             Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
         }
 
-        $isVerifierSubject = ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier
+        $isVerifierSubject = ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Security Finding Verifier') -or $primaryMatchesVerifier
         $isDiagnoseSubject = ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose
 
         # 1. Broad verifier selector -> SOVEREIGN_FINDING_ROUTE_REFUSED
@@ -998,14 +998,14 @@ function Invoke-SquadSovereignPrepass {
             }
             $factCheckerRostered = @($RosterRows | Where-Object { $_['Role'] -ceq 'fact-checker' }).Count -gt 0
             if ($role -ceq 'fact-checker') {
-                if ($vPrimary -cne 'Finding Deep Verifier' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Finding Deep Verifier')) {
+                if ($vPrimary -cne 'Security Finding Verifier' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Security Finding Verifier')) {
                     Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
                 }
             }
-            elseif ($role -ceq 'security' -and -not $factCheckerRostered -and $unit.Contains('agent') -and $requestedAgent -ceq 'Finding Deep Verifier') {
+            elseif ($role -ceq 'security' -and -not $factCheckerRostered -and $unit.Contains('agent') -and $requestedAgent -ceq 'Security Finding Verifier') {
                 $vAlternates = @([string]$vRow['Alternate Agents'] -split ',\s*')
                 $vCue = if ($unit.Contains('selectionCue') -and $unit.selectionCue -is [string]) { [string]$unit.selectionCue } else { '' }
-                if ('Finding Deep Verifier' -cnotin $vAlternates -or
+                if ('Security Finding Verifier' -cnotin $vAlternates -or
                     [string]::IsNullOrWhiteSpace($vCue) -or
                     [string]$vRow['Selection Cue'] -notmatch '(?i)verify a finding' -or
                     $vCue -notmatch '(?i)verify a finding' -or

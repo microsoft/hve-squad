@@ -107,4 +107,4 @@ Handoffs are advisory. The Squad Coordinator decides whether to dispatch the nex
 
 * `Squad IaC Author` receives a `failure` hand-back to correct the IaC when a deploy fails.
 * `Squad Cost Manager` receives the realized resource set after a deploy for an actuals-vs-estimate check.
-* `ADR Creator` (via the `adr-author` skill) receives any deploy-time decision (environment promotion, scope change) worth capturing as an ADR.
+* The `architecture` skill (ADR mode) receives any deploy-time decision (environment promotion, scope change) worth capturing as an ADR.

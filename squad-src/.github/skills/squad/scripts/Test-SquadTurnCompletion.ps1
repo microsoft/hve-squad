@@ -189,9 +189,6 @@ function Test-IsExternalDispatchRecord {
     $role = if ($Record.Contains('role')) { ([string]$Record['role']).Trim().ToLowerInvariant() } else { '' }
     return ($agent -in @(
         'Squad Backlog Executor',
-        'ADO Backlog Executor',
-        'GitHub Backlog Executor',
-        'Jira Backlog Executor',
         'Squad Deployer',
         'Squad Azure Diagnose',
         'Squad As-Built Author',

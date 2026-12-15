@@ -145,7 +145,7 @@ Describe 'SquadUsage exact native accounting' {
             (@{ type = 'session.start'; timestamp = '2026-10-24T09:59:59.000Z'; data = @{ sessionId = 'main-session' } } | ConvertTo-Json -Compress)
             (@{ type = 'subagent.started'; agentId = 'owner'; timestamp = '2026-10-24T10:00:00.000Z'; data = @{ toolCallId = 't1'; agentName = 'Squad Researcher'; agentDisplayName = 'researcher' } } | ConvertTo-Json -Depth 6 -Compress)
             (& $usage 'owner-session' '1' 'owner' 1500000000 10 20 5 2)
-            (@{ type = 'subagent.started'; agentId = 'worker'; timestamp = '2026-10-24T10:00:02.000Z'; data = @{ toolCallId = 't2'; agentName = 'RPI Researcher'; agentDisplayName = 'lane'; parentId = 'owner' } } | ConvertTo-Json -Depth 6 -Compress)
+            (@{ type = 'subagent.started'; agentId = 'worker'; timestamp = '2026-10-24T10:00:02.000Z'; data = @{ toolCallId = 't2'; agentName = 'Investigation Evidence Collector'; agentDisplayName = 'lane'; parentId = 'owner' } } | ConvertTo-Json -Depth 6 -Compress)
             (& $usage 'worker-session' '2' 'worker' 700000000 5 10 0 1)
             (& $usage 'main-session' '3' '' 300000000 2 0 0 1)
         )
@@ -165,7 +165,7 @@ Describe 'SquadUsage exact native accounting' {
         $owner.cacheReadTokens | Should -Be 30
         $owner.cacheWriteTokens | Should -Be 5
         $owner.outputTokens | Should -Be 3
-        $owner.descendantAgents | Should -Contain 'RPI Researcher'
+        $owner.descendantAgents | Should -Contain 'Investigation Evidence Collector'
 
         $main = $snapshot.agentRuns | Where-Object agentName -eq 'coordinator'
         $main.totalNanoAiu | Should -Be 300000000

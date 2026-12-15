@@ -574,16 +574,10 @@ function Get-SquadPortableProtectedIdentitySet {
             'council-critic'
         )) { $null = $agentNames.Add($name) }
     foreach ($skill in @(
-            'squad', 'rpi', 'rpi-research', 'rpi-plan', 'rpi-plan-critique', 'rpi-implement',
-            'rpi-review', 'rpi-challenger', 'rpi-refine', 'rpi-walkthrough', 'code-review',
-            'hve-builder', 'hve-artifact-authoring', 'security-planning', 'rai-planner',
-            'rai-standards', 'privacy-by-design', 'privacy-standards', 'accessibility',
-            'documentation', 'data-catalog', 'analysis-authoring', 'dataops', 'feasibility',
-            'ml-experimentation', 'evaluation-design', 'telemetry-foundations',
-            'performance-slo-planner', 'vex', 'supply-chain-security', 'adr-author',
-            'architecture-review', 'architecture-diagrams', 'c4-architecture',
-            'backlog-management', 'backlog-plan', 'backlog-execute', 'backlog-templates',
-            'functional-planner', 'requirements-author', 'root-cause-analysis',
+            'squad', 'rpi', 'code-review', 'hve-builder', 'accessibility', 'documentation',
+            'privacy', 'responsible-ai', 'security', 'supply-chain', 'ai-evaluation',
+            'data-engineering', 'data-science', 'architecture', 'requirements',
+            'backlog', 'investigation', 'design-thinking', 'ux-design',
             'microsoft-agent-framework', 'semantic-kernel'
         )) { $null = $skillNames.Add($skill) }
 

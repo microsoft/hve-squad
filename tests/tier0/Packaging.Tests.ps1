@@ -87,17 +87,17 @@ BeforeAll {
     $script:KnowledgeDocsRoot = Join-Path $script:SourceRootResolved 'knowledge-docs'
     $script:HasKnowledgeDocs = Test-Path -LiteralPath $script:KnowledgeDocsRoot -PathType Container
 
-    $hveAgent = Join-Path $script:HveCoreRoot '.github/agents/security/security-planner.agent.md'
+    $hveAgent = Join-Path $script:HveCoreRoot '.github/agents/security/security-framework-assessor.agent.md'
     $hveSkill = Join-Path $script:HveCoreRoot '.github/skills/security/secure-by-design/SKILL.md'
     foreach ($path in @($hveAgent, $hveSkill)) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     }
-    Set-Content -LiteralPath $hveAgent -Value "---`nname: Security Planner`n---`n# Security Planner`n" -Encoding utf8NoBOM
+    Set-Content -LiteralPath $hveAgent -Value "---`nname: Security Framework Assessor`n---`n# Security Framework Assessor`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveSkill -Value "---`nname: secure-by-design`ndescription: Fixture skill`n---`n# Skill`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'LICENSE') -Value 'MIT fixture' -Encoding utf8NoBOM
     $hveManifest = [ordered]@{
         name = 'hve-core'; version = '0.0.0-test'
-        agents = @('.github/agents/security/security-planner.agent.md')
+        agents = @('.github/agents/security/security-framework-assessor.agent.md')
         commands = @(); rules = @()
         skills = @('.github/skills/security/secure-by-design')
         extensions = @()
@@ -436,7 +436,7 @@ Describe 'D7-2 Plugin output has no dangling instructions/squad path prose' {
         $good = & pwsh -NoProfile -File (Join-Path $scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $repo -InputPath $inputPath 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($good | Out-String)
         $endpoint = (($good | Out-String) | ConvertFrom-Json).units[0].endpoint
-        $endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $endpoint.agent | Should -BeExactly 'Security Finding Verifier'
         $endpoint.findingVerification.claim | Should -BeExactly 'F-001'
 
         $plan.units[0].Remove('findingVerification')

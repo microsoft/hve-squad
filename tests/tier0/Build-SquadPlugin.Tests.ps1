@@ -29,14 +29,14 @@ BeforeAll {
         'state-write-guard'
     )
 
-    $hveAgent = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+    $hveAgent = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md'
     $hveRule = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
     $hveSkill = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
     $hveExtension = Join-Path $script:HveCoreRoot '.github/plugins/base/extensions/hve-core/extension.json'
     foreach ($path in @($hveAgent, $hveRule, $hveSkill, $hveExtension)) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     }
-    Set-Content -LiteralPath $hveAgent -Value "---`nname: Security Planner`nmodel: claude-sonnet-5.5`n---`n# Security Planner`n" -Encoding utf8NoBOM
+    Set-Content -LiteralPath $hveAgent -Value "---`nname: Security Framework Assessor`nmodel: claude-sonnet-5.5`n---`n# Security Framework Assessor`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveRule -Value "---`ndescription: Fixture rule`napplyTo: '**'`n---`n# Security rule`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveSkill -Value "---`nname: secure-by-design`ndescription: Fixture skill`n---`n# Secure by design`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveExtension -Value '{"name":"hve-core-fixture"}' -Encoding utf8NoBOM
@@ -45,7 +45,7 @@ BeforeAll {
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'THIRD-PARTY-NOTICES') -Value 'Upstream third-party fixture' -Encoding utf8NoBOM
     $hveManifest = [ordered]@{
         name = 'hve-core'; version = '0.0.0-test'
-        agents = @('.github/plugins/sdlc-security/agents/security/security-planner.agent.md')
+        agents = @('.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md')
         commands = @()
         rules = @('.github/plugins/sdlc-security/instructions/security/identity.instructions.md')
         skills = @('.github/plugins/sdlc-security/skills/security/secure-by-design')
@@ -358,7 +358,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
         $manifest.name | Should -BeExactly 'hve-squad'
         @($manifest.agents) | Should -Contain 'agents/squad/'
-        @($manifest.agents) | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+        @($manifest.agents) | Should -Contain '.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md'
         @($manifest.rules) | Should -Contain '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
         @($manifest.skills) | Should -Contain '.github/plugins/sdlc-security/skills/security/secure-by-design'
         @($manifest.extensions) | Should -Contain '.github/plugins/base/extensions/hve-core'
@@ -366,7 +366,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs') -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash |
             Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash
-        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md') | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
     }
 
@@ -404,7 +404,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $source.repository | Should -BeExactly 'microsoft/hve-core'
         $source.commit | Should -BeExactly $expected
         $source.version | Should -BeExactly '0.0.0-test'
-        @($source.files).source | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+        @($source.files).source | Should -Contain '.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md'
     }
 
     It 'exposes one relative marketplace entry and no bundled MCP connection' {
@@ -488,7 +488,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
     ) {
         $fixture = New-HveCoreGitFixture -Name "hve-core-dirty-$Kind"
         if ($Kind -eq 'tracked') {
-            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/security-planner.agent.md') `
+            Add-Content -LiteralPath (Join-Path $fixture.Root '.github/plugins/sdlc-security/agents/security/security-framework-assessor.agent.md') `
                 -Value '# dirty'
         }
         else {
@@ -638,9 +638,9 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                     }
                     else { "| lead | Beta | Squad Lead | Squad Challenger | $Cell |" }
                     if ($IntakeVerdict.Count) {
-                        '| intake-validator | Delta | PRD Quality Reviewer | BRD Quality Reviewer | gpt-5.6-sol |'
-                        '| analyst | Alpha | PRD Builder | - | gpt-5.6-sol |'
-                        '| product-owner | Gamma | Functional Planner | - | gpt-5.6-sol |'
+                        '| intake-validator | Delta | Squad Intake Validator | - | gpt-5.6-sol |'
+                        '| analyst | Alpha | Squad Analyst | - | gpt-5.6-sol |'
+                        '| product-owner | Gamma | Issue Triage Agent | - | gpt-5.6-sol |'
                         '| researcher | Rho | Squad Researcher | - | gpt-5.6-sol |'
                         '| scribe | Sigma | Squad Scribe | - | - |'
                     }
@@ -653,8 +653,8 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                     [IO.File]::WriteAllText((Join-Path $root 'decisions.md'), ($sections -join "`n"))
                     $agentsPath = Join-Path $repo '.github\agents'
                     $null = [IO.Directory]::CreateDirectory($agentsPath)
-                    foreach ($fixture in @('prd-quality-reviewer:PRD Quality Reviewer', 'brd-quality-reviewer:BRD Quality Reviewer',
-                            'prd-builder:PRD Builder', 'functional-planner:Functional Planner')) {
+                    foreach ($fixture in @('squad-intake-validator:Squad Intake Validator', 'squad-analyst:Squad Analyst',
+                            'issue-triage:Issue Triage Agent')) {
                         $stem, $displayName = $fixture -split ':', 2
                         [IO.File]::WriteAllText((Join-Path $agentsPath "$stem.agent.md"), "---`nname: $displayName`n---`n")
                     }
@@ -753,8 +753,8 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         }
 
         It 'allows the roster intake reviewer <Agent> to revalidate despite planning words in the prompt' -ForEach @(
-            @{ Agent = 'hve-squad:prd-quality-reviewer'; Shape = 'camel' }
-            @{ Agent = 'hve-squad:brd-quality-reviewer'; Shape = 'batch' }
+            @{ Agent = 'hve-squad:squad-intake-validator'; Shape = 'camel' }
+            @{ Agent = 'hve-squad:squad-intake-validator'; Shape = 'batch' }
         ) {
             $result = Invoke-DispatchGuard -Agent $Agent -Shape $Shape -IntakeVerdict 'Not-Ready' -Model 'gpt-5.6-sol' `
                 -Prompt 'Revalidate the extracted source against the intake findings; do not plan, research, or implement.'
@@ -763,8 +763,8 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         }
 
         It 'allows <Agent> only for the current intake remediation or bookkeeping task' -ForEach @(
-            @{ Agent = 'hve-squad:prd-builder'; TaskName = 'intake-remediation-sample' }
-            @{ Agent = 'hve-squad:functional-planner'; TaskName = 'intake-remediation-sample' }
+            @{ Agent = 'hve-squad:squad-analyst'; TaskName = 'intake-remediation-sample' }
+            @{ Agent = 'hve-squad:issue-triage'; TaskName = 'intake-remediation-sample' }
             @{ Agent = 'hve-squad:squad-scribe'; TaskName = 'intake-handoff-sample' }
         ) {
             $params = @{ Agent = $Agent; Mode = ''; IntakeVerdict = 'Not-Ready'; Prompt = 'Resolve the current intake findings without downstream planning.' }
@@ -790,7 +790,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         }
 
         It 'rejects remediation for a different topic, after the cycle cap, or when claimed only in prompt text' {
-            $params = @{ Agent = 'hve-squad:prd-builder'; Mode = ''; IntakeVerdict = 'Not-Ready'; Prompt = 'Continue intake-remediation-sample.' }
+            $params = @{ Agent = 'hve-squad:squad-analyst'; Mode = ''; IntakeVerdict = 'Not-Ready'; Prompt = 'Continue intake-remediation-sample.' }
             $wrong = Invoke-DispatchGuard @params -TaskName 'intake-remediation-old'
             $capped = Invoke-DispatchGuard @params -TaskName 'intake-remediation-sample' -RemediationCycles 2
             $promptOnly = Invoke-DispatchGuard @params
@@ -803,7 +803,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         It 'still checks the reviewer model and resumes downstream dispatch only after a new <Label> verdict' -ForEach @(
             @{ Label = 'Ready' }, @{ Label = 'Ready-With-Gaps' }
         ) {
-            $review = Invoke-DispatchGuard -Agent 'hve-squad:prd-quality-reviewer' -IntakeVerdict 'Not-Ready' -Model 'bad-model' -Prompt 'Revalidate.'
+            $review = Invoke-DispatchGuard -Agent 'hve-squad:squad-intake-validator' -IntakeVerdict 'Not-Ready' -Model 'bad-model' -Prompt 'Revalidate.'
             $review.ExitCode | Should -Be 0 -Because $review.Output
             ($review.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Routed-model guard'
             $downstream = Invoke-DispatchGuard -IntakeVerdict @('Not-Ready', $Label) -Model 'gpt-5.6-sol' -Prompt 'Plan the next stage.'
@@ -813,7 +813,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
 
         It 'keeps a federation member gate active for scoped work and requires explicit scope when a member is blocked' {
             $params = @{ Member = $true; Federated = $true; IntakeVerdict = 'Not-Ready'; Model = 'gpt-5.6-sol' }
-            $review = Invoke-DispatchGuard @params -Agent 'hve-squad:prd-quality-reviewer' -Prompt 'Revalidate. Do not plan.'
+            $review = Invoke-DispatchGuard @params -Agent 'hve-squad:squad-intake-validator' -Prompt 'Revalidate. Do not plan.'
             $review.ExitCode | Should -Be 0 -Because $review.Output
             ($review.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
             $work = Invoke-DispatchGuard @params -Prompt 'Continue.'

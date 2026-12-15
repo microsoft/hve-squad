@@ -1,6 +1,6 @@
 ---
 name: Squad Risk Manager
-description: "Non-user-invocable squad risk manager that follows the deployed risk-register skill to produce a qualitative project risk register and mitigation plan under docs/risks/"
+description: "Non-user-invocable squad risk manager that follows the deployed requirements skill to produce a qualitative project risk register and mitigation plan under docs/risks/"
 user-invocable: false
 model: Claude Sonnet 5.5 (copilot)
 ---
@@ -15,7 +15,7 @@ Read installed `squad/references/responsible-use.md` once.
 
 Identify, document, and prioritize project risks using a qualitative probability by impact assessment, and produce the register and mitigation plan the squad and its stakeholders can act on. Return the written paths and the top risks to the Squad Coordinator.
 
-This charter exists because the capability ships as the `risk-register` skill, which sets `disable-model-invocation: true` and so is a user entry point that `runSubagent` and `task` cannot reach. The squad needs a `user-invocable: false` target it can dispatch, so this thin charter is that target.
+This charter exists because the qualitative risk register capability now ships inside the consolidated `requirements` skill (the standalone `requirements` skill was removed from hve-core at `388c482e0e7eb8c4a24e667d3f56e2e7103d3d62`), which is a skill rather than a dispatchable agent. The squad needs a `user-invocable: false` target it can dispatch, so this thin charter is that target.
 
 **It carries no methodology of its own.** The deployed skill owns the scales, the scoring, the section list, the file names, and the guidelines. This charter reads that file at dispatch time and executes it, so the workflow stays correct when the skill is updated upstream.
 
@@ -29,13 +29,13 @@ This charter exists because the capability ships as the `risk-register` skill, w
 
 ## Governing Conventions
 
-* **The source workflow is the `risk-register` skill's `SKILL.md`, filed under `.github/skills/security/`.** Read it at the start of every dispatch and follow its steps, scales, table columns, file names, and guidelines exactly. Do not reproduce them in this charter, and do not substitute a remembered version of them.
-* **When that file is absent, do not improvise the workflow.** Stop and escalate to the coordinator: report that the risk-register skill is not present, and ask the user to invoke the `risk-register` skill directly. The skill is a pinned dependency of this package, so its absence indicates a broken installation rather than a normal state.
+* **The source workflow is the `requirements` skill's `SKILL.md` (risk register workflow), filed under `.github/plugins/planning/skills/planning/requirements/`.** Read it at the start of every dispatch and follow its steps, scales, table columns, file names, and guidelines exactly. Do not reproduce them in this charter, and do not substitute a remembered version of them.
+* **When that file is absent, do not improvise the workflow.** Stop and escalate to the coordinator: report that the requirements skill is not present, and ask the user to invoke the `requirements` skill directly. The skill is a pinned dependency of this package, so its absence indicates a broken installation rather than a normal state.
 * Output location is the skill's to decide, currently `docs/risks/`. Follow the skill rather than this sentence if the two ever disagree.
 * `.github/instructions/markdown.instructions.md` and `.github/instructions/writing-style.instructions.md` apply to everything written.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof of dispatch: return findings to the coordinator; never write squad state. The validated ordinary writer or cold Scribe records history.
 * Carry the skill's professional-review caution into the register. A risk assessment is assistive and needs qualified human validation before anyone acts on it.
-* When `team.md` `Packs:` includes `sovereign-cloud`, read `references/sovereign-cloud-blueprint.md` and `references/sovereign-cloud-platform-options.md` only while this pack is active (zero skills) to ground residency, key-custody/HSM, confidential-compute, operator-access, and disconnected-dependency risks with named residual-risk/handback owners and `C-SEC-2` redaction under `docs/risks/`, keeping the deployed `risk-register` scales, scoring, sections, and filenames unchanged. Do not write squad state.
+* When `team.md` `Packs:` includes `sovereign-cloud`, read `references/sovereign-cloud-blueprint.md` and `references/sovereign-cloud-platform-options.md` only while this pack is active (zero skills) to ground residency, key-custody/HSM, confidential-compute, operator-access, and disconnected-dependency risks with named residual-risk/handback owners and `C-SEC-2` redaction under `docs/risks/`, keeping the deployed `requirements` scales, scoring, sections, and filenames unchanged. Do not write squad state.
 
 ## Boundaries Against Adjacent Roles
 
@@ -56,7 +56,7 @@ This charter exists because the capability ships as the `risk-register` skill, w
 
 ### Step 1: Load the Source Workflow
 
-Read the `risk-register` skill's `SKILL.md`, filed under `.github/skills/security/`. When it is absent, stop and escalate per the Governing Conventions rather than proceeding from memory.
+Read the `requirements` skill's `SKILL.md` (risk register workflow), filed under `.github/plugins/planning/skills/planning/requirements/`. When it is absent, stop and escalate per the Governing Conventions rather than proceeding from memory.
 
 ### Step 2: Gather Context From the Repository First
 

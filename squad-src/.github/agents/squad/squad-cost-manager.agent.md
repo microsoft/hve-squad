@@ -139,6 +139,6 @@ The pricing data surface is expected to evolve through three phases. The charter
 The Coordinator typically dispatches `Squad Cost Manager` before any HLD or LLD finalizes so the architect can absorb cost findings before drawing or writing IaC. When this charter returns `WAF_findings` that imply a design change, the recommended downstream agents are:
 
 * `Squad Azure Architect`: receives the WAF findings, the ranked alternatives, and any commitment recommendations so the HLD or LLD can be adjusted before implementation.
-* `ADR Creator` (via the `adr-author` skill): receives any cost-impacting decision the user confirms so the rationale is captured as an ADR rather than only as a squad decision log entry.
+* The `architecture` skill (ADR mode): receives any cost-impacting decision the user confirms so the rationale is captured as an ADR rather than only as a squad decision log entry.
 
 Handoffs are advisory. The Coordinator decides whether to dispatch the next role.

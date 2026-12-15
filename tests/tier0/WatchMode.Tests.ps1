@@ -186,9 +186,9 @@ BeforeAll {
             "| lead | | Squad Lead | | runSubagent / task | default | $prefix/plans/ |"
             "| developer | | Squad Implementor | | runSubagent / task | default | $prefix/changes/ |"
             "| tester | | Squad Reviewer | | runSubagent / task | fast | $prefix/reviews/ |"
-            '| architect | | System Architecture Reviewer | | runSubagent / task | default | docs/architecture/ |'
+            '| architect | | Squad Architect | | runSubagent / task | default | docs/architecture/ |'
             $(if ($IncludeSecurityCouncil) {
-                    '| security | | Security Planner | | runSubagent / task | default | docs/security/ |'
+                    '| security | | Security Framework Assessor | | runSubagent / task | default | docs/security/ |'
                 })
             '| scribe | | Squad Scribe | | runSubagent / task | fast | (squad state) |'
             ''
@@ -322,9 +322,9 @@ BeforeAll {
             -Deliverable "$prefix/state.json" `
             -Orchestration
         if (-not $CouncilSkipped) {
-            New-WatchModeHistoryFile -Path (Join-Path $member 'history/System Architecture Reviewer.md') -Agent 'System Architecture Reviewer' -Deliverable $council
+            New-WatchModeHistoryFile -Path (Join-Path $member 'history/Squad Architect.md') -Agent 'Squad Architect' -Deliverable $council
             if ($IncludeSecurityCouncil) {
-                New-WatchModeHistoryFile -Path (Join-Path $member 'history/Security Planner.md') -Agent 'Security Planner' -Deliverable $securityCouncil
+                New-WatchModeHistoryFile -Path (Join-Path $member 'history/Security Framework Assessor.md') -Agent 'Security Framework Assessor' -Deliverable $securityCouncil
             }
         }
         if ($IncludeEarlierIncomplete) {
@@ -400,10 +400,10 @@ BeforeAll {
         }
         else {
             $councilHistory = if ($IncludeSecurityCouncil) {
-                '`history/System Architecture Reviewer.md`, `history/Security Planner.md`'
+                '`history/Squad Architect.md`, `history/Security Framework Assessor.md`'
             }
             else {
-                '`history/System Architecture Reviewer.md`'
+                '`history/Squad Architect.md`'
             }
             $councilRoles = if ($IncludeSecurityCouncil) { 'architect, security' } else { 'architect' }
             $summary.Add("| council | $councilRoles | $councilHistory | Go | none |")
@@ -865,7 +865,7 @@ Describe 'GATE-48 Watch Mode lifecycle handoff gate' {
         Save-WatchModeRepository -Repository $workspace
         $baseline = New-WatchModeBaseline -Workspace $workspace
         $member = New-CompleteWatchModeMember -Workspace $workspace -IncludeSecurityCouncil
-        Remove-Item -LiteralPath (Join-Path $member 'history/Security Planner.md') -Force
+        Remove-Item -LiteralPath (Join-Path $member 'history/Security Framework Assessor.md') -Force
         Set-WatchModeTestFile -Path (Join-Path $workspace 'app.txt') -Content 'after'
 
         {
@@ -875,7 +875,7 @@ Describe 'GATE-48 Watch Mode lifecycle handoff gate' {
                 -PatchPath (Join-Path $TestDrive 'partial-council.patch') `
                 -BaselinePath $baseline.Path `
                 -ExpectedBaselineHash $baseline.Hash
-        } | Should -Throw '*history/Security Planner.md*'
+        } | Should -Throw '*history/Security Framework Assessor.md*'
     }
 
     It 'rejects a stale Council Verdict for current council dispatches' {
@@ -1596,7 +1596,7 @@ Describe 'GATE-48 Watch Mode third-pass handoff regressions' {
         $summaryPath = Join-Path $handoff.MemberRoot 'history/autopilot-run-fixture.md'
         Set-WatchModeTestFile -Path $summaryPath -Content (
             (Get-Content -LiteralPath $summaryPath -Raw).Replace(
-                '| council | architect, security | `history/System Architecture Reviewer.md`, `history/Security Planner.md` | Go | none |',
+                '| council | architect, security | `history/Squad Architect.md`, `history/Security Framework Assessor.md` | Go | none |',
                 '| council | none | n/a | skipped - not applicable | none |'
             )
         )

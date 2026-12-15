@@ -66,7 +66,7 @@ No `target` field may contain path traversal (`..`), NUL bytes, control characte
 |----------|------------------------|------------------------|------------------------|
 | `azure-devops` | `organization`, `project` | `tenant`, `repository` | `organization` matches `^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`; `project` matches `^[^/\\:\x00-\x1F]{1,64}$`; `tenant` is UUID or verified domain |
 | `github` | `host`, `account`, `repository`, `purpose` | — | `purpose` is `"work"` or `"approval"` (enforces separation between code/PR work and remote gate approval issues) |
-| `jira` | `site`, `projectKey` | `account` | `projectKey` matches `^[A-Z][A-Z0-9_]{1,31}$` |
+| Jira | `site`, `projectKey` | `account` | `projectKey` matches `^[A-Z][A-Z0-9_]{1,31}$` |
 | `azure` | `tenantId`, `subscriptionId` | `resourceGroup`, `environment` | `tenantId` and `subscriptionId` match UUID format or verified identifier |
 | `webhook` | `endpointHost`, `channelId`, `purpose` | — | `purpose` is literal `"notify"` |
 | `custom-connector` | `connectorId`, `endpointNamespace`, `targetId` | — | Matches registered connector identity when used by a connector |

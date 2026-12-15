@@ -226,7 +226,7 @@ The squad's coordination verbs map onto existing HVE Core mechanisms. There is n
 | Squad Tool       | HVE Core Mechanism                                                                                       |
 |------------------|----------------------------------------------------------------------------------------------------------|
 | `squad_route`    | Dispatch the assigned role via `runSubagent` / `task` against a `user-invocable: false` agent            |
-| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via the `adr-author` skill |
+| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via the `architecture` skill |
 | `squad_memory`   | Write durable per-agent notes with the memory tool to `/memories/repo/squad-<agent>.md`                  |
 | `squad_notify`   | Fire a notification per `squad-notifications.instructions.md`; deliver via a configured notification tool when present, else in-chat, and append the record to `notifications.md` |
 | `squad_escalate` | Apply the escalate-to-user convention from the routing rules before any role acts                        |
@@ -234,7 +234,7 @@ The squad's coordination verbs map onto existing HVE Core mechanisms. There is n
 ### Decision Recording
 
 * `squad_decide` always appends to `decisions.md` so the squad keeps a complete, ordered decision trail.
-* When a decision is architecturally significant, additionally capture it as an Architecture Decision Record through the `adr-author` skill. The `decisions.md` entry references the ADR so the two stay linked.
+* When a decision is architecturally significant, additionally capture it as an Architecture Decision Record through the `architecture` skill. The `decisions.md` entry references the ADR so the two stay linked.
 
 ### Memory Recording
 

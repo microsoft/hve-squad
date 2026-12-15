@@ -18,7 +18,7 @@ Read this reference for a `fabric` proposal's resource preflight, or when the re
 
 Host visibility is not selection. A declined resource stays unavailable to the squad even if the host exposes it.
 
-The pack adds no new catalog role and no external agent Primary or Alternate. `data-scientist` (`Squad Data Scientist`) is the only owner. `full +fabric` and `product +fabric` add no roles; a profile that lacks `data-scientist`, such as `default` or `azure`, adds `data-scientist` and no other role. An unpacked squad keeps `data-scientist`'s HVE Core skills (`data-catalog`, `analysis-authoring`, `dataops`, `feasibility`, `ml-experimentation`, `evaluation-design`) unchanged.
+The pack adds no new catalog role and no external agent Primary or Alternate. `data-scientist` (`Squad Data Scientist`) is the only owner. `full +fabric` and `product +fabric` add no roles; a profile that lacks `data-scientist`, such as `default` or `azure`, adds `data-scientist` and no other role. An unpacked squad keeps `data-scientist`'s HVE Core skills (`data-engineering`, `data-science`, `ai-evaluation`) unchanged.
 
 ## Admitted skills
 
@@ -36,7 +36,7 @@ Select one admitted skill only for its cue while `fabric` is active and its disp
 | `activator-cli` | Fabric Activator (Reflex) alert inspection and local `ReflexEntities.json` rule, condition, and Teams/email action design | Streaming pipeline routing (`eventstream-cli`) or KQL storage (`eventhouse-cli`) |
 | `spark-cli` | A Fabric Spark notebook (`%%configure`, `%%sql`, PySpark, `notebookutils`), Livy session, failed or OOM Spark run triage, or Materialized Lake View (`CREATE MATERIALIZED LAKE VIEW`) lifecycle | Databricks, Synapse, or HDInsight source-code migration (`databricks-migration`, `synapse-migration`, `hdinsight-migration`) |
 | `dataflows-cli` | A Dataflow Gen2 item, Power Query M definition inspection/editing, or Gen1-to-Gen2 `saveAsNativeArtifact` readiness assessment | Semantic models/DAX (`semantic-model-authoring`), reports (`powerbi-report-cli`), or pipeline JSON (`pipeline-migration`) |
-| `onelake-catalog-cli` | OneLake catalog item metadata curation (descriptions, tags, table/column descriptions) and read-only `dataowner-audit` or `admin-audit` governance posture checks | Fabric PolicySet rules or repository data-dictionary authoring without Fabric (`data-catalog`) |
+| `onelake-catalog-cli` | OneLake catalog item metadata curation (descriptions, tags, table/column descriptions) and read-only `dataowner-audit` or `admin-audit` governance posture checks | Fabric PolicySet rules or repository data-dictionary authoring without Fabric (`data-engineering`) |
 | `databricks-migration` | Existing Databricks notebooks, `dbutils`, DBFS, Unity Catalog, Jobs, or DLT workloads ported to Fabric | Native Fabric Spark (`spark-cli`), Synapse (`synapse-migration`), HDInsight (`hdinsight-migration`), or SQL Server-to-Azure path selection (`modernizer`) |
 | `synapse-migration` | Existing Azure Synapse Spark notebooks, Lake Databases, Linked Services, or Dedicated SQL Pool schemas/stored procedures ported to Fabric Lakehouse or Warehouse | Standalone ADF/Synapse pipeline JSON (`pipeline-migration`) or SQL Server-to-Azure path selection (`modernizer`) |
 | `hdinsight-migration` | Existing Azure HDInsight `HiveContext`/`SparkContext`, `wasb://`/`abfs://` paths, Hive DDL, or Oozie coordinators ported to Fabric Lakehouse, shortcuts, and pipelines | Databricks (`databricks-migration`) or Synapse (`synapse-migration`) workloads |

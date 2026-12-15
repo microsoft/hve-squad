@@ -109,7 +109,7 @@ description: "Squad roster: roles and the deployed HVE Core agents that fill the
 | researcher | Alpha | Squad Researcher | — | — | runSubagent / task | default | research/ |
 | developer | Beta | Squad Implementor | — | — | runSubagent / task | default | changes/ |
 | tester | Gamma | Squad Reviewer | — | — | runSubagent / task | fast | reviews/ |
-| security | Delta | Security Planner | — | — | runSubagent / task | default | — |
+| security | Delta | Security Framework Assessor | — | — | runSubagent / task | default | — |
 | scribe |  | Squad Scribe | — | — | runSubagent / task | fast | (squad state) |
 '@
 
@@ -414,7 +414,7 @@ This run consumed an estimated **$0.6000 (~60.00 AI credits)** across 2 speciali
             'Squad Reviewer' = New-GovHistory 'Squad Reviewer' @(
                 @{ Ts = '2026-10-13T11:00:00Z'; Title = 'Reviewing the auth layer'; Turn = 5; Request = 'Review'; Deliverable = '`reviews/auth-review.md`'; Outcome = 'Verified; 14 tests passed and the diff is accepted.' }
             )
-            'Security Planner' = New-GovHistory 'Security Planner' @(
+            'Security Framework Assessor' = New-GovHistory 'Security Framework Assessor' @(
                 @{ Ts = '2026-10-13T12:00:00Z'; Title = 'Threat model for the auth layer'; Turn = 5; Request = 'Threat model'; Deliverable = '`docs/threat-model.md`'; Outcome = 'Produced the threat model.' }
             )
             'Squad Scribe' = New-GovHistory 'Squad Scribe' @(

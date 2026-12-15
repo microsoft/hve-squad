@@ -78,12 +78,12 @@ BeforeAll {
         $null = [IO.Directory]::CreateDirectory($agentRoot)
         foreach ($agent in @(
                 'Squad Researcher', 'Squad Lead', 'Squad Implementor', 'Squad Reviewer',
-                'Squad Scribe', 'System Architecture Reviewer', 'Squad Backlog Executor',
-                'Security Planner', 'aws-principal-architect', 'AWS Incident Triage',
+                'Squad Scribe', 'Squad Architect', 'Squad Backlog Executor',
+                'Security Framework Assessor', 'aws-principal-architect', 'AWS Incident Triage',
                 'Squad Power Platform Architect', 'Squad Power Platform Integrator',
                 'Squad M365 Agent Architect', 'Squad M365 Agent Integrator',
-                'Squad Azure Architect', 'Squad Azure Diagnose', 'Privacy Planner',
-                'Squad Risk Manager', 'Squad Cost Manager', 'Finding Deep Verifier',
+                'Squad Azure Architect', 'Squad Azure Diagnose', 'Privacy Control Assessor',
+                'Squad Risk Manager', 'Squad Cost Manager', 'Security Finding Verifier',
                 'Squad IaC Author', 'Squad Deployer', 'Squad As-Built Author', 'QA'
             )) {
             New-Agent -Root $agentRoot -Name $agent
@@ -612,7 +612,7 @@ Describe 'Deterministic additive roster expansion' {
         [IO.File]::ReadAllBytes((Join-Path $root 'consumption-rates.md')) | Should -Be $ratesBefore
         [IO.File]::ReadAllBytes((Join-Path $root 'notifications.md')) | Should -Be $notificationsBefore
         Get-TreeHash (Join-Path $root 'history') | Should -BeExactly $historyBefore
-        [IO.File]::ReadAllText((Join-Path $root 'team.md')) | Should -Match ([regex]::Escape('| architect | Atlas | System Architecture Reviewer |'))
+        [IO.File]::ReadAllText((Join-Path $root 'team.md')) | Should -Match ([regex]::Escape('| architect | Atlas | Squad Architect |'))
         [IO.File]::ReadAllText((Join-Path $root 'team.md')) | Should -Match ([regex]::Escape($teamBefore.TrimEnd()))
         [IO.File]::ReadAllText((Join-Path $root 'routing.md')) | Should -Match ([regex]::Escape($routingBefore.TrimEnd()))
         [IO.File]::ReadAllBytes((Join-Path $root 'decisions.md'))[0..($decisionsBefore.Length - 1)] | Should -Be $decisionsBefore
@@ -1539,7 +1539,7 @@ Describe 'All-present registered pack expansion' {
     It 'fails closed before state writes if the fact-checking Primary disappears from the fixture' {
         $repo = New-RepoFixture
         $root = Initialize-ProfileSquad -Repo $repo -Profile 'default'
-        Remove-Item -LiteralPath (Join-Path $repo '.github/agents/finding-deep-verifier.agent.md')
+        Remove-Item -LiteralPath (Join-Path $repo '.github/agents/security-finding-verifier.agent.md')
         $before = Get-TreeHash $root
         $plan = New-ExpansionPlan -Repo $repo -Root $root -Choices @{
             confirmed = $true
@@ -1547,7 +1547,7 @@ Describe 'All-present registered pack expansion' {
             packs = @('sovereign-cloud')
         }
         $plan.Result.ExitCode | Should -Be 1
-        $plan.Result.Output | Should -Match "no installed dispatchable Primary 'Finding Deep Verifier'"
+        $plan.Result.Output | Should -Match "no installed dispatchable Primary 'Security Finding Verifier'"
         Get-TreeHash $root | Should -BeExactly $before
     }
 
