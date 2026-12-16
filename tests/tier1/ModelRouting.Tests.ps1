@@ -1845,7 +1845,7 @@ Describe 'model-benchmarks.md knowledge base and provenance contract (#166, case
         $root = New-BenchmarkRosterRoot
         $currentSnapshotDate = Get-SnapshotEvaluationDate -Content $script:BenchmarksRaw
         $missingPath = Join-Path $TestDrive 'does-not-exist-benchmarks.md'
-        $missingRun = & $script:Resolver -SquadRoot $root -AvailableModels $script:CliEnum -Mode ranked -Role @('lead') -AsOf ([datetime]$currentSnapshotDate) -BenchmarksPath $missingPath | ConvertFrom-Json
+        $missingRun = & $script:Resolver -SquadRoot $root -AvailableModels $script:CliEnum -Mode ranked -Role @('lead') -AsOf ([datetime]$currentSnapshotDate) -BenchmarksPath $missingPath -CatalogPath $script:RoutingCatalogPath | ConvertFrom-Json
         $missingRun.warnings.Count | Should -Be 1
         $missingRun.warnings[0] | Should -Match 'model-benchmarks\.md was not found; ranking falls back to the declared fit table'
         $missingRun.roles[0].suggested | Should -Be 'gemini-4-argon'
@@ -2994,7 +2994,7 @@ Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
             Get-SquadBenchmarkScoreLine -Rows $priorRows
         ) | Set-Content -LiteralPath $outBench -Encoding utf8NoBOM
 
-        $catPath = Join-Path $repoRoot 'squad-src/.github/skills/squad/references/model-catalog.md'
+        $catPath = $script:RoutingCatalogPath
         $res = @(& $script:BenchmarkSyncScript -ArchivePath $dir -OutputPath $outBench -CatalogPath $catPath -AsOf ([datetime]'2026-11-11') -EpochVersion 'fixture-v2')[-1]
         $res.Updated | Should -BeTrue
         $raw = Get-Content -LiteralPath $outBench -Raw
