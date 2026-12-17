@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-12-15"
+  last_updated: "2026-12-17"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -26,10 +26,10 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 # Consumption Rates (verify against the current GitHub Copilot "Models and pricing" docs)
 
 * Billing model: usage-based billing (UBB), token-metered, effective 2026-06-01.
-* Observed-on: 2026-12-15. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
+* Observed-on: 2026-12-17. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
 * Credit conversion: 1 AI credit = $0.01 USD (fixed).
 * All rates are USD per 1M tokens. Anthropic and GPT-5.6+/GPT-6+ models bill a separate cache-write rate on top of cached input; models without one leave the column at 0.
-* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-12-15` as of this snapshot; a future re-verification that updates one must update the other in the same change.
+* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-12-17` as of this snapshot; a future re-verification that updates one must update the other in the same change.
 
 ## Per-model token rates in USD per 1M tokens (volatile, verify before commit)
 
@@ -38,7 +38,6 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | Model (as routed) | Model ID | Tier | Input | Cached | Cache write | Output | LC Threshold | LC Input | LC Cached | LC Cache write | LC Output | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Gemini 3.1 Pro (retired) | — | default | 2.00 | 0.20 | 0 | 12.00 | not currently listed | n/a | n/a | n/a | n/a | Retired; kept for backward compatibility |
-| Claude Fable 5 | `claude-fable-5` | extended | 10.00 | 1.00 | 12.50 | 50.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; ZDR/EFS gated |
 | Claude Fable 5.1 | `claude-fable-5.1` | extended | 10.00 | 0.25 | 12.50 | 50.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; ZDR/EFS gated |
 | Claude Fable 5.2 | `claude-fable-5.2` | extended | 8.00 | 0.20 | 10.00 | 40.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; ZDR/EFS gated |
 | Claude Haiku 4.5 | `claude-haiku-4.5` | fast | 1.00 | 0.10 | 1.25 | 5.00 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight |
@@ -49,8 +48,6 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | Claude Sonnet 4.6 | `claude-sonnet-4.6` | default | 3.00 | 0.30 | 3.75 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | Claude Sonnet 5 | `claude-sonnet-5` | default | 2.00 | 0.20 | 2.50 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | Claude Sonnet 5.5 | `claude-sonnet-5.5` | default | 2.00 | 0.10 | 2.50 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
-| Gemini 3.8 Flash | `gemini-3.8-flash` | fast | 0.75 | 0.075 | 0 | 3.75 | none (flat rate) | n/a | n/a | n/a | n/a | versatile; promo rate through 2026-12-31 |
-| Gemini 4 Argon | `gemini-4-argon` | default | 4.00 | 0.20 | 0 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
 | Gemini 4 Carbon | `gemini-4-carbon` | default | 4.00 | 0.20 | 0 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
 | Gemini 4 Hydrogen | `gemini-4-hydrogen` | default | 1.50 | 0.075 | 0 | 7.50 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
 | Gemini 4 Neon | `gemini-4-neon` | default | 3.00 | 0.15 | 0 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
@@ -58,6 +55,7 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | MAI Code 2 | `mai-code-2` | fast | 0.50 | 0.025 | 0 | 2.50 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight; continuously improving |
 | MAI Code 2 Flash | `mai-code-2-flash` | fast | 0.05 | 0.005 | 0 | 0.25 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight; continuously improving |
 | Kimi K3 | `kimi-k3` | default | 3.00 | 0.30 | 0 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | long-context agentic; safeguards noted |
+| Kimi K3.1 Pro | `kimi-k3.1-pro` | default | 2.00 | 0.20 | 0 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
 | GPT-5.3-Codex | `gpt-5.3-codex` | fast | 1.75 | 0.175 | 0 | 14.00 | none (flat rate) | n/a | n/a | n/a | n/a | code-specialized; Auto LTS fallback |
 | GPT-5.4 nano | `gpt-5.4-nano` | fast | 0.20 | 0.02 | 0 | 1.25 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight |
 | GPT-5.6 Luna | `gpt-5.6-luna` | fast | 0.20 | 0.02 | 0.25 | 1.20 | \<=200K / >200K | 0.40 | 0.04 | 0.50 | 1.80 | lightweight |
@@ -71,7 +69,6 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | GPT-6.2 Sol | `gpt-6.2-sol` | default | 2.00 | 0.10 | 2.50 | 10.00 | \<=272K / >272K | 4.00 | 0.20 | 5.00 | 15.00 | high-capability reasoning |
 | GPT-6.3 Astra | `gpt-6.3-astra` | extended | 8.00 | 0.40 | 10.00 | 40.00 | \<=272K / >272K | 16.00 | 0.80 | 20.00 | 60.00 | high-capability reasoning |
 | Grok 4.5 | `grok-4.5` | default | 2.00 | 0.50 | 0 | 6.00 | \<=200K / >200K | 4.00 | 1.00 | 0 | 12.00 | versatile |
-| Grok 4.6 | `grok-4.6` | default | 2.00 | 0.50 | 0 | 6.00 | \<=200K / >200K | 4.00 | 1.00 | 0 | 12.00 | versatile |
 | Grok 4.7 | `grok-4.7` | default | 2.00 | 0.50 | 0 | 6.00 | \<=200K / >200K | 4.00 | 1.00 | 0 | 12.00 | versatile |
 | Copilot Fusion Standard | `fusion-standard` | fast | 0.40 | 0.025 | 0.50 | 2.00 | \<=272K / >272K | 0.80 | 0.05 | 1.00 | 3.00 | Fusion Standard (`--fusion-tier standard`); single-model router |
 | Copilot Fusion High | `hydrafusion` | default | 0.60 | 0.04 | 0.75 | 3.00 | \<=272K / >272K | 1.20 | 0.08 | 1.50 | 4.50 | Fusion High (`hydrafusion`); balanced cascade (~0.55x tokens) |
