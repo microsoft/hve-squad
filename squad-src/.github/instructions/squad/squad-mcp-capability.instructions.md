@@ -13,6 +13,14 @@ These conventions tell the Squad Coordinator and every dispatched role how to ch
 
 The hve-squad package ships a small reference template at `.github/skills/squad/mcp.template.json` (alongside the squad skill `SKILL.md`) that the consumer may merge into their own `.vscode/mcp.json`. The package never reads or writes the consumer's `.vscode/mcp.json`.
 
+## Optional IQ read
+
+`iqQueryHint.admittedScope=none` without proof; no consent. `both`
+is disabled pending `D2`. Disabled: no schema, registration or traffic.
+Only the Coordinator may claim one real-turn/member attempt; use the cold IQ
+admission and fail-closed protocol in `squad-learning-contract.md` before
+any read. No specialist call, retry or alternate target.
+
 ## Capability Map
 
 The coordinator passes a capability hint to each dispatched role when the role needs a tool that varies by workspace configuration. The role consults the map below, prefers the listed MCP when present, and otherwise evaluates the named fallback under the target-admission contract.

@@ -142,7 +142,8 @@ export function enhanceContent($, englishIds, ui, rootPrefix, language = "en", s
   });
   main.find("table").each((i, element) => {
     const table = $(element);
-    const label = table.prevAll("h2, h3").first().text().replace(/#$/, "") || ui.table;
+    const label = table.children("caption").first().text().trim()
+      || table.prevAll("h2, h3").first().text().replace(/#$/, "") || ui.table;
     const existing = table.parent(".table-wrap");
     if (existing.length) {
       existing.addClass("table-scroll").attr({ tabindex: "0", role: "region", "aria-label": label });

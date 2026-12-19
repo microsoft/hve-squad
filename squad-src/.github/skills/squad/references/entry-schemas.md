@@ -22,6 +22,14 @@ Write semantics follow the state layout: `decisions.md`, `history/<agent>.md`, `
 
 **This file carries recurring compatibility shapes, not a mandatory ordinary read.** Supported gate verdicts use [verdict-writer.md](verdict-writer.md); cold verdict fallback, summaries, and notifications use [scribe-cold-gates-and-verdicts.md](scribe-cold-gates-and-verdicts.md).
 
+## Optional candidate preview on writer receipts
+
+Optional `learningStage`, `pendingCandidates` and `iqProof` receipt
+`iqRefs`/`iqFeedback`/`iqProofDigest`: require separate insertion evidence
+and a per-turn writer receipt, not self-attestation. See
+[squad-learning-contract.md](squad-learning-contract.md).
+Repair requires unique committed run/turn/evidence; no replay.
+
 ## decisions.md
 
 Append-only log. The header is written once; prior entries are never edited.

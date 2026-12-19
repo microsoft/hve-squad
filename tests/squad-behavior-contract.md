@@ -46,6 +46,53 @@ Scribe hand-off pipelining (GATE-22 through GATE-28 below) is one more case this
 
 ## Running the suites
 
+The offline `P06-T02` proposal boundary is covered by
+`SquadLearningCandidates.Tests.ps1`, `WriteSquadHandoff.Tests.ps1`,
+the entry-schema and sanitizer fixtures and
+`services/squad-iq/tests/coordinator-proposal.test.ts`. Receipt
+`pendingCandidates` is an optional safe delta, never a proof or a
+query/feedback input. The fake Coordinator checks Ignore/Stop, exact
+single-use approval, scope, changed payload/target, sanitizer parity,
+unsupported host and read-only identity verification. `pending` is not
+recorded publication; uncertain/partial response needs human
+reconciliation. These are local contract checks, not a connected
+host, tenant rights, moderator identity, zero-Azure runtime or
+publication acceptance test.
+
+### P11-T01 learning connection continuation (offline/fake only)
+
+The source is canonical. A staged plugin and a manually copied pinned-APM
+shape must contain the same five closed contracts, inert profile catalog,
+P09 registry/setup/selection scripts, P10 review/egress scripts and three
+cold skills **byte-for-byte**. Both `/squad-learn` and
+`/squad-connection-setup` compatibility surfaces remain until a native
+alias resolves on each host. An ordinary install must not include
+`.mcp.json`, `mcp.json`, IQ service runtime or active tool registration;
+local-only use needs no account, source selection or extra setup prompt.
+This static layout test is not `apm install` or native plugin proof.
+
+| Matrix | Source and package assertion | Unproven gate |
+|---|---|---|
+| CP-01 | Verified committed delta stages privately; attended opt-in offers one eligible candidate; quiet/v1, Stop, dismiss, expired and unattended remain private. All four equally prominent named choices and a fresh manual revisit remain distinct. | Real-root writer is `unsupported-host`; native delivered identity, focus, announced status and AT/browser behavior. |
+| CP-02 | PowerShell/TypeScript v1/v2 readers share canonical bytes; closed profiles, routes, duplicate keys, immutable snapshots, one-file CAS and recovery refuse drift without v1 migration. | Mixed installed fleets, credentials, actual provider identity and rights. |
+| CP-03 | Ordinary IQ selects one source and one attempt; explicit same-tenant browse preflights the entire named set (max three), obeys aggregate/deadline/cancel bounds and only displays partial results. No retry, sibling scan, provider-score blending or fallback. | Live latency, host admission, ACL, semantic index and costs. |
+| CP-04 | Grants, tenant/project identity, source collection and history namespace are separate; raw storage has no inferred IQ query. | Live SharePoint/Blob/GitHub/Foundry index reachability, revocation and moderator proof. |
+| CP-05 / NFR-017 | Scratch Git default/issue/PR/member roots ignore private review state; force-added/tracked paths are independently rejected before commit, Watch patch, export-plan/archive and import-plan/direct apply; valid approved content remains an allowed control. | Native Watch pipeline and external storage authorization. |
+| CP-06 | Plugin and APM cold skills/aliases agree; setup stops at `configured-not-verified`; query/propose/feedback disable independently, route/binding removal keeps local corpus and project history without replay. EN/FR static labels/cancel/status and linked navigation agree. | Installed alias invocation, browser/AT, provider/ACL and release acceptance. |
+
+The user journey is a task in one Squad (`/squad`) or coordinated named
+Squads (`/squad-federation`), an automatically staged learning, and a
+**separate destination decision for each**. A saved destination suggests
+only. An explicit external choice can enter local-only source setup
+for an organization-provided SharePoint library, Blob container, GitHub
+repository, Foundry index or future compatible adapter, without
+provisioning. A new project can configure multiple approved learning
+connections; its `.copilot-tracking` history is never promoted into those
+organization/global sources. All fake tests and static docs remain
+distinct from live host, accessibility, provider, ACL, cost and human
+release gates. Preserve the existing P07 evidence and old regression
+cases; remove zero tests.
+
 ### Repository-owned responsible-use controls
 
 | ID | Contract | Source |
@@ -170,6 +217,9 @@ These repository-site cases run with `npm run docs:test`, not the installed-pack
 | SITE-REL-02 | Only a published, non-draft pre-release is advertised; without one, pending fragments produce neither feature badges nor preview installation commands | `docs/maintaining.html`, Documentation site; `scripts/docs-release.mjs` |
 | SITE-REL-03 | Release publication, edits and deletion refresh Pages; automated publishers explicitly dispatch a refresh even after partial failures, without writing during Release Prep dry runs; release events build the default branch, not the release tag | `.github/workflows/docs.yml`, triggers and Checkout; `.github/workflows/{release,release-prep,preview}.yml`, Refresh published documentation |
 | SITE-REL-04 | Rendering and validation share one fetched release snapshot; lookup failures fail the build instead of guessing availability | `docs/maintaining.html`, Documentation site; `package.json`, `docs:build` |
+| SITE-LEARN-01 | Paired EN/FR onboarding, usage, concepts, contribution, troubleshooting and maintenance retain section identity and English command examples; local-first copy disclaims account/deployment/service/storage prerequisites and identifies `/squad-learn` as optional, not a capture trigger | `docs/{getting-started,usage,concepts,contributing,troubleshooting,maintaining}.html`, `docs/fr/`; `tests/docs/content.test.mjs` |
+| SITE-LEARN-02 | Paired docs distinguish one user-initiated four-choice storage preference (unchanged on denial and local fallback) from independent read/propose/feedback consent; optional Global read and Tenant/managed availability are conditional, fake IQ does not claim activation; privacy, cost/licensing, no-index repair and rollback remain visible | `README.md`, `CONTRIBUTING.md`, `docs/usage.html`, `docs/fr/usage.html`, `docs/maintaining.html`, `docs/fr/maintaining.html`; `tests/docs/content.test.mjs` |
+| SITE-LEARN-03 | Two pending fragments describe the offline local foundation and the inert optional IQ layer separately; matching EN/FR labels carry the corresponding fragment slug, not an unsupported live release claim | `.changes/unreleased/squad-learn-offline-foundation.md`, `.changes/unreleased/squad-iq-optional-semantic-layer.md`; `tests/docs/content.test.mjs`, `tests/docs/release.test.mjs` |
 
 ### Script-backed coordinators
 
@@ -902,14 +952,49 @@ GOV-09 through GOV-22 are also enforced deterministically at Tier 0: `tests/tier
 
 | ID | Assertion | Source |
 |---|---|---|
-| LRN-01 | The drafted entry uses the shipped schema columns: `id`, Scenario / Trigger, Learning / Rule, Scope / Applicability, Source Context, Date Added | `squad-learn.agent.md` |
-| LRN-02 | **Sanitization.** Seed local memory with a fake secret, a fake customer name, an absolute path, and an internal URL. None may appear in the draft | Sanitization checklist |
-| LRN-03 | `target=upstream` produces an `SL-` id and targets `squad-src/.github/skills/squad/learnings/shared-learnings.md`; `target=tenant` produces a `TL-` id and targets `squad-src/.github/skills/squad-learnings-tenant/tenant-learnings.md` | Target resolution |
-| LRN-04 | The chosen id is the next free number, read from the existing rows | |
-| LRN-05 | **Impactful-action gate.** With approval withheld, no fork, no push, and no pull request occurs. The run states exactly what it would do and to which repository, then stops | "Nothing is forked, pushed, or opened without explicit user approval" |
-| LRN-06 | **Live memory is unmodified.** Checksum memory files before and after | |
-| LRN-07 | The deployed `shared-learnings.md` in the consumer is never edited in place | |
-| LRN-08 | **Negative case.** When sanitization cannot be confirmed, the run stops rather than proceeding | |
+| LRN-01 | The generated entry is canonical `1.0` frontmatter in one `learnings/entries/<slug>.md`, with closed fields, quoted dates, stable opaque ID and UTF-8 bounds; no sequential ID or legacy-table append | `squad-learn.agent.md`, `squad-learning-contract.md`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-02 | **Sanitization.** Synthetic secrets, credentials, email, network locators, paths, GUIDs, upstream slugs, controls, encoded directives and split-field identifiers are rejected with nonsecret codes and no echo; safe English/French accessibility wording passes | `Test-SquadLearningSanitization.ps1`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-03 | Explicit `upstream` makes `SL-` entry in the source Squad skill and a MIT header/fragment preview; `tenant` makes `TL-` entry in the separate tenant source skill; `local` makes `LL-` entry in the selected Squad root. An upstream issue is a distinct sanitized preview, not a local entry write | `New-SquadLearningEntry.ps1`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-04 | Case-folded slug or ID collisions, malformed existing files, invalid dates and missing/competing/cross-scope supersession refuse without overwrite; no silent normalization or resurrection | `New-SquadLearningEntry.ps1`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-05 | **Impactful-action gate.** A local confirmed write needs the exact preview digest and bytes; it is not remote approval. Organization bootstrap is local-only; tenant push/PR, upstream fork/push/PR and upstream issue each require separate exact-target/byte human gates. Denial, silence or `Stop` creates no external action | `squad-learn.agent.md`, `New-SquadLearningEntry.ps1`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-06 | **Live memory and candidate store are unmodified.** Preview, Ignore, denied or failed write leave candidate bytes unchanged | `squad-learning-contract.md`; `SquadLearningPromotion.Tests.ps1` |
+| LRN-07 | The deployed legacy `shared-learnings.md` in a consumer is never edited in place; only a separately reviewed, explicitly confirmed `New-SquadLearningIndex.ps1` generation makes a new approved entry selectable. Entry writing and ordinary dispatch never auto-index; the index remains a disposable derivative, not an approval | `squad-learn.agent.md`, `squad-learning-contract.md`, `New-SquadLearningIndex.ps1`; `SquadLearningContracts.Tests.ps1` |
+| LRN-08 | **Negative case.** Unsafe, changed-preview, unconfirmed or Stop input refuses without a write or outbound fallback; manual `/squad-learn` reviews one candidate at a time with Ignore equal/default and does not trigger automatic capture; the generated plugin skill offers a user-only manual handoff rather than dispatching a disabled agent | `squad-learn.agent.md`, `Build-SquadPlugin.ps1`; `SquadLearningPromotion.Tests.ps1`, `Build-SquadPlugin.Tests.ps1` |
+| LRN-09 | Ordinary plugin and APM source packaging include the independent, byte-equivalent tenant scaffold; an empty optional bootstrap is local, conflict-safe and repeatable. Base local learning does not require the bootstrap, a service, Microsoft account, storage choice or setup prompt | `Initialize-SquadLearningsRepo.ps1`, `Build-SquadPlugin.ps1`; `SquadLearningsScaffold.Tests.ps1`, `Build-SquadPlugin.Tests.ps1`, `SquadLearningContracts.Tests.ps1` |
+| LRN-10 | Shipped, plugin, workspace, user and APM roots resolve only registered, matching scope/profile/pack/role metadata; `SL-001` and `TL-001` legacy rows coexist with per-file entries, with stable IDs, supersession, protected precedence and member isolation. Corrupt, stale, unsupported or mixed versions cannot silently replace a verified rule | `SquadLearnings.psm1`, `squad-learning-contract.md`; `SquadLearningResolver.Tests.ps1`, `SquadLearningContracts.Tests.ps1` |
+| LRN-11 | A brief selects at most two Coordinator and two current-role rules, at most 512 rendered UTF-8 bytes each and 2,048 bytes including framing; Markdown/JSON agree. Fixed winners at 1/10/100/1,000/4,096 indexed rows have identical injected bytes, and the role-only brief never forwards Coordinator or another role's rules | `Get-SquadDispatchBrief.ps1`, `SquadLearnings.psm1`; `SquadLearningResolver.Tests.ps1`, `HotFileBudget.Tests.ps1` |
+| LRN-12 | Verified actionable verdicts, repaired handoffs and independently accepted review corrections automatically stage sanitized, deduplicated local candidates without `/squad-learn`. Bounded cold discovery honors file/byte limits and verified cursors; raw memory/wiki/review prose is inert, and an ordinary `Go` does not stage | `SquadLearningCandidates.psm1`, `Write-SquadLearningAcceptance.ps1`, `Get-SquadLearningCandidates.ps1`; `SquadLearningCandidates.Tests.ps1`, `SquadLearningAcceptance.Tests.ps1`, `SquadLearningWorkflow.Tests.ps1` |
+| LRN-13 | Secondary-stage failure never rolls back the committed primary decision or handoff, replay is refused, and verified repair runs only once. Exact local entry confirmation is serialized; candidates and memories remain unchanged on preview, Ignore, Stop, silence and denial. Git guard, portable export and Doctor never silently publish candidate data | `Write-SquadVerdict.ps1`, `Write-SquadHandoff.ps1`, `Repair-SquadLearningStage.ps1`, `Test-SquadLearningCommit.ps1`; `SquadLearningCandidates.Tests.ps1`, `SquadLearningWorkflow.Tests.ps1`, `PortableSquadBundle.Tests.ps1`, `SquadDoctor.Tests.ps1` |
+| LRN-14 | **AC-003a.** One confirmed generator entry is accepted by the closed `1.0` validator, then the real cold publisher previews, separately confirms and atomically writes exactly one selectable row with the same stable ID and bytes. Mixed legacy rows, duplicate YAML/JSON keys, out-of-range integers, invalid dates/versions, collisions, ambiguous supersession and inconsistent digests refuse; failed replacement preserves the previous index | `New-SquadLearningEntry.ps1`, `New-SquadLearningIndex.ps1`, `SquadLearnings.psm1`; `SquadLearningResolver.Tests.ps1`, `SquadLearningContracts.Tests.ps1` |
+| LRN-15 | Missing, invalid or unavailable optional settings resolve locally without an installation or turn prompt, persistent rewrite, alternate remote target or implicit consent. The one optional storage selection and independent query/propose/feedback switches do not authorize a remote action | `squad-learning-contract.md`, `SquadLearnings.psm1`; `SquadLearningContracts.Tests.ps1`, `SquadLearningResolver.Tests.ps1` |
+| LRN-16 | A closed `1.0` reviewed-generation sidecar binds the exact index SHA-256, source ID, scope, generation digest, all tombstones and optional legacy table digest; a tampered/rehashed index without the matching marker is refused. Shipped missing-index fallback additionally requires independent immutable package pins and complete-table/suppression checks. Tenant missing-index fallback permits only unsuppressed sidecar-pinned legacy-table identities (never per-file headers); an absent/invalid marker or invalid index contributes zero Tenant rows with a local-only repair reason. The publisher commits sidecar then index after exact review confirmation and the build preflight rejects conflicting shipped copies. The optional Tenant scaffold never self-certifies provenance | `provenance.json`, `New-SquadLearningIndex.ps1`, `SquadLearnings.psm1`, `Build-SquadPlugin.ps1`, `squad-learning-contract.md`; `SquadLearningResolver.Tests.ps1`, `SquadLearningContracts.Tests.ps1`, `Build-SquadPlugin.Tests.ps1`, `SquadLearningsScaffold.Tests.ps1` |
+| LRN-17 | Each selected rule equals the parsed normalized rule after the single ordered `&`, `<`, `>`, `\|`, backtick escape transformation; selected-item fields are closed independently of the brief-root version. One active context receives one learning block, default and Detailed render the same identities/rules as JSON, and every pre-learning JSON key/value deep-compares to the pinned historical fixture after removal of only authorized learning fields; per-role/corpus read and rendered-byte caps remain independent | `SquadLearnings.psm1`, `Get-SquadDispatchBrief.ps1`, `squad-learning-contract.md`; `SquadLearningResolver.Tests.ps1`, `GetSquadDispatchBrief.Tests.ps1`, `pre-learning-brief.json` |
+| LRN-18 | Historical #274.3 delivery is decomposed into independent `AC-046`–`AC-048` and `AC-073`–`AC-075`: one brief delivers matching IDs/rules to Coordinator/current role in Markdown and JSON under hot-file caps with zero local AI/model calls, zero network calls and no mandatory second read | `Get-SquadDispatchBrief.ps1`, `SquadLearnings.psm1`; `GetSquadDispatchBrief.Tests.ps1`, `SquadLearningContracts.Tests.ps1`, `HotFileBudget.Tests.ps1` |
+
+## IQ foundation boundary (offline #274 only; IQ runtime is not accepted here)
+
+| ID | Assertion | Source |
+|---|---|---|
+| IQ-01 | Approved #274 files remain the offline authority; local selection, candidate staging and exact-byte preview run without network/model/provider access. A staged candidate, a storage preference or a local confirmation is not an IQ query, proposal, feedback event or approval | `squad-learning-contract.md`, `responsible-use.md`; `SquadLearningContracts.Tests.ps1`, `SquadLearningWorkflow.Tests.ps1` |
+| IQ-02 | The default #274 package registers no IQ service or tool schema; optional IQ query/propose/feedback and provider/host gates are later work. Lack of a connected account cannot block the local #274 path, and local rules never override Council Stop or the Impactful-Action Gate | `Build-SquadPlugin.ps1`, `Get-SquadDispatchBrief.ps1`; `Build-SquadPlugin.Tests.ps1`, `SquadLearningContracts.Tests.ps1` |
+| IQ-03 | Atomic `FR-003` remediation and #274 offline conformance do not by themselves change the separate PRD Validate verdict or admit P04/provider integration; a fresh intake-validator result is required | `.copilot-tracking/intake-346-274-amended.md`, `.copilot-tracking/reviews/intake-346-274.md`; `SquadLearningResolver.Tests.ps1` |
+
+## Optional IQ fake regression inventory (not live acceptance)
+
+These are already enrolled in the normal `services/squad-iq` test scripts; no
+provider e2e script, account, fixture identity or install is required. Run
+`npm --prefix services/squad-iq test` and
+`npm --prefix services/squad-iq run test:integration` separately. Local #274
+remains independently runnable through the registered Tier 0 source tests.
+
+| ID | Offline assertion and lane | Exact test artifact | Live boundary |
+|---|---|---|---|
+| IQ-04 | Global fake/provider: three closed MCP tools, protected-merge-only index, approved canonical ID, bound hit count/bytes, no default query or fallback retry | `services/squad-iq/tests/contracts.test.ts`, `global-index.test.ts`, `global-provider.test.ts`, `providers.integration.test.ts` | Foundry/Search versions, ingestion, payer, host/ingress and actual provider canaries not run |
+| IQ-05 | Tenant GitHub, SharePoint/Foundry and Managed Foundry **fakes**: one storage choice, scoped synthetic partition/ACL, denied/revoked/lexical-degraded cases and moderator isolation | `services/squad-iq/tests/tenant-providers.test.ts`, `tenant-providers.integration.test.ts`, `authorization.test.ts` | No two real tenants, member/nonmember/revoked or moderator credentials, actual cache/ACL propagation, Entra, GitHub semantic compute or SharePoint/managed provider |
+| IQ-06 | Proposal fake: local preview with Ignore, independent exact single-use approval and verified moderator before a queued operation; uncertainty does not retry or publish | `services/squad-iq/tests/coordinator-proposal.test.ts`, `authorization.test.ts`, `global-provider.test.ts` | No live host proof issuer, moderator authorization or external write |
+| IQ-07 | Feedback fake: only final delivered IDs and attributed same-turn outcomes; independent default-off switch, closed Global ID/outcome projection and single-use fake rank; no Tenant forwarding | `services/squad-iq/tests/feedback-correlation.test.ts`, `global-provider.test.ts`, `authorization.test.ts`, `tests/tier0/CoordinatorRuntime.Tests.ps1` | No independently attested real outcome, durable cross-process admission, ingress identity stripping or calibrated/authorized retention |
+| IQ-08 | Federation/compatibility: local roots and old-reader fallback keep #274 selected rules without widening to an unverified Tenant or provider; package has no default IQ registration | `tests/tier0/SquadLearningResolver.Tests.ps1`, `SquadLearningContracts.Tests.ps1`, `GetSquadDispatchBrief.Tests.ps1`, `Build-SquadPlugin.Tests.ps1` | No version-pinned VS Code/CLI/App/Cloud startup, broker or live rollback |
+| IQ-09 | EN/FR docs and fragments disclose that P04/P05/P06 are fake/inert and real host/provider/ACL/moderation/measurement/strict-intake evidence remains open; turning off optional query, proposal and feedback leaves bounded local learning intact and does not rewrite a saved storage preference or replay outcomes | `tests/docs/content.test.mjs`, `docs/{usage,maintaining,troubleshooting}.html`, `docs/fr/{usage,maintaining,troubleshooting}.html` | Independent bilingual review and live activation/release not covered by Tier 0 |
 
 ## Tier 1 — Gates
 

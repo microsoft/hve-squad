@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0",
+  "generation": 1,
+  "updatedAt": "2026-12-16T08:00:00Z",
+  "keyId": "1234567890abcdef1234567890abcdef",
+  "watermarks": [
+    {
+      "sourceKind": "verdict",
+      "cursor": 1,
+      "eventKey": "hmac-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "seenSignals": [],
+  "candidates": [
+    {
+      "id": "lc-0123456789abcdef0123456789abcdef",
+      "dedupeKey": "hmac-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "eventKey": "hmac-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceKind": "verdict",
+      "signalKind": "condition",
+      "ownerRole": "developer",
+      "originMode": "interactive",
+      "trigger": "A verified conditional verdict identifies a recurring issue",
+      "rule": "Keep the approved remediation visible until verification.",
+      "preview": "Conditional verdict: keep the approved remediation visible.",
+      "capturedAt": "2026-12-16T08:00:00Z",
+      "expiresAt": "2027-01-15T08:00:00Z",
+      "status": "staged",
+      "surfacedAt": null,
+      "dismissedAt": null
+    }
+  ]
+}

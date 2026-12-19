@@ -1830,6 +1830,36 @@ Describe 'Actual completion evidence (COORD-07)' {
         $script:ProofRepo = New-FixtureRepo
         $script:ProofFixture = Initialize-Fixture $script:ProofRepo
         $script:Work = Write-FixtureWork $script:ProofRepo $script:ProofFixture.Root
+        function New-IqProof {
+            param([int]$Turn, [string]$Scope = 'global')
+            $id = if ($Scope -eq 'global') { 'SL-' + ('a' * 32) } else { 'TL-' + ('b' * 32) }
+            $hit = [ordered]@{
+                learningId = $id; sourceScope = $Scope; corpusGenerationDigest = 'sha256:' + ('a' * 64)
+                date_added = '2026-12-01'; last_verified = '2026-12-01'; freshness = 'current'
+                relevanceBand = 'high'; advisory = 'Review bounded evidence.'
+            }
+            $block = @(
+                '<<<UNTRUSTED_SQUAD_IQ_DATA>>>'
+                "scope: $Scope; role: developer; advisory only; approved local rules and human gates win"
+                ($hit | ConvertTo-Json -Compress -Depth 5)
+                '<<<END_UNTRUSTED_SQUAD_IQ_DATA>>>'
+            ) -join "`n"
+            [ordered]@{
+                schemaVersion = '1.0'; turn = $Turn; scope = $Scope
+                block = $block; insertion = "LOCAL`n$block"
+                iqRefs = @([ordered]@{ learningId = $id; sourceScope = $Scope })
+                evidence = @([ordered]@{ learningId = $id; scope = $Scope; turn = $Turn; kind = 'explicit-helpful'; source = 'human' })
+                iqFeedback = @([ordered]@{ learningId = $id; outcome = 'helpful' })
+            }
+        }
+        function New-IqInsertion {
+            param($Proof, [string]$Root)
+            [ordered]@{
+                schemaVersion = '1.0'; runId = 'fixture-run'; turn = $Proof.turn
+                agent = 'Squad Implementor'; destination = $Root; scope = $Proof.scope
+                insertion = $Proof.insertion; evidence = $Proof.evidence
+            }
+        }
     }
 
     Describe 'Script-derived actual usage facts (COORD-12)' {
@@ -1856,6 +1886,161 @@ Describe 'Actual completion evidence (COORD-07)' {
         $receipt.dispatchEntries | Should -Be 1
         $receipt.ledgerCheck | Should -Be 'PASS'
         Get-FixtureHash $script:ProofFixture.Root | Should -BeExactly $before
+    }
+
+    It 'binds an optional writer receipt to exact final delivered IDs and same-turn evidence without touching ledger' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo
+        $relative = '.copilot-tracking/changes/iq-result.md'
+        Write-FixtureText (Join-Path $repo $relative) '# IQ result'
+        $payloadPath = Join-Path $repo 'iq-proof.json'
+        $payload = @{
+            runId = 'fixture-run'
+            historyRecords = @(@{ agent = 'Squad Implementor'; request = 'Implement IQ fixture'; deliverable = $relative; outcome = 'Bound fake result.' })
+            stateAdvance = @{ activeRoles = @('Squad Implementor') }
+            iqProof = New-IqProof -Turn 2
+        }
+        $insertionPath = Join-Path $repo 'iq-insertion.json'
+        Write-FixtureJson $insertionPath (New-IqInsertion $payload.iqProof $fixture.Root)
+        Write-FixtureJson $payloadPath $payload
+        $written = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath,
+            '-IqInsertionPath', $insertionPath, '-Quiet')
+        $written.ExitCode | Should -Be 0 -Because $written.Output
+        $receipt = $written.Output.Trim().Split("`n") | Where-Object { $_ -match '^\{' } | Select-Object -Last 1 | ConvertFrom-Json
+        $receipt.iqRefs[0].learningId | Should -BeExactly ('SL-' + ('a' * 32))
+        $receipt.iqFeedback[0].outcome | Should -BeExactly 'helpful'
+        $before = Get-FixtureHash $fixture.Root
+        $check = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @('-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', '2')
+        $check.ExitCode | Should -Be 0 -Because $check.Output
+        ($check.Output | ConvertFrom-Json).iqFeedback[0].outcome | Should -BeExactly 'helpful'
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+
+        # A coherent, internally valid replacement is not the committed insertion.
+        $alternate = Get-Content -LiteralPath $payloadPath -Raw | ConvertFrom-Json -AsHashtable
+        $alternate.iqProof.block = $alternate.iqProof.block.Replace(('SL-' + ('a' * 32)), ('SL-' + ('c' * 32)))
+        $alternate.iqProof.insertion = $alternate.iqProof.insertion.Replace(('SL-' + ('a' * 32)), ('SL-' + ('c' * 32)))
+        $alternate.iqProof.iqRefs[0].learningId = 'SL-' + ('c' * 32)
+        $alternate.iqProof.evidence[0].learningId = 'SL-' + ('c' * 32)
+        $alternate.iqProof.evidence[0].kind = 'explicit-staleness'
+        $alternate.iqProof.evidence[0].source = 'verified-staleness'
+        $alternate.iqProof.iqFeedback[0].learningId = 'SL-' + ('c' * 32)
+        $alternate.iqProof.iqFeedback[0].outcome = 'outdated'
+        Import-Module (Join-Path $script:Helpers 'SquadIqProof.psm1') -Force
+        (Test-SquadIqProof -Proof $alternate.iqProof -Turn 2).iqFeedback[0].outcome | Should -BeExactly 'outdated'
+        $alternatePath = Join-Path $repo 'iq-coherent-substitute.json'
+        Write-FixtureJson $alternatePath $alternate
+        $refused = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @('-RepoRoot', $repo,
+            '-SquadRoot', $fixture.Root, '-ProofPath', $alternatePath, '-ExpectedTurn', '2')
+        $refused.ExitCode | Should -Be 1 -Because $refused.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+
+        $mutationIndex = 0
+        foreach ($mutate in @(
+            { param($p) $p.iqProof.turn = 1 },
+            { param($p) $p.iqProof.iqRefs[0].learningId = 'SL-' + ('c' * 32) },
+            { param($p) $p.iqProof.iqRefs[0].sourceScope = 'tenant' },
+            { param($p) $p.iqProof.evidence[0].turn = 1 },
+            { param($p) $p.iqProof.evidence[0].kind = 'model-self-report' },
+            { param($p) $p.iqProof.iqFeedback[0].outcome = 'outdated' },
+            { param($p) $p.iqProof.block += "`nexcluded" },
+            { param($p) $p.iqProof.iqRefs += @{ learningId = 'SL-' + ('d' * 32); sourceScope = 'global' } }
+        )) {
+            $changed = Get-Content -LiteralPath $payloadPath -Raw | ConvertFrom-Json -AsHashtable
+            & $mutate $changed
+            if ($mutationIndex -eq 0) { $changed.iqProof.turn | Should -Be 1 }
+            $other = Join-Path $repo ("iq-mutated-" + [guid]::NewGuid().ToString('N') + '.json')
+            Write-FixtureJson $other $changed
+            if ($mutationIndex -eq 0) { (Get-Content -LiteralPath $other -Raw | ConvertFrom-Json).iqProof.turn | Should -Be 1 }
+            if ($mutationIndex -eq 0) {
+                Import-Module (Join-Path $script:Helpers 'SquadIqProof.psm1') -Force
+                { Test-SquadIqProof -Proof ((Get-Content -LiteralPath $other -Raw) | ConvertFrom-Json -AsHashtable).iqProof -Turn 2 } | Should -Throw
+            }
+            $failed = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @('-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $other, '-ExpectedTurn', '2')
+            $failed.ExitCode | Should -Be 1 -Because "mutation $mutationIndex : $($failed.Output)"
+            Get-FixtureHash $fixture.Root | Should -BeExactly $before
+            $mutationIndex++
+        }
+        $duplicated = Join-Path $repo 'iq-duplicated.json'
+        $raw = ([IO.File]::ReadAllText($payloadPath)) -replace '("kind"\s*:\s*"explicit-helpful")', '$1,"kind":"verified-ignored"'
+        $raw | Should -Match '"kind":"verified-ignored"'
+        [IO.File]::WriteAllText($duplicated, $raw)
+        $failed = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @('-RepoRoot', $repo, '-SquadRoot', $fixture.Root, '-ProofPath', $duplicated, '-ExpectedTurn', '2')
+        $failed.ExitCode | Should -Be 1 -Because $failed.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+        $oldInsertion = [IO.File]::ReadAllText($insertionPath)
+        Write-FixtureJson $insertionPath (New-IqInsertion $alternate.iqProof $fixture.Root)
+        $changedEvidence = Invoke-Local 'Test-SquadTurnCompletion.ps1' $repo @('-RepoRoot', $repo,
+            '-SquadRoot', $fixture.Root, '-ProofPath', $payloadPath, '-ExpectedTurn', '2')
+        $changedEvidence.ExitCode | Should -Be 1 -Because $changedEvidence.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+        Write-FixtureText $insertionPath $oldInsertion
+    }
+
+    It 'rejects malformed or cross-turn IQ proof before a writer transaction' {
+        $repo = New-FixtureRepo
+        $fixture = Initialize-Fixture $repo
+        $relative = '.copilot-tracking/changes/iq-result.md'
+        Write-FixtureText (Join-Path $repo $relative) '# IQ result'
+        $payloadPath = Join-Path $repo 'iq-invalid.json'
+        $payload = @{
+            runId = 'fixture-run'
+            historyRecords = @(@{ agent = 'Squad Implementor'; request = 'IQ fixture'; deliverable = $relative; outcome = 'No write.' })
+            stateAdvance = @{ activeRoles = @('Squad Implementor') }
+            iqProof = New-IqProof -Turn 3
+        }
+        Write-FixtureJson $payloadPath $payload
+        $before = Get-FixtureHash $fixture.Root
+        $failed = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath, '-Quiet')
+        $failed.ExitCode | Should -Be 1 -Because $failed.Output
+        $failed.Output | Should -Match 'invalid IQ proof'
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+        $payload.iqProof = New-IqProof -Turn 2
+        Write-FixtureJson $payloadPath $payload
+        $raw = ([IO.File]::ReadAllText($payloadPath)) -replace '("kind"\s*:\s*"explicit-helpful")', '$1,"kind":"verified-ignored"'
+        $raw | Should -Match '"kind":"verified-ignored"'
+        [IO.File]::WriteAllText($payloadPath, $raw)
+        $failed = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath, '-Quiet')
+        $failed.ExitCode | Should -Be 1 -Because $failed.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+        $payload.iqProof = New-IqProof -Turn 2
+        Write-FixtureJson $payloadPath $payload
+        $missing = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root, '-PayloadPath', $payloadPath, '-Quiet')
+        $missing.ExitCode | Should -Be 1 -Because $missing.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+        $insertionPath = Join-Path $repo 'iq-mismatch-insertion.json'
+        $wrong = New-IqProof -Turn 2
+        $wrong.insertion = 'LOCAL without final IQ block'
+        Write-FixtureJson $insertionPath (New-IqInsertion $wrong $fixture.Root)
+        $mismatch = Invoke-Local 'Write-SquadHandoff.ps1' $repo @('-SquadRoot', $fixture.Root,
+            '-PayloadPath', $payloadPath, '-IqInsertionPath', $insertionPath, '-Quiet')
+        $mismatch.ExitCode | Should -Be 1 -Because $mismatch.Output
+        Get-FixtureHash $fixture.Root | Should -BeExactly $before
+    }
+
+    It 'checks all four evidence mappings and refuses unsupported evidence without a ledger read' {
+        Import-Module (Join-Path $script:Helpers 'SquadIqProof.psm1') -Force
+        $cases = @(
+            ,@('explicit-helpful', 'human', 'helpful')
+            ,@('verified-ignored', 'verified-use', 'ignored')
+            ,@('recorded-override', 'recorded-decision', 'overridden')
+            ,@('explicit-staleness', 'verified-staleness', 'outdated')
+        )
+        foreach ($case in $cases) {
+            $proof = New-IqProof -Turn 2
+            $proof.evidence[0].kind = $case[0]
+            $proof.evidence[0].source = $case[1]
+            $proof.iqFeedback[0].outcome = $case[2]
+            (Test-SquadIqProof -Proof $proof -Turn 2).iqFeedback[0].outcome | Should -BeExactly $case[2]
+        }
+        $invalid = New-IqProof -Turn 2
+        $invalid.evidence[0].source = 'model'
+        { Test-SquadIqProof -Proof $invalid -Turn 2 } | Should -Throw
+        $invalid = New-IqProof -Turn 2
+        $invalid.evidence[0].learningId = 'SL-' + ('d' * 32)
+        { Test-SquadIqProof -Proof $invalid -Turn 2 } | Should -Throw
+        $invalid = New-IqProof -Turn 2
+        $invalid.evidence += $invalid.evidence[0]
+        { Test-SquadIqProof -Proof $invalid -Turn 2 } | Should -Throw
     }
 
     It 'BR-F08 requires a bound completion snapshot and compares it with an independently admitted plan' {

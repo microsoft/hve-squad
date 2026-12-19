@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1.0",
+  "registry": {
+    "schemaVersion": "2.0",
+    "scope": "squad",
+    "bindings": [],
+    "artifactBindings": [
+      {
+        "bindingId": "fake-a", "profile": { "id": "fake-artifact", "version": "1.0" },
+        "target": { "type": "fake-artifact", "targetId": "target-a", "audience": "tenant-a", "tenantBoundaryId": "tenant-a" },
+        "authRef": "env:FAKE_A", "allowedRoles": ["developer"], "allowedConnectors": ["iq"],
+        "grants": [{ "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "alpha" }, "operations": ["read"] }],
+        "status": "configured-disabled"
+      },
+      {
+        "bindingId": "fake-b", "profile": { "id": "fake-artifact", "version": "1.0" },
+        "target": { "type": "fake-artifact", "targetId": "target-b", "audience": "tenant-a", "tenantBoundaryId": "tenant-a" },
+        "authRef": "env:FAKE_B", "allowedRoles": ["developer"], "allowedConnectors": ["iq"],
+        "grants": [{ "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "beta" }, "operations": ["read"] }],
+        "status": "configured-disabled"
+      }
+    ],
+    "artifactRoutes": [
+      { "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "alpha" }, "operation": "read", "selector": "source-a", "connectionBindingId": "fake-a" },
+      { "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "beta" }, "operation": "read", "selector": "source-b", "connectionBindingId": "fake-b" },
+      { "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "alpha" }, "operation": "read", "selector": "browse", "readSetId": "two-sources" }
+    ],
+    "readSets": [{
+      "setId": "two-sources",
+      "sources": [
+        { "selector": "source-a", "connectionBindingId": "fake-a", "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "alpha" } },
+        { "selector": "source-b", "connectionBindingId": "fake-b", "collection": { "kind": "learning", "scopeKind": "organization", "boundaryId": "tenant-a", "collectionId": "beta" } }
+      ]
+    }]
+  },
+  "expected": {
+    "readSetDigest": "sha256:0e9454ce7d226dbdee60b3cb0148c70ca91a7d78f2f546c9e9dc88bfa192a940",
+    "routeDigests": [
+      "sha256:ea494eb729cb2d6f6ede1b7fa1f8b245c83d99cb516ec046d352f59a8df92d18",
+      "sha256:399404fd20ad4fcb76b9603e880ad62a6fd3c37788ad1dd459f09318dc0e67c4"
+    ]
+  }
+}

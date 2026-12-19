@@ -36,19 +36,19 @@ federation first; single is the recommended start. Federation seeds nothing here
 hand off to `/squad-federation`. An existing single squad moving to federation
 uses promotion, never fresh Init.
 
-Ask and wait for all required choices: profile/packs or custom roster, every
-listed pack resource disposition, member naming, and approval channel. Use a host's combined native form only if it
-actually supports the distinct required answers; otherwise ask sequentially.
-Never silently default an unasked question. Inherited federation naming/notify
-skip their capture steps. Declining naming means `skip`; declining notifications
-means disabled `in-chat`. Record the session model silently, including literal
-`auto`; never search the host log or ask the user to identify it.
+Ask and wait for profile/packs or custom roster, every pack resource
+disposition, member naming and approval channel. Combine native form
+only if distinct answers are supported; otherwise ask sequentially.
+Do not default unasked choices. Inherited federation naming/notify skip
+capture. Declined naming is `skip`; declined notifications are disabled
+`in-chat`. Record session model silently (including literal `auto`);
+never search the host log or ask the user to identify it.
 
-Show every proposed role with its resolved Primary, packs grouped by name.
-On decline offer a different profile or a custom role menu, including when the
-profile is close but not exact. Keep the methodology spine and `scribe`.
-Offer needed council lenses in the same roster confirmation. A custom roster
-or explicit exclusions reflect the user's choice, never missing-agent guesses.
+Show each proposed role and resolved Primary; group packs by name.
+On decline offer another profile or custom role menu, even if close.
+Keep the methodology spine and `scribe`; offer needed council lenses
+in the same confirmation. Custom roster/exclusions follow user choice,
+never missing-agent guesses.
 
 ## Prepare Compact Choices
 
@@ -73,6 +73,9 @@ Use only actual confirmed values. Optional fields: `packs` array; `roles` for
 `resourceDecisions` for every listed pack skill; host-verified `availableSkills`;
 `modelOverrides`; optional `connections` (`connections.json` per [connection-binding-contract.md](connection-binding-contract.md)); and actual coordinator `usage`. Carry trusted active `routing=`
 into `modelRouting`; do not lose it when Init interrupts the original request.
+Explicit **Configure sources** after base Init: cold
+`squad-artifact-connection-setup` for exact local artifact routes; no
+required Init question, install or verified provider claim.
 Naming is `skip`, `aliases`,
 `custom` or `mixed`; custom supplies all names, mixed supplies selected ones.
 The helper assigns aliases in canonical order, skipping supplied names and

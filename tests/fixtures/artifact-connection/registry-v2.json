@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "2.0",
+  "scope": "squad",
+  "bindings": [],
+  "artifactBindings": [
+    {
+      "bindingId": "fixture-artifact",
+      "profile": { "id": "fake-artifact", "version": "1.0" },
+      "target": {
+        "type": "fake-artifact",
+        "targetId": "synthetic-target",
+        "audience": "synthetic-audience",
+        "tenantBoundaryId": "tenant-a"
+      },
+      "authRef": "env:FAKE_REF",
+      "allowedRoles": ["developer"],
+      "allowedConnectors": [],
+      "grants": [
+        {
+          "collection": {
+            "kind": "learning",
+            "scopeKind": "organization",
+            "boundaryId": "tenant-a",
+            "collectionId": "synthetic"
+          },
+          "operations": ["read"]
+        }
+      ],
+      "status": "configured-disabled"
+    }
+  ],
+  "artifactRoutes": [
+    {
+      "collection": {
+        "kind": "learning",
+        "scopeKind": "organization",
+        "boundaryId": "tenant-a",
+        "collectionId": "synthetic"
+      },
+      "operation": "read",
+      "selector": "source-fixture",
+      "connectionBindingId": "fixture-artifact"
+    }
+  ],
+  "readSets": []
+}

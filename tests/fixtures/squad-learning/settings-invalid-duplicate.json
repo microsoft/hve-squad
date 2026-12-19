@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "storage": "local-only",
+  "connectionBindingId": null,
+  "switches": {
+    "query": false,
+    "query": true,
+    "propose": false,
+    "feedback": false
+  }
+}

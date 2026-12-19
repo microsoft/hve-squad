@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "pack",
+  "generation": 1,
+  "generatedAt": "2026-12-16T08:00:00Z",
+  "corpusGenerationDigest": "sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba",
+  "sources": [
+    {
+      "sourceId": "99999999999999999999999999999991",
+      "kind": "legacy-shared",
+      "generationDigest": "sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74"
+    }
+  ],
+  "entries": [
+    {
+      "sourceId": "99999999999999999999999999999991",
+      "id": "SL-001",
+      "scope": "upstream",
+      "relativePath": "shared-learnings.md",
+      "profiles": ["*"],
+      "packs": ["*"],
+      "roles": ["coordinator"],
+      "triggerKeys": ["review"],
+      "dateAdded": "2026-06-22",
+      "lastVerified": "2026-12-16",
+      "supersedes": [],
+      "fileDigest": "sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74",
+      "fileUtf8Bytes": 2972,
+      "ruleUtf8Bytes": 221,
+      "legacySpan": {
+        "offset": 2517,
+        "utf8Bytes": 455,
+        "digest": "sha256:670ce727eb43dd1a43128d320d1c5ee28516d9c642478f9c46cc3521fe6192ab"
+      },
+      "protected": false
+    }
+  ],
+  "tombstones": []
+}

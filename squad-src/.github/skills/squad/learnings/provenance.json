@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "legacy-shared",
+  "sourceId": "99999999999999999999999999999991",
+  "scope": "upstream",
+  "relativePath": "index.json",
+  "fileDigest": "sha256:110167e888681d6066df619b5fb9549556498b446f360c987092ae6e56a5f39f",
+  "corpusGenerationDigest": "sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba",
+  "suppressedIds": [],
+  "legacy": {
+    "relativePath": "shared-learnings.md",
+    "digest": "sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74"
+  }
+}

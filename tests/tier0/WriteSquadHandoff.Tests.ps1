@@ -208,6 +208,247 @@ BeforeAll {
 }
 
 Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the ledger' {
+    It 'adds only a verified failure-to-fix candidate after the primary ledger commit' {
+        $root = New-Root
+        $failure = Join-Path $root 'research/failure.xml'
+        $success = Join-Path $root 'research/success.xml'
+        [IO.File]::WriteAllText($failure, '<test-run><test-case name="allowlist test" result="Failed"/></test-run>')
+        [IO.File]::WriteAllText($success, '<test-run><test-case name="allowlist test" result="Passed"/></test-run>')
+        (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
+        (Get-Item $success).LastWriteTimeUtc = [DateTime]'2026-09-27T09:01:00Z'
+        $payload = New-Payload
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningOriginMode'] = 'watch'
+        $payload['learningEvidence'] = [ordered]@{
+            schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'allowlist test'
+            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+        }
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Stdout | ConvertFrom-Json
+        $receipt.ledgerCheck | Should -Be 'PASS'
+        $receipt.learningStage.status | Should -Be 'staged'
+        @($receipt.pendingCandidates).Count | Should -Be 1
+        $receipt.pendingCandidates[0].PSObject.Properties.Name | Should -Be @('id', 'preview')
+        $state = Get-Content -LiteralPath (Join-Path $root 'learning-candidates.json') -Raw | ConvertFrom-Json
+        $state.candidates[0].originMode | Should -Be 'watch'
+        $state.candidates[0].rule | Should -Match 'test failure'
+        $state.candidates[0].rule | Should -Not -Match 'allowlist test'
+        (Get-Content -LiteralPath (Join-Path $root 'history/Squad Scribe.md') -Raw) |
+            Should -Match '(?m)^\* Learning Fix Evidence: \{"schemaVersion":"1.0"'
+        (Invoke-LedgerCheck -Root $root -Counts 'Squad Researcher=1;Squad Scribe=1').ExitCode | Should -Be 0
+        $later = New-Payload
+        $later.turn = 3
+        $later.timestamp = '2026-09-27T10:01:00Z'
+        $later.historyRecords = @()
+        $later.Remove('decision')
+        $later.Remove('route')
+        $later['learningExtensionVersion'] = '1.0'
+        $next = Invoke-Writer -Root $root -Payload $later -Quiet
+        $next.ExitCode | Should -Be 0 -Because $next.Output
+        $nextReceipt = $next.Stdout | ConvertFrom-Json
+        $nextReceipt.learningStage.status | Should -Be 'none'
+        $nextReceipt.PSObject.Properties.Name | Should -Not -Contain 'pendingCandidates'
+        (Get-Content -LiteralPath (Join-Path $root 'learning-candidates.json') -Raw | ConvertFrom-Json).candidates.Count | Should -Be 1
+    }
+
+    It 'cold-extracts a previously committed verified-fix marker and dedupes the history byte cursor' {
+        $root = New-Root
+        $failure = Join-Path $root 'research/failure.xml'
+        $success = Join-Path $root 'research/success.xml'
+        [IO.File]::WriteAllText($failure, '<test-run><test-case name="test check" result="Failed"/></test-run>')
+        [IO.File]::WriteAllText($success, '<test-run><test-case name="test check" result="Passed"/></test-run>')
+        (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
+        (Get-Item $success).LastWriteTimeUtc = [DateTime]'2026-09-27T09:01:00Z'
+        $payload = New-Payload
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningEvidence'] = [ordered]@{
+            schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test check'
+            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+        }
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        ($result.Stdout | ConvertFrom-Json).learningStage.status | Should -Be 'staged'
+        Remove-Item (Join-Path $root 'learning-candidates.json')
+        $repo = Split-Path -Parent (Split-Path -Parent $root)
+        $scanner = Join-Path (Split-Path -Parent $script:Writer) 'Get-SquadLearningCandidates.ps1'
+        $first = & pwsh -NoProfile -File $scanner -SquadRoot $root -RepoRoot $repo `
+            -MaxFiles 1 -MaxBytes 65536 -Stage | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $first.staged | Should -Be 0
+        $cold = & pwsh -NoProfile -File $scanner -SquadRoot $root -RepoRoot $repo `
+            -MaxFiles 1 -MaxBytes 65536 -Stage | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $cold.staged | Should -Be 1
+        $cold.filesRead | Should -BeLessOrEqual 1
+        $cold.nextCursors.handoff | Should -BeGreaterThan 0
+        $again = & pwsh -NoProfile -File $scanner -SquadRoot $root -RepoRoot $repo `
+            -MaxFiles 2 -MaxBytes 65536 -Stage | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $again.staged | Should -Be 0
+        (Get-Content (Join-Path $root 'learning-candidates.json') -Raw | ConvertFrom-Json).candidates.Count | Should -Be 1
+    }
+
+    It 'routes only independently verified accepted-correction evidence after primary handoff commit' {
+        $root = New-Root
+        $repo = Split-Path -Parent (Split-Path -Parent $root)
+        $reviews = Join-Path $repo '.copilot-tracking/reviews'
+        [void][IO.Directory]::CreateDirectory($reviews)
+        [IO.File]::WriteAllText((Join-Path $reviews 'access-correction.md'), "# Review`nValidate access.`n")
+        $helper = Join-Path (Split-Path -Parent $script:Writer) 'Write-SquadLearningAcceptance.ps1'
+        $accepted = & pwsh -NoProfile -File $helper -SquadRoot $root `
+            -ReviewRef '.copilot-tracking/reviews/access-correction.md' -TopicId access-correction `
+            -Turn 2 -OwnerRole developer -Confirmed | ConvertFrom-Json -AsHashtable
+        $LASTEXITCODE | Should -Be 0
+        $accepted.learningStage.status | Should -Be 'staged'
+        Remove-Item (Join-Path $root 'learning-candidates.json')
+        $payload = New-Payload
+        $payload.Remove('decision'); $payload.Remove('route')
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningEvidence'] = $accepted.learningEvidence
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Stdout | ConvertFrom-Json
+        $receipt.ledgerCheck | Should -Be 'PASS'
+        $receipt.learningStage.status | Should -Be 'staged'
+        (Get-Content (Join-Path $root 'learning-candidates.json') -Raw | ConvertFrom-Json).candidates[0].sourceKind |
+            Should -BeExactly 'review-correction'
+        (Invoke-LedgerCheck -Root $root -Counts 'Squad Researcher=1;Squad Scribe=1').ExitCode | Should -Be 0
+    }
+
+    It 'keeps a failed accepted-correction stage recoverable without replaying the handoff' {
+        $root = New-Root
+        $repo = Split-Path -Parent (Split-Path -Parent $root)
+        $reviews = Join-Path $repo '.copilot-tracking/reviews'
+        [void][IO.Directory]::CreateDirectory($reviews)
+        [IO.File]::WriteAllText((Join-Path $reviews 'access-correction.md'), "# Review`nValidate access.`n")
+        $helper = Join-Path (Split-Path -Parent $script:Writer) 'Write-SquadLearningAcceptance.ps1'
+        $accepted = & pwsh -NoProfile -File $helper -SquadRoot $root `
+            -ReviewRef '.copilot-tracking/reviews/access-correction.md' -TopicId access-correction `
+            -Turn 2 -OwnerRole developer -Confirmed | ConvertFrom-Json -AsHashtable
+        $LASTEXITCODE | Should -Be 0
+        $candidate = Join-Path $root 'learning-candidates.json'
+        [IO.File]::WriteAllText($candidate, '{"bad":"opaque"}')
+        $payload = New-Payload
+        $payload.Remove('decision'); $payload.Remove('route')
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningEvidence'] = $accepted.learningEvidence
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Stdout | ConvertFrom-Json
+        $receipt.learningStage.status | Should -Be 'failed'
+        $history = Join-Path $root 'history/Squad Scribe.md'
+        $before = (Get-FileHash $history).Hash
+        $receiptPath = Join-Path $TestDrive 'accepted-failed-receipt.json'
+        $payloadPath = Join-Path $TestDrive 'accepted-failed-payload.json'
+        [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 10))
+        [IO.File]::WriteAllText($payloadPath, ($payload | ConvertTo-Json -Depth 10))
+        Remove-Item $candidate
+        $committed = [IO.File]::ReadAllText($history)
+        [IO.File]::WriteAllText($history,
+            ($committed -replace '(?m)^\* Learning Acceptance Evidence: .*\r?\n', ''))
+        $refused = & pwsh -NoProfile -File (Join-Path (Split-Path -Parent $script:Writer) 'Repair-SquadLearningStage.ps1') `
+            -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath 2>&1
+        $LASTEXITCODE | Should -Be 2 -Because ($refused | Out-String)
+        Test-Path $candidate | Should -BeFalse
+        [IO.File]::WriteAllText($history, $committed)
+        $repaired = & pwsh -NoProfile -File (Join-Path (Split-Path -Parent $script:Writer) 'Repair-SquadLearningStage.ps1') `
+            -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $repaired.status | Should -Be 'staged'
+        (Get-FileHash $history).Hash | Should -Be $before
+    }
+
+    It 'does not treat handoff claims or a forged fix result as verified evidence' {
+        $root = New-Root
+        $payload = New-Payload
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningEvidence'] = [ordered]@{
+            schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'unverified test'
+            failureResult = 'research/unknown.xml'; successResult = 'research/unknown.xml'
+        }
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Stdout | ConvertFrom-Json
+        $receipt.learningStage.status | Should -Be 'none'
+        $receipt.PSObject.Properties.Name | Should -Not -Contain 'pendingCandidates'
+        Test-Path (Join-Path $root 'learning-candidates.json') | Should -BeFalse
+    }
+
+    It 'keeps the primary handoff on a failed secondary stage without retrying ledger or history' {
+        $root = New-Root
+        $failure = Join-Path $root 'research/failure.xml'
+        $success = Join-Path $root 'research/success.xml'
+        [IO.File]::WriteAllText($failure, '<test-run><test-case name="test check" result="Failed"/></test-run>')
+        [IO.File]::WriteAllText($success, '<test-run><test-case name="test check" result="Passed"/></test-run>')
+        (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
+        (Get-Item $success).LastWriteTimeUtc = [DateTime]'2026-09-27T09:01:00Z'
+        $candidatePath = Join-Path $root 'learning-candidates.json'
+        [IO.File]::WriteAllText($candidatePath, '{"bad":"opaque"}')
+        $payload = New-Payload
+        $payload['learningExtensionVersion'] = '1.0'
+        $payload['learningEvidence'] = [ordered]@{
+            schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test check'
+            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+        }
+        $result = Invoke-Writer -Root $root -Payload $payload -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $receipt = $result.Stdout | ConvertFrom-Json
+        $receipt.ledgerCheck | Should -Be 'PASS'
+        $receipt.learningStage.status | Should -Be 'failed'
+        $result.Stderr | Should -Match 'primary handoff committed'
+        [IO.File]::ReadAllText($candidatePath) | Should -BeExactly '{"bad":"opaque"}'
+        (Invoke-LedgerCheck -Root $root -Counts 'Squad Researcher=1;Squad Scribe=1').ExitCode | Should -Be 0
+        $historyPath = Join-Path $root 'history/Squad Scribe.md'
+        $historyHash = (Get-FileHash $historyPath).Hash
+        $receiptPath = Join-Path $TestDrive 'failed-learning-receipt.json'
+        $payloadPath = Join-Path $TestDrive 'failed-learning-payload.json'
+        [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 10))
+        [IO.File]::WriteAllText($payloadPath, ($payload | ConvertTo-Json -Depth 20))
+        Remove-Item -LiteralPath $candidatePath
+        $repair = Join-Path (Split-Path -Parent $script:Writer) 'Repair-SquadLearningStage.ps1'
+        $committedHistory = [IO.File]::ReadAllText($historyPath)
+        $ledgerHash = (Get-FileHash (Join-Path $root 'consumption.md')).Hash
+        $stateHash = (Get-FileHash (Join-Path $root 'state.json')).Hash
+        $alternateFailure = Join-Path $root 'research/other-failure.xml'
+        $alternateSuccess = Join-Path $root 'research/other-success.xml'
+        [IO.File]::WriteAllText($alternateFailure, '<test-run><test-case name="other test" result="Failed"/></test-run>')
+        [IO.File]::WriteAllText($alternateSuccess, '<test-run><test-case name="other test" result="Passed"/></test-run>')
+        (Get-Item $alternateFailure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
+        (Get-Item $alternateSuccess).LastWriteTimeUtc = [DateTime]'2026-09-27T09:01:00Z'
+        $altered = $payload | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $altered.learningEvidence.checkId = 'other test'
+        $altered.learningEvidence.failureResult = 'research/other-failure.xml'
+        $altered.learningEvidence.successResult = 'research/other-success.xml'
+        [IO.File]::WriteAllText($payloadPath, ($altered | ConvertTo-Json -Depth 20))
+        $attempt = & pwsh -NoProfile -File $repair -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath 2>&1
+        $LASTEXITCODE | Should -Be 2 -Because ($attempt | Out-String)
+        Test-Path $candidatePath | Should -BeFalse
+        [IO.File]::WriteAllText($payloadPath, ($payload | ConvertTo-Json -Depth 20))
+        foreach ($mutated in @(
+                ($committedHistory -replace '(?m)^\* Learning Fix Evidence: .*\r?\n', ''),
+                ($committedHistory -replace '(?m)^\* Learning Run ID: .*\r?\n', ''),
+                ($committedHistory -replace '(?m)^\* Turn: 2\r?$', '* Turn: 1'),
+                ($committedHistory -replace '(?m)^(\* Learning Fix Evidence: .*)$', ('$1' + "`n" + '$1')),
+                ($committedHistory + "`n" + ([regex]::Match($committedHistory, '(?ms)^### \S+ Coordinator hand-off, turn 2.*$').Value))
+            )) {
+            [IO.File]::WriteAllText($historyPath, $mutated)
+            $unchanged = (Get-FileHash $historyPath).Hash
+            $attempt = & pwsh -NoProfile -File $repair -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath 2>&1
+            $LASTEXITCODE | Should -Be 2 -Because ($attempt | Out-String)
+            (Get-FileHash $historyPath).Hash | Should -Be $unchanged
+            Test-Path $candidatePath | Should -BeFalse
+        }
+        [IO.File]::WriteAllText($historyPath, $committedHistory)
+        (Get-FileHash (Join-Path $root 'consumption.md')).Hash | Should -Be $ledgerHash
+        (Get-FileHash (Join-Path $root 'state.json')).Hash | Should -Be $stateHash
+        $repairOutput = & pwsh -NoProfile -File (Join-Path (Split-Path -Parent $script:Writer) 'Repair-SquadLearningStage.ps1') `
+            -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath
+        $LASTEXITCODE | Should -Be 0 -Because ($repairOutput | Out-String)
+        ($repairOutput | ConvertFrom-Json).status | Should -Be 'staged'
+        (Get-FileHash $historyPath).Hash | Should -Be $historyHash
+    }
+
     It 'ships in the squad skill' {
         Test-Path -LiteralPath $script:Writer -PathType Leaf | Should -BeTrue
     }
@@ -602,7 +843,9 @@ Describe 'Write-SquadHandoff.ps1 quiet direct execution (WRT-02, WRT-03)' -Tag '
         $result.ExitCode | Should -Be 0 -Because $result.Output
         @($result.Stdout.Trim() -split '\r?\n').Count | Should -Be 1
         $status = $result.Stdout | ConvertFrom-Json
-        @($status.PSObject.Properties.Name) | Should -Be @('status', 'turn', 'dispatchEntries', 'historyCounts', 'ledgerCheck')
+        @($status.PSObject.Properties.Name) | Should -Be @('status', 'turn', 'dispatchEntries', 'historyCounts', 'ledgerCheck', 'learningExtensionVersion', 'learningStage')
+        $status.learningStage.status | Should -Be 'none'
+        $status.PSObject.Properties.Name | Should -Not -Contain 'pendingCandidates'
         $status.status | Should -Be 'written'
         $status.turn | Should -Be 2
         $status.dispatchEntries | Should -Be 1

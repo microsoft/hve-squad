@@ -293,6 +293,9 @@ dependencies:
     - microsoft/hve-squad/squad-src/.github/skills/azure-scaffold
     - microsoft/hve-squad/squad-src/.github/skills/python-diagrams
     - microsoft/hve-squad/squad-src/.github/skills/sql-migration-advisor
+    - microsoft/hve-squad/squad-src/.github/skills/squad-learning-review
+    - microsoft/hve-squad/squad-src/.github/skills/squad-artifact-connection-setup
+    - microsoft/hve-squad/squad-src/.github/skills/squad-learning-read-sources
     - microsoft/hve-squad/squad-src/.github/skills/squad
   mcp: []
 includes: auto

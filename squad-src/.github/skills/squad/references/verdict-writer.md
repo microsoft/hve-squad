@@ -46,3 +46,9 @@ Quiet success is one JSON receipt with `status`, `kind`, `label`, `topicId`,
 takes the cold Scribe fallback; `3` is a failed/restore-attempted write; `8`
 waits for the active writer. Never hand-edit or dispatch Scribe merely to
 transcribe a supported verdict.
+
+The optional `learningExtensionVersion: "1.0"`/`learningStage` receipt
+extension has `pendingCandidates` only when safe local staging added a
+new candidate: one closed `{id,preview}` item. No preview, even a `Stop`
+verdict preview, is approval or permission to propose. A replay, unsafe
+stage or unsupported host leaves the primary verdict intact.

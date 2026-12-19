@@ -32,6 +32,29 @@ param(
 
     [string]$Purpose = '',
 
+    [string]$ArtifactKind = '',
+
+    [string]$ArtifactScopeKind = '',
+
+    [string]$ArtifactBoundaryId = '',
+
+    [string]$ArtifactCollectionId = '',
+
+    [string]$ArtifactSelector = '',
+
+    [string]$ArtifactBindingId = '',
+
+    [ValidateSet('read', 'query', 'propose', 'write', 'capability')]
+    [string]$ArtifactOperation = 'read',
+
+    [string]$PrincipalDigest = '',
+
+    [string]$AclRevision = '',
+
+    [string]$PolicyRevision = '',
+
+    [switch]$AllowArtifactReadSet,
+
     [ValidateSet('read', 'write', 'approve', 'notify', 'diagnose')]
     [string]$Operation = 'read',
 
@@ -198,6 +221,38 @@ if (-not [string]::IsNullOrWhiteSpace($ValidateFilePath)) {
         errors             = @($val.errors | ForEach-Object { ConvertTo-SquadRedactedText -Text $_ })
     }
     Write-ConnectionOutput -Payload $result -ExitCode ($(if ($val.valid) { 0 } else { 1 }))
+}
+
+if ($ArtifactKind -or $ArtifactScopeKind -or $ArtifactBoundaryId -or $ArtifactCollectionId -or
+    $ArtifactSelector -or $ArtifactBindingId -or $PrincipalDigest -or $AclRevision -or
+    $PolicyRevision -or $AllowArtifactReadSet -or $PSBoundParameters.ContainsKey('ArtifactOperation')) {
+    if (-not $ArtifactKind -or -not $ArtifactScopeKind -or -not $ArtifactBoundaryId -or
+        -not $ArtifactCollectionId -or -not $ArtifactSelector -or $Provider -or $Purpose -or
+        $Capability -or $RequestedConnectionBinding -or $LegacyTargetStatus -ne 'none' -or
+        $null -ne $LegacyTarget -or $null -ne $ProbedTarget -or $VerifyTarget) {
+        Write-ConnectionOutput -Payload ([pscustomobject]@{
+            status = 'blocked'; reasonCode = 'artifact-cross-authority'; errors = @('artifact-cross-authority')
+            binding = $null; snapshot = $null
+        }) -ExitCode 1
+    }
+    try {
+        $artifact = Resolve-SquadArtifactBindingInternal -RepoRoot $RepoRoot -SquadRoot $SquadRoot `
+            -MemberName $MemberName -Role $Role -Stage $Stage -ConnectorId $ConnectorId `
+            -ConnectorBindingId $ConnectorBindingId -Kind $ArtifactKind -ScopeKind $ArtifactScopeKind `
+            -BoundaryId $ArtifactBoundaryId -CollectionId $ArtifactCollectionId `
+            -Selector $ArtifactSelector -RequestedBindingId $ArtifactBindingId `
+            -Operation $ArtifactOperation -OverrideSource $OverrideSource `
+            -SessionId $SessionId -SessionIdSource $SessionIdSource `
+            -PrincipalDigest $PrincipalDigest -AclRevision $AclRevision `
+            -PolicyRevision $PolicyRevision -AllowReadSet:$AllowArtifactReadSet
+        Write-ConnectionOutput -Payload $artifact -ExitCode ($(if ($artifact.status -eq 'resolved') { 0 } else { 1 }))
+    }
+    catch {
+        Write-ConnectionOutput -Payload ([pscustomobject]@{
+            status = 'blocked'; reasonCode = 'artifact-invalid-schema'; errors = @('artifact-invalid-schema')
+            binding = $null; snapshot = $null
+        }) -ExitCode 1
+    }
 }
 
 # Mode 2: Standard six-level connection binding resolution

@@ -52,9 +52,9 @@ $findings = [Collections.Generic.List[object]]::new()
 $repairs = [Collections.Generic.List[object]]::new()
 $migrations = [Collections.Generic.List[object]]::new()
 $receipt = [ordered]@{
-    schemaVersion = 1; status = 'error'; repoRoot = $RepoRoot
-    squadRoot = $SquadRoot; scope = $Scope; isolationCheckStatus = 'not-checked'
-    findings = $findings; repairs = $repairs; migrations = $migrations
+    schemaVersion = 1; status = 'error'; repoRoot = $RepoRoot; squadRoot = $SquadRoot; scope = $Scope; isolationCheckStatus = 'not-checked'; findings = $findings; repairs = $repairs; migrations = $migrations
+
+
 }
 
 function Add-DoctorFinding {
@@ -107,8 +107,8 @@ function Invoke-DoctorRateRepair {
         }
         $result = Invoke-SquadLocalScript -Name 'Initialize-SquadConsumptionRates.ps1' -Arguments $arguments
         $repairReceipt = [ordered]@{
-            id = 'rates'; path = $target; backup = $backup; status = 'failed'
-            detail = ($result.stdout + $result.stderr)
+            id = 'rates'; path = $target; backup = $backup; status = 'failed'; detail = ($result.stdout + $result.stderr)
+
         }
         $repairs.Add($repairReceipt)
         if ($result.exitCode -ne 0) {
@@ -174,12 +174,12 @@ function ConvertTo-DoctorNormalizedSquadRootRel {
     if ($rel -match '(?:^|/)members(?:/|$)') {
         if ($rel -match '^(?<fedRoot>.+?)/members/(?<memberSlug>[a-z0-9]+(?:-[a-z0-9]+)*)$') {
             return [pscustomobject]@{
-                hasValue   = $true
-                isValid    = $true
-                relative   = $rel
-                isMember   = $true
-                memberName = $Matches['memberSlug']
-                fedRoot    = $Matches['fedRoot']
+                hasValue   = $true; isValid    = $true; relative   = $rel; isMember   = $true; memberName = $Matches['memberSlug']; fedRoot    = $Matches['fedRoot']
+
+
+
+
+
             }
         }
         return [pscustomobject]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
@@ -227,13 +227,13 @@ function Resolve-DoctorTaskScopeInfo {
         $taskRootInfo = ConvertTo-DoctorNormalizedSquadRootRel -SquadRootValue ''
     }
     return [pscustomobject]@{
-        TaskRootInfo       = $taskRootInfo
-        RawSquadRoot       = $rawSquadRoot
-        IsInDirectStateDir = $isInDirectStateDir
-        BindingId          = $bId
-        SnapMemberName     = $snapMemberName
-        SnapScope          = $snapScope
-        SnapSourceScope    = $snapSourceScope
+        TaskRootInfo       = $taskRootInfo; RawSquadRoot       = $rawSquadRoot; IsInDirectStateDir = $isInDirectStateDir; BindingId          = $bId; SnapMemberName     = $snapMemberName; SnapScope          = $snapScope; SnapSourceScope    = $snapSourceScope
+
+
+
+
+
+
     }
 }
 
@@ -336,12 +336,12 @@ function Invoke-DoctorTemplateMigration {
         }
         else {
             $migrations.Add([ordered]@{
-                    migrationId   = "$surfaceName-$schema-to-$targetSchema"
-                    surface       = $surfaceName
-                    path          = $statePath
-                    fromVersion   = $schema
-                    toVersion     = $targetSchema
-                    status        = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+                    migrationId   = "$surfaceName-$schema-to-$targetSchema"; surface       = $surfaceName; path          = $statePath; fromVersion   = $schema; toVersion     = $targetSchema; status        = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+
+
+
+
+
                 })
             if ('template-migration' -notin $Repair) {
                 $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
@@ -368,11 +368,11 @@ function Invoke-DoctorTemplateMigration {
                     $stateObj['schemaVersion'] = $targetSchema
                     [IO.File]::WriteAllText($statePath, (($stateObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
                     $repairs.Add([ordered]@{
-                            id     = 'template-migration'
-                            path   = $statePath
-                            backup = $backup
-                            status = 'repaired'
-                            detail = "Upgraded state.json schemaVersion from $schema to $targetSchema."
+                            id     = 'template-migration'; path   = $statePath; backup = $backup; status = 'repaired'; detail = "Upgraded state.json schemaVersion from $schema to $targetSchema."
+
+
+
+
                         })
                     Add-DoctorFinding 'template-migration' 'pass' $statePath "Upgraded state.json schemaVersion from $schema to $targetSchema."
                 }
@@ -396,12 +396,12 @@ function Invoke-DoctorTemplateMigration {
                 continue
             }
             $migrations.Add([ordered]@{
-                    migrationId = 'connector-manifest-1.0-to-1.1'
-                    surface     = 'connector-manifest'
-                    path        = $connFile.FullName
-                    fromVersion = '1.0'
-                    toVersion   = '1.1'
-                    status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+                    migrationId = 'connector-manifest-1.0-to-1.1'; surface     = 'connector-manifest'; path        = $connFile.FullName; fromVersion = '1.0'; toVersion   = '1.1'; status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+
+
+
+
+
                 })
             if ('template-migration' -notin $Repair) {
                 $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
@@ -431,11 +431,11 @@ function Invoke-DoctorTemplateMigration {
                     }
                     [IO.File]::WriteAllText($connFile.FullName, (($connObj | ConvertTo-Json -Depth 20) + "`n"), [Text.UTF8Encoding]::new($false))
                     $repairs.Add([ordered]@{
-                            id     = 'template-migration'
-                            path   = $connFile.FullName
-                            backup = $backup
-                            status = 'repaired'
-                            detail = 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+                            id     = 'template-migration'; path   = $connFile.FullName; backup = $backup; status = 'repaired'; detail = 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
+
+
+
+
                         })
                     Add-DoctorFinding 'template-migration' 'pass' $connFile.FullName 'Upgraded connector manifest schemaVersion from 1.0 to 1.1.'
                 }
@@ -483,6 +483,18 @@ function Invoke-DoctorTemplateMigration {
             }
         }
         $connSchema = if ($connDoc.Contains('schemaVersion')) { [string]$connDoc['schemaVersion'] } else { '' }
+        if ($connSchema -ceq '2.0') {
+            $v2Check = Test-SquadConnectionBindingSchema -Path $connJsonPath -RepoRoot $RepoRoot
+            if ($v2Check.valid) {
+                if ($PreviewMigration) {
+                    Add-DoctorFinding 'template-migration' 'pass' $connJsonPath 'connections.json schemaVersion 2.0 is a current reader format; no migration or rewrite.'
+                }
+            }
+            else {
+                Add-DoctorFinding 'template-migration' 'fail' $connJsonPath "Invalid v2 connections.json ($($v2Check.reasonCode)); preserving original bytes."
+            }
+            continue
+        }
         if ($connSchema -ceq '1.0' -and -not $isLegacyWorkspaceLocation) {
             if ($PreviewMigration) {
                 Add-DoctorFinding 'template-migration' 'pass' $connJsonPath 'connections.json schemaVersion 1.0 is already current.'
@@ -556,12 +568,12 @@ function Invoke-DoctorTemplateMigration {
         }
         $fromVer = if ([string]::IsNullOrWhiteSpace($connSchema)) { 'legacy' } elseif ($isLegacyWorkspaceLocation -and $connSchema -ceq '1.0') { '1.0-legacy-path' } else { $connSchema }
         $migrations.Add([ordered]@{
-                migrationId = "connections-$fromVer-to-1.0"
-                surface     = 'connections'
-                path        = $connJsonPath
-                fromVersion = $fromVer
-                toVersion   = '1.0'
-                status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+                migrationId = "connections-$fromVer-to-1.0"; surface     = 'connections'; path        = $connJsonPath; fromVersion = $fromVer; toVersion   = '1.0'; status      = if ('template-migration' -in $Repair) { 'repaired' } else { 'preview' }
+
+
+
+
+
             })
         if ('template-migration' -notin $Repair) {
             $findingStatus = if ($PreviewMigration) { 'attention' } else { 'fail' }
@@ -672,11 +684,11 @@ function Invoke-DoctorTemplateMigration {
                     Remove-Item -LiteralPath $connJsonPath -Force -ErrorAction SilentlyContinue
                 }
                 $repairs.Add([ordered]@{
-                        id     = 'template-migration'
-                        path   = $targetWritePath
-                        backup = $backup
-                        status = 'repaired'
-                        detail = "Upgraded connections.json schemaVersion from $fromVer to 1.0."
+                        id     = 'template-migration'; path   = $targetWritePath; backup = $backup; status = 'repaired'; detail = "Upgraded connections.json schemaVersion from $fromVer to 1.0."
+
+
+
+
                     })
                 Add-DoctorFinding 'template-migration' 'pass' $targetWritePath "Upgraded connections.json schemaVersion from $fromVer to 1.0."
             }
@@ -688,12 +700,12 @@ function Invoke-DoctorTemplateMigration {
 function ConvertTo-SanitizedDoctorBrief {
     param([System.Collections.IDictionary]$BriefData)
     $sanitized = [ordered]@{
-        status            = [string]$BriefData['status']
-        kind              = [string]$BriefData['kind']
-        dispatchReady     = [bool]$BriefData['dispatchReady']
-        routingReady      = if ($BriefData.Contains('routingReady')) { [bool]$BriefData['routingReady'] } else { $true }
-        ledgerStatus      = if ($BriefData.Contains('ledgerCheck') -and $BriefData['ledgerCheck'] -is [System.Collections.IDictionary]) { [string]$BriefData['ledgerCheck']['status'] } else { '' }
-        connectionSummary = if ($BriefData.Contains('connectionSummary')) { $BriefData['connectionSummary'] } else { $null }
+        status            = [string]$BriefData['status']; kind              = [string]$BriefData['kind']; dispatchReady     = [bool]$BriefData['dispatchReady']; routingReady      = if ($BriefData.Contains('routingReady')) { [bool]$BriefData['routingReady'] } else { $true }; ledgerStatus      = if ($BriefData.Contains('ledgerCheck') -and $BriefData['ledgerCheck'] -is [System.Collections.IDictionary]) { [string]$BriefData['ledgerCheck']['status'] } else { '' }; connectionSummary = if ($BriefData.Contains('connectionSummary')) { $BriefData['connectionSummary'] } else { $null }
+
+
+
+
+
     }
     $json = $sanitized | ConvertTo-Json -Depth 10 -Compress
     ConvertTo-SquadRedactedText -Text $json
@@ -749,7 +761,13 @@ function Test-DoctorConnections {
             $configuredBindings.Add([pscustomobject]@{ Path = $connPath; Scope = $expectedScope; Binding = $b })
             if ([string]$b.isolationMode -ceq 'legacy-single-target') { $hasBestEffort = $true }
         }
-        Add-DoctorFinding 'connections' 'pass' $connPath "Valid connections.json ($expectedScope scope, $(@($schemaCheck.bindings).Count) binding(s))."
+        $detail = if ($schemaCheck.schemaVersion -ceq '2.0') {
+            "Valid connections.json ($expectedScope scope, $(@($schemaCheck.bindings).Count) non-artifact binding(s), $(@($schemaCheck.artifactBindings).Count) disabled artifact binding(s))."
+        }
+        else {
+            "Valid connections.json ($expectedScope scope, $(@($schemaCheck.bindings).Count) binding(s))."
+        }
+        Add-DoctorFinding 'connections' 'pass' $connPath $detail
     }
 
     if ($seenBindingIds.Count -gt 1) { $hasMultipleBindings = $true }
@@ -880,11 +898,11 @@ function Test-DoctorConnections {
                         Remove-Item -LiteralPath $lockCompanion -Force -ErrorAction SilentlyContinue
                     }
                     $repairs.Add([ordered]@{
-                            id     = 'stale-connection-leases'
-                            path   = $stalePath
-                            backup = ''
-                            status = 'repaired'
-                            detail = 'Removed expired connection namespace lease.'
+                            id     = 'stale-connection-leases'; path   = $stalePath; backup = ''; status = 'repaired'; detail = 'Removed expired connection namespace lease.'
+
+
+
+
                         })
                 }
                 Add-DoctorFinding 'connections-leases' 'pass' $effectiveLeaseRoot "Cleared $($leaseDiag.staleLeaseCount) expired connection namespace lease(s)."
@@ -949,6 +967,13 @@ function Test-DoctorRoot {
     $team = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'team.md') -AllowMissing
     $federation = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'federation.md') -AllowMissing
     $isFederation = Test-Path -LiteralPath $federation -PathType Leaf
+    $candidatePath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'learning-candidates.json') -AllowMissing
+    if (Test-Path -LiteralPath $candidatePath) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
+        $candidateCheck = Test-SquadLearningCandidateState -SquadRoot $Root
+        Add-DoctorFinding 'learning-candidates' $(if ($candidateCheck.status -eq 'valid') { 'pass' } else { 'fail' }) `
+            $candidatePath $(if ($candidateCheck.status -eq 'valid') { 'Local candidate schema and bounds valid; candidates are not approved.' } else { 'Malformed or restricted candidate state; inspect offline and repair explicitly. No source was rewritten.' })
+    }
     if (-not $isFederation -and -not (Test-Path -LiteralPath $team -PathType Leaf)) {
         $hasConnFiles = (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connections.json') -AllowMissing) -PathType Leaf) -or
             (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-connections.json' -AllowMissing) -PathType Leaf) -or
@@ -1082,12 +1107,12 @@ try {
         }
     }
     $domains = [ordered]@{
-        security = @('Security Planner', 'SSSC Planner', 'Skill Assessor', 'Supply Chain Skill Assessor', 'Finding Deep Verifier', 'Report Generator', 'CVE Analyzer')
-        rai = @('RAI Planner', 'RAI Skill Assessor')
-        privacy = @('Privacy Planner')
-        accessibility = @('Accessibility Framework Assessor', 'Accessibility Surface Inventory')
-        'project-planning' = @('PRD Builder', 'BRD Builder', 'Functional Planner', 'System Architecture Reviewer', 'ADR Creator', 'Meeting Analyst', 'UX UI Designer')
-        'design-thinking' = @('DT Coach', 'DT Learning Tutor')
+        security = @('Security Planner', 'SSSC Planner', 'Skill Assessor', 'Supply Chain Skill Assessor', 'Finding Deep Verifier', 'Report Generator', 'CVE Analyzer'); rai = @('RAI Planner', 'RAI Skill Assessor'); privacy = @('Privacy Planner'); accessibility = @('Accessibility Framework Assessor', 'Accessibility Surface Inventory'); 'project-planning' = @('PRD Builder', 'BRD Builder', 'Functional Planner', 'System Architecture Reviewer', 'ADR Creator', 'Meeting Analyst', 'UX UI Designer'); 'design-thinking' = @('DT Coach', 'DT Learning Tutor')
+
+
+
+
+
     }
     foreach ($domain in $domains.Keys) {
         if ($Scope -ne 'all' -and $Scope -ne $domain) { continue }

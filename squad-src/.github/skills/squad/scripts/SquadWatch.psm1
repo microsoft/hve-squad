@@ -144,8 +144,8 @@ function New-SquadWatchBaseline {
         }
 
         $files.Add([ordered]@{
-                path   = $normalized
-                sha256 = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                path   = $normalized; sha256 = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
             })
     }
 
@@ -176,16 +176,16 @@ function New-SquadWatchBaseline {
                 if (Test-Path -LiteralPath $summaryPath -PathType Leaf) {
                     $summaryText = Get-Content -LiteralPath $summaryPath -Raw
                     $resume = [ordered]@{
-                        runId       = $runId
-                        summaryPath = "history/$summaryName"
+                        runId       = $runId; summaryPath = "history/$summaryName"
+
                         stages      = @(
                             Get-SquadWatchStageRow -Summary $summaryText | ForEach-Object {
                                 [ordered]@{
-                                    stage          = [string]$_.Stage
-                                    roles          = [string]$_.Roles
-                                    dispatchRecord = [string]$_.DispatchRecord
-                                    result         = [string]$_.Result
-                                    gate           = [string]$_.Gate
+                                    stage          = [string]$_.Stage; roles          = [string]$_.Roles; dispatchRecord = [string]$_.DispatchRecord; result         = [string]$_.Result; gate           = [string]$_.Gate
+
+
+
+
                                 }
                             }
                         )
@@ -201,18 +201,18 @@ function New-SquadWatchBaseline {
 
     $capturedAt = [datetimeoffset]::UtcNow.ToString('o')
     $baseline = [ordered]@{
-        version      = 1
-        capturedAt   = $capturedAt
-        memberRoot   = $memberRelative
+        version      = 1; capturedAt   = $capturedAt; memberRoot   = $memberRelative
+
+
         trigger      = [ordered]@{
-            source     = $Source
-            ref        = $EventRef
-            eventId    = $EventId
-            actor      = $Actor
-            receivedAt = $received.ToUniversalTime().ToString('o')
+            source     = $Source; ref        = $EventRef; eventId    = $EventId; actor      = $Actor; receivedAt = $received.ToUniversalTime().ToString('o')
+
+
+
+
         }
-        files        = @($files)
-        resume       = $resume
+        files        = @($files); resume       = $resume
+
     }
 
     if (-not $PSCmdlet.ShouldProcess($baselinePath, 'Write Squad Watch trusted startup baseline')) {
@@ -227,10 +227,10 @@ function New-SquadWatchBaseline {
         Set-Content -LiteralPath $baselinePath -Encoding utf8NoBOM
 
     [pscustomobject]@{
-        Path       = $baselinePath
-        Hash       = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        CapturedAt = $capturedAt
-        MemberRoot = $memberRelative
+        Path       = $baselinePath; Hash       = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash.ToLowerInvariant(); CapturedAt = $capturedAt; MemberRoot = $memberRelative
+
+
+
     }
 }
 
@@ -303,13 +303,13 @@ function Get-SquadWatchBaseline {
     }
 
     [pscustomobject]@{
-        Path       = $baselinePath
-        Hash       = $actualHash
-        CapturedAt = $capturedAt
-        MemberRoot = $memberRelative
-        Trigger    = $baseline['trigger']
-        FileHashes = $fileHashes
-        Resume      = $baseline['resume']
+        Path       = $baselinePath; Hash       = $actualHash; CapturedAt = $capturedAt; MemberRoot = $memberRelative; Trigger    = $baseline['trigger']; FileHashes = $fileHashes; Resume      = $baseline['resume']
+
+
+
+
+
+
     }
 }
 
@@ -419,8 +419,8 @@ function Enable-SquadWatchRuntimeOverlay {
                     Sort-Object FullName |
                     ForEach-Object {
                         [pscustomobject]@{
-                            Path   = ([System.IO.Path]::GetRelativePath($original, $_.FullName) -replace '\\', '/')
-                            Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                            Path   = ([System.IO.Path]::GetRelativePath($original, $_.FullName) -replace '\\', '/'); Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+
                         }
                     }
             )
@@ -434,17 +434,17 @@ function Enable-SquadWatchRuntimeOverlay {
         }
 
         $entries.Add([pscustomobject]@{
-                Path                = ($relativePath -replace '\\', '/')
-                Existed             = $existed
-                OriginalFiles       = $originalFiles
-                OriginalDirectories = $originalDirectories
+                Path                = ($relativePath -replace '\\', '/'); Existed             = $existed; OriginalFiles       = $originalFiles; OriginalDirectories = $originalDirectories
+
+
+
             })
     }
 
     $manifestPath = Join-Path $backup 'manifest.json'
     [ordered]@{
-        version = 1
-        entries = @($entries)
+        version = 1; entries = @($entries)
+
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
     $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
@@ -470,9 +470,9 @@ function Enable-SquadWatchRuntimeOverlay {
     }
 
     [pscustomobject]@{
-        BackupRoot   = $backup
-        Entries      = @($entries)
-        ManifestHash = $manifestHash
+        BackupRoot   = $backup; Entries      = @($entries); ManifestHash = $manifestHash
+
+
     }
 }
 
@@ -540,8 +540,8 @@ function Restore-SquadWatchRuntimeOverlay {
                 Get-ChildItem -LiteralPath $original -File -Recurse -Force |
                     ForEach-Object {
                         [pscustomobject]@{
-                            Path   = ([System.IO.Path]::GetRelativePath($original, $_.FullName) -replace '\\', '/')
-                            Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                            Path   = ([System.IO.Path]::GetRelativePath($original, $_.FullName) -replace '\\', '/'); Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+
                         }
                     }
             )
@@ -636,8 +636,8 @@ function Get-SquadWatchMarkdownTable {
         }
 
         $tables.Add([pscustomobject]@{
-                Header = $header
-                Rows   = @($rows)
+                Header = $header; Rows   = @($rows)
+
             })
         $index = $cursor - 1
     }
@@ -703,10 +703,10 @@ function Get-SquadWatchRosterModel {
     }
 
     [pscustomobject]@{
-        Team         = $team
-        RoleAgents   = $roleAgents
-        AgentRoots   = $agentRoots
-        RosterAgents = @($rosterAgents)
+        Team         = $team; RoleAgents   = $roleAgents; AgentRoots   = $agentRoots; RosterAgents = @($rosterAgents)
+
+
+
     }
 }
 
@@ -768,16 +768,16 @@ function Get-SquadWatchLatestHistoryEntry {
     }
 
     [pscustomobject]@{
-        Title           = $headings[-1].Groups['title'].Value.Trim()
-        Body            = $body
-        Turn            = [string]$fields['Turn']
-        Request         = [string]$fields['Request']
-        DeliverableText = [string]$fields['Deliverable']
-        Deliverables    = @(Get-SquadWatchDeliverableToken -Value ([string]$fields['Deliverable']))
-        Outcome         = [string]$fields['Outcome']
-        Connection      = [string]$fields['Connection']
-        IsOrchestration = $consumptionMatch.Success -and [bool]$consumptionMatch.Groups['orchestration'].Success
-        Consumption     = $consumption
+        Title           = $headings[-1].Groups['title'].Value.Trim(); Body            = $body; Turn            = [string]$fields['Turn']; Request         = [string]$fields['Request']; DeliverableText = [string]$fields['Deliverable']; Deliverables    = @(Get-SquadWatchDeliverableToken -Value ([string]$fields['Deliverable'])); Outcome         = [string]$fields['Outcome']; Connection      = [string]$fields['Connection']; IsOrchestration = $consumptionMatch.Success -and [bool]$consumptionMatch.Groups['orchestration'].Success; Consumption     = $consumption
+
+
+
+
+
+
+
+
+
     }
 }
 
@@ -881,24 +881,24 @@ function Get-SquadWatchLatestCouncilVerdict {
     }
 
     [pscustomobject]@{
-        Section           = $section
-        Timestamp         = $verdictMatches[-1].Groups['timestamp'].Value.Trim()
-        TopicId           = $verdictMatches[-1].Groups['topic'].Value.Trim()
-        Topic             = [string]$fields['Topic']
-        ProposalRef       = [string]$fields['Proposal Ref']
+        Section           = $section; Timestamp         = $verdictMatches[-1].Groups['timestamp'].Value.Trim(); TopicId           = $verdictMatches[-1].Groups['topic'].Value.Trim(); Topic             = [string]$fields['Topic']; ProposalRef       = [string]$fields['Proposal Ref']
+
+
+
+
         MembersDispatched = @(
             ([string]$fields['Council Members Dispatched']) -split ',' |
                 ForEach-Object { $_.Trim().ToLowerInvariant() } |
                 Where-Object { $_ }
         )
-        Verdict           = [string]$fields['Verdict']
-        Findings          = $findings
-        BlockingIssues    = [string]$fields['Blocking Issues']
-        Conditions        = [string]$fields['Conditions']
-        ConditionsOutstanding = [string]$fields['Conditions Outstanding']
-        ConditionsSatisfied = [string]$fields['Conditions Satisfied']
-        ConditionsAccepted = [string]$fields['Conditions Accepted']
-        PermitsImplement  = $body -match '(?im)^\s*\*\s*Permits Implementation Dispatch:\s*yes\b'
+        Verdict           = [string]$fields['Verdict']; Findings          = $findings; BlockingIssues    = [string]$fields['Blocking Issues']; Conditions        = [string]$fields['Conditions']; ConditionsOutstanding = [string]$fields['Conditions Outstanding']; ConditionsSatisfied = [string]$fields['Conditions Satisfied']; ConditionsAccepted = [string]$fields['Conditions Accepted']; PermitsImplement  = $body -match '(?im)^\s*\*\s*Permits Implementation Dispatch:\s*yes\b'
+
+
+
+
+
+
+
         HasSynthesis      = $body -match '(?m)^### Synthesis\s*$' -and
         $body -match '(?m)^\s*\*\s*(Blocking Issues|Conditions|Suggested Follow-ups):\s*\S'
     }
@@ -934,11 +934,11 @@ function Get-SquadWatchStageRow {
         }
 
         $rows.Add([pscustomobject]@{
-                Stage          = $cells[0]
-                Roles          = $cells[1]
-                DispatchRecord = $cells[2]
-                Result         = $cells[3]
-                Gate           = $cells[4]
+                Stage          = $cells[0]; Roles          = $cells[1]; DispatchRecord = $cells[2]; Result         = $cells[3]; Gate           = $cells[4]
+
+
+
+
             })
     }
 
@@ -1093,10 +1093,10 @@ function Resolve-SquadWatchDeliverable {
         [System.IO.Path]::IsPathRooted($normalized) -or
         $normalized -match '(^|/)\.\.(/|$)') {
         return [pscustomobject]@{
-            Path           = $null
-            Normalized     = $normalized
-            MemberMismatch = $false
-            UnderRoot      = $false
+            Path           = $null; Normalized     = $normalized; MemberMismatch = $false; UnderRoot      = $false
+
+
+
         }
     }
 
@@ -1106,10 +1106,10 @@ function Resolve-SquadWatchDeliverable {
     )
     if ($memberMatch.Success -and $memberMatch.Groups['member'].Value -cne $MemberName) {
         return [pscustomobject]@{
-            Path           = $null
-            Normalized     = $normalized
-            MemberMismatch = $true
-            UnderRoot      = $false
+            Path           = $null; Normalized     = $normalized; MemberMismatch = $true; UnderRoot      = $false
+
+
+
         }
     }
 
@@ -1138,10 +1138,10 @@ function Resolve-SquadWatchDeliverable {
         ) | Select-Object -First 1
         if (-not $resolved) {
             return [pscustomobject]@{
-                Path           = $null
-                Normalized     = $normalized
-                MemberMismatch = $false
-                UnderRoot      = $false
+                Path           = $null; Normalized     = $normalized; MemberMismatch = $false; UnderRoot      = $false
+
+
+
             }
         }
 
@@ -1177,10 +1177,10 @@ function Resolve-SquadWatchDeliverable {
         }
 
         [pscustomobject]@{
-            Path           = $resolved
-            Normalized     = $normalized
-            MemberMismatch = $false
-            UnderRoot      = $underRoot
+            Path           = $resolved; Normalized     = $normalized; MemberMismatch = $false; UnderRoot      = $underRoot
+
+
+
         }
     }
 
@@ -1221,9 +1221,9 @@ function Resolve-SquadWatchDeliverable {
         if (-not (Test-Path -LiteralPath $historyPath -PathType Leaf)) {
             $failures.Add("autopilot summary references missing '$RelativePath'")
             return [pscustomobject]@{
-                Agent    = $agent
-                Changed  = $false
-                Failures = @($failures)
+                Agent    = $agent; Changed  = $false; Failures = @($failures)
+
+
             }
         }
 
@@ -1244,9 +1244,9 @@ function Resolve-SquadWatchDeliverable {
         if (-not $entry) {
             $failures.Add("dispatch history '$RelativePath' has no structured entry")
             return [pscustomobject]@{
-                Agent    = $agent
-                Changed  = $changed
-                Failures = @($failures)
+                Agent    = $agent; Changed  = $changed; Failures = @($failures)
+
+
             }
         }
 
@@ -1320,10 +1320,10 @@ function Resolve-SquadWatchDeliverable {
         }
 
         [pscustomobject]@{
-            Agent    = $agent
-            Changed  = $changed
-            Entry    = $entry
-            Failures = @($failures)
+            Agent    = $agent; Changed  = $changed; Entry    = $entry; Failures = @($failures)
+
+
+
         }
     }
 
@@ -1887,8 +1887,8 @@ function Resolve-SquadWatchDeliverable {
                         }
                         if (-not (Test-SquadWatchEmptyCouncilItem -Value $roleFinding['Conditions'])) {
                             $conditions.Add([pscustomobject]@{
-                                    Role = $role
-                                    Text = [string]$roleFinding['Conditions']
+                                    Role = $role; Text = [string]$roleFinding['Conditions']
+
                                 })
                         }
                     }
@@ -1967,11 +1967,11 @@ function Resolve-SquadWatchDeliverable {
     }
 
     [pscustomobject]@{
-        MemberRoot        = $member
-        Summary           = $summaryPath
-        RunId             = $runId
-        Stages            = @($stageRows | ForEach-Object { $_.Stage })
-        HistoryReferences = $historyReferences
+        MemberRoot        = $member; Summary           = $summaryPath; RunId             = $runId; Stages            = @($stageRows | ForEach-Object { $_.Stage }); HistoryReferences = $historyReferences
+
+
+
+
     }
 }
 
@@ -2024,6 +2024,13 @@ function New-SquadWatchHandoff {
     }
 
     Add-SquadWatchTrustedExclude -Repository $workspace
+    # Refuse even a force-added/tracked private record before any patch can
+    # be written. The index check covers clean tracked paths as well as deltas.
+    $trackedPrivate = @(
+        Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('ls-files', '--cached', '--full-name') |
+            Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$' }
+    )
+    if ($trackedPrivate.Count) { throw 'Refusing Watch publication with tracked private learning state.' }
     Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('add', '-A') | Out-Null
     $trustedStaged = @(
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('diff', '--cached', '--name-only') |
@@ -2050,17 +2057,20 @@ function New-SquadWatchHandoff {
             'diff', '--cached', '--name-only', '--diff-filter=ACDMRTUXB'
         ) | Where-Object { $_ }
     )
+    if (@($stagedPaths | Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$' }).Count) {
+        throw 'Refusing to publish staged local learning candidates or other private learning state.'
+    }
 
     if ($stagedPaths.Count -eq 0) {
         if (Test-Path -LiteralPath $patch) {
             Remove-Item -LiteralPath $patch -Force
         }
         return [pscustomobject]@{
-            HasChanges          = $false
-            HasMaterialChanges = $false
-            StagedPaths         = @()
-            MaterialChanges     = @()
-            PatchPath           = $null
+            HasChanges          = $false; HasMaterialChanges = $false; StagedPaths         = @(); MaterialChanges     = @(); PatchPath           = $null
+
+
+
+
         }
     }
 
@@ -2090,11 +2100,11 @@ function New-SquadWatchHandoff {
     ) | Out-Null
 
     [pscustomobject]@{
-        HasChanges          = $true
-        HasMaterialChanges = ($materialChanges.Count -gt 0)
-        StagedPaths         = $stagedPaths
-        MaterialChanges     = $materialChanges
-        PatchPath           = $patch
+        HasChanges          = $true; HasMaterialChanges = ($materialChanges.Count -gt 0); StagedPaths         = $stagedPaths; MaterialChanges     = $materialChanges; PatchPath           = $patch
+
+
+
+
     }
 }
 

@@ -45,6 +45,9 @@ function Write-ZipEntry {
 try {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (($PlanPath -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
+        throw 'Portable export excludes private learning state.'
+    }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $PlanPath = [IO.Path]::GetFullPath($PlanPath)
     Assert-SquadPortableNoReparseChain -Path $PlanPath
@@ -82,6 +85,14 @@ try {
             'path', 'absolutePath', 'bytes', 'sha256', 'classification', 'destinationRole', 'inclusionReason'
         )
         $path = [string]$file.path
+        if (($path -replace '\\', '/') -match '(?i)(?:^|/)learning-candidates\.json$') {
+            throw 'Portable export excludes local learning candidates.'
+        }
+        if (@(@($path, [string]$file.absolutePath) | Where-Object {
+            ($_ -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$'
+        }).Count -gt 0) {
+            throw 'Portable export excludes private learning state.'
+        }
         $null = Assert-SquadPortablePath -Path $path
         $source = [IO.Path]::GetFullPath([string]$file.absolutePath)
         $relative = ([IO.Path]::GetRelativePath($RepoRoot, $source) -replace '\\', '/')

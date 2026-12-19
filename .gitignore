@@ -59,6 +59,16 @@ apm_modules/
 !.copilot-tracking/squad/watch-audit/*/
 !.copilot-tracking/squad/watch-audit/*/watch-publication.json
 !.copilot-tracking/squad/watch-audit/*/AUDIT.md
+# Never commit local-only, unapproved candidate state (including Watch members).
+.copilot-tracking/**/learning-candidates.json
+# Per-learning review claims, decisions and pending approvals stay on the
+# active local root, including issue/PR and federation member roots.
+.copilot-tracking/**/learning-review.json
+.copilot-tracking/**/learning-approval.json
+.copilot-tracking/**/learning-claim.json
+.copilot-tracking/**/pending-approval.json
+.copilot-tracking/**/pending-claim.json
+.copilot-tracking/**/.learning-review-*.tmp
 
 # Watch trusted helper checkout. Never stage or commit the base-pinned tree.
 .squad-trusted/

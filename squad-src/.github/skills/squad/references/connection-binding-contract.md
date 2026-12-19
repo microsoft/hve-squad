@@ -142,3 +142,79 @@ The watcher reads the pinned work repository/ref/path to validate the admitted i
 | `legacy-target-ambiguous` | Unbound legacy fallback attempted when multiple targets/profiles or any scoped bindings exist |
 | `legacy-target-unverifiable` | Unbound legacy fallback attempted when single-target identity cannot be verified |
 | `pending-connection-binding-298` | Binding or imported stub is marked `pending-connection-binding-298` or `target-specific-pending-298` |
+
+## 7. Closed artifact registry `2.0` (reader-only coexistence)
+
+The existing `1.0` document, non-artifact parser, six-level resolution,
+defaults, snapshot and files remain unchanged. The same three file locations
+may contain a `2.0` registry, validated by the canonical
+[artifact-registry.v2.schema.json](../contracts/artifact-registry.v2.schema.json).
+It retains `bindings` and `defaultBindings` for ordinary connections and adds
+independent `artifactBindings`, `artifactRoutes` and `readSets`. The existing
+IQ `connection.v1` is a separate endpoint admission contract, **not** a
+registry or a migration target. Neither GitHub work/approval, generic Azure,
+generic MCP nor legacy defaults ever match artifact intent.
+
+An artifact binding carries a unique `bindingId`, shipped profile ID/pinned
+version, typed target identifier/audience/tenant boundary, named `authRef`,
+role/connector constraints, independent exact collection/operation grants,
+and `pending-disabled` or `configured-disabled`. This reader never interprets
+the target as a command or URL, resolves a credential, probes a host, or
+activates a provider. Reference it as `connectionBindingId` outside the
+registry. Collection authority is the exact tuple `(kind, scopeKind,
+boundaryId, collectionId)`: `learning` uses private/project/organization,
+`global-learning` uses public Global, and `project-history` uses a stable
+project boundary with **no external grant** in this slice. No shared bucket
+implies a common ACL. Operation grants are independent: `read`, `query`,
+`propose`, `write`, `capability`; only `read`/`query` may select a read set.
+`query` additionally needs a closed `semanticMapping` for the exact source
+collection/index/generation (an inert declaration, not provider proof);
+`propose` needs an
+independent moderator and exact approval; direct Global writes are denied.
+The [artifact-envelope.v1.schema.json](../contracts/artifact-envelope.v1.schema.json)
+references approved canonical bytes/record schema/revision/digest, without
+replacing the existing learning Markdown or index. The
+[artifact-operation.v1.schema.json](../contracts/artifact-operation.v1.schema.json)
+reserves typed capability/result/status/approval and immutable snapshot
+identity. Proposal-status lookup is restricted to that operation's receipt,
+not a general read grant. The
+[learning-review.v1.schema.json](../contracts/learning-review.v1.schema.json)
+reserves private local review state for the later writer, not for exports.
+
+For artifact intent, use trusted structured selectors only. Connector-specific
+exact route first, then member → squad → workspace; the first exact route
+or deny wins wholly, never merging route arrays or trying another target on
+miss, denial, ambiguity, invalid schema, policy drift or revocation. A
+referenced lower-scope binding must be unique and unshadowed in the active
+hierarchy; sibling roots and untrusted text cannot name one. Automatic
+consumers use one exact binding. A separate explicit browse may preflight
+one named ordered read set of up to three same-tenant organization collections
+before any source call; it is never an ordinary query fallback, set union or
+cross-tenant/Global fan-out. Use existing stricter byte and deadline caps.
+
+Artifact snapshots pin the winning route scope and binding scope, selection
+and dispatch identity, profile/operation
+versions, target fingerprint/audience, namespace, kind/scope/collection,
+operation, principal/ACL and policy revisions. Re-resolve and compare the
+entire identity before use, before returning results and on resume; a copied
+snapshot is not admission. Partition future leases/caches/receipts/claims by
+these fields and generation where applicable, with no raw client cache or
+target IDs/credential references in prompt, export or default log.
+`artifact-invalid-schema`, `artifact-duplicate-id`,
+`artifact-ambiguous-route`, `artifact-shadowed-binding`,
+`artifact-route-denied`, `artifact-route-not-found`,
+`artifact-invalid-read-set`, `artifact-unauthorized-kind`,
+`artifact-unauthorized-operation`, `artifact-identity-drift` and
+`artifact-portable-disabled` are closed, non-disclosing outcomes; do not
+silently convert them to a `1.0` route.
+
+Migration/rollback are reader-before-writer: `P09-T01` can read `2.0` but
+its file writer rejects it, and Doctor does not migrate or rewrite it.
+Portable export/import refuses a populated v2 artifact registry or a v2
+target rather than copying concrete target, authRef, receipts or silently
+downgrading it. Future portable entries may carry pending-disabled identifiers
+only, with no automatic rebind or activation. A mixed old-reader fleet
+remains on `1.0` or refuses v2 writes. A later exact user-approved migration
+must preserve prior bytes under CAS; rollback may disable v2 with a
+compatible reader, or restore a verified pre-migration version under CAS,
+never drop live entries or synthesize v1 from v2.

@@ -222,6 +222,29 @@ git push -u origin hotfix/v0.14.1</code></pre>
         pull request soumise à validation humaine ; cette revue protège contre l’empoisonnement de la mémoire, les fuites de données et la dérive
         du contexte.
       </p>
+      <p data-release-change="squad-learn-offline-foundation">Les verdicts vérifiés et les corrections acceptées peuvent placer automatiquement
+        des candidats expurgés en attente locale ; <code>/squad-learn</code> offre une revue
+        manuelle facultative. Ni candidat, ni choix de stockage, ni état de modération IQ
+        fictif ne constitue une publication. Enregistrement Tenant et proposition publique
+        Global exigent une confirmation humaine distincte de la destination et du contenu
+        exacts, puis la modération par l'organisation ou les mainteneurs.
+        <strong>Ignorer</strong> et Stop n'entraînent aucune action sortante. Le
+        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">modèle tenant facultatif</a>
+        copie un paquet local vide, sans connexion ni déploiement. Examinez l'aperçu expurgé
+        en texte au clavier ou avec un lecteur d'écran si l'hôte affiche cette action ; ne
+        dépendez pas d'un indicateur d'approbation uniquement coloré.</p>
+      <p data-release-change="squad-learning-connection-plane">Pour chaque nouvel apprentissage,
+        laissez une revue interactive admissible proposer <strong>Garder privé / Ignorer</strong>,
+        <strong>Enregistrer dans ce projet</strong>, <strong>Proposer à l'organisation</strong>
+        et <strong>Proposer publiquement à Global</strong> à égalité ; annulez ou fermez
+        sans envoi. Une suggestion enregistrée n'est pas un consentement.
+        Autopilot place en attente sans jamais publier automatiquement.
+        La confirmation humaine vérifie le contenu expurgé exact et la
+        destination ; modération et inclusion restent des actes distincts.
+        L'historique du projet reste propre à celui-ci et ne doit pas entrer
+        dans une source d'apprentissages organisation/Global. Les propriétaires
+        préparent l'identité, les ACL, la modération et l'éventuel index
+        sémantique hors de ce paquet local/fictif.</p>
       <p>Expurgez chaque entrée de ses données sensibles avant de la proposer :</p>
       <ul>
         <li>Retirez tous les secrets, jetons, informations d’identification et chaînes de connexion.</li>
@@ -231,10 +254,18 @@ git push -u origin hotfix/v0.14.1</code></pre>
         <li>Confirmez que l’apprentissage est largement applicable à différents utilisateurs et scénarios.</li>
       </ul>
       <p>
-        Les apprentissages partagés sélectionnés sont distribués avec le package dans
-        <code>squad-src/.github/skills/squad/learnings/shared-learnings.md</code>. Lorsqu’un apprentissage est
-        propre aux projets d’une organisation, promouvez-le plutôt vers un dépôt interne au tenant. Les
-        deux voies, ainsi que le modèle de structure <code>squad-learnings-tenant</code>, sont décrites dans
+        Chaque nouvel apprentissage approuvé utilise un fichier
+        <code>learnings/entries/&lt;slug&gt;.md</code> à en-tête fermé et une génération d'index
+        examinée à froid. L'ancien fichier
+        <code>squad-src/.github/skills/squad/learnings/shared-learnings.md</code> reste lisible par
+        compatibilité ; n'ajoutez pas de ligne numérotée ni ne le réécrivez lors d'une mise à jour.
+        Placez les candidats localement à partir d'événements vérifiés, puis examinez l'aperçu
+        expurgé des octets exacts et vérifiez les noms et identifiants indirects résiduels.
+        La confirmation locale n'autorise aucune écriture sortante. Pour un contenu d'organisation,
+        amorcez le modèle tenant séparé uniquement sur demande. Une poussée/PR tenant, un
+        fork/push/PR public ou une issue publique exige sa propre approbation de la cible et des
+        octets exacts, puis une modération humaine. Les formats, contrôles et le modèle
+        <code>squad-learnings-tenant</code> sont décrits dans
         <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/shared-learnings.md">Apprentissages partagés</a>.
       </p>
 

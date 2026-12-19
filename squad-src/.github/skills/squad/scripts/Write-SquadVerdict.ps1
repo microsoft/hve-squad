@@ -57,6 +57,11 @@ $ControlPattern = '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u0085\u2028\u2029]'
 $SecretPattern = '(?i)\b(password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|bearer|connection[_-]?string|accountkey|sharedaccesskey|sharedaccesssignature|private[_-]?key)\s*[=:]|\bauthorization\s*:|\bbearer\s+[A-Za-z0-9._~+/=-]{16,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{8,}|\bsig=|\bsv=\d{4}-|-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|DefaultEndpointsProtocol=|AccountKey='
 $Problems = [Collections.Generic.List[string]]::new()
 $NeedsScribe = [Collections.Generic.List[string]]::new()
+$learningOrigin = 'autonomous'
+$storedLearningMode = 'autonomous'
+$learningSignal = $null
+$learningRole = $null
+$learningKind = $null
 
 function Stop-Verdict {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
@@ -291,7 +296,7 @@ $heading = ''
 
 switch ($kind) {
     'council' {
-        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'proposalRef', 'membersDispatched', 'membersNotProposed', 'findings') -Optional @('timestamp') -Where 'payload'
+        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'proposalRef', 'membersDispatched', 'membersNotProposed', 'findings') -Optional @('timestamp', 'learningExtensionVersion', 'learningOriginMode') -Where 'payload'
         $proposalRef = Get-LineField -Node $payload -Key 'proposalRef' -Where 'payload'
         $members = @(Get-LineArray -Node $payload -Key 'membersDispatched' -Where 'payload')
         Test-Unique -Items $members -Where 'payload.membersDispatched'
@@ -365,6 +370,20 @@ switch ($kind) {
         $stop = @($findings | Where-Object { $_.Verdict -eq 'Block' -or $_.Risk -eq 'High' -or @($_.Blocking).Count -gt 0 }).Count -gt 0
         $conditional = @($findings | Where-Object { $_.Verdict -eq 'Conditional' -or @($_.Conditions).Count -gt 0 }).Count -gt 0
         $label = if ($stop) { 'Stop' } elseif ($conditional) { 'Go-With-Conditions' } else { 'Go' }
+        # A writer-derived finding, never the synthesized prose or an arbitrary Go follow-up.
+        foreach ($finding in $findings) {
+            if ($learningSignal) { break }
+            if ($label -eq 'Stop' -and ($finding.Verdict -eq 'Block' -or $finding.Risk -eq 'High' -or $finding.Blocking.Count)) {
+                if ($finding.Blocking.Count) { $learningSignal = $finding.Blocking[0] }
+                elseif ($finding.Conditions.Count) { $learningSignal = $finding.Conditions[0] }
+                $learningKind = 'stop'
+            }
+            elseif ($label -eq 'Go-With-Conditions' -and $finding.Conditions.Count) {
+                $learningSignal = $finding.Conditions[0]
+                $learningKind = 'condition'
+            }
+            if ($learningSignal) { $learningRole = $finding.Role }
+        }
         $heading = "Council Verdict $timestamp $topicId"
         $lines.Add("## $heading"); $lines.Add('')
         $lines.Add("* Topic: $topic")
@@ -388,7 +407,7 @@ switch ($kind) {
         $lines.Add("* Conditions Outstanding: $($conditionsAll.Count)")
     }
     'intake' {
-        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'inputsReviewed', 'validatorDispatched', 'verdict', 'remediationCycles', 'findings', 'clarifyingQuestions', 'recordedAssumptions') -Optional @('timestamp') -Where 'payload'
+        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'inputsReviewed', 'validatorDispatched', 'verdict', 'remediationCycles', 'findings', 'clarifyingQuestions', 'recordedAssumptions') -Optional @('timestamp', 'learningExtensionVersion', 'learningOriginMode') -Where 'payload'
         $inputs = @(Get-LineArray -Node $payload -Key 'inputsReviewed' -Where 'payload')
         if ($inputs.Count -eq 0) { $Problems.Add('payload.inputsReviewed must contain at least one input.') }
         Test-Unique -Items $inputs -Where 'payload.inputsReviewed'
@@ -458,7 +477,7 @@ switch ($kind) {
         $lines.Add("* Blocking Gaps Outstanding: $blockingCount")
     }
     'discovery' {
-        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'optIn', 'depth', 'rolesDispatched', 'brief', 'handoff', 'framing', 'options', 'objections', 'riskiestAssumption', 'openQuestions') -Optional @('timestamp') -Where 'payload'
+        $null = Test-ObjectKeys -Node $payload -Required @('kind', 'topicId', 'topic', 'optIn', 'depth', 'rolesDispatched', 'brief', 'handoff', 'framing', 'options', 'objections', 'riskiestAssumption', 'openQuestions') -Optional @('timestamp', 'learningExtensionVersion', 'learningOriginMode') -Where 'payload'
         $optIn = Get-LineField -Node $payload -Key 'optIn' -Where 'payload'
         $depth = Get-LineField -Node $payload -Key 'depth' -Where 'payload'
         if ($optIn -notin @('offer-accepted', 'explicit-input', 'offer-declined')) { $Problems.Add('payload.optIn is invalid.') }
@@ -537,6 +556,23 @@ switch ($kind) {
 
 if ($Problems.Count -gt 0) { Stop-Verdict 1 ("invalid payload: " + ($Problems -join ' ')) }
 if ($NeedsScribe.Count -gt 0) { Stop-Verdict 2 (($NeedsScribe | Select-Object -Unique) -join ' ') }
+try {
+    $stateMode = (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $SquadRoot 'state.json')))).mode
+    if ($stateMode -in @('interactive', 'autonomous', 'autopilot')) { $storedLearningMode = $stateMode }
+} catch { $storedLearningMode = 'autonomous' }
+if ($null -ne $payload['learningExtensionVersion'] -or $null -ne $payload['learningOriginMode']) {
+    if ((Get-NodeString $payload['learningExtensionVersion']) -cne '1.0' -or
+        (Get-NodeString $payload['learningOriginMode']) -cnotin @('interactive', 'autonomous', 'autopilot', 'watch', 'cloud')) {
+        Stop-Verdict 1 'learning extension requires version 1.0 and a supported origin mode.'
+    }
+    $learningOrigin = Get-NodeString $payload['learningOriginMode']
+}
+else {
+    $learningOrigin = $storedLearningMode
+}
+if ($learningOrigin -eq 'interactive' -and $storedLearningMode -ne 'interactive') { $learningOrigin = $storedLearningMode }
+if ($env:SQUAD_WATCH_RUN_ID) { $learningOrigin = 'watch' }
+elseif ($env:GITHUB_ACTIONS -or $env:COPILOT_CLOUD_AGENT) { $learningOrigin = 'cloud' }
 
 $payloadTime = [DateTimeOffset]::Parse($timestamp, [Globalization.CultureInfo]::InvariantCulture)
 $originalBytes = [IO.File]::ReadAllBytes($decisionsPath)
@@ -579,6 +615,22 @@ catch {
 
 $decisionPath = Get-DecisionPath $SquadRoot
 $decisionRef = "$decisionPath#$(Get-HeadingAnchor $heading)"
+$learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'none'; reasonCode = $null }
+$pendingCandidates = @()
+if ($learningSignal -and $learningRole) {
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
+        $stage = Invoke-SquadLearningStage -SquadRoot $SquadRoot -SourceKind verdict -SignalKind $learningKind `
+            -OwnerRole $learningRole -OriginMode $learningOrigin -EvidenceText $learningSignal `
+            -EventIdentity "$decisionRef|$learningRole"
+        $learningStage = $stage.learningStage
+        $pendingCandidates = @($stage.pendingCandidates)
+    }
+    catch { $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'failed'; reasonCode = 'stage-unavailable' } }
+}
+if ($learningStage.status -eq 'failed') {
+    [Console]::Error.WriteLine("WARN learning-stage: $($learningStage.reasonCode); primary verdict committed; inspect local candidate state before an explicit cold recovery. Do not retry the verdict.")
+}
 $receipt = [ordered]@{
     status = 'written'
     kind = $kind
@@ -587,6 +639,11 @@ $receipt = [ordered]@{
     path = $decisionPath
     decisionRef = $decisionRef
     timestamp = $timestamp
+    learningExtensionVersion = '1.0'
+    learningStage = $learningStage
+}
+if ($learningStage.status -ceq 'staged' -and $pendingCandidates.Count -gt 0) {
+    $receipt['pendingCandidates'] = $pendingCandidates
 }
 if (-not $Quiet) { Write-Output "WROTE $decisionPath (+1 $kind verdict)" }
 $receipt | ConvertTo-Json -Compress

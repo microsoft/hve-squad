@@ -228,6 +228,9 @@ param(
     [Parameter(ParameterSetName = 'Handoff')]
     [string]$PayloadJson,
 
+    [Parameter(ParameterSetName = 'Handoff')]
+    [string]$IqInsertionPath,
+
     [Parameter(Mandatory, ParameterSetName = 'SingleDispatch')]
     [string]$RunId,
 
@@ -1108,8 +1111,14 @@ catch { Write-Verbose "state.json pre-read failed; the state validation below re
 
 # --- Payload validation ------------------------------------------------------------------------
 Test-NodeStrings -Node $payload -Where 'payload'
-$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath') -Where 'payload'
+$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath', 'learningExtensionVersion', 'learningOriginMode', 'learningEvidence', 'iqProof') -Where 'payload'
 if ($problems.Count -gt 0) { Stop-Handoff 1 ("invalid payload: " + ($problems -join ' ')) }
+if ($null -ne $payload['learningExtensionVersion'] -or $null -ne $payload['learningOriginMode'] -or $null -ne $payload['learningEvidence']) {
+    if ((Get-NodeString $payload['learningExtensionVersion']) -cne '1.0' -or
+        ($null -ne $payload['learningOriginMode'] -and (Get-NodeString $payload['learningOriginMode']) -cnotin @('interactive', 'autonomous', 'autopilot', 'watch', 'cloud'))) {
+        Stop-Handoff 1 'learning extension requires version 1.0 and a supported origin mode.'
+    }
+}
 if ($null -ne $payload['handoff'] -and (Get-NodeString $payload['handoff']) -ne 'script') { $problems.Add("payload.handoff must be 'script' (economy-mode.md) when present.") }
 
 $runId = Get-NodeString $payload['runId']
@@ -1121,6 +1130,14 @@ if ($null -ne $payload['turn']) {
 }
 elseif ($null -ne $preState.Turn) { $turn = $preState.Turn + 1 }
 else { $problems.Add('payload.turn was omitted and state.json turn cannot be read.') }
+$iqProof = $null
+if ($null -ne $payload['iqProof']) {
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'SquadIqProof.psm1') -Force -ErrorAction Stop
+        $iqProof = Test-SquadIqProof -Proof ($payload['iqProof'].ToJsonString() | ConvertFrom-Json -AsHashtable) -Turn $turn
+    }
+    catch { Stop-Handoff 1 "invalid IQ proof: $($_.Exception.Message); nothing was written." }
+}
 $mode = if ($null -ne $payload['mode']) { Get-NodeString $payload['mode'] } else { $preState.Mode }
 if ($mode -notin $Modes) { $problems.Add("payload.mode must be one of: $($Modes -join ', ')$(if ($null -eq $payload['mode']) { '; it was omitted and state.json carries no legal mode' }).") }
 $timestamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -2180,6 +2197,29 @@ $orchLines.Add("* Turn: $turn")
 $orchLines.Add("* Request: $(if ($orchestration.Request) { $orchestration.Request } else { 'Coordinator hand-off recorded deterministically through scripts/Write-SquadHandoff.ps1.' })")
 $orchLines.Add("* Deliverable: $($deliverableList -join ', ')")
 $orchLines.Add("* Outcome: $(if ($orchestration.Outcome) { $orchestration.Outcome } else { "Recorded $($entryPlans.Count) dispatch entr$(if ($entryPlans.Count -eq 1) { 'y' } else { 'ies' }) and advanced state." })")
+# Verified stage evidence belongs to the existing primary transaction and
+# rollback path. The run marker binds cold repair to this exact handoff.
+if ((Get-Kind $payload['learningEvidence']) -eq 'Object') {
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
+        $fixMarker = $payload['learningEvidence'].ToJsonString() | ConvertFrom-Json -AsHashtable
+        $kind = Get-NodeString $payload['learningEvidence']['kind']
+        $verifiedMarker = if ($kind -ceq 'verified-fix') {
+            [bool](Test-SquadLearningFixEvidence -SquadRoot $SquadRoot -Evidence $fixMarker)
+        } elseif ($kind -ceq 'accepted-correction') {
+            $null -ne (Test-SquadLearningAcceptanceEvidence -SquadRoot $SquadRoot -Evidence $fixMarker)
+        } else { $false }
+        if ($verifiedMarker) {
+            $orchLines.Add("* Learning Run ID: $runId")
+        }
+        if ($verifiedMarker -and $kind -ceq 'verified-fix') {
+            $orchLines.Add("* Learning Fix Evidence: $($payload['learningEvidence'].ToJsonString())")
+        }
+        elseif ($verifiedMarker -and $kind -ceq 'accepted-correction') {
+            $orchLines.Add("* Learning Acceptance Evidence: $($payload['learningEvidence'].ToJsonString())")
+        }
+    } catch { }
+}
 $orchLines.Add('')
 foreach ($l in (ConvertTo-ConsumptionBlock -Map $orchestration.Consumption -Orchestration $true)) { $orchLines.Add($l) }
 
@@ -2209,6 +2249,37 @@ if ($decisionHeading) {
 }
 
 # --- Rate table (before any append so a refusal writes nothing) -----------------------------------
+$iqReceipt = $null
+$iqReceiptDir = Join-Path $SquadRoot 'iq-receipts'
+$iqReceiptPath = Join-Path $iqReceiptDir "turn-$turn.json"
+if ($null -ne $payload['iqProof']) {
+    try {
+        if (-not $IqInsertionPath -or -not $RepoBase -or $records.Count -ne 1) {
+            throw 'A separate Coordinator insertion artifact and exactly one dispatch are required.'
+        }
+        $insertionPath = Resolve-SquadRepositoryPath -RepoRoot $RepoBase -Path $IqInsertionPath
+        $insertionBytes = [IO.File]::ReadAllBytes($insertionPath)
+        $insertionJson = [Text.UTF8Encoding]::new($false, $true).GetString($insertionBytes)
+        $insertionNode = [Text.Json.Nodes.JsonNode]::Parse($insertionJson)
+        Assert-SquadIqJsonNode -Node $insertionNode
+        $insertionEvidence = $insertionJson | ConvertFrom-Json -AsHashtable
+        $rawProof = $payload['iqProof'].ToJsonString() | ConvertFrom-Json -AsHashtable
+        $iqAgent = [string]$recordNodes[0]['agent'].ToString()
+        Test-SquadIqInsertionEvidence -Evidence $insertionEvidence -Proof $rawProof -RunId $runId -Turn $turn -Agent $iqAgent -Destination $SquadRoot
+        if (Test-Path -LiteralPath $iqReceiptPath) { throw 'IQ turn receipt already exists; no replay or overwrite.' }
+        $iqReceipt = [ordered]@{
+            schemaVersion = '1.0'; runId = $runId; turn = $turn; agent = $iqAgent
+            destination = $SquadRoot; scope = $rawProof.scope
+            insertionPath = $insertionPath
+            insertionDigest = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($insertionBytes)).ToLowerInvariant()
+            proofDigest = Get-SquadIqDigest $rawProof
+            iqRefs = $iqProof.iqRefs; iqFeedback = $iqProof.iqFeedback
+        }
+    }
+    catch { Stop-Handoff 1 "invalid IQ insertion evidence: $($_.Exception.Message); nothing was written." }
+}
+elseif ($IqInsertionPath) { Stop-Handoff 1 'IQ insertion evidence without iqProof is not permitted; nothing was written.' }
+
 $ratesScript = Join-Path $scriptsRoot 'Initialize-SquadConsumptionRates.ps1'
 $ledgerScript = Join-Path $scriptsRoot 'Measure-SquadLedger.ps1'
 foreach ($dependency in @($ratesScript, $ledgerScript)) { if (-not (Test-Path -LiteralPath $dependency -PathType Leaf)) { Stop-Handoff 1 "missing sibling script $dependency." } }
@@ -2318,22 +2389,82 @@ try {
     foreach ($warning in $childWarnings) {
         if (-not $handoffWarnings.Contains($warning)) { $handoffWarnings.Add($warning) }
     }
+    if ($null -ne $iqReceipt) {
+        if (-not (Test-Path -LiteralPath $iqReceiptDir -PathType Container)) {
+            Register-Original $iqReceiptDir
+            New-Item -ItemType Directory -Path $iqReceiptDir -Force | Out-Null
+        }
+        Register-Original $iqReceiptPath
+        Write-FileAtomic -FullPath $iqReceiptPath -Bytes ([Text.UTF8Encoding]::new($false).GetBytes(
+            (ConvertTo-Json -InputObject $iqReceipt -Depth 20) + "`n"))
+        $written.Add('WROTE iq-receipts turn receipt (independent insertion and proof digests)')
+    }
 
 }
 catch {
     Stop-WithRollback 3 "write failed: $($_.Exception.Message)"
 }
 
+# The primary history/state/ledger transaction has committed. This independent,
+# recoverable secondary stage must never enter Restore-Originals or trigger replay.
+$learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'none'; reasonCode = $null }
+$pendingCandidates = @()
+if ($null -ne $payload['learningEvidence']) {
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
+        $evidence = $payload['learningEvidence'].ToJsonString() | ConvertFrom-Json -AsHashtable
+        $kind = $evidence.kind
+        $verified = if ($kind -ceq 'verified-fix') {
+            [bool](Test-SquadLearningFixEvidence -SquadRoot $SquadRoot -Evidence $evidence)
+        } elseif ($kind -ceq 'accepted-correction') {
+            $null -ne (Test-SquadLearningAcceptanceEvidence -SquadRoot $SquadRoot -Evidence $evidence)
+        } else { $false }
+        if ($verified) {
+            $origin = if ($null -ne $payload['learningOriginMode']) { Get-NodeString $payload['learningOriginMode'] } else { $mode }
+            if ($origin -eq 'interactive' -and $preState.Mode -in @('autonomous', 'autopilot')) { $origin = $preState.Mode }
+            if ($env:SQUAD_WATCH_RUN_ID) { $origin = 'watch' }
+            elseif ($env:GITHUB_ACTIONS -or $env:COPILOT_CLOUD_AGENT) { $origin = 'cloud' }
+            if ($kind -ceq 'verified-fix') {
+                $stage = Invoke-SquadLearningStage -SquadRoot $SquadRoot -SourceKind handoff -SignalKind verified-fix `
+                    -OwnerRole 'developer' -OriginMode $origin -EvidenceText 'test' `
+                    -EventIdentity "$runId|$turn|$($evidence.checkId)"
+            }
+            else {
+                $topic = (Test-SquadLearningAcceptanceEvidence -SquadRoot $SquadRoot -Evidence $evidence).topicId
+                $stage = Invoke-SquadLearningStage -SquadRoot $SquadRoot -SourceKind review-correction -SignalKind accepted-correction `
+                    -OwnerRole $evidence.ownerRole -OriginMode $origin -EvidenceText $topic `
+                    -EventIdentity $evidence.eventIdentity -LearningEvidence $evidence
+            }
+            $learningStage = $stage.learningStage
+            $pendingCandidates = @($stage.pendingCandidates)
+        }
+    }
+    catch { $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'failed'; reasonCode = 'stage-unavailable' } }
+}
+if ($learningStage.status -eq 'failed') {
+    [Console]::Error.WriteLine("WARN learning-stage: $($learningStage.reasonCode); primary handoff committed; inspect local candidate state before an explicit cold recovery. Do not retry the handoff.")
+}
 if ($Quiet) {
     foreach ($warning in $handoffWarnings) { [Console]::Error.WriteLine($warning) }
     if ($ledgerOnly) { [Console]::Error.WriteLine($ledgerOnly) }
-    [ordered]@{
+    $receipt = [ordered]@{
         status          = 'written'
         turn            = $turn
         dispatchEntries = $entryPlans.Count
         historyCounts   = $expectedCounts
         ledgerCheck     = $(if ($ledgerOnly) { 'ledger-only' } else { 'PASS' })
-    } | ConvertTo-Json -Depth 4 -Compress
+        learningExtensionVersion = '1.0'
+        learningStage = $learningStage
+    }
+    if ($learningStage.status -ceq 'staged' -and $pendingCandidates.Count -gt 0) {
+        $receipt['pendingCandidates'] = $pendingCandidates
+    }
+    if ($null -ne $iqProof) {
+        $receipt['iqProofDigest'] = $iqReceipt.proofDigest
+        $receipt['iqRefs'] = $iqProof.iqRefs
+        if ($iqProof.iqFeedback.Count -gt 0) { $receipt['iqFeedback'] = $iqProof.iqFeedback }
+    }
+    $receipt | ConvertTo-Json -Depth 4 -Compress
     exit 0
 }
 

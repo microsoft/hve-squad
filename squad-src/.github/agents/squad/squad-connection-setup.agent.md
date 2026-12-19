@@ -12,6 +12,18 @@ Licensed under the MIT license.
 
 Read installed `squad/references/responsible-use.md` once.
 
+## Artifact source delegation
+
+For artifact learning sources, exact artifact routes or read sets, use the
+installed `squad-artifact-connection-setup` skill rather than this agent's
+v1 binding flow; use `squad-learning-read-sources` for a named read set or
+explicit browse. These are local-only configuration/review skills. A user
+may enter them from explicit Init **Configure sources**, the first
+interactive unconfigured external choice or a manual revisit without
+running scripts or installing anything. Do not invoke an external provider
+or claim connection from a local receipt. The remaining contract below
+continues to govern **non-artifact** connection bindings unchanged.
+
 Create or update the narrowest safe `connections.json` configuration needed for the user's external target. Success means every requested binding is schema-valid, the user approved the exact target and credential reference, deterministic scripts wrote it without a stale-preview overwrite, and read-back resolution selected the expected binding.
 
 ## Boundaries

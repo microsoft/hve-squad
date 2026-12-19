@@ -170,6 +170,18 @@ Describe 'Squad Doctor deterministic checks (SDOC-02)' {
         $result.Data.repairs | Should -HaveCount 0
         Get-DoctorSnapshot $f.Repo | Should -BeExactly $before
     }
+
+    It 'reports secret-bearing candidate state without echoing or repairing it' {
+        $f = New-DoctorFixture
+        $candidate = Join-Path $f.Root 'learning-candidates.json'
+        Write-DoctorFile $candidate '{"schemaVersion":"1.0","preview":"person@example.com"}'
+        $before = (Get-FileHash $candidate).Hash
+        $result = Invoke-Doctor $f
+        $result.Code | Should -Be 2
+        @($result.Data.findings | Where-Object { $_.id -eq 'learning-candidates' -and $_.status -eq 'fail' }).Count | Should -Be 1
+        $result.Raw | Should -Not -Match 'person@example.com'
+        (Get-FileHash $candidate).Hash | Should -Be $before
+    }
 }
 
 Describe 'Squad Doctor allowlisted repairs (SDOC-03)' {

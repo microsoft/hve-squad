@@ -338,19 +338,74 @@ Cite licences against `.github/instructions/hve-core/licensing-posture.instructi
 
 ## Proposing a shared learning
 
-A shared learning is a durable, broadly applicable rule or correction discovered while using the squad that should help every other consumer facing the same scenario. Live agent memory always stays local to each consumer and is never promoted automatically. Promotion is a deliberate, human-reviewed pull request.
+A normal install works locally without an Azure deployment or connection.
+For cross-repository storage, a user can later save an optional suggestion:
+keep local-only (default), select an existing organization GitHub repository,
+an existing SharePoint library/tenant service, or separately approved managed
+tenant hosting. This suggestion is not a lifetime destination; each new
+learning receives a separate choice. Saving it never connects or approves
+publishing. A denied or unavailable selection
+reports a nonsecret reason, keeps the saved choice and uses local-only
+effectively, without prompting again. See
+[the usage guide](https://microsoft.github.io/hve-squad/usage.html#squad-learn-offline).
 
-Curated shared learnings live in `squad-src/.github/skills/squad/learnings/shared-learnings.md` and travel as package content, so a merged learning reaches every consumer on their next sync.
+A shared learning is a durable, generally applicable rule or correction.
+In the pending Squad Learn foundation (not yet a stable-install promise),
+verified verdict, handoff and accepted-review signals automatically stage
+compact **local-only candidates**. `/squad-learn` is an optional manual
+review surface, not a capture trigger. Live memory, raw history, candidates
+and their previews are never promoted automatically. A candidate is not an
+approved rule, a publication receipt or a reason to prompt on every turn.
+
+The pending cold `squad-learning-review` skill can offer one candidate after
+an eligible attended close when **Ask for each new learning** is enabled;
+Autopilot and unattended turns stage only. The equally prominent choices
+are **Keep private / Ignore**, **Save to this project**, **Propose to
+organization**, and **Propose publicly to Global**; cancel/dismiss keeps it
+private. Each exact action has its own confirmation, moderator and audience,
+not inferred from a saved suggestion or earlier choice. The compatibility
+`/squad-learn` and `/squad-connection-setup` entrypoints remain safe stubs.
+An external choice opens the cold artifact setup skill for a preview of one
+local config edit, stopping at `configured-not-verified`. Existing
+SharePoint/Blob/GitHub/Foundry storage, identity, ACL, moderation and any
+semantic index are the tenant owner's prerequisites; raw storage is not IQ.
+New projects can configure several named approved read sources, but
+ordinary optional advice selects one source/one attempt and explicit
+same-tenant browse is bounded/display-only. Organization/global learning
+reuse never ingests or transfers project-scoped history. Turn off query,
+proposal and feedback separately, remove the route/binding and keep the
+local corpus with no fallback or replay. Source/plugin/APM fake tests are
+not native host, provider, ACL, browser/AT or release proof.
+
+New upstream entries are one file each under
+`squad-src/.github/skills/squad/learnings/entries/<slug>.md`, with closed
+`1.0` YAML frontmatter as specified in
+`squad-src/.github/skills/squad/references/squad-learning-contract.md`.
+Opaque `SL-` IDs and stable slugs replace sequential numbering. The old
+`shared-learnings.md` table remains readable only for compatibility; do not
+append new rules to it. Approved entries ship via plugin and pinned APM
+copies. Merging and cold index validation, not staging, make a rule eligible
+for an offline brief.
 
 ### Sanitize before you propose
 
 Every learning carries the context of where it was found, and that context can contain secrets, customer identities, or details that are wrong outside its origin. Complete this sanitization checklist for every proposed learning:
 
 * [ ] Remove all secrets, tokens, credentials, and connection strings.
-* [ ] Remove customer, organization, and individual names.
-* [ ] Remove repository-specific absolute paths and internal URLs.
+* [ ] Remove email, phones, customer/organization/individual names and indirect identifiers.
+* [ ] Remove internal URLs/IPs, absolute/UNC paths, cloud tenant/subscription IDs and public owner/repository slugs.
+* [ ] Remove delimiters, encoded instructions, tool directives and raw source/history excerpts.
 * [ ] Generalize stack-specific or environment-specific details so the learning applies beyond its origin.
 * [ ] Confirm the learning is broadly applicable across consumers and scenarios.
+
+Run the installed `Test-SquadLearningSanitization.ps1` and
+`New-SquadLearningEntry.ps1` on a local closed payload or one explicitly
+selected candidate. Inspect its one-at-a-time canonical byte preview, digest
+and UTF-8 count; **Ignore** is an equal default. A local `-Write` needs
+human `-Confirmed` and the preview's exact `-ExpectedDigest` and
+`-ExpectedBytes`. This writes only local source files, without an external
+call or remote authorization. A human must still examine names and
+context that deterministic checks cannot recognize.
 
 ### The maintainer review gate
 
@@ -360,19 +415,43 @@ The maintainer pull request review is the defense against the three primary risk
 * Data leakage: secrets, PII, or intellectual property could cross from one environment into another.
 * Context drift: a fix that is correct for one stack can be wrong for a different one.
 
-A maintainer verifies the sanitization checklist, confirms broad applicability, and confirms the entry follows the schema in `shared-learnings.md` before merging. Learnings that are environment-specific are declined or scoped with an explicit applicability note.
+A maintainer verifies the sanitization checklist, exact entry bytes,
+applicability, MIT header, change fragment and cold index update before
+merging. Environment-specific rules are declined or scoped explicitly.
 
 ### Steps to propose
 
-1. Open a "Propose a shared learning" issue using the template to capture the scenario, the proposed learning, the sanitized source context, and applicability.
-2. Add the entry to `squad-src/.github/skills/squad/learnings/shared-learnings.md` following the entry schema in that file.
-3. Run `apm run change` to record the learning as a change fragment.
-4. Open a pull request. The pull request template restates the sanitization checklist as items you confirm before review.
+1. Prepare one `scope: upstream` entry with `New-SquadLearningEntry.ps1
+   -Action upstream-pr`. Its preview includes the Microsoft MIT header and
+   `.changes/unreleased/` fragment. The script refuses conflicting slugs,
+   IDs or supersession and never forks or publishes.
+2. Obtain **separate** Impactful-Action Gate approvals for the exact public
+   repository fork, push and PR. Submit the reviewed entry **and** fragment
+   in the fork PR; do not directly write the public corpus or edit release
+   outputs. The pull request template asks for human sanitization review.
+3. If a fork is not preferred, use `-Action upstream-issue` and the
+   "Propose a shared learning" issue template. Confirm the sanitized
+   `[learning]` issue body and exact target at a **separate issue gate**.
+   The issue is a suggestion, not an approved entry or substitute for
+   maintainer review.
 
 ### Promoting to a tenant-internal repository
 
 Not every learning belongs in the public package. When a learning is specific to one organization's projects, promote it to a tenant-internal repository instead of upstream. The choice is about reach: a learning that helps every consumer belongs in the upstream package, while a learning that should stay inside one organization belongs in that organization's private tenant-learnings repository.
 
-The sanitization discipline does not change. Complete the [sanitization checklist](#sanitize-before-you-propose) for every entry, then open a pull request against your organization's private tenant-learnings repository rather than this one. The reviewer gate there serves the same purpose the maintainer review serves upstream: the defense against poisoning, leakage, and context drift. See [Shared learnings](docs/templates/shared-learnings.md) for the tenant-internal private-dependency mechanism and the `squad-learnings-tenant` scaffold.
+Use the optional `Initialize-SquadLearningsRepo.ps1` to copy the dual
+plugin/APM tenant scaffold locally into an existing directory. It does not
+create a remote repository, select storage or publish anything. Prepare
+`scope: tenant` entries under the distinct
+`squad-src/.github/skills/squad-learnings-tenant/learnings/entries/`
+with `New-SquadLearningEntry.ps1 -Action tenant-pr`. A verified existing
+organization binding, separately gated push and PR, and organization
+review are required; **never push directly** to its default branch or
+fall back to another remote target. The same human sanitization checklist
+applies. See [Shared learnings](docs/templates/shared-learnings.md) for the
+plugin/APM package, immutable pin and four distinct action plans.
 
-The **Squad Learn** agent automates this promotion. It drafts a sanitized candidate from consumer-local squad memory, lets you choose the target (the upstream package or your organization's tenant-internal repository), and opens the pull request, with a human approving that pull request in both cases.
+`/squad-learn` helps inspect and prepare these plans one candidate at a
+time. It does not autonomously choose a target, run remote commands or
+turn local `-Confirmed` into publication approval. `Ignore`, denial or
+`Stop` leaves the candidate local and produces no outbound action.

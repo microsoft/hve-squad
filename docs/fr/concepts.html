@@ -79,6 +79,7 @@ Licensed under the MIT license.
             <tr><td><strong>Interactif</strong> et <strong>autopilot</strong></td><td>Ce que l'équipe fait avant de vous solliciter : chaque étape, ou seulement les décisions importantes.</td><td><a href="#autonomy-modes">Interactif et autopilot</a></td></tr>
             <tr><td><strong>Livrable</strong>, <code>decisions.md</code>, historique</td><td>Ce qu'une équipe produit, pourquoi elle l'a choisi et ce que chaque agent a fait, le tout conservé sous forme de fichiers dans votre dépôt.</td><td><a href="#durable-state">Où la squad conserve sa mémoire</a></td></tr>
             <tr><td><strong>Aiguillage</strong>, <strong>point de validation</strong>, <strong>conseil</strong></td><td>Envoyer le travail au bon rôle, un point d'arrêt de la squad, et un panel de relecteurs.</td><td><a href="#other-words">Autres mots que vous rencontrerez</a></td></tr>
+            <tr data-release-change="squad-learn-offline-foundation"><td><strong>Squad Learn</strong></td><td>Sélection de règles approuvées hors ligne en attente et candidats locaux séparés ; la publication n'est jamais automatique.</td><td><a href="#local-squad-learn">Squad Learn local</a></td></tr>
           </tbody>
         </table>
       </div>
@@ -94,6 +95,40 @@ flowchart LR
     E --> B
     A -.-> F["promote<br/>optional: one team becomes a federation"]
       </div>
+
+      <h3 id="local-squad-learn" data-release-change="squad-learn-offline-foundation">Squad Learn local</h3>
+      <p data-release-change="squad-learn-offline-foundation">Les entrées approuvées dans <code>learnings/entries/</code> et les anciennes tables
+        partagées/tenant restent la référence locale. Un index choisit un sous-ensemble borné
+        selon la portée, le profil, les packs actifs et le rôle visé ; il ne prévaut ni sur les
+        instructions du dépôt, ni sur l'utilisation responsable, ni sur les validations humaines.
+        La capture automatique n'écrit que des candidats locaux expurgés après vérification d'un
+        verdict, d'une correction ou de l'acceptation d'une revue. Ces candidats ne sont ni des
+        entrées approuvées ni du contenu IQ distant. Une personne examine séparément les octets
+        exacts et confirme chaque proposition de promotion ; le
+        <a href="usage.html#squad-learn-offline">guide d'utilisation</a> explique le choix de
+        stockage facultatif et la voie manuelle. Aucun compte IQ, service ou appel de modèle
+        n'est requis pour sélectionner les règles locales.</p>
+      <p data-release-change="squad-learning-connection-plane">Un apprentissage
+        appartient à l'organisation ou au Global public seulement après son
+        parcours distinct d'approbation et de modération ; ni la suggestion
+        de destination ni l'historique du projet ne sont des apprentissages.
+        Un projet peut nommer plusieurs connexions de lecture approuvées
+        dans l'organisation, mais le conseil ordinaire facultatif choisit
+        toujours une seule source exacte. Le parcours explicite est borné,
+        limité au même tenant et réservé à l'affichage. Les cinq profils
+        d'artefacts livrés sont des descriptions froides, non des connecteurs
+        actifs : le stockage brut SharePoint, Blob ou GitHub n'est pas un
+        index IQ sémantique. L'apprentissage local reste la référence si
+        une route est désactivée ou indisponible.</p>
+      <p data-release-change="squad-iq-optional-semantic-layer">IQ facultatif est une couche de
+        conseils en lecture seule, jamais la source des règles locales approuvées. Une lecture
+        Global exploitée centralement peut être sans configuration pour l'utilisateur ordinaire
+        <em>seulement</em> après consentement distinct et admission sur un hôte compatible. GitHub
+        Tenant, SharePoint et l'hébergement géré sont des choix de l'organisation avec des
+        contrôles distincts d'identité, de licence et de fournisseur. L'intégration IQ actuelle
+        est fictive/inerte ; ni hôte réel, ni fournisseur protégé, ni première lecture ne sont
+        prouvés. Désactiver IQ conserve l'apprentissage local. Voir la
+        <a href="usage.html#squad-iq-availability">matrice de disponibilité</a>.</p>
 
       <h3 id="hve-squad-and-hve-core">HVE Squad et HVE Core</h3>
       <p>

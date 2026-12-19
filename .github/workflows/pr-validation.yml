@@ -43,6 +43,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Reject committed local learning candidates
+        shell: pwsh
+        run: ./scripts/Test-SquadLearningCommit.ps1
+
       - name: Compute diff against base
         id: diff
         # checkout leaves HEAD at the PR's merge commit, so diffing from the base

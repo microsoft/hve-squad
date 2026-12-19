@@ -1254,26 +1254,143 @@ flowchart TD
 
       # Or coordinate the work across the federation
       /squad-federation mode=autopilot request="implement the approved cross-squad plan"</code></pre>
-      <h2>Partager un enseignement (<code>/squad-learn</code>)</h2>
-      <p>
-        La mémoire active des agents reste toujours locale à chaque utilisateur. Lorsqu'une exécution de squad fait émerger un enseignement
-        durable et largement applicable, <code>/squad-learn</code> prépare une proposition expurgée des informations sensibles à partir de
-        la mémoire locale et ouvre une pull request pour la partager. Il ne modifie jamais la mémoire active et
-        ne pousse jamais sans votre approbation explicite.
+      <h2 id="squad-learn-offline" data-release-change="squad-learn-offline-foundation">Squad Learn local et partage facultatif (<code>/squad-learn</code>)</h2>
+      <p data-release-change="squad-learn-offline-foundation">
+        Dans les versions qui incluent la fonction d'apprentissage local en attente, Squad Learn fonctionne localement après une installation ordinaire, sans service distinct,
+        compte, déploiement, réglage de stockage ni invite de configuration. Les verdicts du conseil
+        exploitables et vérifiés, les corrections de transfert validées et les corrections de revue
+        explicitement acceptées peuvent placer automatiquement un candidat expurgé et dédupliqué,
+        avec son aperçu, dans la racine de la squad sélectionnée. La mémoire et les textes bruts des
+        revues ne prouvent pas une acceptation ; les fichiers de mémoire ne sont jamais modifiés.
+        Un candidat en attente n'est pas une règle approuvée : il n'est jamais exporté, injecté ou
+        publié automatiquement.
       </p>
-      <pre><code>/squad-learn
-/squad-learn target=upstream
-/squad-learn target=tenant learning="re-read reviewer verdicts before re-dispatching"</code></pre>
-      <p>
-        La commande suit le parcours découvrir &rarr; assainir &rarr; choisir la cible &rarr; ouvrir une PR. Deux
-        cibles sont proposées : <code>upstream</code> transmet au package public pour que l'enseignement, une fois fusionné,
-        bénéficie à tous les utilisateurs ; <code>tenant</code> transmet au dépôt privé interne au tenant de votre organisation
-        pour que l'enseignement reste dans le tenant. Les deux passent par une revue humaine de la pull
-        request, qui protège contre l'empoisonnement de la mémoire, les fuites de données et la dérive du contexte. La
-        cible <code>tenant</code> exige que le dépôt privé d'enseignements existe au préalable (voir le
-        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">modèle de dépôt pour le tenant</a>) ;
-        <code>upstream</code> fonctionne immédiatement.
+      <p data-release-change="squad-learn-offline-foundation">Les règles approuvées par fichier et les anciennes tables sont sélectionnées localement selon
+        le profil, les packs et le rôle courant. Le bref contient au plus deux règles pour le
+        coordinateur et deux pour le rôle courant, 512 octets UTF-8 par règle rendue et 2 Kio pour
+        le bloc entier. Un index périmé ou invalide renvoie un sous-ensemble vérifié et borné ou
+        une indication de réparation, pas une recherche réseau ni un balayage du corpus entier.
+        Aucun service IQ ni fournisseur n'est nécessaire ici.</p>
+      <pre><code>/squad-learn</code></pre>
+      <p><code>/squad-learn</code> reste une voie de revue manuelle facultative, non un préalable au travail local.</p>
+      <p data-release-change="squad-learn-offline-foundation">
+        Dans la fonction en attente, elle ne déclenche pas la capture. Un candidat est présenté à la fois, avec <strong>Ignorer</strong> comme choix égal et par défaut.
+        Un générateur local déterministe prévisualise les octets exacts expurgés ; l'écriture locale
+        exige la confirmation du hachage et du nombre d'octets. L'amorçage facultatif du
+        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">modèle tenant</a>
+        reste local. Une poussée/PR tenant, un fork/push/PR upstream avec fragment de changement ou
+        une issue upstream exige une approbation humaine propre à la cible et aux octets exacts,
+        puis une revue. Silence, Ignorer ou Stop n'autorisent aucune action sortante.
       </p>
+      <p data-release-change="squad-learn-offline-foundation">Une suggestion facultative de stockage,
+        enregistrée uniquement à votre demande, peut désigner :
+        <strong>local-only</strong> (défaut), <strong>dépôt GitHub existant de l'organisation</strong>,
+        <strong>bibliothèque SharePoint/service tenant existant</strong> ou
+        <strong>hébergement tenant géré</strong>. Demandez à la Squad de modifier
+        cette suggestion si vous le souhaitez ; cela ne connecte, n'installe,
+        n'authentifie, n'active IQ ni n'approuve une publication. Chaque nouvel
+        apprentissage garde son choix et peut viser une autre destination. Le
+        premier choix externe ouvre au besoin une configuration locale, puis
+        s'arrête à <code>configured-not-verified</code> ; la proposition initiale
+        ne reprend pas sans nouvelle admission et approbation.</p>
+      <p data-release-change="squad-learn-offline-foundation">Gardez <code>local-only</code> pour refuser ;
+        la question n'est pas répétée. Un réglage refusé donne
+        <code>denied</code> et une raison non secrète ; une liaison non vérifiée donne
+        <code>binding-unverified</code> après enregistrement de la préférence distante, avec
+        <code>local-only</code> comme stockage effectif. Dans les deux cas, le travail reste local : un refus
+        d'écriture préserve le choix précédent, et une préférence distante enregistrée n'est
+        jamais réécrite ni redirigée vers une autre cible distante. Un choix inchangé donne
+        <code>selection-unchanged</code>. Voir le <a href="troubleshooting.html">dépannage</a>.</p>
+      <p data-release-change="squad-learn-offline-foundation">Un aperçu en texte lisible présente
+        la règle, la portée et la destination proposées avant toute action humaine ;
+        <strong>Ignorer</strong> a le même poids et reste le choix par défaut. Si l'hôte affiche
+        cette action, inspectez le texte et l'état au clavier ou avec un lecteur d'écran, sans
+        dépendre de la couleur. Seule l'approbation exacte d'un enregistrement Tenant ou d'une
+        proposition Global peut mener à la modération ; elle ne permet aucune écriture directe
+        dans le corpus Global.</p>
+      <h3 id="learning-connection-plane" data-release-change="squad-learning-connection-plane">Choisir séparément pour chaque apprentissage (aperçu local/fictif)</h3>
+      <p data-release-change="squad-learning-connection-plane">Lancez une squad avec <code>/squad</code>,
+        ou coordonnez des squads nommées avec <code>/squad-federation</code>. Leur
+        historique reste propre à chaque projet. HVE détecte un résultat vérifié
+        admissible et place un candidat expurgé en attente privée, sans commande Learn.
+        Si vous activez <strong>Demander pour chaque nouvel apprentissage</strong>,
+        une clôture interactive admissible peut proposer un seul candidat ;
+        Autopilot, Watch et les autres exécutions sans surveillance placent
+        uniquement en attente. Les réglages absents ou anciens restent silencieux.
+        La revue manuelle <code>/squad-learn</code> ultérieure est facultative,
+        nouvelle et ne raccourcit pas la publication. Le rédacteur de revue
+        sur racine réelle renvoie <code>unsupported-host</code> : ce contrat
+        local/fictif n'est pas une interface native d'approbation fonctionnelle.</p>
+      <p data-release-change="squad-learning-connection-plane">Affichez l'aperçu sûr exact,
+        la destination, le public et l'effet, avec quatre choix visibles de même importance :</p>
+      <ul data-release-change="squad-learning-connection-plane">
+        <li><strong>Garder privé / Ignorer</strong> (défaut) : ni réutilisation approuvée ni envoi.</li>
+        <li><strong>Enregistrer dans ce projet</strong> : confirmation locale exacte, puis revue distincte de l'index.</li>
+        <li><strong>Proposer à l'organisation</strong> : proposition exacte et modérée, pas une publication.</li>
+        <li><strong>Proposer publiquement à Global</strong> : proposition publique expurgée et approuvée séparément, jamais d'écriture directe au corpus.</li>
+      </ul>
+      <p data-release-change="squad-learning-connection-plane">La destination enregistrée
+        suggère seulement un choix. <strong>Annuler / Fermer</strong>, silence,
+        expiration, refus ou Stop gardent le candidat privé, sans rejeu. Sur
+        un hôte proposant la revue, le focus doit atteindre chaque choix nommé
+        et Annuler ; l'état doit être annoncé en mots, par exemple « Gardé privé »,
+        « Enregistré localement, non indexé », « Proposition en attente d'approbation »
+        ou « Indisponible », pas uniquement en couleur. Ce sont des consignes
+        statiques, pas la preuve de tests natifs au clavier ou au lecteur d'écran.</p>
+      <p data-release-change="squad-learning-connection-plane">Un choix explicite de
+        destination externe ouvre automatiquement la compétence de
+        <strong>configuration des sources d'artefacts</strong>, qui ne demande que les
+        éléments non secrets manquants et présente un aperçu de configuration locale.
+        <strong>Configurer les sources</strong> lors d'Init reste facultatif ; l'usage
+        local ordinaire ne pose aucune question. Le propriétaire de l'organisation
+        doit déjà fournir la bibliothèque SharePoint, le conteneur Blob, le dépôt
+        GitHub ou le service Foundry, ainsi que l'identité, les ACL, la modération
+        et, si nécessaire, un index compatible. Un futur adaptateur exige les
+        mêmes prérequis vérifiés indépendamment ; aucun profil ne l'active.
+        Le stockage brut n'est pas IQ. Demandez la configuration de sources de lecture nommées et ordonnées
+        pour un nouveau projet : un conseil ordinaire choisit exactement une
+        source approuvée et ne fait qu'une tentative ; <strong>Parcourir les sources</strong>
+        précontrôle jusqu'à trois sources d'un même tenant (une page et dix
+        enregistrements par source, vingt au total) et affiche seulement
+        des résultats bornés avec couverture partielle déclarée, sans repli.
+        Les apprentissages approuvés organisation/Global se partagent selon
+        leur public ; l'historique du projet reste séparé et propre à celui-ci.
+        Voir la <a href="maintaining.html#learning-maintenance">restauration indépendante</a>.</p>
+      <h2 id="squad-iq-availability" data-release-change="squad-iq-optional-semantic-layer">IQ facultatif : disponibilité et limites</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>Disponibilité d'IQ et de l'apprentissage local par voie</caption>
+          <thead><tr><th scope="col">Voie</th><th scope="col">Sans configuration ?</th><th scope="col">Limite actuelle</th></tr></thead>
+          <tbody>
+            <tr data-release-change="squad-learn-offline-foundation"><th scope="row">Apprentissage local (fonction en attente)</th><td>Oui, dans une version qui l'inclut ; sans configuration distincte</td><td>Règles locales approuvées et candidats expurgés bornés ; IQ inutile.</td></tr>
+            <tr><th scope="row">Lecture Global</th><td>Seulement sur un hôte compatible admis, avec consentement de lecture distinct</td><td>Conseils centraux en lecture seule, sans déploiement utilisateur. La preuve réelle hôte/première lecture manque.</td></tr>
+            <tr><th scope="row">Tenant GitHub</th><td>Non ; choix de l'organisation</td><td>Dépôt existant, identité et droits vérifiés ; zéro Azure seulement si hôte et fournisseur réels le prouvent.</td></tr>
+            <tr><th scope="row">Tenant SharePoint/service</th><td>Non ; choix de l'organisation</td><td>Service existant avec licence, mode source et ACL à vérifier ; dépend d'Azure.</td></tr>
+            <tr><th scope="row">Hébergement tenant géré</th><td>Non ; décision distincte de l'organisation</td><td>Foundry, identité, payeur et déploiement sous contrôles ; hors installation locale.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p data-release-change="squad-iq-optional-semantic-layer">Le code IQ P04/P05/P06 est inerte
+        et testé avec des interfaces fictives/locales : <strong>aucun</strong> fournisseur réel n'est enregistré
+        ni activé. Un hôte compatible doit admettre séparément une requête en lecture seule après
+        consentement ; le coordinateur peut alors faire au plus une tentative bornée par tour,
+        avec cinq conseils expurgés au plus dans 4 Kio. Si le résultat manque, si IQ est désactivé
+        ou si l'hôte est indisponible ou refuse, le résultat local reste inchangé, sans nouvel essai
+        et avec un état non secret signalé lors d'un changement. Un refus Tenant ne redirige
+        jamais vers Global. Les conseils non fiables ne priment ni les règles locales ni les
+        validations humaines. Enregistrement Tenant et proposition Global restent des actions
+        humaines sur contenu exact, avec <strong>Ignorer</strong> par défaut et modération,
+        pas une publication active. Le retour est <strong>désactivé</strong> tant qu'il n'est pas
+        activé et admis séparément ; on peut le désactiver sans arrêter la capture locale, le
+        stockage ni la lecture. Aucun ancien retour n'est rejoué. Une confirmation fictive ne
+        prouve ni publication ni bénéfice réels.</p>
+      <p><span data-release-change="squad-learn-offline-foundation">La fonction d'apprentissage local en attente ne coûte pas de service IQ exploité séparément.</span> Les choix distants
+        peuvent entraîner des frais de fournisseur, d'hébergement, d'identité, de stockage ou de
+        licence selon la politique de l'organisation ; l'usage des modèles et les droits de l'hôte
+        sont distincts. N'incluez ni secrets, ni code privé, ni historique brut, ni données
+        personnelles dans un aperçu ou une proposition. La voie locale ordinaire ne transmet
+        aucune télémétrie d'utilisation aux mainteneurs. Voir
+        <a href="maintaining.html">maintenance et restauration</a> avant toute activation distante.</p>
 
       <h2>Rechercher et exporter les connaissances de la squad (<code>/squad-document</code>)</h2>
       <p>

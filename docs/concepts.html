@@ -79,6 +79,7 @@ Licensed under the MIT license.
             <tr><td><strong>Interactive</strong> and <strong>autopilot</strong></td><td>How much the team does before it asks you: every step, or only the decisions that matter.</td><td><a href="#autonomy-modes">Interactive and autopilot</a></td></tr>
             <tr><td><strong>Deliverable</strong>, <code>decisions.md</code>, history</td><td>What a team produces, why it chose it, and what each agent did, all kept as files in your repository.</td><td><a href="#durable-state">Where the squad keeps its memory</a></td></tr>
             <tr><td><strong>Routing</strong>, <strong>gate</strong>, <strong>council</strong></td><td>Sending work to the right role, a checkpoint where the squad stops, and a panel of reviewers.</td><td><a href="#other-words">Other words you will meet</a></td></tr>
+            <tr data-release-change="squad-learn-offline-foundation"><td><strong>Squad Learn</strong></td><td>Pending offline approved-rule selection and separately staged local candidates; publication is never automatic.</td><td><a href="#local-squad-learn">Local Squad Learn</a></td></tr>
           </tbody>
         </table>
       </div>
@@ -94,6 +95,35 @@ flowchart LR
     E --> B
     A -.-> F["promote<br/>optional: one team becomes a federation"]
       </div>
+
+      <h3 id="local-squad-learn" data-release-change="squad-learn-offline-foundation">Local Squad Learn</h3>
+      <p data-release-change="squad-learn-offline-foundation">Approved entries under <code>learnings/entries/</code> and legacy shared/tenant tables
+        remain the local authority. An index selects a bounded subset by scope, profile, active
+        packs and addressed role; it does not grant authority over repository instructions,
+        responsible use or human gates. Automatic capture writes only sanitized local candidates
+        after verified verdict, fix or accepted-review evidence. Candidates are neither approved
+        entries nor remote IQ content. A human separately reviews exact bytes and confirms each
+        proposed promotion; <a href="usage.html#squad-learn-offline">the usage guide</a> explains
+        the optional storage choice and manual path. No IQ account, service or model call is
+        needed to select local rules.</p>
+      <p data-release-change="squad-learning-connection-plane">A learning is
+        organization- or public Global-scoped only after its separate
+        approved/moderated path; neither a saved destination suggestion nor
+        project history is a learning. A project may name several approved
+        organization read connections while ordinary optional advice still
+        selects one exact source. Explicit browse is bounded, same-tenant
+        and display-only. The five shipped artifact profiles are cold
+        descriptors, not live connectors: raw SharePoint, Blob or GitHub
+        storage is not a semantic IQ index. Local learning remains the
+        authoritative fallback when a route is disabled or unavailable.</p>
+      <p data-release-change="squad-iq-optional-semantic-layer">Optional IQ is a separate,
+        read-only advisory layer, never the source of approved local rules. A centrally operated
+        Global read can be zero-setup for an ordinary user <em>only</em> after separate opt-in
+        and admission on a supported host. Tenant GitHub, SharePoint and managed hosting are
+        organization choices with distinct identity, licensing and provider gates. The current
+        IQ integration is fake/inert; a real host, protected provider and first read are not
+        proven. Disabling IQ leaves local learning available. See the
+        <a href="usage.html#squad-iq-availability">availability matrix</a>.</p>
 
       <h3 id="hve-squad-and-hve-core">HVE Squad and HVE Core</h3>
       <p>
