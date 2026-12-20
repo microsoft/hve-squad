@@ -357,9 +357,10 @@ review surface, not a capture trigger. Live memory, raw history, candidates
 and their previews are never promoted automatically. A candidate is not an
 approved rule, a publication receipt or a reason to prompt on every turn.
 
-The pending cold `squad-learning-review` skill can offer one candidate after
-an eligible attended close when **Ask for each new learning** is enabled;
-Autopilot and unattended turns stage only. The equally prominent choices
+The pending cold `squad-learning-review` skill offers one candidate after an
+eligible attended close: the first one also asks whether to **Ask for each new
+learning**, and that saved answer decides later offers; Autopilot and
+unattended turns stage only. The equally prominent choices
 are **Keep private / Ignore**, **Save to this project**, **Propose to
 organization**, and **Propose publicly to Global**; cancel/dismiss keeps it
 private. Each exact action has its own confirmation, moderator and audience,

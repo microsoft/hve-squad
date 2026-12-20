@@ -29,7 +29,7 @@ semantic index; this skill prepares local files, not those resources.
 Use the shipped [profile catalog](../squad/contracts/artifact-adapter-profiles.v1.json)
 and [closed v2 schema](../squad/contracts/artifact-registry.v2.schema.json)
 as the field/operation allowlist; consult the
-[connection contract](../squad/references/connection-binding-contract.md#7-closed-artifact-registry-20-reader-only-coexistence)
+[connection contract](../squad/references/connection-binding-contract.md#7-closed-artifact-registry-20-separate-registry-file)
 for exact scope, selection and failure semantics. The profile IDs are
 `fake-artifact`, `sharepoint-library`, `azure-blob`,
 `github-repository` and `foundry-iq`. They are **profile-only**,
@@ -41,7 +41,8 @@ query-only, not a canonical store or moderator.
 ## Local preparation
 
 1. Determine the active workspace, squad or member scope and the exact
-   `workspace-connections.json` or `connections.json` destination. Inspect
+   `workspace-artifact-connections.json` or `artifact-connections.json`
+   destination; `connections.json` stays an untouched `1.0` file. Inspect
    existing local files and ask only for missing **nonsecret** typed target
    identifiers, audience/tenant, collection, operation, role/connector
    constraints, selector, binding ID and named `authRef`. For read sets,

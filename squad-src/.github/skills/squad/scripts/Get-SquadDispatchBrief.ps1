@@ -198,20 +198,20 @@ if ($AsJson -and (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md') 
     $fedInventory = Get-SquadConnectionInventorySummary -RepoRoot $RepoRoot -SquadRoot $SquadRoot
     $fedUnattended = $federationState['trigger'] -is [Collections.IDictionary]
     $fedConnSummary = [ordered]@{
-        configured                 = [bool]$fedInventory.configured; valid                      = [bool]$fedInventory.valid; status                     = $(if (-not $fedInventory.configured) { 'unconfigured' } elseif (-not $fedInventory.valid) { 'invalid' } elseif ($fedInventory.pendingBindings.Count -gt 0) { 'pending' } else { 'ready' }); scope                      = [string]$fedInventory.scope; bindingCount               = [int]$fedInventory.bindingCount; bindingIds                 = @($fedInventory.bindingIds); pendingBindings            = @($fedInventory.pendingBindings); reasonCode                 = [string]$fedInventory.reasonCode; bindings                   = @($fedInventory.bindings); errors                     = @($fedInventory.errors); requestedConnectionBinding = $RequestedConnectionBinding; connectionOverrideSource   = $ConnectionOverrideSource; sessionId                  = $SessionId; overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($fedUnattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
-
-
-
-
-
-
-
-
-
-
-
-
-
+        configured                 = [bool]$fedInventory.configured
+        valid                      = [bool]$fedInventory.valid
+        status                     = $(if (-not $fedInventory.configured) { 'unconfigured' } elseif (-not $fedInventory.valid) { 'invalid' } elseif ($fedInventory.pendingBindings.Count -gt 0) { 'pending' } else { 'ready' })
+        scope                      = [string]$fedInventory.scope
+        bindingCount               = [int]$fedInventory.bindingCount
+        bindingIds                 = @($fedInventory.bindingIds)
+        pendingBindings            = @($fedInventory.pendingBindings)
+        reasonCode                 = [string]$fedInventory.reasonCode
+        bindings                   = @($fedInventory.bindings)
+        errors                     = @($fedInventory.errors)
+        requestedConnectionBinding = $RequestedConnectionBinding
+        connectionOverrideSource   = $ConnectionOverrideSource
+        sessionId                  = $SessionId
+        overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($fedUnattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
     }
     $federationBrief['connectionSummary'] = $fedConnSummary
     $federationBrief | ConvertTo-Json -Depth 12 -Compress
@@ -400,20 +400,20 @@ $covered = $depth -eq 'quick' -and -not $federationParent -and -not $ceiling
 $autopilotRule = 'Before the first dispatch run Get-SquadProcedure.ps1 -Name autopilot,progress. After EACH role returns and its artifact exists, run one Write-SquadHandoff.ps1 -Mode autopilot with only that role''s record, verify it, then dispatch the next role; never merge stages into one hand-off.'
 $connInventory = Get-SquadConnectionInventorySummary -RepoRoot $RepoRoot -SquadRoot $SquadRoot
 $connectionSummary = [ordered]@{
-    configured                 = [bool]$connInventory.configured; valid                      = [bool]$connInventory.valid; status                     = $(if (-not $connInventory.configured) { 'unconfigured' } elseif (-not $connInventory.valid) { 'invalid' } elseif ($connInventory.pendingBindings.Count -gt 0) { 'pending' } else { 'ready' }); scope                      = [string]$connInventory.scope; bindingCount               = [int]$connInventory.bindingCount; bindingIds                 = @($connInventory.bindingIds); pendingBindings            = @($connInventory.pendingBindings); reasonCode                 = [string]$connInventory.reasonCode; bindings                   = @($connInventory.bindings); errors                     = @($connInventory.errors); requestedConnectionBinding = $RequestedConnectionBinding; connectionOverrideSource   = $ConnectionOverrideSource; sessionId                  = $SessionId; overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($unattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
-
-
-
-
-
-
-
-
-
-
-
-
-
+    configured                 = [bool]$connInventory.configured
+    valid                      = [bool]$connInventory.valid
+    status                     = $(if (-not $connInventory.configured) { 'unconfigured' } elseif (-not $connInventory.valid) { 'invalid' } elseif ($connInventory.pendingBindings.Count -gt 0) { 'pending' } else { 'ready' })
+    scope                      = [string]$connInventory.scope
+    bindingCount               = [int]$connInventory.bindingCount
+    bindingIds                 = @($connInventory.bindingIds)
+    pendingBindings            = @($connInventory.pendingBindings)
+    reasonCode                 = [string]$connInventory.reasonCode
+    bindings                   = @($connInventory.bindings)
+    errors                     = @($connInventory.errors)
+    requestedConnectionBinding = $RequestedConnectionBinding
+    connectionOverrideSource   = $ConnectionOverrideSource
+    sessionId                  = $SessionId
+    overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($unattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
 }
 $out.Add("state: schema $($state['schemaVersion']), turn $turn (next hand-off turn: $($turn + 1)), mode $($state['mode']), updated $updated")
 $out.Add("federation: $(if ($federated) { 'yes' } else { 'no' }) | cost ceiling: $(if ($ceiling) { 'active' } else { 'none' }) | ledger: $ledger | model routing: $routing | concurrency cap: $cap")
@@ -462,12 +462,12 @@ if ($hintSafe) {
     }
 }
 $iqQueryHint = [ordered]@{
-    stack = @(); profile = $(if ($hintSafe) { $activeProfile } else { '' }); roles = @(); phase = $hintPhase; iqEnabled = [bool]($localLearnings.iqEnabled -and $hintSafe); admittedScope = [string]$localLearnings.iqAdmittedScope
-
-
-
-
-
+    stack = @()
+    profile = $(if ($hintSafe) { $activeProfile } else { '' })
+    roles = @()
+    phase = $hintPhase
+    iqEnabled = [bool]($localLearnings.iqEnabled -and $hintSafe)
+    admittedScope = [string]$localLearnings.iqAdmittedScope
 }
 if ($PSBoundParameters.ContainsKey('ArtifactReadSelector') -or
     $PSBoundParameters.ContainsKey('ArtifactReadCollectionId') -or
@@ -482,10 +482,10 @@ if ($PSBoundParameters.ContainsKey('ArtifactReadSelector') -or
         $iqQueryHint['artifactRead'] = [ordered]@{
             selector = $ArtifactReadSelector
             collection = [ordered]@{
-                kind = $ArtifactReadKind; scopeKind = $(if ($ArtifactReadKind -ceq 'global-learning') { 'global' } else { 'organization' }); boundaryId = $ArtifactReadBoundaryId; collectionId = $ArtifactReadCollectionId
-
-
-
+                kind = $ArtifactReadKind
+                scopeKind = $(if ($ArtifactReadKind -ceq 'global-learning') { 'global' } else { 'organization' })
+                boundaryId = $ArtifactReadBoundaryId
+                collectionId = $ArtifactReadCollectionId
             }
         }
     }
@@ -566,11 +566,11 @@ if (Test-Path -LiteralPath $routingRef) {
 }
 
 $estimator = @{
-    research       = @(12, 40000, 4000, 1250); planning       = @(15, 60000, 4000, 2000); implementation = @(35, 60000, 6000, 2000); review         = @(18, 50000, 4000, 1500); bookkeeping    = @(4, 15000, 3000, 800)
-
-
-
-
+    research       = @(12, 40000, 4000, 1250)
+    planning       = @(15, 60000, 4000, 2000)
+    implementation = @(35, 60000, 6000, 2000)
+    review         = @(18, 50000, 4000, 1500)
+    bookkeeping    = @(4, 15000, 3000, 800)
 }
 function New-Consumption {
     param([string]$Model, [string]$Source, [string]$Class)
@@ -582,16 +582,16 @@ function New-Consumption {
     $gross = $t * ($base + $growth * ($t - 1) / 2) * $tokenFactor
     $rate = Find-Rate $Model
     [ordered]@{
-        model              = $Model; model_source       = $Source; priced_as          = if ($rate) { $rate[0] } else { '' }; model_tier         = if ($rate) { $rate[2] } else { 'default' }; internal_turns     = $t; input_tokens       = [long][math]::Round($gross * 0.2); cached_tokens      = [long][math]::Round($gross * 0.8); cache_write_tokens = if ($Model -match 'claude' -or $isHydra) { [long][math]::Round(($base + $growth * ($t - 1)) * $tokenFactor) } else { 0 }; output_tokens      = [long]($t * $perTurn); basis              = 'estimated'
-
-
-
-
-
-
-
-
-
+        model              = $Model
+        model_source       = $Source
+        priced_as          = if ($rate) { $rate[0] } else { '' }
+        model_tier         = if ($rate) { $rate[2] } else { 'default' }
+        internal_turns     = $t
+        input_tokens       = [long][math]::Round($gross * 0.2)
+        cached_tokens      = [long][math]::Round($gross * 0.8)
+        cache_write_tokens = if ($Model -match 'claude' -or $isHydra) { [long][math]::Round(($base + $growth * ($t - 1)) * $tokenFactor) } else { 0 }
+        output_tokens      = [long]($t * $perTurn)
+        basis              = 'estimated'
     }
 }
 
@@ -700,9 +700,9 @@ if ($AsJson) {
         foreach ($row in $roster.Rows) {
             $name = Get-Cell $row $agentColumns
             $item = [ordered]@{
-                role = Get-Cell $row @('Role'); memberName = Get-Cell $row @('Member Name'); agent = $name
-
-
+                role = Get-Cell $row @('Role')
+                memberName = Get-Cell $row @('Member Name')
+                agent = $name
             }
             if ($Roles.Count) {
                 $item.installed = $agentIndex.ContainsKey($name)
@@ -737,37 +737,37 @@ if ($AsJson) {
     $profileMatch = [regex]::Matches($decisionsText, '(?m)^\* (?:Provenance|Profile):[ \t]*(?<value>[^\r\n]+)')
     $provenance = if ($profileMatch.Count) { $profileMatch[-1].Groups['value'].Value.Trim() } else { '' }
     $squadBrief = [ordered]@{
-        status = 'ok'; kind = $(if ($federated) { 'member' } else { 'squad' }); squadRoot = $SquadRoot; turn = $turn; nextTurn = $turn + 1; updated = $updated; mode = $state['mode']; responsibleUsePath = $responsibleUsePath; sourceDataRule = $sourceDataRule; recordedModelRouting = $recordedRouting; requestedModelRouting = $RequestedModelRouting; modelRouting = $routing; dispatchReady = $false; dispatchPreparation = $(if ($RequestedModelRouting -eq 'off' -and $recordedRouting -ne 'off') { 'cold-scribe-routing-off' } else { 'New-SquadDispatchPlan.ps1 -ApplyModelRouting' }); costPreflight = $preflight; ledgerCheck = $ledgerCheck; roster = $records; routing = $requestRoutes; modelRoutes = $routes; modelPolicy = $routeReport.scoringPolicy; modelRoutingDeferred = $routing -ne 'off'; observedExecution = 'host-unreported'; provenance = $provenance; gates = 'not-evaluated'; economyConsent = $(if ($routing -eq 'economy') { $consent } else { 'not-applicable' }); economyScope = $(if ($routing -eq 'economy') { $economyScope } else { 'not-applicable' }); boundedLaneEligible = $covered -and $state['mode'] -eq 'interactive'; concurrencyCap = $cap; pendingConnectorTasks = @(Get-SquadPendingConnectors -RepoRoot $RepoRoot -SquadRoot $SquadRoot); connectionSummary = $connectionSummary; reference = 'references/coordinator-runtime.md'
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        status = 'ok'
+        kind = $(if ($federated) { 'member' } else { 'squad' })
+        squadRoot = $SquadRoot
+        turn = $turn
+        nextTurn = $turn + 1
+        updated = $updated
+        mode = $state['mode']
+        responsibleUsePath = $responsibleUsePath
+        sourceDataRule = $sourceDataRule
+        recordedModelRouting = $recordedRouting
+        requestedModelRouting = $RequestedModelRouting
+        modelRouting = $routing
+        dispatchReady = $false
+        dispatchPreparation = $(if ($RequestedModelRouting -eq 'off' -and $recordedRouting -ne 'off') { 'cold-scribe-routing-off' } else { 'New-SquadDispatchPlan.ps1 -ApplyModelRouting' })
+        costPreflight = $preflight
+        ledgerCheck = $ledgerCheck
+        roster = $records
+        routing = $requestRoutes
+        modelRoutes = $routes
+        modelPolicy = $routeReport.scoringPolicy
+        modelRoutingDeferred = $routing -ne 'off'
+        observedExecution = 'host-unreported'
+        provenance = $provenance
+        gates = 'not-evaluated'
+        economyConsent = $(if ($routing -eq 'economy') { $consent } else { 'not-applicable' })
+        economyScope = $(if ($routing -eq 'economy') { $economyScope } else { 'not-applicable' })
+        boundedLaneEligible = $covered -and $state['mode'] -eq 'interactive'
+        concurrencyCap = $cap
+        pendingConnectorTasks = @(Get-SquadPendingConnectors -RepoRoot $RepoRoot -SquadRoot $SquadRoot)
+        connectionSummary = $connectionSummary
+        reference = 'references/coordinator-runtime.md'
     }
     $squadBrief['requestedDepth'] = $(if ($RequestedDepth) { $RequestedDepth } else { 'standard' })
     $squadBrief['learningExtensionVersion'] = $localLearnings.learningExtensionVersion

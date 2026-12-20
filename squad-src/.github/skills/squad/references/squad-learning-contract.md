@@ -498,7 +498,8 @@ the central Global read is not inferred from a local-only file. Non-local
 storage picks one Tenant target; a denied Tenant never routes to Global.
 
 The shipped optional settings action is `scripts/Set-SquadLearningStorage.ps1`,
-called only when the user asks to change storage, for example
+called only from a user-initiated choice (a storage change, or the answer to
+the first-learning review question), for example
 `pwsh -NoProfile -File ./squad-src/.github/skills/squad/scripts/Set-SquadLearningStorage.ps1 -SquadRoot .copilot-tracking/squad -Storage organization-github -ConnectionBindingId existing-binding`.
 The four exact `-Storage` values are `local-only`, `organization-github`,
 `sharepoint-tenant`, and `managed-tenant`. Remote selections require the
@@ -507,7 +508,8 @@ no binding ID. The action atomically saves a valid preference without
 changing independent switches; selecting the unchanged value leaves the
 file untouched. Its closed, nonsecret status reports `selection-unchanged`,
 `binding-unverified` (saved preference but effective local-only),
-`binding-invalid`, `settings-invalid`, or `settings-unavailable`/`settings-busy`.
+`binding-invalid`, `settings-invalid`, `settings-switches-enabled`, or
+`settings-unavailable`/`settings-busy`.
 Invalid inputs or existing documents are denied without rewrite. This action
 does not validate host rights, connect, install, enable a switch or authorize
 remote writes; any denied/unavailable chosen target continues locally.
@@ -534,22 +536,27 @@ disabled state generates zero startup/query/feedback traffic, even
 `initialize` / `tools/list` when the host eagerly connects; in that
 case omit optional registration instead of activating it.
 
-### Versioned settings reader without activation
+### Versioned settings and the per-learning review mode
 
-The missing/unmodified `1.0` preference stays quiet for per-learning review:
-the existing storage lane and independent query/propose/feedback opt-ins
-are unchanged. The [learning-settings.v2.schema.json](../contracts/learning-settings.v2.schema.json)
+The [learning-settings.v2.schema.json](../contracts/learning-settings.v2.schema.json)
 adds `reviewMode: quiet | ask-per-learning` and an optional exact
 `suggestedDestination` reference (`kind`, scope/boundary/collection and
 `connectionBindingId`), for display only. It holds no endpoint, target,
 credential, approval or permission. Neither that suggestion nor a true
 switch is a route, operation grant, confirmation or reason to scan a read
-set. `P09-T01` validates v2 settings but keeps v2 remote query and the
-automatic chooser disabled; later user-flow work must bind exact policy
-and revalidate before use. Unknown/invalid v2 settings return a closed
-reason and effective local-only/quiet mode without rewriting the file.
-`Set-SquadLearningStorage.ps1` remains a v1-only user-initiated writer;
-it must not silently convert or overwrite v2 settings.
+set; v2 remote query stays disabled. Unknown/invalid v2 settings return a
+closed reason and effective local-only/quiet mode without rewriting the file.
+
+A missing file or a valid `1.0` storage-only preference has **no review mode
+yet**: the first attended staged learning asks once where it goes and whether
+to ask for each new learning. `Set-SquadLearningStorage.ps1 -ReviewMode
+ask-per-learning|quiet` saves that answer as `2.0`, preserving the storage
+suggestion, switches and any suggested destination; `-Storage` alone keeps a
+`1.0` file at `1.0` and a `2.0` file at `2.0`. Because `2.0` switches stay
+display-only, a `1.0` file with an enabled switch is neither asked nor
+converted (`settings-switches-enabled`); invalid settings are never asked.
+Saving a mode never connects, enables a switch, approves an action or changes
+effective local-only storage.
 
 ## Additive boundaries and lifecycle
 
@@ -573,7 +580,11 @@ When any Global-bound local field cannot be classified, omit affected fields
 and suppress the call, even if its spelling passes lexical sanitization.
 `pendingCandidates` on a writer receipt **only when a safe new stage
 occurred** (array of **delta-only** closed `id`/`preview` pairs, at most
-one per ordinary writer); absent on none/failure/dedupe; `learningStage` on that receipt
+one per ordinary writer); absent on none/failure/dedupe; `learningReview`
+beside it only for an `interactive` origin: `first-learning` when no review
+mode is saved, `offer` for `ask-per-learning`, absent for `quiet`, invalid
+settings, an enabled `1.0` switch or an unattended origin (a hint to load the
+cold review skill, never approval); `learningStage` on that receipt
 (`schemaVersion`, `status`: `staged|none|failed`, `reasonCode` or `null`);
 and optional local writer `iqProof` version `1.0`. A proof requires an
 independently produced Coordinator insertion artifact passed via
@@ -675,32 +686,37 @@ the closed action and approval shape. This fake path does not prove a
 connected host, live moderator identity/rights, provider reconciliation
 or zero-Azure runtime; no live provider call is authorized.
 
-## Private-first attended review continuation (fake-only)
+## Private-first attended review continuation
 
 The completed writer's versioned `pendingCandidates` delta is a private
-notification, not approval. The optional `learning-review.ts` contract
-accepts it only with independent commit/provenance and fresh attended-host
-proof. At most one safe staged candidate can be offered at a time, with
-`Keep private` as the default. Watch, Cloud and Autopilot only stage; a
-later user-initiated review is a new transaction, never a replay of their
-origin. The separate per-choice proposal port distinguishes local save,
-organization moderation and public Global moderation. Setup returns
-`setup-required` and suspends the original choice; a configured or suggested
-destination cannot approve any operation. Global projection excludes local
-IDs, tenancy, proof and raw project context. Moderation is not publication.
+notification, not approval; `learningReview` names the cold
+`squad-learning-review` step for an attended turn. The optional
+`learning-review.ts` contract accepts it only with independent
+commit/provenance and fresh attended-host proof. At most one safe staged
+candidate can be offered at a time, with `Keep private` as the default.
+Watch, Cloud, autonomous and Autopilot origins only stage; a later
+user-initiated review is a new transaction, never a replay of their origin.
+The per-choice ports distinguish project save, organization proposal and
+public Global proposal. An external choice without a binding returns
+`setup-required` and suspends the original choice; the review may continue
+into the local artifact setup skill, after which a fresh choice is required.
+A configured or suggested destination never approves any operation. Global
+projection excludes local IDs, tenancy, proof and raw project context.
+Moderation is not publication.
 
-`Invoke-SquadLearningReview.ps1` and `SquadLearningReview.psm1` can write
-only in disposable fake roots. Real roots return `unsupported-host` with
-no sidecar write until native delivered-identity and approval-consumer
-capabilities are independently established. The bounded, locked local
+`Invoke-SquadLearningReview.ps1` and `SquadLearningReview.psm1` run on the
+active project root or federation member for an attended interactive host
+labelled by `-HostIdentity`; `-FakeDisposableRoot` is reserved for disposable
+test roots and returns `unsupported-host` anywhere else. Links from the
+repository root down to the squad root are refused. The bounded, locked local
 `learning-review.json` stores only lifecycle IDs, hashes and state; raw
-preview and host proof never enter it. A delivered, dismissed or selected
+preview and host identity never enter it. A delivered, dismissed or selected
 choice is not approval. Exact separate approval expires within five
 minutes of the original claim and is consumed at most once; uncertainty
-stops, not retries. The fake local-save path invokes the existing entry
-writer only after independent exact entry-byte confirmation. Its index
-still requires the existing separately reviewed index writer; saving an
-entry alone cannot make it eligible for selector injection.
+stops, not retries. The local-save path invokes the existing entry writer
+only after an independent exact entry-byte confirmation. Its index still
+requires the existing separately reviewed index writer; saving an entry
+alone cannot make it eligible for selector injection.
 
 Private review and approval state, including atomic staging files, is
 ignored by Git, refused even if force-added or tracked by the commit

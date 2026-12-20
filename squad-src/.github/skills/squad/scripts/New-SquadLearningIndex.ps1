@@ -472,16 +472,28 @@ try {
             # a false refusal. Any undeletable backup remains a local recovery
             # artifact, never an alternate published index.
             if ($temporary -and [IO.File]::Exists($temporary)) {
-                try { [IO.File]::Delete($temporary) } catch [IO.IOException], [UnauthorizedAccessException] { }
+                try { [IO.File]::Delete($temporary) }
+                catch [IO.IOException], [UnauthorizedAccessException] {
+                    Write-Verbose "Local cleanup left a recovery file: $($_.Exception.GetType().Name)"
+                }
             }
             if ($pinTemporary -and [IO.File]::Exists($pinTemporary)) {
-                try { [IO.File]::Delete($pinTemporary) } catch [IO.IOException], [UnauthorizedAccessException] { }
+                try { [IO.File]::Delete($pinTemporary) }
+                catch [IO.IOException], [UnauthorizedAccessException] {
+                    Write-Verbose "Local cleanup left a recovery file: $($_.Exception.GetType().Name)"
+                }
             }
             if ($backup -and [IO.File]::Exists($backup)) {
-                try { [IO.File]::Delete($backup) } catch [IO.IOException], [UnauthorizedAccessException] { }
+                try { [IO.File]::Delete($backup) }
+                catch [IO.IOException], [UnauthorizedAccessException] {
+                    Write-Verbose "Local cleanup left a recovery file: $($_.Exception.GetType().Name)"
+                }
             }
             if ($pinBackup -and [IO.File]::Exists($pinBackup)) {
-                try { [IO.File]::Delete($pinBackup) } catch [IO.IOException], [UnauthorizedAccessException] { }
+                try { [IO.File]::Delete($pinBackup) }
+                catch [IO.IOException], [UnauthorizedAccessException] {
+                    Write-Verbose "Local cleanup left a recovery file: $($_.Exception.GetType().Name)"
+                }
             }
             if ($held) { $mutex.ReleaseMutex() }
             $mutex.Dispose()

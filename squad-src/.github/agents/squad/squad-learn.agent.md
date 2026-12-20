@@ -20,8 +20,8 @@ Coordinator closeout or for capture/publication. No model,
 alias flag or storage setting grants approval.
 
 Use the skill's one-candidate private-default preview and fresh exact
-confirmation. Real roots return `unsupported-host`; keep the private/local
-outcome, never a provider result or fabricated URL. Preserve the
+confirmation. Any refusal, including `unsupported-host`, keeps the
+private/local outcome, never a provider result or fabricated URL. Preserve the
 `squad/references/squad-learning-contract.md` exact-entry/index gate.
 Local bootstrap, private tenant PR, public fork/PR and public `[learning]`
 issue remain distinct, each requiring safe bytes, exact target and its

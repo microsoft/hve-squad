@@ -400,4 +400,46 @@ function Invoke-SquadLearningStage {
     [pscustomobject]@{ learningStage = $result; pendingCandidates = $pending }
 }
 
-Export-ModuleMember -Function Test-SquadLearningCandidateState, Read-SquadLearningCandidateState, Invoke-SquadLearningStage, Test-SquadLearningFixEvidence, Test-SquadLearningAcceptanceEvidence, Get-SquadLearningReviewArtifact, Get-LearningPrivateKey, Get-LearningDigest, Write-LearningState, Test-LearningUtc, Test-SquadLearningText
+function Get-SquadLearningReviewHint {
+    <#
+    .SYNOPSIS
+        Names the attended review step for a newly staged candidate, if any.
+    .DESCRIPTION
+        Returns 'offer' when the saved review mode asks about each new learning,
+        'first-learning' when no review preference has been saved yet, and $null
+        for a quiet or invalid preference, a 1.0 preference with an enabled
+        switch (saving a 2.0 review mode would end it), an unattended origin or
+        no new candidate. Settings are validated by the same reader as the
+        settings writer. The hint only tells the Coordinator to load the cold
+        squad-learning-review skill after the primary commit; it is not approval
+        and the skill still verifies the receipt before asking the user.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$SquadRoot,
+        [string]$OriginMode = '',
+        [object[]]$PendingCandidates = @()
+    )
+    if (@($PendingCandidates).Count -lt 1 -or $OriginMode -cne 'interactive') { return $null }
+    if (-not (Test-Path -LiteralPath (Join-Path $SquadRoot 'learning-settings.json'))) { return 'first-learning' }
+    try {
+        $settingsPath = Join-Path $PSScriptRoot 'SquadLearnings.psm1'
+        $settingsModule = Import-Module $settingsPath -PassThru -ErrorAction Stop | Select-Object -First 1
+        if ($null -eq $settingsModule) { $settingsModule = Import-Module $settingsPath -Force -PassThru -ErrorAction Stop }
+        $state = & $settingsModule { param($root) Read-LearningSettings $root } $SquadRoot
+        if ($state -is [string]) {
+            # 'valid' is a 1.0 storage preference that never chose a review mode.
+            if ($state -cne 'valid') { return $null }
+            # 2.0 switches stay display-only: keep an enabled 1.0 opt-in and do not ask.
+            $switches = & $settingsModule { param($root) Read-LearningSettings $root -WithQuery } $SquadRoot
+            if ($switches.query -or $switches.propose -or $switches.feedback) { return $null }
+            return 'first-learning'
+        }
+        if ([string]$state.status -ceq 'configured-disabled' -and [string]$state.reviewMode -ceq 'ask-per-learning') {
+            return 'offer'
+        }
+    }
+    catch { Write-Verbose "Learning settings unavailable: $($_.Exception.GetType().Name)" }
+    return $null
+}
+
+Export-ModuleMember -Function Test-SquadLearningCandidateState, Read-SquadLearningCandidateState, Invoke-SquadLearningStage, Get-SquadLearningReviewHint, Test-SquadLearningFixEvidence, Test-SquadLearningAcceptanceEvidence, Get-SquadLearningReviewArtifact, Get-LearningPrivateKey, Get-LearningDigest, Write-LearningState, Test-LearningUtc, Test-SquadLearningText

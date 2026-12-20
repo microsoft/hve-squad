@@ -6,11 +6,15 @@
 
 <#
 .SYNOPSIS
-    Preview or explicitly confirm one inert v2 binding, routes and read sets.
+    Preview or explicitly confirm one inert artifact binding, routes and read sets.
 .DESCRIPTION
     Local-only. No provider, credential, probe, settings or registration action.
-    All changes replace exactly one active registry under the connection-tree
-    lock. Uncertain post-replace state is reported for exact-byte reconciliation.
+    Writes exactly one artifact registry file (artifact-connections.json, or
+    workspace-artifact-connections.json at workspace scope) under the
+    connection-tree lock. connections.json 1.0 is read only to refuse an
+    ordinary binding ID and is never rewritten, so existing work bindings and
+    portable export keep working. Uncertain post-replace state is reported for
+    exact-byte reconciliation.
 #>
 [CmdletBinding()]
 param(
@@ -159,7 +163,9 @@ try {
         [string]$binding.status -cne 'configured-disabled') { Deny 'artifact-setup-profile-unavailable' }
     $hierarchy = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $squadRoot -MemberName $memberName
     if (-not $hierarchy.isSafe) { Deny 'artifact-setup-linked-path' }
-    $destination = [string]$hierarchy.PSObject.Properties[$scope].Value
+    $artifactPaths = Get-SquadArtifactRegistryPaths -RepoRoot $RepoRoot -SquadRoot $squadRoot -MemberName $memberName
+    if (-not $artifactPaths.isSafe) { Deny 'artifact-setup-linked-path' }
+    $destination = [string]$artifactPaths.PSObject.Properties[$scope].Value
     if (-not (Test-Path -LiteralPath (Split-Path -Parent $destination) -PathType Container)) {
         Deny 'artifact-setup-uninitialized-root'
     }
@@ -173,11 +179,12 @@ try {
         -not (Test-Path -LiteralPath (Join-Path $parent 'team.md') -PathType Leaf)) {
         Deny 'artifact-setup-uninitialized-root'
     }
-    $dependencyPaths = @($hierarchy.workspace, $hierarchy.squad,
+    $dependencyPaths = @($hierarchy.workspace, $hierarchy.squad, $artifactPaths.workspace, $artifactPaths.squad,
         (Join-Path (Split-Path -Parent $hierarchy.squad) 'team.md'),
         (Join-Path (Split-Path -Parent $hierarchy.squad) 'federation.md'))
     if ($hierarchy.member) {
-        $dependencyPaths += @($hierarchy.member, (Join-Path (Split-Path -Parent $hierarchy.member) 'team.md'))
+        $dependencyPaths += @($hierarchy.member, $artifactPaths.member,
+            (Join-Path (Split-Path -Parent $hierarchy.member) 'team.md'))
     }
     $lock = Enter-SquadConnectionTreeLock -RepoRoot $RepoRoot
     $before = ReadSafe -Path $destination -Root $RepoRoot
@@ -194,33 +201,40 @@ try {
             $ExpectedDependenciesSha256 -cne $deps.sha256)) {
         Deny 'artifact-setup-stale-preview'
     }
-    foreach ($other in @($hierarchy.workspace, $hierarchy.squad, $hierarchy.member)) {
+    # Ordinary connections.json 1.0 files stay untouched; they are read only so an
+    # artifact binding can never reuse an ordinary binding ID at any scope.
+    foreach ($legacy in @($hierarchy.workspace, $hierarchy.squad, $hierarchy.member)) {
+        if (-not $legacy) { continue }
+        $legacyBytes = ReadSafe -Path $legacy -Root $RepoRoot
+        if ($null -eq $legacyBytes) { continue }
+        $legacyDoc = Test-SquadConnectionBindingSchema -Path $legacy -RepoRoot $RepoRoot
+        if (-not $legacyDoc.valid) { Deny 'artifact-setup-invalid-dependency' }
+        if (@($legacyDoc.bindings | Where-Object { $_.bindingId -ceq $binding.bindingId }).Count) {
+            Deny 'artifact-setup-ambiguous'
+        }
+    }
+    foreach ($other in @($artifactPaths.workspace, $artifactPaths.squad, $artifactPaths.member)) {
         if (-not $other -or $other -ceq $destination) { continue }
         $otherBytes = ReadSafe -Path $other -Root $RepoRoot
         if ($null -eq $otherBytes) { continue }
-        $otherDoc = Test-SquadConnectionBindingSchema -Path $other -RepoRoot $RepoRoot
+        $otherDoc = Test-SquadArtifactRegistry -Path $other -RepoRoot $RepoRoot
         if (-not $otherDoc.valid) { Deny 'artifact-setup-invalid-dependency' }
-        if (@($otherDoc.bindings | Where-Object { $_.bindingId -ceq $binding.bindingId }).Count -or
-            @($otherDoc.artifactBindings | Where-Object { $_.bindingId -ceq $binding.bindingId }).Count) {
+        if (@($otherDoc.artifactBindings | Where-Object { $_.bindingId -ceq $binding.bindingId }).Count) {
             Deny 'artifact-setup-ambiguous'
         }
     }
     $existing = if ($null -ne $before) {
-        Test-SquadConnectionBindingSchema -Path $destination -RepoRoot $RepoRoot -ExpectedScope $scope
+        Test-SquadArtifactRegistry -Path $destination -RepoRoot $RepoRoot -ExpectedScope $scope
     } else { $null }
     if ($null -ne $existing -and -not $existing.valid) { Deny 'artifact-setup-invalid-registry' }
     $current = if ($null -ne $existing) {
         ConvertFrom-Json -InputObject ($utf8.GetString($before)) -AsHashtable -Depth 64 -DateKind String
-    } else { [ordered]@{ schemaVersion = '1.0'; scope = $scope; bindings = @() } }
-    if ($current.schemaVersion -ceq '1.0') {
-        $current.schemaVersion = '2.0'
-        $current.artifactBindings = @()
-        $current.artifactRoutes = @()
-        $current.readSets = @()
+    } else {
+        [ordered]@{ schemaVersion = '2.0'; scope = $scope; bindings = @()
+            artifactBindings = @(); artifactRoutes = @(); readSets = @() }
     }
-    if ($current.schemaVersion -cne '2.0' -or
-        @($current.bindings | Where-Object { $_.bindingId -ceq $binding.bindingId }).Count) {
-        Deny 'artifact-setup-ambiguous'
+    if ($current.schemaVersion -cne '2.0' -or @($current.bindings).Count -ne 0) {
+        Deny 'artifact-setup-invalid-registry'
     }
     $prior = @($current.artifactBindings | Where-Object { $_.bindingId -ceq $binding.bindingId })
     if ($prior.Count -gt 1) { Deny 'artifact-setup-ambiguous' }
@@ -231,7 +245,7 @@ try {
     $current.readSets = MergeNamed -Existing @($current.readSets) -Incoming @($inputDoc.readSets) `
         -Key { param($v) [string]$v.setId }
     $candidateJson = (ConvertTo-Json -InputObject (ConvertTo-SquadConnectionCanonicalNode -Value $current) -Depth 64) + "`n"
-    $validated = Test-SquadConnectionBindingSchema -JsonText $candidateJson -RepoRoot $RepoRoot `
+    $validated = Test-SquadArtifactRegistry -JsonText $candidateJson -RepoRoot $RepoRoot `
         -ExpectedScope $scope -Path $destination
     if (-not $validated.valid) { Deny 'artifact-setup-invalid-registry' }
     $allIds = @($validated.artifactBindings | ForEach-Object { $_.bindingId })

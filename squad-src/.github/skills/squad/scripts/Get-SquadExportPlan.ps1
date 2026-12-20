@@ -77,6 +77,9 @@ function Add-PortableFile {
     if (($Path -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
         throw 'Portable export excludes private learning state.'
     }
+    if (($Path -replace '\\', '/') -match '(?i)(?:^|/)(?:workspace-)?artifact-connections\.json$') {
+        throw 'Portable export excludes local artifact connection registries.'
+    }
     if (@($Files | Where-Object { [string]$_['path'] -ceq $Path }).Count) { return }
     $null = Assert-SquadPortablePath -Path $Path
     $full = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $Path
@@ -88,13 +91,13 @@ function Add-PortableFile {
     $findings = @(Test-SquadPortableSecretContent -Bytes $bytes -Path $Path)
     if ($findings.Count) { throw "Export blocked by probable secret material: $($findings -join ', ')" }
     $Files.Add([ordered]@{
-            path = $Path; absolutePath = $full; bytes = $bytes.LongLength; sha256 = Get-SquadPortableSha256 -Bytes $bytes; classification = $Classification; destinationRole = $Role; inclusionReason = $Reason
-
-
-
-
-
-
+            path = $Path
+            absolutePath = $full
+            bytes = $bytes.LongLength
+            sha256 = Get-SquadPortableSha256 -Bytes $bytes
+            classification = $Classification
+            destinationRole = $Role
+            inclusionReason = $Reason
         })
 }
 
@@ -150,8 +153,8 @@ try {
     }
 
     $federationProjection = [ordered]@{
-        registryRows = @(); routeRows = @()
-
+        registryRows = @()
+        routeRows = @()
     }
     $sourceSquadVersions = [Collections.Generic.List[string]]::new()
     $sourceFederationVersion = '1.3'
@@ -243,18 +246,15 @@ try {
             if ($connCheck.status -cne 'ok') {
                 throw "Selected squad connections.json is invalid ($($connCheck.reasonCode)): $($connCheck.errors -join '; ')"
             }
-            if ($connCheck.schemaVersion -ceq '2.0') {
-                throw 'artifact-portable-disabled: a v2 registry cannot enter a v1 portable roster or export plan.'
-            }
             foreach ($b in @($connCheck.document['bindings'] | Sort-Object { [string]$_['bindingId'] })) {
                 $refItem = [ordered]@{
-                    bindingId          = [string]$b['bindingId']; provider           = [string]$b['provider']; serverId           = [string]$b['serverId']; requiredTargetKeys = [string[]]@($b['target'].Keys | ForEach-Object { [string]$_ } | Sort-Object); allowedRoles       = [string[]]@($b['allowedRoles'] | ForEach-Object { [string]$_ }); allowedOperations  = [string[]]@($b['allowedOperations'] | ForEach-Object { [string]$_ }); isolationMode      = [string]$b['isolationMode']
-
-
-
-
-
-
+                    bindingId          = [string]$b['bindingId']
+                    provider           = [string]$b['provider']
+                    serverId           = [string]$b['serverId']
+                    requiredTargetKeys = [string[]]@($b['target'].Keys | ForEach-Object { [string]$_ } | Sort-Object)
+                    allowedRoles       = [string[]]@($b['allowedRoles'] | ForEach-Object { [string]$_ })
+                    allowedOperations  = [string[]]@($b['allowedOperations'] | ForEach-Object { [string]$_ })
+                    isolationMode      = [string]$b['isolationMode']
                 }
                 if ($b.Contains('allowedConnectors')) {
                     $refItem['allowedConnectors'] = [string[]]@($b['allowedConnectors'] | ForEach-Object { [string]$_ })
@@ -263,15 +263,15 @@ try {
             }
         }
         $rosterProjection = [ordered]@{
-            member = $root.name; profile = $selectedProfile; schemaVersion = $sourceStateVersion; packs = $packs; modelRouting = $modelRouting; teamRows = @($memberRows); routeRows = @($routeRows); bindingRows = @($bindingRows); sourceRoot = ([IO.Path]::GetRelativePath($RepoRoot, $root.path) -replace '\\', '/').TrimEnd('/')
-
-
-
-
-
-
-
-
+            member = $root.name
+            profile = $selectedProfile
+            schemaVersion = $sourceStateVersion
+            packs = $packs
+            modelRouting = $modelRouting
+            teamRows = @($memberRows)
+            routeRows = @($routeRows)
+            bindingRows = @($bindingRows)
+            sourceRoot = ([IO.Path]::GetRelativePath($RepoRoot, $root.path) -replace '\\', '/').TrimEnd('/')
         }
         if ($rootConnectionRefs.Count -gt 0) {
             $rosterProjection['connectionBindingRefs'] = [object[]]$rootConnectionRefs.ToArray()
@@ -285,11 +285,11 @@ try {
             if (-not $selected) { continue }
             if (-not $connectors.Contains($id)) {
                 $connectors[$id] = [ordered]@{
-                    connectorId = $id; manifests = [Collections.Generic.List[string]]::new(); bindings = [Collections.Generic.List[object]]::new(); members = [Collections.Generic.List[string]]::new(); connectionBindingRefs = @()
-
-
-
-
+                    connectorId = $id
+                    manifests = [Collections.Generic.List[string]]::new()
+                    bindings = [Collections.Generic.List[object]]::new()
+                    members = [Collections.Generic.List[string]]::new()
+                    connectionBindingRefs = @()
                 }
             }
             $record = $connectors[$id]
@@ -409,27 +409,27 @@ try {
             $includedDependencies.Add($dependency)
         }
         $connectorRecords.Add([ordered]@{
-                connectorId = $connectorId; manifestPath = $manifestPath; manifestSchemaVersion = [string]$manifest.schemaVersion; bindings = @($record.bindings); members = @($record.members); selectedDepth = $ConnectorDepth; dependencyCount = $includedDependencies.Count; dependencies = @($includedDependencies); externalDependencies = $externalDependencies; connectionBindingRefs = @($record.connectionBindingRefs)
-
-
-
-
-
-
-
-
-
+                connectorId = $connectorId
+                manifestPath = $manifestPath
+                manifestSchemaVersion = [string]$manifest.schemaVersion
+                bindings = @($record.bindings)
+                members = @($record.members)
+                selectedDepth = $ConnectorDepth
+                dependencyCount = $includedDependencies.Count
+                dependencies = @($includedDependencies)
+                externalDependencies = $externalDependencies
+                connectionBindingRefs = @($record.connectionBindingRefs)
             })
     }
 
     $inventory = @($files | Sort-Object { [string]$_['path'] } | ForEach-Object {
             [ordered]@{
-                path = $_.path; bytes = $_.bytes; sha256 = $_.sha256; classification = $_.classification; destinationRole = $_.destinationRole; inclusionReason = $_.inclusionReason
-
-
-
-
-
+                path = $_.path
+                bytes = $_.bytes
+                sha256 = $_.sha256
+                classification = $_.classification
+                destinationRole = $_.destinationRole
+                inclusionReason = $_.inclusionReason
             }
         })
     $timestamp = if ($ExportedAtUtc) { $ExportedAtUtc } else { [DateTimeOffset]::UtcNow.ToString('o') }
@@ -446,112 +446,112 @@ try {
     $dependencyRecords = [Collections.Generic.List[object]]::new()
     foreach ($pack in @($roster | ForEach-Object packs | Sort-Object -Unique)) {
         $dependencyRecords.Add([ordered]@{
-                kind = 'pack'; id = [string]$pack
-
+                kind = 'pack'
+                id = [string]$pack
                 pin = "hve-squad@$productVersion#$pack"
-                redistribution = 'reference-only'; installDisclosure = "Install-SquadPackResources.ps1 -Pack $pack"; approvalRequired = $true; hostReloadRequired = $true
-
-
-
+                redistribution = 'reference-only'
+                installDisclosure = "Install-SquadPackResources.ps1 -Pack $pack"
+                approvalRequired = $true
+                hostReloadRequired = $true
             })
     }
     foreach ($connector in @($connectorRecords)) {
         foreach ($external in @($connector.externalDependencies)) {
             $dependencyRecords.Add([ordered]@{
-                    kind = 'external'; id = [string]$(if ($external -is [Collections.IDictionary]) { $external.id } else { $external }); pin = [string]$(if ($external -is [Collections.IDictionary]) { $external.pin } else { $external }); redistribution = [string]$(if ($external -is [Collections.IDictionary]) { $external.redistribution } else { 'reference-only' }); installDisclosure = [string]$(if ($external -is [Collections.IDictionary]) { $external.installDisclosure } else { '' }); approvalRequired = $true; hostReloadRequired = $true
-
-
-
-
-
-
+                    kind = 'external'
+                    id = [string]$(if ($external -is [Collections.IDictionary]) { $external.id } else { $external })
+                    pin = [string]$(if ($external -is [Collections.IDictionary]) { $external.pin } else { $external })
+                    redistribution = [string]$(if ($external -is [Collections.IDictionary]) { $external.redistribution } else { 'reference-only' })
+                    installDisclosure = [string]$(if ($external -is [Collections.IDictionary]) { $external.installDisclosure } else { '' })
+                    approvalRequired = $true
+                    hostReloadRequired = $true
                 })
         }
     }
     $descriptor = [ordered]@{
-        formatVersion = '1.0'; product = 'hve-squad'; productVersion = $productVersion
-
-
+        formatVersion = '1.0'
+        product = 'hve-squad'
+        productVersion = $productVersion
         schemaVersions = [ordered]@{
-            squad = if ($sourceSquadVersions.Count) { @($sourceSquadVersions | Sort-Object -Unique)[0] } else { '1.4' }; connector = '1.1'; federation = $sourceFederationVersion
-
-
+            squad = if ($sourceSquadVersions.Count) { @($sourceSquadVersions | Sort-Object -Unique)[0] } else { '1.4' }
+            connector = '1.1'
+            federation = $sourceFederationVersion
         }
-        kind = $Scope; selectedMembers = @($selectedNames | Sort-Object); inventory = $inventory; roster = @($roster | Sort-Object { [string]$_['member'] }); federation = $federationProjection; connectors = @($connectorRecords | Sort-Object { [string]$_['connectorId'] }); dependencies = @($dependencyRecords | Sort-Object { [string]$_['kind'] }, { [string]$_['id'] })
-
-
-
-
-
-
+        kind = $Scope
+        selectedMembers = @($selectedNames | Sort-Object)
+        inventory = $inventory
+        roster = @($roster | Sort-Object { [string]$_['member'] })
+        federation = $federationProjection
+        connectors = @($connectorRecords | Sort-Object { [string]$_['connectorId'] })
+        dependencies = @($dependencyRecords | Sort-Object { [string]$_['kind'] }, { [string]$_['id'] })
         pathMappings = @(
             [ordered]@{
-                source = '.copilot-tracking/squad'; target = '.copilot-tracking/squad'; strategy = 'typed-root'
-
-
+                source = '.copilot-tracking/squad'
+                target = '.copilot-tracking/squad'
+                strategy = 'typed-root'
             }
         )
         runtime = [ordered]@{
-            minimumPowerShell = '7.4'; hostTypes = @('copilot-cli', 'copilot-app', 'vscode'); capabilities = @('zip-read', 'repository-filesystem', 'pwsh-7.4')
-
-
+            minimumPowerShell = '7.4'
+            hostTypes = @('copilot-cli', 'copilot-app', 'vscode')
+            capabilities = @('zip-read', 'repository-filesystem', 'pwsh-7.4')
         }
         compatibility = [ordered]@{
-            migrationFloor = '1.0'; migrationCeiling = '1.0'; policy = 'exact-or-allowlisted-only'
-
-
+            migrationFloor = '1.0'
+            migrationCeiling = '1.0'
+            policy = 'exact-or-allowlisted-only'
         }
         policies = [ordered]@{
-            connectorDepth = $ConnectorDepth; state = $StatePolicy; dependencies = $DependencyPolicy; history = if ($StatePolicy -eq 'audit-history') { 'explicit-redacted' } else { 'excluded' }
-
-
-
+            connectorDepth = $ConnectorDepth
+            state = $StatePolicy
+            dependencies = $DependencyPolicy
+            history = if ($StatePolicy -eq 'audit-history') { 'explicit-redacted' } else { 'excluded' }
         }
         provenance = [ordered]@{
-            producer = 'hve-squad'; signed = $false; signature = ''
-
-
+            producer = 'hve-squad'
+            signed = $false
+            signature = ''
         }
     }
     $contentHash = 'sha256:' + (Get-SquadPortableSha256 -Bytes (ConvertTo-SquadPortableJsonByteArray -Value $descriptor))
     $manifest = [ordered]@{
-        formatVersion = $descriptor.formatVersion; product = $descriptor.product; productVersion = $descriptor.productVersion; schemaVersions = $descriptor.schemaVersions; exportId = $contentHash; exportedAtUtc = $timestamp; kind = $descriptor.kind; selectedMembers = $descriptor.selectedMembers; inventory = $descriptor.inventory; roster = $descriptor.roster; federation = $descriptor.federation; connectors = $descriptor.connectors; dependencies = $descriptor.dependencies; pathMappings = $descriptor.pathMappings; runtime = $descriptor.runtime; compatibility = $descriptor.compatibility; policies = $descriptor.policies; provenance = $descriptor.provenance
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        formatVersion = $descriptor.formatVersion
+        product = $descriptor.product
+        productVersion = $descriptor.productVersion
+        schemaVersions = $descriptor.schemaVersions
+        exportId = $contentHash
+        exportedAtUtc = $timestamp
+        kind = $descriptor.kind
+        selectedMembers = $descriptor.selectedMembers
+        inventory = $descriptor.inventory
+        roster = $descriptor.roster
+        federation = $descriptor.federation
+        connectors = $descriptor.connectors
+        dependencies = $descriptor.dependencies
+        pathMappings = $descriptor.pathMappings
+        runtime = $descriptor.runtime
+        compatibility = $descriptor.compatibility
+        policies = $descriptor.policies
+        provenance = $descriptor.provenance
     }
     $null = Assert-SquadPortableManifest -Manifest $manifest
     $total = 0L
     foreach ($item in $inventory) { $total += [long]$item.bytes }
     if ($total -gt 50MB) { throw 'Portable export exceeds cumulative size limit.' }
     $plan = [ordered]@{
-        schemaVersion = 1; status = 'preview'; repoRoot = $RepoRoot; manifest = $manifest
-
-
-
+        schemaVersion = 1
+        status = 'preview'
+        repoRoot = $RepoRoot
+        manifest = $manifest
         files = @($files | Sort-Object { [string]$_['path'] } | ForEach-Object {
                 [ordered]@{
-                    path = $_.path; absolutePath = $_.absolutePath; bytes = $_.bytes; sha256 = $_.sha256; classification = $_.classification; destinationRole = $_.destinationRole; inclusionReason = $_.inclusionReason
-
-
-
-
-
-
+                    path = $_.path
+                    absolutePath = $_.absolutePath
+                    bytes = $_.bytes
+                    sha256 = $_.sha256
+                    classification = $_.classification
+                    destinationRole = $_.destinationRole
+                    inclusionReason = $_.inclusionReason
                 }
             })
         omitted = @(
@@ -560,6 +560,7 @@ try {
             [ordered]@{ path = 'squad history, consumption, sessions, notifications, locks'; reason = 'mutable-operational-state' }
             [ordered]@{ path = 'credentials and host credential stores'; reason = 'never-export' }
             [ordered]@{ path = 'connections.json concrete target and authRef values'; reason = 'target-specific-stripped' }
+            [ordered]@{ path = 'artifact-connections.json artifact bindings, routes and read sets'; reason = 'never-export' }
         )
     }
     if ($PlanPath) {

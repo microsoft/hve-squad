@@ -21,12 +21,13 @@ default installer, and has no real host or provider activation.
 
 A person runs one Squad, or a Federation of named squads, without choosing
 a learning destination at install time. Verified outcomes stage privately.
-If **Ask for each new learning** is enabled on a supported attended host,
-the next eligible candidate has its own **Keep private / Ignore** (default),
-**Save to this project**, **Propose to organization** or **Propose publicly
-to Global** choice. A saved destination is only a suggestion; an Autopilot
-run stages and never auto-publishes. The real-root review writer currently
-returns `unsupported-host`; fake choice receipts cannot prove host approval.
+The first eligible candidate in an attended session asks where it goes and
+whether to **Ask for each new learning**; with that mode saved, each later
+candidate has its own **Keep private / Ignore** (default), **Save to this
+project**, **Propose to organization** or **Propose publicly to Global**
+choice. A saved destination is only a suggestion; an Autopilot run stages and
+never auto-publishes. The PowerShell review writer runs on real project roots;
+the TypeScript ports in this service remain fake and cannot prove host approval.
 
 An explicit external choice can call the cold local source-setup skill,
 which prepares one typed binding and stops at `configured-not-verified`.

@@ -369,8 +369,9 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
             'agents/squad/squad-coordinator.agent.md' = 6144
             'agents/squad/squad-federation-coordinator.agent.md' = 6144
             'skills/squad/references/rules/squad-floor.md' = 6144
-            'skills/squad/references/coordinator-runtime.md' = 8192
-            'skills/squad/references/coordinator-init.md' = 8192
+            # Raised deliberately from 8 KiB for the learning pointers; see HotFileBudget COORD-09.
+            'skills/squad/references/coordinator-runtime.md' = 8704
+            'skills/squad/references/coordinator-init.md' = 8704
             'skills/squad/references/federation-init.md' = 8192
         }
         $actual = @{}

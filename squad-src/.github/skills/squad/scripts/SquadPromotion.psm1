@@ -352,6 +352,41 @@ function ConvertTo-SquadPromotionConnections {
     }
 }
 
+function ConvertTo-SquadPromotionArtifactRegistry {
+    # Artifact registries sit beside connections.json and carry no local paths,
+    # so promotion only moves them and turns the plain squad scope into member.
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$DestinationPath = '',
+        [ValidateSet('squad', 'workspace')][string]$ExpectedScope = 'squad'
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if (-not (Get-Module -Name 'SquadConnectionBinding')) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Global -Force
+    }
+    $raw = [IO.File]::ReadAllText($Path)
+    $sourceCheck = Test-SquadArtifactRegistry -JsonText $raw -ExpectedScope $ExpectedScope -Path $Path
+    if (-not $sourceCheck.valid) {
+        throw "Promotion source artifact registry ($ExpectedScope) is invalid ($($sourceCheck.reasonCode))."
+    }
+    $parsed = ConvertFrom-Json -InputObject $raw -AsHashtable -Depth 32
+    $targetScope = if ($ExpectedScope -eq 'workspace') { 'workspace' } else { 'member' }
+    $parsed['scope'] = $targetScope
+    $writePath = if (-not [string]::IsNullOrWhiteSpace($DestinationPath)) { $DestinationPath } else { $Path }
+    $canonical = ConvertTo-SquadConnectionCanonicalNode -Value $parsed
+    $updatedJson = (ConvertTo-Json -InputObject $canonical -Depth 32) + "`n"
+    $targetCheck = Test-SquadArtifactRegistry -JsonText $updatedJson -ExpectedScope $targetScope -Path $writePath
+    if (-not $targetCheck.valid) {
+        throw "Promoted $targetScope artifact registry failed validation ($($targetCheck.reasonCode))."
+    }
+    Write-SquadPromotionText -Path $writePath -Text $updatedJson
+    [ordered]@{
+        rewritten = $true
+        scope = $targetScope
+        artifactBindingCount = @($parsed['artifactBindings']).Count
+    }
+}
+
 function Write-SquadPromotionText {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -361,4 +396,4 @@ function Write-SquadPromotionText {
     [IO.File]::WriteAllText($Path, $Text, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Assert-SquadPromotionText, Get-SquadPromotionHash, Get-SquadPromotionTreeSnapshot, Assert-SquadPromotionSnapshot, Copy-SquadPromotionTree, Get-SquadPromotionRequiredDirectoryMap, Get-SquadPromotionProfile, ConvertTo-SquadPromotionTeam, ConvertTo-SquadPromotionConnections, Get-SquadPromotionDeliverableDirectory, Add-SquadPromotionEntry, Write-SquadPromotionText
+Export-ModuleMember -Function Assert-SquadPromotionText, Get-SquadPromotionHash, Get-SquadPromotionTreeSnapshot, Assert-SquadPromotionSnapshot, Copy-SquadPromotionTree, Get-SquadPromotionRequiredDirectoryMap, Get-SquadPromotionProfile, ConvertTo-SquadPromotionTeam, ConvertTo-SquadPromotionConnections, ConvertTo-SquadPromotionArtifactRegistry, Get-SquadPromotionDeliverableDirectory, Add-SquadPromotionEntry, Write-SquadPromotionText

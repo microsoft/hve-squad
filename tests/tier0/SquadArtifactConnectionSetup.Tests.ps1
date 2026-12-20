@@ -85,10 +85,10 @@ Describe 'P09-T02 exact inert one-file registry setup' {
                 schemaVersion = '2.0'; scope = 'workspace'; bindings = @()
                 artifactBindings = @($binding); artifactRoutes = @(); readSets = @()
             }
-            (Test-SquadConnectionBindingSchema -InputObject $registry -ExpectedScope workspace).valid |
+            (Test-SquadArtifactRegistry -InputObject $registry -ExpectedScope workspace).valid |
                 Should -BeTrue -Because $profile
             $registry.artifactBindings[0].target.configuration['extra'] = 'unreviewed'
-            (Test-SquadConnectionBindingSchema -InputObject $registry).valid | Should -BeFalse
+            (Test-SquadArtifactRegistry -InputObject $registry).valid | Should -BeFalse
             $registry.artifactBindings[0].target.configuration.Remove('extra')
         }
     }
@@ -114,25 +114,29 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         $denied.code | Should -Be 1
         $denied.text | Should -Match 'artifact-setup-invalid-registry|artifact-setup-unsupported-capability'
         Test-Path (Join-Path $root '.copilot-tracking/squad/workspace-connections.json') | Should -BeFalse
+        Test-Path (Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json') | Should -BeFalse
     }
-    It 'previews exact hashes and applies only confirmed one-file CAS without v1 default migration' {
+    It 'previews exact hashes and applies only confirmed one-file CAS beside an untouched connections.json' {
         $root = New-LocalRoot
         $path = New-LocalInput $root
-        $dest = Join-Path $root '.copilot-tracking/squad/workspace-connections.json'
+        $legacyPath = Join-Path $root '.copilot-tracking/squad/workspace-connections.json'
+        $dest = Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'
         $old = '{"schemaVersion":"1.0","scope":"workspace","bindings":[{"bindingId":"legacy","provider":"reference-mock","serverId":"mock","target":{"namespace":"fixture","targetId":"local"},"authRef":"env:TEST_REF","allowedRoles":["developer"],"allowedOperations":["read"]}]}'
-        [IO.File]::WriteAllText($dest, $old, $script:Utf8)
-        $original = [IO.File]::ReadAllBytes($dest)
+        [IO.File]::WriteAllText($legacyPath, $old, $script:Utf8)
+        $original = [IO.File]::ReadAllBytes($legacyPath)
         $preview = Get-LocalPreview $root $path
+        $preview.path | Should -BeExactly '.copilot-tracking/squad/workspace-artifact-connections.json'
         $preview.status | Should -BeExactly 'planned'
         $preview.stateWritten | Should -BeFalse
-        $preview.beforeSha256 | Should -Match '^sha256:'
+        $preview.beforeSha256 | Should -BeExactly 'absent'
         $preview.afterSha256 | Should -Match '^sha256:'
         $preview.dependenciesSha256 | Should -Match '^sha256:'
         $preview.proposalSha256 | Should -Match '^sha256:'
         $preview.targetFingerprint | Should -Match '^sha256:'
         $preview.configuredOperations | Should -Contain 'read'
         $preview.verifiedOperations | Should -HaveCount 0
-        [IO.File]::ReadAllBytes($dest) | Should -Be $original
+        [IO.File]::ReadAllBytes($legacyPath) | Should -Be $original
+        Test-Path -LiteralPath $dest | Should -BeFalse
         $applied = Invoke-LocalSetup -Root $root -Path $path -Preview $preview -Confirmed
         $applied.code | Should -Be 0 -Because $applied.text
         $receipt = $applied.text | ConvertFrom-Json
@@ -141,10 +145,14 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         $receipt.afterSha256 | Should -BeExactly $preview.afterSha256
         $registry = Get-Content -Raw $dest | ConvertFrom-Json
         $registry.schemaVersion | Should -BeExactly '2.0'
-        @($registry.bindings).Count | Should -Be 1
-        $registry.bindings[0].bindingId | Should -BeExactly 'legacy'
+        @($registry.bindings).Count | Should -Be 0
         @($registry.artifactBindings).Count | Should -Be 1
         @($registry.artifactRoutes).Count | Should -Be 1
+        # The ordinary registry keeps its exact 1.0 bytes and stays writable by its own writer.
+        [IO.File]::ReadAllBytes($legacyPath) | Should -Be $original
+        $legacy = Test-SquadConnectionBindingSchema -Path $legacyPath -RepoRoot $root -ExpectedScope workspace
+        $legacy.valid | Should -BeTrue
+        $legacy.schemaVersion | Should -BeExactly '1.0'
         $retry = Invoke-LocalSetup -Root $root -Path $path -Preview $preview -Confirmed
         $retry.code | Should -Be 1
         $retry.text | Should -Match 'artifact-setup-stale-preview'
@@ -171,7 +179,7 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         $preview.routeChanges | Should -HaveCount 2
         $result = Invoke-LocalSetup $root $path $preview -Confirmed
         $result.code | Should -Be 0 -Because $result.text
-        $destination = Join-Path $root '.copilot-tracking/squad/workspace-connections.json'
+        $destination = Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'
         $registry = Get-Content -Raw $destination | ConvertFrom-Json
         @($registry.readSets).Count | Should -Be 1
         @($registry.artifactRoutes).Count | Should -Be 2
@@ -221,10 +229,10 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         $fresh = Get-LocalPreview $root $path
         $first = Invoke-LocalSetup $root $path $fresh -Confirmed
         $first.code | Should -Be 0 -Because $first.text
-        $bytes = [IO.File]::ReadAllBytes((Join-Path $root '.copilot-tracking/squad/workspace-connections.json'))
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'))
         $second = Invoke-LocalSetup $root $path $fresh -Confirmed
         $second.code | Should -Be 1
-        [IO.File]::ReadAllBytes((Join-Path $root '.copilot-tracking/squad/workspace-connections.json')) |
+        [IO.File]::ReadAllBytes((Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json')) |
             Should -Be $bytes
     }
     It 'refuses duplicate IDs, ambiguous routes, secrets, malformed input and linked destinations' {
@@ -242,7 +250,7 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         (Invoke-LocalSetup $root $path).code | Should -Be 1
         $path = New-LocalInput $root
         $preview = Get-LocalPreview $root $path
-        $destination = Join-Path $root '.copilot-tracking/squad/workspace-connections.json'
+        $destination = Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'
         $linked = Join-Path $root 'linked.json'
         [IO.File]::WriteAllText($linked, '{}', $script:Utf8)
         $kind = 'file'
@@ -269,8 +277,8 @@ Describe 'P09-T02 exact inert one-file registry setup' {
     It 'restores exact prior bytes after attributable readback failure' {
         $root = New-LocalRoot
         $path = New-LocalInput $root
-        $dest = Join-Path $root '.copilot-tracking/squad/workspace-connections.json'
-        $raw = '{ "schemaVersion": "1.0", "scope": "workspace", "bindings": [] }'
+        $dest = Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'
+        $raw = '{ "schemaVersion": "2.0", "scope": "workspace", "bindings": [], "artifactBindings": [], "artifactRoutes": [], "readSets": [] }'
         [IO.File]::WriteAllText($dest, $raw, $script:Utf8)
         $previous = [IO.File]::ReadAllBytes($dest)
         $preview = Get-LocalPreview $root $path
@@ -304,7 +312,7 @@ Describe 'P09-T02 exact inert one-file registry setup' {
             $results = @($jobs | Wait-Job | Receive-Job)
             @($results | Where-Object { $_.code -eq 0 }).Count | Should -Be 1
             @($results | Where-Object { $_.code -eq 1 }).Count | Should -Be 1
-            $registry = Get-Content -Raw (Join-Path $root '.copilot-tracking/squad/workspace-connections.json') |
+            $registry = Get-Content -Raw (Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json') |
                 ConvertFrom-Json
             @($registry.artifactBindings).Count | Should -Be 1
             @($registry.artifactRoutes).Count | Should -Be 1
@@ -323,6 +331,7 @@ Describe 'P09-T02 exact inert one-file registry setup' {
         $preview.status | Should -BeExactly 'planned'
         Test-Path (Join-Path $root '.copilot-tracking/squad/learning-settings.json') | Should -BeFalse
         Test-Path (Join-Path $root '.copilot-tracking/squad/workspace-connections.json') | Should -BeFalse
+        Test-Path (Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json') | Should -BeFalse
     }
     It 'leaves the old v1 setup branch and saved switches in their existing formats' {
         $root = New-LocalRoot

@@ -53,9 +53,9 @@ try {
         if ($PSBoundParameters.ContainsKey($field)) { $reviewParameters[$field] = $PSBoundParameters[$field] }
     }
     if ($Action -eq 'save-local') {
-        # This path is fake-only too; the module refuses real roots. The entry
-        # preview and its confirmation are independent of choosing a project.
-        if (-not $FakeDisposableRoot -or $Choice -cne 'Save to this project' -or
+        # The entry preview and its exact byte confirmation are independent of
+        # choosing a project: a consumed choice alone never writes an entry.
+        if ($Choice -cne 'Save to this project' -or
             -not $EntryConfirmed -or -not $HumanConfirmed -or $Stop -or
             [IO.Path]::GetFullPath($DestinationRoot) -cne [IO.Path]::GetFullPath($SquadRoot) -or
             $ExpectedEntryDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or
@@ -81,7 +81,7 @@ try {
         }
         $reviewParameters.Action = 'consume'
         $result = Invoke-SquadLearningReview @reviewParameters
-        if ($result.status -cne 'consumed-fake-only') {
+        if ($result.status -cnotin @('consumed', 'consumed-fake-only')) {
             $result | ConvertTo-Json -Depth 6 -Compress
             exit 0
         }

@@ -785,50 +785,39 @@ Describe 'Portable Squad bundle contract' {
 }
 
 Describe 'Portable Squad import transaction' {
-    It 'refuses a v2 source or target before portability can strip, downgrade or activate it' {
+    It 'exports and imports a squad beside an artifact registry without copying or rewriting it' {
+        # Artifact routes live in artifact-connections.json, never in connections.json 1.0,
+        # so ordinary portability keeps working and never carries artifact targets.
         $fixture = Join-Path $script:Root 'tests/fixtures/artifact-connection/registry-v2.json'
-        $source = Initialize-TestSquadRepository -Name 'artifact-v2-source'
-        $sourceConnections = Join-Path $source '.copilot-tracking/squad/connections.json'
-        Copy-Item -LiteralPath $fixture -Destination $sourceConnections
-        $sourceHash = (Get-FileHash $sourceConnections).Hash
-        $exportPath = Join-Path $script:TempRoot 'artifact-v2-export-plan.json'
-        $export = Invoke-PortableCli -Name 'Get-SquadExportPlan.ps1' -Arguments @(
-            '-RepoRoot', $source, '-Scope', 'squad',
-            '-ExportedAtUtc', '2026-11-30T12:00:00Z', '-PlanPath', $exportPath
-        )
-        $export.ExitCode | Should -Not -Be 0
-        $export.Output | Should -Match 'artifact-portable-disabled'
-        (Get-FileHash $sourceConnections).Hash | Should -Be $sourceHash
-        Test-Path -LiteralPath $exportPath | Should -BeFalse
+        $source = Initialize-TestSquadRepository -Name 'artifact-registry-source'
+        $sourceRegistry = Join-Path $source '.copilot-tracking/squad/artifact-connections.json'
+        Copy-Item -LiteralPath $fixture -Destination $sourceRegistry
+        $sourceHash = (Get-FileHash $sourceRegistry).Hash
+        $valid = Build-TestPortableBundle -SourceRepo $source -Name 'artifact-registry-export'
+        (Get-FileHash $sourceRegistry).Hash | Should -Be $sourceHash
+        Add-Type -AssemblyName System.IO.Compression
+        $archive = [IO.Compression.ZipFile]::OpenRead($valid.Bundle)
+        try {
+            @($archive.Entries | Where-Object { $_.FullName -match '(?i)artifact-connections\.json$' }).Count |
+                Should -Be 0
+        }
+        finally { $archive.Dispose() }
 
-        $v1source = Initialize-TestSquadRepository -Name 'artifact-v1-source'
-        $valid = Build-TestPortableBundle -SourceRepo $v1source -Name 'artifact-v1-control'
-        $target = Join-Path $script:TempRoot 'artifact-v2-target'
+        $target = Join-Path $script:TempRoot 'artifact-registry-target'
         [IO.Directory]::CreateDirectory($target) | Out-Null
-        $planPath = Join-Path $script:TempRoot 'artifact-v2-import-plan.json'
+        $planPath = Join-Path $script:TempRoot 'artifact-registry-import-plan.json'
         $preview = Invoke-PortableCli -Name 'Get-SquadImportPlan.ps1' -Arguments @(
             '-RepoRoot', $target, '-BundlePath', $valid.Bundle, '-PlanPath', $planPath
         )
         $preview.ExitCode | Should -Be 0 -Because $preview.Output
         $planReceipt = $preview.Output | ConvertFrom-Json
-        $targetSquad = Join-Path $target '.copilot-tracking/squad'
-        [IO.Directory]::CreateDirectory($targetSquad) | Out-Null
-        $targetConnections = Join-Path $targetSquad 'connections.json'
-        Copy-Item -LiteralPath $fixture -Destination $targetConnections
-        $targetHash = (Get-FileHash $targetConnections).Hash
-        $staleApply = Invoke-PortableCli -Name 'Import-SquadBundle.ps1' -Arguments @(
+        $applied = Invoke-PortableCli -Name 'Import-SquadBundle.ps1' -Arguments @(
             '-RepoRoot', $target, '-PlanPath', $planPath,
             '-ExpectedPlanSha256', $planReceipt.planSha256, '-Confirmed'
         )
-        $staleApply.ExitCode | Should -Not -Be 0
-        $staleApply.Output | Should -Match 'artifact-portable-disabled'
-        (Get-FileHash $targetConnections).Hash | Should -Be $targetHash
-        Test-Path -LiteralPath (Join-Path $targetSquad 'team.md') | Should -BeFalse
-        $replan = Invoke-PortableCli -Name 'Get-SquadImportPlan.ps1' -Arguments @(
-            '-RepoRoot', $target, '-BundlePath', $valid.Bundle
-        )
-        $replan.ExitCode | Should -Not -Be 0
-        $replan.Output | Should -Match 'artifact-portable-disabled'
+        $applied.ExitCode | Should -Be 0 -Because $applied.Output
+        Test-Path -LiteralPath (Join-Path $target '.copilot-tracking/squad/artifact-connections.json') |
+            Should -BeFalse
     }
 
     It 'creates a fresh squad, validates its ledger, and makes exact repeat import a no-op' {

@@ -243,6 +243,8 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $receipt.learningStage.status | Should -Be 'staged'
         @($receipt.pendingCandidates).Count | Should -Be 1
         $receipt.pendingCandidates[0].PSObject.Properties.Name | Should -Be @('id', 'preview')
+        # An unattended origin only stages: no review step is named.
+        $receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
         $state = Get-Content -LiteralPath (Join-Path $root 'learning-candidates.json') -Raw | ConvertFrom-Json
         $state.candidates[0].originMode | Should -Be 'watch'
         $state.candidates[0].rule | Should -Match 'test failure'
@@ -2330,7 +2332,8 @@ Describe 'Write-SquadHandoff.ps1 compact all-mode Scribe read set (H1, WRT-08)' 
     It 'ships the compact writer contract with quiet invocation and explicit failure handling' {
         Test-Path -LiteralPath $script:EconomyScribePath -PathType Leaf | Should -BeTrue
         $text = (Get-Content -LiteralPath $script:EconomyScribePath -Raw) -replace "`r`n", "`n"
-        Get-SquadContractByteCount -Text $text | Should -BeLessOrEqual 3072
+        # Raised deliberately from 3 KiB for the closed learningEvidence line (HotFileBudget).
+        Get-SquadContractByteCount -Text $text | Should -BeLessOrEqual 3328
         $text | Should -Match ([regex]::Escape('pwsh -NoProfile -File <skill>/scripts/Write-SquadHandoff.ps1 -SquadRoot <squadRoot> -RunId run-01 -Agent "Squad Researcher"'))
         $text | Should -Match ([regex]::Escape('`-PayloadPath`/`-PayloadJson`'))
         $text | Should -Match '\-Quiet'

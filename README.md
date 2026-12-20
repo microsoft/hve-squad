@@ -183,8 +183,9 @@ but cannot connect or publish; raw storage is not IQ. Projects may configure
 several approved read sources, while ordinary optional advice uses one source
 and explicit browse remains bounded/display-only. Project history stays
 project-scoped, separate from organization/public learnings. This is
-**local/fake package evidence**, not native host, provider, ACL or accessibility
-validation; real-root review remains `unsupported-host`. See the
+**local package evidence**, not native host, provider, ACL or accessibility
+validation. The per-learning review runs on the real project root; the first
+eligible learning also asks whether to ask for each new learning. See the
 [per-learning guide](https://microsoft.github.io/hve-squad/usage.html#learning-connection-plane).
 
 **Prerequisite on every platform: PowerShell 7+ (`pwsh`).** The Squad Scribe's cost ledger

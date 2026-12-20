@@ -10,7 +10,10 @@ authority to access another corpus. The only configured state is
 `configured-not-verified`. The explicit local setup input goes to
 `Set-SquadConnectionBinding.ps1`; preview is read-only and apply needs the
 exact path, document hash (including `absent`), proposal hash and locked
-dependency hash from that preview plus `-Confirmed`. No ordinary Init path
+dependency hash from that preview plus `-Confirmed`. Apply writes only the
+separate `artifact-connections.json` (or `workspace-artifact-connections.json`)
+beside `connections.json`; the ordinary `connections.json` `1.0` file, its
+writer and portable export are never changed. No ordinary Init path
 reads these templates. Do not copy tokens, connection strings or signed URLs
 into a registry: `authRef` is a host-owned **name**, never a secret value.
 

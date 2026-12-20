@@ -93,11 +93,35 @@ $script:ArtifactKinds = @('learning', 'global-learning', 'project-history')
 $script:ArtifactOperations = @('read', 'query', 'propose', 'write', 'capability')
 
 $script:CapabilityToProviderMap = @{
-    'azure-devops'     = 'azure-devops'; 'ado'              = 'azure-devops'; 'ado-mcp'          = 'azure-devops'; 'work-items'       = 'azure-devops'; 'github'           = 'github'; 'github-mcp'       = 'github'; 'github-approval'  = 'github'; 'jira'             = 'jira'; 'azure'            = 'azure'; 'azure-resource'   = 'azure'; 'azure-deploy'     = 'azure'; 'webhook'          = 'webhook'; 'notify'           = 'webhook'; 'custom-connector' = 'custom-connector'; 'generic-mcp'      = 'generic-mcp'; 'mcp'              = 'generic-mcp'; 'reference-mock'   = 'reference-mock'
+    'azure-devops'     = 'azure-devops'
+    'ado'              = 'azure-devops'
+    'ado-mcp'          = 'azure-devops'
+    'work-items'       = 'azure-devops'
+    'github'           = 'github'
+    'github-mcp'       = 'github'
+    'github-approval'  = 'github'
+    'jira'             = 'jira'
+    'azure'            = 'azure'
+    'azure-resource'   = 'azure'
+    'azure-deploy'     = 'azure'
+    'webhook'          = 'webhook'
+    'notify'           = 'webhook'
+    'custom-connector' = 'custom-connector'
+    'generic-mcp'      = 'generic-mcp'
+    'mcp'              = 'generic-mcp'
+    'reference-mock'   = 'reference-mock'
 }
 
 $script:RoleToDefaultProviderMap = @{
-    'ado-backlog-executor'    = 'azure-devops'; 'github-backlog-executor' = 'github'; 'jira-backlog-executor'   = 'jira'; 'deployer'                = 'azure'; 'squad-deployer'          = 'azure'; 'asbuilt-author'          = 'azure'; 'squad-asbuilt-author'    = 'azure'; 'azure-diagnose'          = 'azure'; 'squad-azure-diagnose'    = 'azure'
+    'ado-backlog-executor'    = 'azure-devops'
+    'github-backlog-executor' = 'github'
+    'jira-backlog-executor'   = 'jira'
+    'deployer'                = 'azure'
+    'squad-deployer'          = 'azure'
+    'asbuilt-author'          = 'azure'
+    'squad-asbuilt-author'    = 'azure'
+    'azure-diagnose'          = 'azure'
+    'squad-azure-diagnose'    = 'azure'
 }
 
 $script:SecretDetectionRules = @(
@@ -116,79 +140,79 @@ $script:SecretDetectionRules = @(
 
 $script:ProviderTargetSchemas = @{
     'azure-devops' = @{
-        Required = @('organization', 'project'); Optional = @('tenant', 'repository')
-
+        Required = @('organization', 'project')
+        Optional = @('tenant', 'repository')
         Patterns = @{
-            organization = '^[A-Za-z0-9][A-Za-z0-9-]{0,62}$'; project      = '^[^/\\:\x00-\x1F]{1,64}$'; tenant       = '^[A-Za-z0-9._-]{1,128}$'; repository   = '^[^/\\:\x00-\x1F]{1,128}$'
-
-
-
+            organization = '^[A-Za-z0-9][A-Za-z0-9-]{0,62}$'
+            project      = '^[^/\\:\x00-\x1F]{1,64}$'
+            tenant       = '^[A-Za-z0-9._-]{1,128}$'
+            repository   = '^[^/\\:\x00-\x1F]{1,128}$'
         }
     }
     'github' = @{
-        Required = @('host', 'account', 'repository', 'purpose'); Optional = @()
-
+        Required = @('host', 'account', 'repository', 'purpose')
+        Optional = @()
         Patterns = @{
-            host       = '^[A-Za-z0-9.-]{1,128}$'; account    = '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'; repository = '^[A-Za-z0-9._-]{1,100}$'; purpose    = '^(?:work|approval)$'
-
-
-
+            host       = '^[A-Za-z0-9.-]{1,128}$'
+            account    = '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'
+            repository = '^[A-Za-z0-9._-]{1,100}$'
+            purpose    = '^(?:work|approval)$'
         }
     }
     'jira' = @{
-        Required = @('site', 'projectKey'); Optional = @('account')
-
+        Required = @('site', 'projectKey')
+        Optional = @('account')
         Patterns = @{
-            site       = '^[A-Za-z0-9.-]{1,128}$'; projectKey = '^[A-Z][A-Z0-9_]{1,31}$'; account    = '^[A-Za-z0-9._:@-]{1,128}$'
-
-
+            site       = '^[A-Za-z0-9.-]{1,128}$'
+            projectKey = '^[A-Z][A-Z0-9_]{1,31}$'
+            account    = '^[A-Za-z0-9._:@-]{1,128}$'
         }
     }
     'azure' = @{
-        Required = @('tenantId', 'subscriptionId'); Optional = @('resourceGroup', 'environment')
-
+        Required = @('tenantId', 'subscriptionId')
+        Optional = @('resourceGroup', 'environment')
         Patterns = @{
-            tenantId       = '^[A-Za-z0-9._-]{1,128}$'; subscriptionId = '^[A-Za-z0-9._-]{1,128}$'; resourceGroup  = '^[A-Za-z0-9._()-]{1,90}$'; environment    = '^[A-Za-z0-9._-]{1,64}$'
-
-
-
+            tenantId       = '^[A-Za-z0-9._-]{1,128}$'
+            subscriptionId = '^[A-Za-z0-9._-]{1,128}$'
+            resourceGroup  = '^[A-Za-z0-9._()-]{1,90}$'
+            environment    = '^[A-Za-z0-9._-]{1,64}$'
         }
     }
     'webhook' = @{
-        Required = @('endpointHost', 'channelId', 'purpose'); Optional = @()
-
+        Required = @('endpointHost', 'channelId', 'purpose')
+        Optional = @()
         Patterns = @{
-            endpointHost = '^[A-Za-z0-9.-]{1,128}$'; channelId    = '^[A-Za-z0-9._:-]{1,128}$'; purpose      = '^notify$'
-
-
+            endpointHost = '^[A-Za-z0-9.-]{1,128}$'
+            channelId    = '^[A-Za-z0-9._:-]{1,128}$'
+            purpose      = '^notify$'
         }
     }
     'custom-connector' = @{
-        Required = @('connectorId', 'endpointNamespace', 'targetId'); Optional = @()
-
+        Required = @('connectorId', 'endpointNamespace', 'targetId')
+        Optional = @()
         Patterns = @{
-            connectorId       = '^[a-z0-9]+(?:-[a-z0-9]+)*$'; endpointNamespace = '^[A-Za-z0-9._:-]{1,128}$'; targetId          = '^[A-Za-z0-9._:/-]{1,128}$'
-
-
+            connectorId       = '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+            endpointNamespace = '^[A-Za-z0-9._:-]{1,128}$'
+            targetId          = '^[A-Za-z0-9._:/-]{1,128}$'
         }
     }
     'generic-mcp' = @{
-        Required = @('serverName', 'endpointNamespace', 'targetScope'); Optional = @('resourceId')
-
+        Required = @('serverName', 'endpointNamespace', 'targetScope')
+        Optional = @('resourceId')
         Patterns = @{
-            serverName        = '^[A-Za-z0-9._:-]{1,128}$'; endpointNamespace = '^[A-Za-z0-9._:-]{1,128}$'; targetScope       = '^[A-Za-z0-9._:/-]{1,128}$'; resourceId        = '^[A-Za-z0-9._:/-]{1,128}$'
-
-
-
+            serverName        = '^[A-Za-z0-9._:-]{1,128}$'
+            endpointNamespace = '^[A-Za-z0-9._:-]{1,128}$'
+            targetScope       = '^[A-Za-z0-9._:/-]{1,128}$'
+            resourceId        = '^[A-Za-z0-9._:/-]{1,128}$'
         }
     }
     'reference-mock' = @{
-        Required = @('namespace', 'targetId'); Optional = @('tenant')
-
+        Required = @('namespace', 'targetId')
+        Optional = @('tenant')
         Patterns = @{
-            namespace = '^[A-Za-z0-9._:-]{1,128}$'; targetId  = '^[A-Za-z0-9._:/-]{1,128}$'; tenant    = '^[A-Za-z0-9._-]{1,128}$'
-
-
+            namespace = '^[A-Za-z0-9._:-]{1,128}$'
+            targetId  = '^[A-Za-z0-9._:/-]{1,128}$'
+            tenant    = '^[A-Za-z0-9._-]{1,128}$'
         }
     }
 }
@@ -327,9 +351,9 @@ function Test-SquadConnectionSecretContent {
     Search-Node -Node $InputObject -CurrentPath $FieldPath
 
     return [pscustomobject][ordered]@{
-        isClean    = ($findings.Count -eq 0); reasonCode = if ($findings.Count -eq 0) { 'ok' } else { 'connection-binding-secret-rejected' }; findings   = @($findings)
-
-
+        isClean    = ($findings.Count -eq 0)
+        reasonCode = if ($findings.Count -eq 0) { 'ok' } else { 'connection-binding-secret-rejected' }
+        findings   = @($findings)
     }
 }
 
@@ -535,9 +559,9 @@ function Test-SquadPathSafeWithinRoot {
     }
 
     return [pscustomobject]@{
-        isSafe   = $true; fullPath = $resolvedCandidate; error    = $null
-
-
+        isSafe   = $true
+        fullPath = $resolvedCandidate
+        error    = $null
     }
 }
 
@@ -608,9 +632,9 @@ function Get-SquadConnectionTargetFingerprint {
     )
 
     $payload = [ordered]@{
-        provider = $Provider.Trim().ToLowerInvariant(); serverId = $ServerId.Trim(); target   = ConvertTo-SquadConnectionCanonicalNode -Value $Target
-
-
+        provider = $Provider.Trim().ToLowerInvariant()
+        serverId = $ServerId.Trim()
+        target   = ConvertTo-SquadConnectionCanonicalNode -Value $Target
     }
     $canonicalJson = ConvertTo-SquadConnectionCanonicalJson -Value $payload
     return (Get-SquadConnectionSha256 -Text $canonicalJson)
@@ -783,10 +807,10 @@ function Test-SquadArtifactContract {
 function Get-SquadArtifactCollectionKey {
     param($Collection)
     return (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
-        kind = [string](Get-ObjectPropertyValue $Collection 'kind'); scopeKind = [string](Get-ObjectPropertyValue $Collection 'scopeKind'); boundaryId = [string](Get-ObjectPropertyValue $Collection 'boundaryId'); collectionId = [string](Get-ObjectPropertyValue $Collection 'collectionId')
-
-
-
+        kind = [string](Get-ObjectPropertyValue $Collection 'kind')
+        scopeKind = [string](Get-ObjectPropertyValue $Collection 'scopeKind')
+        boundaryId = [string](Get-ObjectPropertyValue $Collection 'boundaryId')
+        collectionId = [string](Get-ObjectPropertyValue $Collection 'collectionId')
     }))
 }
 
@@ -795,23 +819,22 @@ function Test-SquadArtifactRegistrySchema {
     $invalid = {
         param([string]$Code)
         [pscustomobject]@{ valid = $false; status = 'failed'; reasonCode = $Code; schemaVersion = '2.0'
-            scope = $ExpectedScope; path = $Path; document = $null; bindings = @(); defaultBindings = [ordered]@{}; artifactBindings = @(); artifactRoutes = @(); readSets = @(); hasPendingBindings = $false; pendingBindingIds = @(); errors = @($Code) }
-
-
+            scope = $ExpectedScope; path = $Path; document = $null; bindings = @(); defaultBindings = [ordered]@{}
+            artifactBindings = @(); artifactRoutes = @(); readSets = @(); hasPendingBindings = $false
+            pendingBindingIds = @(); errors = @($Code) }
     }
     $shape = Test-SquadArtifactContract -Name 'artifact-registry.v2' -Value $Parsed
     if (-not $shape.valid) { return & $invalid $shape.reasonCode }
     $scope = [string](Get-ObjectPropertyValue $Parsed 'scope')
     if ($ExpectedScope -and $scope -cne $ExpectedScope) { return & $invalid 'artifact-invalid-schema' }
-    # Continue to validate v1 bindings and defaults with their unchanged provider-specific rules.
-    $legacy = [ordered]@{ schemaVersion = '1.0'; scope = $scope
-        bindings = @(Get-ObjectPropertyValue $Parsed 'bindings') }
-    $defaults = Get-ObjectPropertyValue $Parsed 'defaultBindings'
-    if ($null -ne $defaults) { $legacy['defaultBindings'] = $defaults }
-    $base = Test-SquadConnectionBindingSchema -InputObject $legacy -ExpectedScope $scope -RepoRoot $RepoRoot
-    if (-not $base.valid) { return & $invalid $base.reasonCode }
+    # The artifact registry is its own file beside connections.json. Ordinary
+    # bindings and defaults stay in the unchanged connections.json 1.0 document,
+    # so the legacy reader, writer, resolver and portable export never see v2.
+    if (@(Get-ObjectPropertyValue $Parsed 'bindings').Count -ne 0 -or
+        $null -ne (Get-ObjectPropertyValue $Parsed 'defaultBindings')) {
+        return & $invalid 'artifact-invalid-schema'
+    }
     $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($b in @($base.bindings)) { $null = $ids.Add($b.bindingId) }
     $artifactBindings = @(Get-ObjectPropertyValue $Parsed 'artifactBindings')
     foreach ($b in $artifactBindings) {
         $id = [string](Get-ObjectPropertyValue $b 'bindingId')
@@ -890,12 +913,85 @@ function Test-SquadArtifactRegistrySchema {
         }
     }
     return [pscustomobject]@{
-        valid = $true; status = 'ok'; reasonCode = 'ok'; schemaVersion = '2.0'; scope = $scope; path = $Path; document = $Parsed; bindings = @($base.bindings); defaultBindings = $base.defaultBindings; artifactBindings = $artifactBindings; artifactRoutes = @(Get-ObjectPropertyValue $Parsed 'artifactRoutes'); readSets = @(Get-ObjectPropertyValue $Parsed 'readSets'); hasPendingBindings = $base.hasPendingBindings; pendingBindingIds = @($base.pendingBindingIds); errors = @()
-
-
-
-
+        valid = $true; status = 'ok'; reasonCode = 'ok'; schemaVersion = '2.0'; scope = $scope; path = $Path
+        document = $Parsed; bindings = @(); defaultBindings = [ordered]@{}; artifactBindings = $artifactBindings
+        artifactRoutes = @(Get-ObjectPropertyValue $Parsed 'artifactRoutes')
+        readSets = @(Get-ObjectPropertyValue $Parsed 'readSets')
+        hasPendingBindings = $false; pendingBindingIds = @(); errors = @()
     }
+}
+
+function Test-SquadArtifactRegistry {
+    <#
+    .SYNOPSIS
+        Validates one artifact registry document (artifact-connections.json).
+    .DESCRIPTION
+        Artifact bindings, routes and read sets live in a separate registry file
+        beside each connections.json (workspace-artifact-connections.json at
+        workspace scope). It uses the closed artifact-registry.v2 schema with an
+        empty legacy bindings array. Validation is read-only: it never resolves a
+        credential, probes a host or activates a provider.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Path,
+
+        [AllowEmptyString()]
+        [string]$JsonText,
+
+        [AllowNull()]
+        $InputObject,
+
+        [string]$RepoRoot,
+
+        [ValidateSet('', 'workspace', 'squad', 'member')]
+        [string]$ExpectedScope = ''
+    )
+
+    $fail = {
+        param([string]$Code)
+        [pscustomobject]@{ valid = $false; status = 'failed'; reasonCode = $Code; schemaVersion = '2.0'
+            scope = $ExpectedScope; path = $Path; document = $null; bindings = @(); defaultBindings = [ordered]@{}
+            artifactBindings = @(); artifactRoutes = @(); readSets = @(); hasPendingBindings = $false
+            pendingBindingIds = @(); errors = @($Code) }
+    }
+    $parsed = $InputObject
+    if (-not [string]::IsNullOrWhiteSpace($Path) -and -not $PSBoundParameters.ContainsKey('JsonText') -and
+        $null -eq $InputObject) {
+        $resolvedPath = $Path
+        if (-not [string]::IsNullOrWhiteSpace($RepoRoot)) {
+            $pathCheck = Test-SquadPathSafeWithinRoot -RepoRoot $RepoRoot -CandidatePath $Path
+            if (-not $pathCheck.isSafe) { return (& $fail 'artifact-invalid-schema') }
+            $resolvedPath = $pathCheck.fullPath
+        }
+        if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) { return (& $fail 'artifact-registry-not-found') }
+        $item = Get-Item -LiteralPath $resolvedPath -Force
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -gt 262144) {
+            return (& $fail 'artifact-invalid-schema')
+        }
+        $bytes = [System.IO.File]::ReadAllBytes($resolvedPath)
+        if ($null -ne [Squad.ConnectionJson]::ValidateUtf8($bytes)) { return (& $fail 'artifact-invalid-schema') }
+        $JsonText = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+    }
+    if ($null -eq $parsed) {
+        if ([string]::IsNullOrWhiteSpace($JsonText) -or [Text.Encoding]::UTF8.GetByteCount($JsonText) -gt 262144) {
+            return (& $fail 'artifact-invalid-schema')
+        }
+        try {
+            $duplicate = [Squad.ConnectionJson]::RejectDuplicateProperties(
+                [System.Text.UTF8Encoding]::new($false).GetBytes($JsonText))
+            if ($null -ne $duplicate) { return (& $fail 'artifact-duplicate-key') }
+            $parsed = ConvertFrom-Json -InputObject $JsonText -Depth 32 -ErrorAction Stop
+        }
+        catch { return (& $fail 'artifact-invalid-schema') }
+    }
+    if ($null -eq $parsed -or ($parsed -isnot [System.Collections.IDictionary] -and $parsed -isnot [pscustomobject])) {
+        return (& $fail 'artifact-invalid-schema')
+    }
+    $secretCheck = Test-SquadConnectionSecretContent -InputObject $parsed -FieldPath 'artifactConnections'
+    if (-not $secretCheck.isClean) { return (& $fail 'connection-binding-secret-rejected') }
+    return (Test-SquadArtifactRegistrySchema -Parsed $parsed -ExpectedScope $ExpectedScope -Path $Path -RepoRoot $RepoRoot)
 }
 
 function Test-SquadConnectionBindingSchema {
@@ -921,7 +1017,17 @@ function Test-SquadConnectionBindingSchema {
     $newFailureResult = {
         param([string]$Reason, [string[]]$ErrorList)
         [pscustomobject][ordered]@{
-            status             = 'failed'; valid              = $false; reasonCode         = $Reason; scope              = $ExpectedScope; path               = $Path; document           = $null; bindings           = @(); defaultBindings    = [ordered]@{}; hasPendingBindings = $false; pendingBindingIds  = @(); errors             = @($ErrorList)
+            status             = 'failed'
+            valid              = $false
+            reasonCode         = $Reason
+            scope              = $ExpectedScope
+            path               = $Path
+            document           = $null
+            bindings           = @()
+            defaultBindings    = [ordered]@{}
+            hasPendingBindings = $false
+            pendingBindingIds  = @()
+            errors             = @($ErrorList)
         }
     }
 
@@ -988,15 +1094,6 @@ function Test-SquadConnectionBindingSchema {
     $secretCheck = Test-SquadConnectionSecretContent -InputObject $parsed -FieldPath 'connections'
     if (-not $secretCheck.isClean) {
         return (& $newFailureResult 'connection-binding-secret-rejected' @($secretCheck.findings))
-    }
-
-    $schemaVersion = Get-ObjectPropertyValue -Object $parsed -Name 'schemaVersion'
-    if ($schemaVersion -is [string] -and $schemaVersion -ceq '2.0') {
-        if ($PSBoundParameters.ContainsKey('JsonText') -and
-            [Text.Encoding]::UTF8.GetByteCount($JsonText) -gt 262144) {
-            return (& $newFailureResult 'artifact-invalid-schema' @('artifact-invalid-schema'))
-        }
-        return Test-SquadArtifactRegistrySchema -Parsed $parsed -ExpectedScope $ExpectedScope -Path $Path -RepoRoot $RepoRoot
     }
 
     $topKeys = @(Get-ObjectPropertyNameSet -Object $parsed)
@@ -1243,7 +1340,15 @@ function Test-SquadConnectionBindingSchema {
         }
 
         $bindingMap = [ordered]@{
-            bindingId         = $bindingId; provider          = $provider; serverId          = $serverId; target            = $normalizedTarget; authRef           = $authRef; allowedRoles      = [string[]]@($allowedRoles); allowedOperations = [string[]]@($allowedOperations); isolationMode     = $isolationMode; status            = $status
+            bindingId         = $bindingId
+            provider          = $provider
+            serverId          = $serverId
+            target            = $normalizedTarget
+            authRef           = $authRef
+            allowedRoles      = [string[]]@($allowedRoles)
+            allowedOperations = [string[]]@($allowedOperations)
+            isolationMode     = $isolationMode
+            status            = $status
         }
         if ($allowedConnectors.Count -gt 0) {
             $bindingMap['allowedConnectors'] = [string[]]@($allowedConnectors)
@@ -1254,28 +1359,28 @@ function Test-SquadConnectionBindingSchema {
         $normalizedBindingMaps.Add($bindingMap)
 
         $normalizedBindings.Add([pscustomobject][ordered]@{
-            bindingId         = $bindingId; provider          = $provider; serverId          = $serverId; target            = [pscustomobject]$normalizedTarget; targetFingerprint = $targetFingerprint; authRef           = $authRef; authRefDigest     = $authRefDigest; allowedRoles      = @($allowedRoles); allowedConnectors = @($allowedConnectors); allowedOperations = @($allowedOperations); isolationMode     = $isolationMode; status            = $status; metadata          = [pscustomobject]$normalizedMeta
-
-
-
-
-
-
-
-
-
-
-
-
+            bindingId         = $bindingId
+            provider          = $provider
+            serverId          = $serverId
+            target            = [pscustomobject]$normalizedTarget
+            targetFingerprint = $targetFingerprint
+            authRef           = $authRef
+            authRefDigest     = $authRefDigest
+            allowedRoles      = @($allowedRoles)
+            allowedConnectors = @($allowedConnectors)
+            allowedOperations = @($allowedOperations)
+            isolationMode     = $isolationMode
+            status            = $status
+            metadata          = [pscustomobject]$normalizedMeta
         })
         $idx++
     }
 
     $normalizedDefaults = [ordered]@{
-        roles        = [ordered]@{}; connectors   = [ordered]@{}; capabilities = [ordered]@{}; providers    = [ordered]@{}
-
-
-
+        roles        = [ordered]@{}
+        connectors   = [ordered]@{}
+        capabilities = [ordered]@{}
+        providers    = [ordered]@{}
     }
     $rawDefaults = Get-ObjectPropertyValue -Object $parsed -Name 'defaultBindings'
     if ($null -ne $rawDefaults) {
@@ -1311,9 +1416,9 @@ function Test-SquadConnectionBindingSchema {
     $isValid = ($errors.Count -eq 0)
     $documentMap = if ($isValid) {
         $docObj = [ordered]@{
-            schemaVersion = $schemaVersion; scope         = $scope; bindings      = [object[]]@($normalizedBindingMaps)
-
-
+            schemaVersion = $schemaVersion
+            scope         = $scope
+            bindings      = [object[]]@($normalizedBindingMaps)
         }
         if ($null -ne $rawDefaults) {
             $docObj['defaultBindings'] = $normalizedDefaults
@@ -1325,7 +1430,18 @@ function Test-SquadConnectionBindingSchema {
     }
 
     return [pscustomobject][ordered]@{
-        status             = if ($isValid) { 'ok' } else { 'failed' }; valid              = $isValid; reasonCode         = if ($isValid) { 'ok' } else { 'connection-binding-invalid-schema' }; schemaVersion      = $schemaVersion; scope              = $scope; path               = $Path; document           = $documentMap; bindings           = @($normalizedBindings); defaultBindings    = [pscustomobject]$normalizedDefaults; hasPendingBindings = ($pendingBindingIds.Count -gt 0); pendingBindingIds  = @($pendingBindingIds); errors             = @($errors)
+        status             = if ($isValid) { 'ok' } else { 'failed' }
+        valid              = $isValid
+        reasonCode         = if ($isValid) { 'ok' } else { 'connection-binding-invalid-schema' }
+        schemaVersion      = $schemaVersion
+        scope              = $scope
+        path               = $Path
+        document           = $documentMap
+        bindings           = @($normalizedBindings)
+        defaultBindings    = [pscustomobject]$normalizedDefaults
+        hasPendingBindings = ($pendingBindingIds.Count -gt 0)
+        pendingBindingIds  = @($pendingBindingIds)
+        errors             = @($errors)
     }
 }
 
@@ -1417,17 +1533,34 @@ function New-SquadConnectionDispatchSnapshot {
         -AdapterVersion $AdapterVersion
 
     $coreSnapshot = [ordered]@{
-        schemaVersion       = '1.0'; bindingId           = [string]$Binding.bindingId; provider            = [string]$Binding.provider; serverId            = [string]$Binding.serverId; scope               = $Scope; target              = $targetNode; targetFingerprint   = $targetFingerprint; authRef             = [string]$Binding.authRef; authRefDigest       = $authRefDigest; allowedRoles        = @($Binding.allowedRoles | ForEach-Object { [string]$_ }); allowedConnectors   = @($Binding.allowedConnectors | ForEach-Object { [string]$_ }); allowedOperations   = @($Binding.allowedOperations | ForEach-Object { [string]$_ }); isolationMode       = [string]$Binding.isolationMode; sessionId           = $effectiveSessionId; workspaceRootDigest = $workspaceRootDigest; squadRootRel        = $squadRootRel; memberName          = [string]$MemberName; namespaceKey        = $namespaceKey
+        schemaVersion       = '1.0'
+        bindingId           = [string]$Binding.bindingId
+        provider            = [string]$Binding.provider
+        serverId            = [string]$Binding.serverId
+        scope               = $Scope
+        target              = $targetNode
+        targetFingerprint   = $targetFingerprint
+        authRef             = [string]$Binding.authRef
+        authRefDigest       = $authRefDigest
+        allowedRoles        = @($Binding.allowedRoles | ForEach-Object { [string]$_ })
+        allowedConnectors   = @($Binding.allowedConnectors | ForEach-Object { [string]$_ })
+        allowedOperations   = @($Binding.allowedOperations | ForEach-Object { [string]$_ })
+        isolationMode       = [string]$Binding.isolationMode
+        sessionId           = $effectiveSessionId
+        workspaceRootDigest = $workspaceRootDigest
+        squadRootRel        = $squadRootRel
+        memberName          = [string]$MemberName
+        namespaceKey        = $namespaceKey
     }
 
     $snapshotHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $coreSnapshot)
     $dispatchIdentityPayload = [ordered]@{
-        snapshotHash = $snapshotHash; role         = [string]$Role; stage        = [string]$Stage; capability   = [string]$Capability; operation    = [string]$Operation; connectorId  = [string]$ConnectorId
-
-
-
-
-
+        snapshotHash = $snapshotHash
+        role         = [string]$Role
+        stage        = [string]$Stage
+        capability   = [string]$Capability
+        operation    = [string]$Operation
+        connectorId  = [string]$ConnectorId
     }
     $dispatchIdentityDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $dispatchIdentityPayload)
 
@@ -1465,9 +1598,9 @@ function Test-SquadConnectionDispatchSnapshot {
     $errors = [System.Collections.Generic.List[string]]::new()
     if ($null -eq $Snapshot) {
         return [pscustomobject][ordered]@{
-            valid      = $false; reasonCode = 'connection-identity-drift'; errors     = @('Connection snapshot is null.')
-
-
+            valid      = $false
+            reasonCode = 'connection-identity-drift'
+            errors     = @('Connection snapshot is null.')
         }
     }
     if ((Get-ObjectPropertyValue -Object $Snapshot -Name 'kind') -or
@@ -1475,8 +1608,9 @@ function Test-SquadConnectionDispatchSnapshot {
         (Get-ObjectPropertyValue -Object $Snapshot -Name 'profileId') -or
         (Get-ObjectPropertyValue -Object $Snapshot -Name 'schemaVersion') -ceq '2.0') {
         return [pscustomobject][ordered]@{
-            valid = $false; reasonCode = 'connection-identity-drift'; errors = @('Artifact snapshots cannot satisfy a legacy connection proof.')
-
+            valid      = $false
+            reasonCode = 'connection-identity-drift'
+            errors     = @('Artifact snapshots cannot satisfy a legacy connection proof.')
         }
     }
 
@@ -1523,7 +1657,24 @@ function Test-SquadConnectionDispatchSnapshot {
             }
 
             $coreSnapshot = [ordered]@{
-                schemaVersion       = [string](Get-ObjectPropertyValue -Object $Snapshot -Name 'schemaVersion'); bindingId           = $bindingId; provider            = $provider; serverId            = $serverId; scope               = $scope; target              = $targetNode; targetFingerprint   = $recomputedTargetFp; authRef             = $authRef; authRefDigest       = $recomputedAuthDigest; allowedRoles        = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedRoles' | ForEach-Object { [string]$_ }); allowedConnectors   = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedConnectors' | ForEach-Object { [string]$_ }); allowedOperations   = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedOperations' | ForEach-Object { [string]$_ }); isolationMode       = [string](Get-ObjectPropertyValue -Object $Snapshot -Name 'isolationMode'); sessionId           = $sessionId; workspaceRootDigest = $workspaceRootDigest; squadRootRel        = $squadRootRel; memberName          = $memberName; namespaceKey        = $recomputedNsKey
+                schemaVersion       = [string](Get-ObjectPropertyValue -Object $Snapshot -Name 'schemaVersion')
+                bindingId           = $bindingId
+                provider            = $provider
+                serverId            = $serverId
+                scope               = $scope
+                target              = $targetNode
+                targetFingerprint   = $recomputedTargetFp
+                authRef             = $authRef
+                authRefDigest       = $recomputedAuthDigest
+                allowedRoles        = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedRoles' | ForEach-Object { [string]$_ })
+                allowedConnectors   = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedConnectors' | ForEach-Object { [string]$_ })
+                allowedOperations   = @(Get-ObjectPropertyValue -Object $Snapshot -Name 'allowedOperations' | ForEach-Object { [string]$_ })
+                isolationMode       = [string](Get-ObjectPropertyValue -Object $Snapshot -Name 'isolationMode')
+                sessionId           = $sessionId
+                workspaceRootDigest = $workspaceRootDigest
+                squadRootRel        = $squadRootRel
+                memberName          = $memberName
+                namespaceKey        = $recomputedNsKey
             }
             $recomputedSnapshotHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $coreSnapshot)
             if ($recomputedSnapshotHash -ne $recordedSnapshotHash) {
@@ -1552,12 +1703,12 @@ function Test-SquadConnectionDispatchSnapshot {
             }
             if ($hasFullCoreSnapshot -and ($PSBoundParameters.ContainsKey('Role') -or $PSBoundParameters.ContainsKey('Stage') -or $PSBoundParameters.ContainsKey('Capability'))) {
                 $recomputedDigestPayload = [ordered]@{
-                    snapshotHash = $recomputedSnapshotHash; role         = [string]$Role; stage        = [string]$Stage; capability   = [string]$Capability; operation    = [string]$Operation; connectorId  = [string]$ConnectorId
-
-
-
-
-
+                    snapshotHash = $recomputedSnapshotHash
+                    role         = [string]$Role
+                    stage        = [string]$Stage
+                    capability   = [string]$Capability
+                    operation    = [string]$Operation
+                    connectorId  = [string]$ConnectorId
                 }
                 $recomputedDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $recomputedDigestPayload)
                 if ($recomputedDigest -ne $ExpectedDispatchIdentityDigest) {
@@ -1581,9 +1732,9 @@ function Test-SquadConnectionDispatchSnapshot {
     }
 
     return [pscustomobject][ordered]@{
-        valid      = ($errors.Count -eq 0); reasonCode = if ($errors.Count -eq 0) { 'ok' } else { 'connection-identity-drift' }; errors     = @($errors)
-
-
+        valid      = ($errors.Count -eq 0)
+        reasonCode = if ($errors.Count -eq 0) { 'ok' } else { 'connection-identity-drift' }
+        errors     = @($errors)
     }
 }
 
@@ -1599,11 +1750,11 @@ function Get-SquadConnectionHierarchyPaths {
     $squadCheck = Test-SquadPathSafeWithinRoot -RepoRoot $repoFull -CandidatePath $SquadRoot
     if (-not $squadCheck.isSafe) {
         return [pscustomobject]@{
-            isSafe    = $false; error     = $squadCheck.error; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+            isSafe    = $false
+            error     = $squadCheck.error
+            member    = $null
+            squad     = $null
+            workspace = $null
         }
     }
 
@@ -1617,11 +1768,11 @@ function Get-SquadConnectionHierarchyPaths {
         $squadRootForConn = Join-Path $repoFull ($Matches['fedRoot'] -replace '/', [System.IO.Path]::DirectorySeparatorChar)
         if (-not [string]::IsNullOrWhiteSpace($effectiveMember) -and $effectiveMember -cne $Matches['memberSlug']) {
             return [pscustomobject]@{
-                isSafe    = $false; error     = "SquadRoot member '$($Matches['memberSlug'])' does not match MemberName '$effectiveMember'."; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+                isSafe    = $false
+                error     = "SquadRoot member '$($Matches['memberSlug'])' does not match MemberName '$effectiveMember'."
+                member    = $null
+                squad     = $null
+                workspace = $null
             }
         }
         if ([string]::IsNullOrWhiteSpace($effectiveMember)) {
@@ -1633,22 +1784,22 @@ function Get-SquadConnectionHierarchyPaths {
     if (-not [string]::IsNullOrWhiteSpace($effectiveMember)) {
         if ($effectiveMember -notmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') {
             return [pscustomobject]@{
-                isSafe    = $false; error     = "Invalid member name '$effectiveMember'."; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+                isSafe    = $false
+                error     = "Invalid member name '$effectiveMember'."
+                member    = $null
+                squad     = $null
+                workspace = $null
             }
         }
         $memberCandidate = Join-Path $squadRootForConn "members/$effectiveMember/connections.json"
         $memberCheck = Test-SquadPathSafeWithinRoot -RepoRoot $repoFull -CandidatePath $memberCandidate
         if (-not $memberCheck.isSafe) {
             return [pscustomobject]@{
-                isSafe    = $false; error     = $memberCheck.error; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+                isSafe    = $false
+                error     = $memberCheck.error
+                member    = $null
+                squad     = $null
+                workspace = $null
             }
         }
         $memberConnPath = $memberCheck.fullPath
@@ -1667,11 +1818,11 @@ function Get-SquadConnectionHierarchyPaths {
             }
             if (-not $memberRegistered) {
                 return [pscustomobject]@{
-                    isSafe    = $false; error     = "Member '$effectiveMember' is not registered as an in-repository federation member."; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+                    isSafe    = $false
+                    error     = "Member '$effectiveMember' is not registered as an in-repository federation member."
+                    member    = $null
+                    squad     = $null
+                    workspace = $null
                 }
             }
         }
@@ -1681,11 +1832,11 @@ function Get-SquadConnectionHierarchyPaths {
     $squadConnCheck = Test-SquadPathSafeWithinRoot -RepoRoot $repoFull -CandidatePath $squadConnCandidate
     if (-not $squadConnCheck.isSafe) {
         return [pscustomobject]@{
-            isSafe    = $false; error     = $squadConnCheck.error; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+            isSafe    = $false
+            error     = $squadConnCheck.error
+            member    = $null
+            squad     = $null
+            workspace = $null
         }
     }
 
@@ -1693,22 +1844,89 @@ function Get-SquadConnectionHierarchyPaths {
     $workspaceConnCheck = Test-SquadPathSafeWithinRoot -RepoRoot $repoFull -CandidatePath $workspaceConnCandidate
     if (-not $workspaceConnCheck.isSafe) {
         return [pscustomobject]@{
-            isSafe    = $false; error     = $workspaceConnCheck.error; member    = $null; squad     = $null; workspace = $null
-
-
-
-
+            isSafe    = $false
+            error     = $workspaceConnCheck.error
+            member    = $null
+            squad     = $null
+            workspace = $null
         }
     }
 
     return [pscustomobject][ordered]@{
-        isSafe             = $true; error              = $null; effectiveMember    = $effectiveMember; effectiveSquadRoot = $squadRootForConn; member             = $memberConnPath; squad              = $squadConnCheck.fullPath; workspace          = $workspaceConnCheck.fullPath
+        isSafe             = $true
+        error              = $null
+        effectiveMember    = $effectiveMember
+        effectiveSquadRoot = $squadRootForConn
+        member             = $memberConnPath
+        squad              = $squadConnCheck.fullPath
+        workspace          = $workspaceConnCheck.fullPath
+    }
+}
 
+function Get-SquadArtifactRegistryPaths {
+    <#
+    .SYNOPSIS
+        Returns the artifact registry file paths for the active connection hierarchy.
+    .DESCRIPTION
+        Each scope keeps artifact bindings, routes and read sets in a separate file
+        beside its connections.json: <member>/artifact-connections.json,
+        <squadRoot>/artifact-connections.json and
+        .copilot-tracking/squad/workspace-artifact-connections.json. The ordinary
+        connections.json 1.0 files are never rewritten for artifact intent.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [string]$SquadRoot = '.copilot-tracking/squad',
+        [string]$MemberName = ''
+    )
 
+    $hierarchy = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
+    if (-not $hierarchy.isSafe) {
+        return [pscustomobject][ordered]@{
+            isSafe             = $false
+            error              = $hierarchy.error
+            effectiveMember    = $null
+            effectiveSquadRoot = $null
+            member             = $null
+            squad              = $null
+            workspace          = $null
+        }
+    }
 
+    $repoFull = [System.IO.Path]::GetFullPath($RepoRoot).TrimEnd('\', '/')
+    $mapped = [ordered]@{}
+    foreach ($scope in @('member', 'squad', 'workspace')) {
+        $legacyPath = $hierarchy.$scope
+        if ([string]::IsNullOrWhiteSpace($legacyPath)) {
+            $mapped[$scope] = $null
+            continue
+        }
+        $fileName = if ($scope -eq 'workspace') { 'workspace-artifact-connections.json' } else { 'artifact-connections.json' }
+        $candidate = Join-Path (Split-Path -Parent $legacyPath) $fileName
+        $check = Test-SquadPathSafeWithinRoot -RepoRoot $repoFull -CandidatePath $candidate
+        if (-not $check.isSafe) {
+            return [pscustomobject][ordered]@{
+                isSafe             = $false
+                error              = $check.error
+                effectiveMember    = $null
+                effectiveSquadRoot = $null
+                member             = $null
+                squad              = $null
+                workspace          = $null
+            }
+        }
+        $mapped[$scope] = $check.fullPath
+    }
 
-
-
+    return [pscustomobject][ordered]@{
+        isSafe             = $true
+        error              = $null
+        effectiveMember    = $hierarchy.effectiveMember
+        effectiveSquadRoot = $hierarchy.effectiveSquadRoot
+        member             = $mapped['member']
+        squad              = $mapped['squad']
+        workspace          = $mapped['workspace']
     }
 }
 
@@ -1732,12 +1950,9 @@ function New-SquadArtifactSnapshot {
     }
     $dispatchDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
         sessionId = $SessionId; workspaceRoot = $workspaceRoot; squadRoot = $SquadRoot; memberName = $MemberName; role = $Role; stage = $Stage; connectorId = $ConnectorId
-
     }))
     $core = [ordered]@{
         connectionBindingId = [string](Get-ObjectPropertyValue $Binding 'bindingId'); routeScope = $RouteScope; bindingScope = $SourceScope
-
-
         routeDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $(if ($ReadSetId) {
             [ordered]@{ route = $Route; selector = $SourceSelector; collection = $collection }
         } else { $Route }))
@@ -1746,12 +1961,9 @@ function New-SquadArtifactSnapshot {
     if ($ReadSetId) { $core['readSetId'] = $ReadSetId; $core['readSetDigest'] = $ReadSetDigest }
     $nsHash = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
         bindingId = $core.connectionBindingId; targetFingerprint = $targetFp; collection = $collection; routeScope = $RouteScope; bindingScope = $SourceScope; bindingDigest = (Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $Binding))
-
-
         authRefDigest =
             (Get-SquadConnectionSha256 -Text "authRef:$($core.profileId):$($Binding.authRef)")
         principalDigest = $PrincipalDigest; aclRevision = $AclRevision; policyRevision = $PolicyRevision; dispatchIdentityDigest = $dispatchDigest
-
     }))
     $core['namespaceKey'] = 'ns-' + $nsHash.Substring(7, 16)
     $core['snapshotHash'] = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value $core)
@@ -1766,7 +1978,6 @@ function Test-SquadArtifactSnapshot {
     foreach ($candidate in @($Snapshot, $Current)) {
         $shape = Test-SquadArtifactContract -Name 'artifact-operation.v1' -Value ([ordered]@{
             schemaVersion = '1.0'; type = 'result'; operationId = 'snapshot-check'; snapshot = $candidate; result = [ordered]@{ status = 'unknown' }
-
         })
         if (-not $shape.valid) { return [pscustomobject]@{ valid = $false; reasonCode = 'artifact-identity-drift' } }
         $node = ConvertTo-SquadConnectionCanonicalNode -Value $candidate
@@ -1840,13 +2051,24 @@ function Resolve-SquadArtifactBindingInternal {
     catch { return & $blocked 'artifact-untrusted-selector' }
     $paths = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
     if (-not $paths.isSafe) { return & $blocked 'artifact-invalid-schema' }
+    $artifactPaths = Get-SquadArtifactRegistryPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
+    if (-not $artifactPaths.isSafe) { return & $blocked 'artifact-invalid-schema' }
+    # Artifact routes come only from the separate artifact registry files. The
+    # connections.json 1.0 files are read solely to refuse an ordinary binding ID.
     $docs = [ordered]@{}
+    $legacyIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $lock = Enter-SquadConnectionTreeLock -RepoRoot $RepoRoot
     try {
         foreach ($scope in @('member', 'squad', 'workspace')) {
-            $path = $paths.$scope
+            $legacyPath = $paths.$scope
+            if ($legacyPath -and (Test-Path -LiteralPath $legacyPath -PathType Leaf)) {
+                $legacyDoc = Test-SquadConnectionBindingSchema -Path $legacyPath -RepoRoot $RepoRoot -ExpectedScope $scope
+                if (-not $legacyDoc.valid) { return & $blocked $legacyDoc.reasonCode $scope }
+                foreach ($legacyBinding in @($legacyDoc.bindings)) { $null = $legacyIds.Add([string]$legacyBinding.bindingId) }
+            }
+            $path = $artifactPaths.$scope
             if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-            $doc = Test-SquadConnectionBindingSchema -Path $path -RepoRoot $RepoRoot -ExpectedScope $scope
+            $doc = Test-SquadArtifactRegistry -Path $path -RepoRoot $RepoRoot -ExpectedScope $scope
             if (-not $doc.valid) { return & $blocked $doc.reasonCode $scope }
             $docs[$scope] = $doc
         }
@@ -1892,12 +2114,9 @@ function Resolve-SquadArtifactBindingInternal {
         }
         $id = [string](Get-ObjectPropertyValue $route 'connectionBindingId')
         $found = [Collections.Generic.List[object]]::new()
+        if ($legacyIds.Contains($id)) { return & $blocked 'artifact-cross-authority' $selectedScope }
         foreach ($scope in @('member', 'squad', 'workspace')) {
             if (-not $docs.Contains($scope)) { continue }
-            if (@($docs[$scope].bindings | Where-Object { $_.bindingId -ceq $id }).Count -gt 0) {
-                return & $blocked 'artifact-cross-authority' $selectedScope
-            }
-            if ($docs[$scope].schemaVersion -cne '2.0') { continue }
             foreach ($binding in @($docs[$scope].artifactBindings | Where-Object { $_.bindingId -ceq $id })) {
                 $found.Add([pscustomobject]@{ binding = $binding; scope = $scope })
             }
@@ -1941,7 +2160,6 @@ function Resolve-SquadArtifactBindingInternal {
         $resolved.Add([pscustomobject]@{
             binding = [pscustomobject]@{
                 bindingId = $binding.bindingId; profileId = $binding.profile.id; status = $binding.status
-
             }
             snapshot = New-SquadArtifactSnapshot -Binding $binding -Route $sourceRoute -RouteScope $selectedScope -SourceScope $found[0].scope `
                 -RepoRoot $RepoRoot -SquadRoot $paths.effectiveSquadRoot -MemberName $paths.effectiveMember `
@@ -1951,10 +2169,10 @@ function Resolve-SquadArtifactBindingInternal {
         })
     }
     return [pscustomobject]@{
-        status = 'resolved'; reasonCode = 'ok'; scope = $selectedScope; admission = 'disabled'; binding = $(if ($readSetId) { $null } else { $resolved[0].binding }); snapshot = $(if ($readSetId) { $null } else { $resolved[0].snapshot }); readSet = $(if ($readSetId) { @($resolved.ToArray()) } else { @() }); errors = @()
-
-
-
+        status = 'resolved'; reasonCode = 'ok'; scope = $selectedScope; admission = 'disabled'
+        binding = $(if ($readSetId) { $null } else { $resolved[0].binding })
+        snapshot = $(if ($readSetId) { $null } else { $resolved[0].snapshot })
+        readSet = $(if ($readSetId) { @($resolved.ToArray()) } else { @() }); errors = @()
     }
 }
 
@@ -1970,9 +2188,9 @@ function Test-SquadBindingAuthorization {
 
     if ($Binding.status -in $script:PendingBindingStatuses) {
         return [pscustomobject]@{
-            authorized = $false; reasonCode = 'pending-connection-binding-298'; error      = "Binding '$($Binding.bindingId)' at scope '$Scope' is marked '$($Binding.status)' and cannot be used until configured."
-
-
+            authorized = $false
+            reasonCode = 'pending-connection-binding-298'
+            error      = "Binding '$($Binding.bindingId)' at scope '$Scope' is marked '$($Binding.status)' and cannot be used until configured."
         }
     }
 
@@ -1982,9 +2200,9 @@ function Test-SquadBindingAuthorization {
         $roleAllowed = ($Binding.allowedRoles -contains '*') -or ($Binding.allowedRoles -contains $roleNorm) -or ($Binding.allowedRoles -contains $shortRole) -or ($Binding.allowedRoles -contains "squad-$shortRole")
         if (-not $roleAllowed) {
             return [pscustomobject]@{
-                authorized = $false; reasonCode = 'connection-binding-unauthorized-role'; error      = "Role '$Role' is not authorized for binding '$($Binding.bindingId)' at scope '$Scope' (allowedRoles: $($Binding.allowedRoles -join ', '))."
-
-
+                authorized = $false
+                reasonCode = 'connection-binding-unauthorized-role'
+                error      = "Role '$Role' is not authorized for binding '$($Binding.bindingId)' at scope '$Scope' (allowedRoles: $($Binding.allowedRoles -join ', '))."
             }
         }
     }
@@ -1994,9 +2212,9 @@ function Test-SquadBindingAuthorization {
         $connAllowed = ($Binding.allowedConnectors -contains '*') -or ($Binding.allowedConnectors -contains $connNorm)
         if (-not $connAllowed) {
             return [pscustomobject]@{
-                authorized = $false; reasonCode = 'connection-binding-unauthorized-connector'; error      = "Connector '$ConnectorId' is not authorized for binding '$($Binding.bindingId)' at scope '$Scope' (allowedConnectors: $($Binding.allowedConnectors -join ', '))."
-
-
+                authorized = $false
+                reasonCode = 'connection-binding-unauthorized-connector'
+                error      = "Connector '$ConnectorId' is not authorized for binding '$($Binding.bindingId)' at scope '$Scope' (allowedConnectors: $($Binding.allowedConnectors -join ', '))."
             }
         }
     }
@@ -2005,24 +2223,24 @@ function Test-SquadBindingAuthorization {
         $opNorm = $Operation.Trim().ToLowerInvariant()
         if ($Binding.allowedOperations -notcontains $opNorm) {
             return [pscustomobject]@{
-                authorized = $false; reasonCode = 'connection-binding-unauthorized-operation'; error      = "Operation '$Operation' is not permitted by binding '$($Binding.bindingId)' at scope '$Scope' (allowedOperations: $($Binding.allowedOperations -join ', '))."
-
-
+                authorized = $false
+                reasonCode = 'connection-binding-unauthorized-operation'
+                error      = "Operation '$Operation' is not permitted by binding '$($Binding.bindingId)' at scope '$Scope' (allowedOperations: $($Binding.allowedOperations -join ', '))."
             }
         }
         if ($Binding.isolationMode -eq 'legacy-single-target' -and $opNorm -in $script:MutatingConnectionOperations) {
             return [pscustomobject]@{
-                authorized = $false; reasonCode = 'connection-binding-unauthorized-operation'; error      = "Mutating operation '$Operation' is forbidden under isolationMode 'legacy-single-target' on binding '$($Binding.bindingId)'."
-
-
+                authorized = $false
+                reasonCode = 'connection-binding-unauthorized-operation'
+                error      = "Mutating operation '$Operation' is forbidden under isolationMode 'legacy-single-target' on binding '$($Binding.bindingId)'."
             }
         }
     }
 
     return [pscustomobject]@{
-        authorized = $true; reasonCode = 'ok'; error      = $null
-
-
+        authorized = $true
+        reasonCode = 'ok'
+        error      = $null
     }
 }
 
@@ -2078,11 +2296,11 @@ function Select-BindingFromScopeDocument {
             $candidate = $found[0]
             if (-not [string]::IsNullOrWhiteSpace($Provider) -and $candidate.provider -ne $Provider) {
                 return [pscustomobject]@{
-                    matched    = $false; blocked    = $true; binding    = $null; reasonCode = 'connection-binding-invalid-schema'; error      = "Default binding '$defaultCandidateId' at scope '$ScopeName' has provider '$($candidate.provider)', expected '$Provider'."
-
-
-
-
+                    matched    = $false
+                    blocked    = $true
+                    binding    = $null
+                    reasonCode = 'connection-binding-invalid-schema'
+                    error      = "Default binding '$defaultCandidateId' at scope '$ScopeName' has provider '$($candidate.provider)', expected '$Provider'."
                 }
             }
             return [pscustomobject]@{ matched = $true; blocked = $false; binding = $candidate; reasonCode = 'ok'; error = $null }
@@ -2164,11 +2382,11 @@ function Select-BindingFromScopeDocument {
 
     $candidateIds = ($candidates | ForEach-Object { $_.bindingId }) -join ', '
     return [pscustomobject]@{
-        matched    = $false; blocked    = $true; binding    = $null; reasonCode = 'connection-binding-ambiguous'; error      = "Multiple candidate bindings ($candidateIds) match at scope '$ScopeName' without an explicit defaultBindings entry or request override."
-
-
-
-
+        matched    = $false
+        blocked    = $true
+        binding    = $null
+        reasonCode = 'connection-binding-ambiguous'
+        error      = "Multiple candidate bindings ($candidateIds) match at scope '$ScopeName' without an explicit defaultBindings entry or request override."
     }
 }
 
@@ -2209,10 +2427,10 @@ function ConvertFrom-RequestedConnectionOverride {
         }
         else {
             return [pscustomobject]@{
-                hasOverride   = $true; bindingId     = ''; isValidFormat = $false; error         = "Invalid connection override token '$pair'."
-
-
-
+                hasOverride   = $true
+                bindingId     = ''
+                isValidFormat = $false
+                error         = "Invalid connection override token '$pair'."
             }
         }
     }
@@ -2222,19 +2440,6 @@ function ConvertFrom-RequestedConnectionOverride {
     }
 
     return [pscustomobject]@{ hasOverride = $false; bindingId = ''; isValidFormat = $true; error = $null }
-}
-
-function New-SquadBlockedConnectionResult {
-    param([string]$ReasonCode, [string]$Scope, $Binding = $null, [object[]]$Errors)
-    return [pscustomobject][ordered]@{
-        status = 'blocked'; reasonCode = $ReasonCode; warningCode = $null; scope = $Scope; binding = $Binding; snapshot = $null; errors = @($Errors)
-
-
-
-
-
-
-    }
 }
 
 function Resolve-SquadConnectionBindingInternal {
@@ -2286,12 +2491,19 @@ function Resolve-SquadConnectionBindingInternal {
         [switch]$RequireStrictIsolation
     )
 
+    # Artifact intent never resolves through ordinary connection bindings; it uses
+    # Resolve-SquadArtifactBindingInternal and the separate artifact registry files.
     if ($Capability -cin @('artifact', 'learning', 'global-learning', 'project-history') -or
         $Purpose -cin @('artifact', 'learning', 'global-learning', 'project-history') -or
         $Provider -ceq 'artifact') {
-        return [pscustomobject]@{
-            status = 'blocked'; reasonCode = 'artifact-cross-authority'; warningCode = $null; scope = 'none'; binding = $null; snapshot = $null; errors = @('artifact-cross-authority')
-
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'artifact-cross-authority'
+            warningCode = $null
+            scope       = 'none'
+            binding     = $null
+            snapshot    = $null
+            errors      = @('artifact-cross-authority')
         }
     }
 
@@ -2300,8 +2512,15 @@ function Resolve-SquadConnectionBindingInternal {
         $effectiveSessionId = Get-SquadHostSessionScopeId -SessionId $SessionId -SessionIdSource $SessionIdSource -WorkspaceRoot $RepoRoot
     }
     catch {
-        return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-unauthorized-role' -Scope 'request-override' `
-            -Errors (@($_.Exception.Message))
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'connection-binding-unauthorized-role'
+            warningCode = $null
+            scope       = 'request-override'
+            binding     = $null
+            snapshot    = $null
+            errors      = @($_.Exception.Message)
+        }
     }
 
     # Derive effective provider if not explicitly provided
@@ -2321,8 +2540,15 @@ function Resolve-SquadConnectionBindingInternal {
 
     $hierarchy = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
     if (-not $hierarchy.isSafe) {
-        return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-invalid-schema' -Scope 'squad' `
-            -Errors (@($hierarchy.error))
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'connection-binding-invalid-schema'
+            warningCode = $null
+            scope       = 'squad'
+            binding     = $null
+            snapshot    = $null
+            errors      = @($hierarchy.error)
+        }
     }
 
     # Load and validate all existing scope files in the active hierarchy (member -> squad -> workspace).
@@ -2343,8 +2569,15 @@ function Resolve-SquadConnectionBindingInternal {
             }
             $validation = Test-SquadConnectionBindingSchema -Path $sPath -RepoRoot $RepoRoot -ExpectedScope $sName
             if (-not $validation.valid) {
-                return New-SquadBlockedConnectionResult -ReasonCode $validation.reasonCode -Scope $sName `
-                    -Errors (@($validation.errors))
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = $validation.reasonCode
+                    warningCode = $null
+                    scope       = $sName
+                    binding     = $null
+                    snapshot    = $null
+                    errors      = @($validation.errors)
+                }
             }
             $scopeDocs[$sName] = $validation
         }
@@ -2356,21 +2589,42 @@ function Resolve-SquadConnectionBindingInternal {
     # Precedence Level 1: request-override
     if (-not [string]::IsNullOrWhiteSpace($RequestedConnectionBinding)) {
         if ($OverrideSource -notin $script:TrustedOverrideSources) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-unauthorized-role' -Scope 'request-override' `
-                -Errors (@("Connection override '$RequestedConnectionBinding' from untrusted source '$OverrideSource' is forbidden."))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-binding-unauthorized-role'
+                warningCode = $null
+                scope       = 'request-override'
+                binding     = $null
+                snapshot    = $null
+                errors      = @("Connection override '$RequestedConnectionBinding' from untrusted source '$OverrideSource' is forbidden.")
+            }
         }
 
         $parsedOverride = ConvertFrom-RequestedConnectionOverride -RequestedConnectionBinding $RequestedConnectionBinding -Role $Role
         if (-not $parsedOverride.isValidFormat) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-invalid-schema' -Scope 'request-override' `
-                -Errors (@($parsedOverride.error))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-binding-invalid-schema'
+                warningCode = $null
+                scope       = 'request-override'
+                binding     = $null
+                snapshot    = $null
+                errors      = @($parsedOverride.error)
+            }
         }
 
         if ($parsedOverride.hasOverride) {
             $overrideId = $parsedOverride.bindingId
             if ($overrideId -in $script:PendingBindingStatuses) {
-                return New-SquadBlockedConnectionResult -ReasonCode 'pending-connection-binding-298' -Scope 'request-override' `
-                    -Errors (@("Requested connection binding '$overrideId' is still pending configuration."))
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'pending-connection-binding-298'
+                    warningCode = $null
+                    scope       = 'request-override'
+                    binding     = $null
+                    snapshot    = $null
+                    errors      = @("Requested connection binding '$overrideId' is still pending configuration.")
+                }
             }
 
             $matchedBinding = $null
@@ -2386,32 +2640,67 @@ function Resolve-SquadConnectionBindingInternal {
             }
 
             if ($null -eq $matchedBinding) {
-                return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-not-found' -Scope 'request-override' `
-                    -Errors (@("Requested connection binding '$overrideId' was not found in active member, squad, or workspace scopes."))
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-binding-not-found'
+                    warningCode = $null
+                    scope       = 'request-override'
+                    binding     = $null
+                    snapshot    = $null
+                    errors      = @("Requested connection binding '$overrideId' was not found in active member, squad, or workspace scopes.")
+                }
             }
 
             if (-not [string]::IsNullOrWhiteSpace($effectiveProvider) -and $matchedBinding.provider -ne $effectiveProvider) {
-                return New-SquadBlockedConnectionResult -ReasonCode 'connection-target-verification-failed' -Scope 'request-override' `
-                    -Errors (@("Requested binding '$overrideId' has provider '$($matchedBinding.provider)', which does not match required provider '$effectiveProvider'.")) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-target-verification-failed'
+                    warningCode = $null
+                    scope       = 'request-override'
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @("Requested binding '$overrideId' has provider '$($matchedBinding.provider)', which does not match required provider '$effectiveProvider'.")
+                }
             }
 
             if (-not [string]::IsNullOrWhiteSpace($Purpose)) {
                 $bPurpose = [string](Get-ObjectPropertyValue -Object $matchedBinding.target -Name 'purpose')
                 if (-not [string]::IsNullOrWhiteSpace($bPurpose) -and $bPurpose -ne $Purpose) {
-                    return New-SquadBlockedConnectionResult -ReasonCode 'connection-target-verification-failed' -Scope 'request-override' `
-                        -Errors (@("Binding '$($matchedBinding.bindingId)' selected by request override has purpose '$bPurpose', expected '$Purpose'.")) -Binding $matchedBinding
+                    return [pscustomobject][ordered]@{
+                        status      = 'blocked'
+                        reasonCode  = 'connection-target-verification-failed'
+                        warningCode = $null
+                        scope       = 'request-override'
+                        binding     = $matchedBinding
+                        snapshot    = $null
+                        errors      = @("Binding '$($matchedBinding.bindingId)' selected by request override has purpose '$bPurpose', expected '$Purpose'.")
+                    }
                 }
             }
 
             $authz = Test-SquadBindingAuthorization -Binding $matchedBinding -Scope 'request-override' -Role $Role -ConnectorId $ConnectorId -Operation $Operation
             if (-not $authz.authorized) {
-                return New-SquadBlockedConnectionResult -ReasonCode $authz.reasonCode -Scope 'request-override' `
-                    -Errors (@($authz.error)) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = $authz.reasonCode
+                    warningCode = $null
+                    scope       = 'request-override'
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @($authz.error)
+                }
             }
 
             if ($RequireStrictIsolation -and $matchedBinding.isolationMode -ne 'strict') {
-                return New-SquadBlockedConnectionResult -ReasonCode 'connection-isolation-unavailable' -Scope 'request-override' `
-                    -Errors (@("Binding '$($matchedBinding.bindingId)' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-isolation-unavailable'
+                    warningCode = $null
+                    scope       = 'request-override'
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @("Binding '$($matchedBinding.bindingId)' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")
+                }
             }
 
             $snapshot = New-SquadConnectionDispatchSnapshot `
@@ -2428,14 +2717,14 @@ function Resolve-SquadConnectionBindingInternal {
                 -ConnectorId $ConnectorId
 
             return [pscustomobject][ordered]@{
-                status      = 'resolved'; reasonCode  = 'ok'; warningCode = $null; scope       = 'request-override'; sourceScope = $matchedFileScope; binding     = $matchedBinding; snapshot    = $snapshot; errors      = @()
-
-
-
-
-
-
-
+                status      = 'resolved'
+                reasonCode  = 'ok'
+                warningCode = $null
+                scope       = 'request-override'
+                sourceScope = $matchedFileScope
+                binding     = $matchedBinding
+                snapshot    = $snapshot
+                errors      = @()
             }
         }
     }
@@ -2456,8 +2745,15 @@ function Resolve-SquadConnectionBindingInternal {
 
     if (-not [string]::IsNullOrWhiteSpace($explicitConnectorBindingId)) {
         if ($explicitConnectorBindingId -in $script:PendingBindingStatuses) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'pending-connection-binding-298' -Scope 'connector' `
-                -Errors (@("Connector connection binding '$explicitConnectorBindingId' is pending configuration."))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'pending-connection-binding-298'
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $null
+                snapshot    = $null
+                errors      = @("Connector connection binding '$explicitConnectorBindingId' is pending configuration.")
+            }
         }
 
         $matchedBinding = $null
@@ -2473,32 +2769,67 @@ function Resolve-SquadConnectionBindingInternal {
         }
 
         if ($null -eq $matchedBinding) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-not-found' -Scope 'connector' `
-                -Errors (@("Connector connectionBindingId '$explicitConnectorBindingId' was not found in active member, squad, or workspace scopes."))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-binding-not-found'
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $null
+                snapshot    = $null
+                errors      = @("Connector connectionBindingId '$explicitConnectorBindingId' was not found in active member, squad, or workspace scopes.")
+            }
         }
 
         if (-not [string]::IsNullOrWhiteSpace($effectiveProvider) -and $matchedBinding.provider -ne $effectiveProvider) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-target-verification-failed' -Scope 'connector' `
-                -Errors (@("Connector binding '$($matchedBinding.bindingId)' has provider '$($matchedBinding.provider)', which does not match required provider '$effectiveProvider'.")) -Binding $matchedBinding
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-target-verification-failed'
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $matchedBinding
+                snapshot    = $null
+                errors      = @("Connector binding '$($matchedBinding.bindingId)' has provider '$($matchedBinding.provider)', which does not match required provider '$effectiveProvider'.")
+            }
         }
 
         if (-not [string]::IsNullOrWhiteSpace($Purpose)) {
             $bPurpose = [string](Get-ObjectPropertyValue -Object $matchedBinding.target -Name 'purpose')
             if (-not [string]::IsNullOrWhiteSpace($bPurpose) -and $bPurpose -ne $Purpose) {
-                return New-SquadBlockedConnectionResult -ReasonCode 'connection-target-verification-failed' -Scope 'connector' `
-                    -Errors (@("Connector binding '$($matchedBinding.bindingId)' has purpose '$bPurpose', expected '$Purpose'.")) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-target-verification-failed'
+                    warningCode = $null
+                    scope       = 'connector'
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @("Connector binding '$($matchedBinding.bindingId)' has purpose '$bPurpose', expected '$Purpose'.")
+                }
             }
         }
 
         $authz = Test-SquadBindingAuthorization -Binding $matchedBinding -Scope 'connector' -Role $Role -ConnectorId $ConnectorId -Operation $Operation
         if (-not $authz.authorized) {
-            return New-SquadBlockedConnectionResult -ReasonCode $authz.reasonCode -Scope 'connector' `
-                -Errors (@($authz.error)) -Binding $matchedBinding
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = $authz.reasonCode
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $matchedBinding
+                snapshot    = $null
+                errors      = @($authz.error)
+            }
         }
 
         if ($RequireStrictIsolation -and $matchedBinding.isolationMode -ne 'strict') {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-isolation-unavailable' -Scope 'connector' `
-                -Errors (@("Connector binding '$($matchedBinding.bindingId)' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")) -Binding $matchedBinding
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-isolation-unavailable'
+                warningCode = $null
+                scope       = 'connector'
+                binding     = $matchedBinding
+                snapshot    = $null
+                errors      = @("Connector binding '$($matchedBinding.bindingId)' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")
+            }
         }
 
         $snapshot = New-SquadConnectionDispatchSnapshot `
@@ -2515,14 +2846,14 @@ function Resolve-SquadConnectionBindingInternal {
             -ConnectorId $ConnectorId
 
         return [pscustomobject][ordered]@{
-            status      = 'resolved'; reasonCode  = 'ok'; warningCode = $null; scope       = 'connector'; sourceScope = $matchedFileScope; binding     = $matchedBinding; snapshot    = $snapshot; errors      = @()
-
-
-
-
-
-
-
+            status      = 'resolved'
+            reasonCode  = 'ok'
+            warningCode = $null
+            scope       = 'connector'
+            sourceScope = $matchedFileScope
+            binding     = $matchedBinding
+            snapshot    = $snapshot
+            errors      = @()
         }
     }
 
@@ -2540,8 +2871,15 @@ function Resolve-SquadConnectionBindingInternal {
             -Purpose $Purpose
 
         if ($sel.blocked) {
-            return New-SquadBlockedConnectionResult -ReasonCode $sel.reasonCode -Scope $sName `
-                -Errors (@($sel.error))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = $sel.reasonCode
+                warningCode = $null
+                scope       = $sName
+                binding     = $null
+                snapshot    = $null
+                errors      = @($sel.error)
+            }
         }
 
         if ($sel.matched) {
@@ -2549,21 +2887,42 @@ function Resolve-SquadConnectionBindingInternal {
             if (-not [string]::IsNullOrWhiteSpace($Purpose)) {
                 $bPurpose = Get-ObjectPropertyValue -Object $matchedBinding.target -Name 'purpose'
                 if (-not [string]::IsNullOrWhiteSpace($bPurpose) -and $bPurpose -ne $Purpose) {
-                    return New-SquadBlockedConnectionResult -ReasonCode 'connection-target-verification-failed' -Scope $sName `
-                        -Errors (@("Binding '$($matchedBinding.bindingId)' at scope '$sName' has purpose '$bPurpose', expected '$Purpose'.")) -Binding $matchedBinding
+                    return [pscustomobject][ordered]@{
+                        status      = 'blocked'
+                        reasonCode  = 'connection-target-verification-failed'
+                        warningCode = $null
+                        scope       = $sName
+                        binding     = $matchedBinding
+                        snapshot    = $null
+                        errors      = @("Binding '$($matchedBinding.bindingId)' at scope '$sName' has purpose '$bPurpose', expected '$Purpose'.")
+                    }
                 }
             }
 
             $authz = Test-SquadBindingAuthorization -Binding $matchedBinding -Scope $sName -Role $Role -ConnectorId $ConnectorId -Operation $Operation
             if (-not $authz.authorized) {
                 # No silent descent: higher-precedence match that denies role/connector/operation fails closed immediately
-                return New-SquadBlockedConnectionResult -ReasonCode $authz.reasonCode -Scope $sName `
-                    -Errors (@($authz.error)) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = $authz.reasonCode
+                    warningCode = $null
+                    scope       = $sName
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @($authz.error)
+                }
             }
 
             if ($RequireStrictIsolation -and $matchedBinding.isolationMode -ne 'strict') {
-                return New-SquadBlockedConnectionResult -ReasonCode 'connection-isolation-unavailable' -Scope $sName `
-                    -Errors (@("Binding '$($matchedBinding.bindingId)' at scope '$sName' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")) -Binding $matchedBinding
+                return [pscustomobject][ordered]@{
+                    status      = 'blocked'
+                    reasonCode  = 'connection-isolation-unavailable'
+                    warningCode = $null
+                    scope       = $sName
+                    binding     = $matchedBinding
+                    snapshot    = $null
+                    errors      = @("Binding '$($matchedBinding.bindingId)' at scope '$sName' uses isolationMode '$($matchedBinding.isolationMode)' but strict isolation is required.")
+                }
             }
 
             $snapshot = New-SquadConnectionDispatchSnapshot `
@@ -2580,14 +2939,14 @@ function Resolve-SquadConnectionBindingInternal {
                 -ConnectorId $ConnectorId
 
             return [pscustomobject][ordered]@{
-                status      = 'resolved'; reasonCode  = 'ok'; warningCode = $null; scope       = $sName; sourceScope = $sName; binding     = $matchedBinding; snapshot    = $snapshot; errors      = @()
-
-
-
-
-
-
-
+                status      = 'resolved'
+                reasonCode  = 'ok'
+                warningCode = $null
+                scope       = $sName
+                sourceScope = $sName
+                binding     = $matchedBinding
+                snapshot    = $snapshot
+                errors      = @()
             }
         }
     }
@@ -2595,55 +2954,133 @@ function Resolve-SquadConnectionBindingInternal {
     # Precedence Level 6: legacy-default
     $totalConfiguredBindings = @($scopeDocs.Values | ForEach-Object { @($_.bindings) }).Count
     if ($totalConfiguredBindings -gt 0 -and (-not [string]::IsNullOrWhiteSpace($effectiveProvider) -or -not [string]::IsNullOrWhiteSpace($Capability) -or -not [string]::IsNullOrWhiteSpace($Purpose))) {
-        return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-not-found' -Scope ($scopeDocs.Keys | Select-Object -First 1) `
-            -Errors (@("No matching connection binding found for provider '$effectiveProvider', capability '$Capability', role '$Role' in configured connections.json scopes ($($scopeDocs.Keys -join ', '))."))
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'connection-binding-not-found'
+            warningCode = $null
+            scope       = ($scopeDocs.Keys | Select-Object -First 1)
+            binding     = $null
+            snapshot    = $null
+            errors      = @("No matching connection binding found for provider '$effectiveProvider', capability '$Capability', role '$Role' in configured connections.json scopes ($($scopeDocs.Keys -join ', ')).")
+        }
     }
 
     if ($LegacyTargetStatus -eq 'ambiguous') {
-        return New-SquadBlockedConnectionResult -ReasonCode 'legacy-target-ambiguous' -Scope 'legacy-default' `
-            -Errors (@('Multiple ambient/legacy external targets exist and no connections.json binding disambiguates them.'))
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'legacy-target-ambiguous'
+            warningCode = $null
+            scope       = 'legacy-default'
+            binding     = $null
+            snapshot    = $null
+            errors      = @('Multiple ambient/legacy external targets exist and no connections.json binding disambiguates them.')
+        }
     }
 
     if ($LegacyTargetStatus -eq 'unverifiable') {
-        return New-SquadBlockedConnectionResult -ReasonCode 'legacy-target-unverifiable' -Scope 'legacy-default' `
-            -Errors (@('Ambient/legacy external target identity could not be verified.'))
+        return [pscustomobject][ordered]@{
+            status      = 'blocked'
+            reasonCode  = 'legacy-target-unverifiable'
+            warningCode = $null
+            scope       = 'legacy-default'
+            binding     = $null
+            snapshot    = $null
+            errors      = @('Ambient/legacy external target identity could not be verified.')
+        }
     }
 
     if ($LegacyTargetStatus -eq 'single-verified') {
         if ($Operation -in $script:MutatingConnectionOperations) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-unauthorized-operation' -Scope 'legacy-default' `
-                -Errors (@("Mutating operation '$Operation' requires an explicit connections.json binding and cannot run under legacy-default."))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-binding-unauthorized-operation'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @("Mutating operation '$Operation' requires an explicit connections.json binding and cannot run under legacy-default.")
+            }
         }
         if ($RequireStrictIsolation) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'connection-isolation-unavailable' -Scope 'legacy-default' `
-                -Errors (@('Strict connection isolation is required, so legacy-default single-target fallback is blocked.'))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'connection-isolation-unavailable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @('Strict connection isolation is required, so legacy-default single-target fallback is blocked.')
+            }
         }
 
         if ($null -eq $LegacyTarget -or $LegacyTarget.Count -eq 0 -or [string]::IsNullOrWhiteSpace($LegacyAuthRef)) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'legacy-target-unverifiable' -Scope 'legacy-default' `
-                -Errors (@('Adapter-produced exact target and authRef proof is required for legacy-default.'))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @('Adapter-produced exact target and authRef proof is required for legacy-default.')
+            }
         }
         $legacyProv = if (-not [string]::IsNullOrWhiteSpace($effectiveProvider)) { $effectiveProvider } else { '' }
         if ([string]::IsNullOrWhiteSpace($legacyProv)) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'legacy-target-unverifiable' -Scope 'legacy-default' `
-                -Errors (@('Adapter-produced legacy target proof is missing an exact provider.'))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @('Adapter-produced legacy target proof is missing an exact provider.')
+            }
         }
         $legacyTargetNode = ConvertTo-SquadConnectionCanonicalNode -Value $LegacyTarget
 
         $legacyBinding = [pscustomobject][ordered]@{
-            bindingId         = 'legacy-default'; provider          = $legacyProv; serverId          = "$legacyProv-legacy"; target            = [pscustomobject]$legacyTargetNode; targetFingerprint = Get-SquadConnectionTargetFingerprint -Provider $legacyProv -ServerId "$legacyProv-legacy" -Target $legacyTargetNode; authRef           = $LegacyAuthRef; authRefDigest     = Get-SquadConnectionAuthRefDigest -Provider $legacyProv -AuthRef $LegacyAuthRef; allowedRoles      = @('*'); allowedConnectors = @(); allowedOperations = @('read', 'diagnose'); isolationMode     = 'legacy-single-target'; status            = 'active'; metadata          = [pscustomobject][ordered]@{ description = 'Unbound single-target legacy fallback' }
+            bindingId         = 'legacy-default'
+            provider          = $legacyProv
+            serverId          = "$legacyProv-legacy"
+            target            = [pscustomobject]$legacyTargetNode
+            targetFingerprint = Get-SquadConnectionTargetFingerprint -Provider $legacyProv -ServerId "$legacyProv-legacy" -Target $legacyTargetNode
+            authRef           = $LegacyAuthRef
+            authRefDigest     = Get-SquadConnectionAuthRefDigest -Provider $legacyProv -AuthRef $LegacyAuthRef
+            allowedRoles      = @('*')
+            allowedConnectors = @()
+            allowedOperations = @('read', 'diagnose')
+            isolationMode     = 'legacy-single-target'
+            status            = 'active'
+            metadata          = [pscustomobject][ordered]@{ description = 'Unbound single-target legacy fallback' }
         }
 
         $legacyValidation = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
-                schemaVersion = '1.0'; scope = 'squad'
-
+                schemaVersion = '1.0'
+                scope = 'squad'
                 bindings = @([ordered]@{
-                    bindingId = $legacyBinding.bindingId; provider = $legacyBinding.provider; serverId = $legacyBinding.serverId; target = $legacyBinding.target; authRef = $legacyBinding.authRef; allowedRoles = $legacyBinding.allowedRoles; allowedConnectors = $legacyBinding.allowedConnectors; allowedOperations = $legacyBinding.allowedOperations; isolationMode = $legacyBinding.isolationMode; status = $legacyBinding.status; metadata = $legacyBinding.metadata
+                    bindingId = $legacyBinding.bindingId
+                    provider = $legacyBinding.provider
+                    serverId = $legacyBinding.serverId
+                    target = $legacyBinding.target
+                    authRef = $legacyBinding.authRef
+                    allowedRoles = $legacyBinding.allowedRoles
+                    allowedConnectors = $legacyBinding.allowedConnectors
+                    allowedOperations = $legacyBinding.allowedOperations
+                    isolationMode = $legacyBinding.isolationMode
+                    status = $legacyBinding.status
+                    metadata = $legacyBinding.metadata
                 })
             }) -RepoRoot $RepoRoot -ExpectedScope 'squad'
         if (-not $legacyValidation.valid) {
-            return New-SquadBlockedConnectionResult -ReasonCode 'legacy-target-unverifiable' -Scope 'legacy-default' `
-                -Errors (@($legacyValidation.errors))
+            return [pscustomobject][ordered]@{
+                status      = 'blocked'
+                reasonCode  = 'legacy-target-unverifiable'
+                warningCode = $null
+                scope       = 'legacy-default'
+                binding     = $null
+                snapshot    = $null
+                errors      = @($legacyValidation.errors)
+            }
         }
 
         $snapshot = New-SquadConnectionDispatchSnapshot `
@@ -2660,19 +3097,26 @@ function Resolve-SquadConnectionBindingInternal {
             -ConnectorId $ConnectorId
 
         return [pscustomobject][ordered]@{
-            status      = 'resolved'; reasonCode  = 'ok'; warningCode = 'warn:legacy-unisolated-single-target'; scope       = 'legacy-default'; sourceScope = 'legacy-default'; binding     = $legacyBinding; snapshot    = $snapshot; errors      = @()
-
-
-
-
-
-
-
+            status      = 'resolved'
+            reasonCode  = 'ok'
+            warningCode = 'warn:legacy-unisolated-single-target'
+            scope       = 'legacy-default'
+            sourceScope = 'legacy-default'
+            binding     = $legacyBinding
+            snapshot    = $snapshot
+            errors      = @()
         }
     }
 
-    return New-SquadBlockedConnectionResult -ReasonCode 'connection-binding-not-found' -Scope 'none' `
-        -Errors (@("No connections.json file or verified single legacy target is available for provider '$effectiveProvider', capability '$Capability', role '$Role'."))
+    return [pscustomobject][ordered]@{
+        status      = 'blocked'
+        reasonCode  = 'connection-binding-not-found'
+        warningCode = $null
+        scope       = 'none'
+        binding     = $null
+        snapshot    = $null
+        errors      = @("No connections.json file or verified single legacy target is available for provider '$effectiveProvider', capability '$Capability', role '$Role'.")
+    }
 }
 
 function Get-SquadConnectionInventorySummary {
@@ -2690,7 +3134,15 @@ function Get-SquadConnectionInventorySummary {
     $hierarchy = Get-SquadConnectionHierarchyPaths -RepoRoot $RepoRoot -SquadRoot $SquadRoot -MemberName $MemberName
     if (-not $hierarchy.isSafe) {
         return [pscustomobject][ordered]@{
-            configured         = $false; valid              = $false; scope              = 'none'; bindingCount       = 0; bindingIds         = @(); pendingBindings    = @(); reasonCode         = 'connection-binding-invalid-schema'; bindings           = @(); errors             = @((ConvertTo-SquadRedactedText -Text $hierarchy.error))
+            configured         = $false
+            valid              = $false
+            scope              = 'none'
+            bindingCount       = 0
+            bindingIds         = @()
+            pendingBindings    = @()
+            reasonCode         = 'connection-binding-invalid-schema'
+            bindings           = @()
+            errors             = @((ConvertTo-SquadRedactedText -Text $hierarchy.error))
         }
     }
 
@@ -2732,13 +3184,13 @@ function Get-SquadConnectionInventorySummary {
         foreach ($b in @($val.bindings)) {
             if (-not $allBindingIds.Contains($b.bindingId)) { $allBindingIds.Add($b.bindingId) }
             $allBindingSummaries.Add([pscustomobject][ordered]@{
-                bindingId         = [string]$b.bindingId; provider          = [string]$b.provider; serverId          = [string]$b.serverId; scope             = $sName; targetFingerprint = [string]$b.targetFingerprint; isolationMode     = [string]$b.isolationMode; status            = [string]$b.status
-
-
-
-
-
-
+                bindingId         = [string]$b.bindingId
+                provider          = [string]$b.provider
+                serverId          = [string]$b.serverId
+                scope             = $sName
+                targetFingerprint = [string]$b.targetFingerprint
+                isolationMode     = [string]$b.isolationMode
+                status            = [string]$b.status
             })
         }
     }
@@ -2748,7 +3200,15 @@ function Get-SquadConnectionInventorySummary {
     }
 
     return [pscustomobject][ordered]@{
-        configured         = $anyConfigured; valid              = $allValid; scope              = $primaryScope; bindingCount       = $allBindingSummaries.Count; bindingIds         = @($allBindingIds); pendingBindings    = @($allPendingIds); reasonCode         = $primaryReason; bindings           = @($allBindingSummaries); errors             = @($allErrors)
+        configured         = $anyConfigured
+        valid              = $allValid
+        scope              = $primaryScope
+        bindingCount       = $allBindingSummaries.Count
+        bindingIds         = @($allBindingIds)
+        pendingBindings    = @($allPendingIds)
+        reasonCode         = $primaryReason
+        bindings           = @($allBindingSummaries)
+        errors             = @($allErrors)
     }
 }
 
@@ -2763,12 +3223,12 @@ function ConvertTo-NormalizedSquadRootRelInternal {
 
     if ([string]::IsNullOrWhiteSpace($SquadRootValue) -and [string]::IsNullOrWhiteSpace($MemberNameValue)) {
         return [pscustomobject][ordered]@{
-            hasValue   = $false; isValid    = $true; relative   = ''; isMember   = $false; memberName = ''; fedRoot    = ''
-
-
-
-
-
+            hasValue   = $false
+            isValid    = $true
+            relative   = ''
+            isMember   = $false
+            memberName = ''
+            fedRoot    = ''
         }
     }
 
@@ -2827,24 +3287,24 @@ function ConvertTo-NormalizedSquadRootRelInternal {
     if ($rel -match '(?:^|/)members(?:/|$)') {
         if ($rel -match '^(?<fedRoot>.+?)/members/(?<memberSlug>[a-z0-9]+(?:-[a-z0-9]+)*)$') {
             return [pscustomobject][ordered]@{
-                hasValue   = $true; isValid    = $true; relative   = $rel; isMember   = $true; memberName = $Matches['memberSlug']; fedRoot    = $Matches['fedRoot']
-
-
-
-
-
+                hasValue   = $true
+                isValid    = $true
+                relative   = $rel
+                isMember   = $true
+                memberName = $Matches['memberSlug']
+                fedRoot    = $Matches['fedRoot']
             }
         }
         return [pscustomobject][ordered]@{ hasValue = $true; isValid = $false; relative = ''; isMember = $false; memberName = ''; fedRoot = '' }
     }
 
     return [pscustomobject][ordered]@{
-        hasValue   = $true; isValid    = $true; relative   = $rel; isMember   = $false; memberName = ''; fedRoot    = $rel
-
-
-
-
-
+        hasValue   = $true
+        isValid    = $true
+        relative   = $rel
+        isMember   = $false
+        memberName = ''
+        fedRoot    = $rel
     }
 }
 
@@ -3208,16 +3668,6 @@ function Write-SquadConnectionsFile {
         if (-not $validation.valid) {
             throw "Invalid connections.json payload ($($validation.reasonCode)): $($validation.errors -join ' ')"
         }
-        if ($validation.schemaVersion -ceq '2.0') {
-            throw 'artifact-writer-unavailable: v2 requires explicit CAS.'
-        }
-        if (Test-Path -LiteralPath $fullDest) {
-            $existing = Test-SquadConnectionBindingSchema -Path $fullDest -RepoRoot $RepoRoot -ExpectedScope $ExpectedScope
-            if (-not $existing.valid) { throw "connection-existing-invalid: $($existing.reasonCode)" }
-            if ($existing.schemaVersion -ceq '2.0') {
-                throw 'artifact-downgrade-denied: rollback requires exact CAS.'
-            }
-        }
 
         $parentDir = Split-Path -Parent $fullDest
         $affectedTasks = @(Get-SquadInFlightConnectorTasksForBindingChange -SquadRootFull $parentDir -NewConnectionsObject $validation -DestinationFilePath $fullDest)
@@ -3259,6 +3709,8 @@ Export-ModuleMember -Function @(
     'Get-SquadConnectionAuthRefDigest',
     'Test-SquadConnectionBindingSchema',
     'Test-SquadArtifactContract',
+    'Test-SquadArtifactRegistry',
+    'Get-SquadArtifactRegistryPaths',
     'Resolve-SquadArtifactBindingInternal',
     'Test-SquadArtifactSnapshot',
     'New-SquadConnectionDispatchSnapshot',

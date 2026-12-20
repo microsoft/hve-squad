@@ -1313,14 +1313,15 @@ flowchart TD
         ou coordonnez des squads nommées avec <code>/squad-federation</code>. Leur
         historique reste propre à chaque projet. HVE détecte un résultat vérifié
         admissible et place un candidat expurgé en attente privée, sans commande Learn.
-        Si vous activez <strong>Demander pour chaque nouvel apprentissage</strong>,
-        une clôture interactive admissible peut proposer un seul candidat ;
-        Autopilot, Watch et les autres exécutions sans surveillance placent
-        uniquement en attente. Les réglages absents ou anciens restent silencieux.
+        Le premier apprentissage admissible d'une session interactive demande où le
+        placer et s'il faut <strong>Demander pour chaque nouvel apprentissage</strong> ;
+        votre réponse est enregistrée comme mode de revue : les apprentissages suivants
+        sont proposés un par un ou simplement gardés privés. Autopilot, Watch et les
+        autres exécutions sans surveillance placent uniquement en attente.
         La revue manuelle <code>/squad-learn</code> ultérieure est facultative,
-        nouvelle et ne raccourcit pas la publication. Le rédacteur de revue
-        sur racine réelle renvoie <code>unsupported-host</code> : ce contrat
-        local/fictif n'est pas une interface native d'approbation fonctionnelle.</p>
+        nouvelle et ne raccourcit pas la publication. La revue s'exécute sur la
+        racine réelle du projet via l'outil de question de l'hôte ; un hôte sans
+        libellé renvoie <code>unsupported-host</code> et garde l'apprentissage privé.</p>
       <p data-release-change="squad-learning-connection-plane">Affichez l'aperçu sûr exact,
         la destination, le public et l'effet, avec quatre choix visibles de même importance :</p>
       <ul data-release-change="squad-learning-connection-plane">

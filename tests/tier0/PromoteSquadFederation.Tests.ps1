@@ -410,6 +410,62 @@ Describe 'Deterministic federation promotion transaction' {
         Test-Path -LiteralPath (Join-Path $fixture.Root 'members/product/team.md') | Should -BeTrue
     }
 
+    It 'moves separate artifact registries with promotion: squad scope becomes member, workspace stays at the root' {
+        $fixture = New-PlainSquad
+        $registry = {
+            param([string]$Scope, [string]$BindingId)
+            [ordered]@{
+                schemaVersion = '2.0'; scope = $Scope; bindings = @()
+                artifactBindings = @([ordered]@{
+                        bindingId = $BindingId
+                        profile = [ordered]@{ id = 'fake-artifact'; version = '1.0' }
+                        target = [ordered]@{ type = 'fake-artifact'; targetId = 'synthetic-target'
+                            audience = 'synthetic-audience'; tenantBoundaryId = 'tenant-a' }
+                        authRef = 'env:FAKE_REF'; allowedRoles = @('developer'); allowedConnectors = @()
+                        grants = @([ordered]@{
+                                collection = [ordered]@{ kind = 'learning'; scopeKind = 'organization'
+                                    boundaryId = 'tenant-a'; collectionId = 'synthetic' }
+                                operations = @('read') })
+                        status = 'configured-disabled' })
+                artifactRoutes = @(); readSets = @()
+            }
+        }
+        Write-Json (Join-Path $fixture.Root 'artifact-connections.json') (& $registry 'squad' 'squad-artifact')
+        Write-Json (Join-Path $fixture.Root 'workspace-artifact-connections.json') (& $registry 'workspace' 'workspace-artifact')
+        $plan = New-Plan $fixture
+
+        $result = Invoke-Promotion $fixture $plan
+
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $member = Join-Path $fixture.Root 'members/product/artifact-connections.json'
+        $workspace = Join-Path $fixture.Root 'workspace-artifact-connections.json'
+        Test-Path -LiteralPath (Join-Path $fixture.Root 'artifact-connections.json') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $fixture.Root 'members/product/workspace-artifact-connections.json') | Should -BeFalse
+        Import-Module (Join-Path (Split-Path -Parent $script:Plan) 'SquadConnectionBinding.psm1') -Force
+        $memberCheck = Test-SquadArtifactRegistry -Path $member -RepoRoot $fixture.Repo -ExpectedScope member
+        $memberCheck.valid | Should -BeTrue -Because $memberCheck.reasonCode
+        @($memberCheck.artifactBindings)[0].bindingId | Should -BeExactly 'squad-artifact'
+        $workspaceCheck = Test-SquadArtifactRegistry -Path $workspace -RepoRoot $fixture.Repo -ExpectedScope workspace
+        $workspaceCheck.valid | Should -BeTrue -Because $workspaceCheck.reasonCode
+        @($workspaceCheck.artifactBindings)[0].bindingId | Should -BeExactly 'workspace-artifact'
+    }
+
+    It 'refuses to plan a promotion over an invalid artifact registry without writing a plan' {
+        $fixture = New-PlainSquad
+        $path = Join-Path $fixture.Root 'artifact-connections.json'
+        Write-Json $path ([ordered]@{ schemaVersion = '2.0'; scope = 'member'; bindings = @()
+                artifactBindings = @(); artifactRoutes = @(); readSets = @() })
+        $before = Get-TreeHash $fixture.Tracking
+        $planPath = Join-Path $fixture.Repo 'refused-plan.json'
+
+        $result = Invoke-Local $script:Plan $fixture.Repo @('-RepoRoot', $fixture.Repo, '-Name', 'product', '-PlanPath', $planPath)
+
+        $result.ExitCode | Should -Not -Be 0
+        $result.Output | Should -Match 'artifact-connections\.json is invalid'
+        Test-Path -LiteralPath $planPath | Should -BeFalse
+        Get-TreeHash $fixture.Tracking | Should -BeExactly $before
+    }
+
     It 'times out behind the ordinary writer lock and cleans its unpublished stage' {
         $fixture = New-PlainSquad
         $plan = New-Plan $fixture

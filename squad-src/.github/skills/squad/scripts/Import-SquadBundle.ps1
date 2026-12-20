@@ -254,16 +254,16 @@ function Test-PortableRootEmpty {
 
 function Get-PortableZeroUsage {
     [ordered]@{
-        model = 'unknown'; model_source = 'unresolved'; priced_as = 'Claude Sonnet 4.6'; model_tier = 'default'; internal_turns = 0; input_tokens = 0; cached_tokens = 0; cache_write_tokens = 0; output_tokens = 0; basis = 'tier-default'
-
-
-
-
-
-
-
-
-
+        model = 'unknown'
+        model_source = 'unresolved'
+        priced_as = 'Claude Sonnet 4.6'
+        model_tier = 'default'
+        internal_turns = 0
+        input_tokens = 0
+        cached_tokens = 0
+        cache_write_tokens = 0
+        output_tokens = 0
+        basis = 'tier-default'
     }
 }
 
@@ -407,9 +407,9 @@ function ConvertTo-PortableNormalizedBindingMap {
         $candidateCopy['bindingId'] = $effectiveBindId
         $expectedScope = if ($Topology -in @('member', 'federation') -or $qualifiedMember) { 'member' } else { 'squad' }
         $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject ([ordered]@{
-                schemaVersion = '1.0'; scope         = $expectedScope; bindings      = @($candidateCopy)
-
-
+                schemaVersion = '1.0'
+                scope         = $expectedScope
+                bindings      = @($candidateCopy)
             }) -ExpectedScope $expectedScope
         if ($syntheticCheck.status -cne 'ok') {
             throw "ConnectionBindingMap['$rawKey'] failed validation ($($syntheticCheck.reasonCode)): $($syntheticCheck.errors -join '; ')"
@@ -452,16 +452,16 @@ function Test-PortableBindingTargetAuthIdentity {
     )
 
     $existingIdentity = [ordered]@{
-        provider = [string]$Existing['provider']; serverId = [string]$Existing['serverId']; target   = $Existing['target']; authRef  = [string]$Existing['authRef']
-
-
-
+        provider = [string]$Existing['provider']
+        serverId = [string]$Existing['serverId']
+        target   = $Existing['target']
+        authRef  = [string]$Existing['authRef']
     }
     $importedIdentity = [ordered]@{
-        provider = [string]$Imported['provider']; serverId = [string]$Imported['serverId']; target   = $Imported['target']; authRef  = [string]$Imported['authRef']
-
-
-
+        provider = [string]$Imported['provider']
+        serverId = [string]$Imported['serverId']
+        target   = $Imported['target']
+        authRef  = [string]$Imported['authRef']
     }
     $existingJson = [Text.UTF8Encoding]::new($false).GetString(
         (ConvertTo-SquadPortableJsonByteArray -Value $existingIdentity)
@@ -492,14 +492,14 @@ function ConvertTo-PortableConnectionsDocument {
             $refId = [string]$refName
             if (-not $refsById.Contains($refId)) {
                 $refsById[$refId] = [ordered]@{
-                    bindingId          = $refId; provider           = 'generic-mcp'; serverId           = $refId; requiredTargetKeys = @('serverName', 'endpointNamespace', 'targetScope'); allowedRoles       = @('researcher'); allowedOperations  = @('read'); isolationMode      = 'strict'; allowedConnectors  = @([string]$conn.connectorId)
-
-
-
-
-
-
-
+                    bindingId          = $refId
+                    provider           = 'generic-mcp'
+                    serverId           = $refId
+                    requiredTargetKeys = @('serverName', 'endpointNamespace', 'targetScope')
+                    allowedRoles       = @('researcher')
+                    allowedOperations  = @('read')
+                    isolationMode      = 'strict'
+                    allowedConnectors  = @([string]$conn.connectorId)
                 }
             }
         }
@@ -549,15 +549,15 @@ function ConvertTo-PortableConnectionsDocument {
             $prov = if ($refObj.Contains('provider') -and [string]$refObj.provider) { [string]$refObj.provider } else { 'generic-mcp' }
             $reqKeys = [string[]]@(if ($refObj.Contains('requiredTargetKeys')) { @($refObj.requiredTargetKeys) } else { @() })
             $stub = [ordered]@{
-                bindingId         = $refId; provider          = $prov; serverId          = if ($refObj.Contains('serverId') -and [string]$refObj.serverId) { [string]$refObj.serverId } else { $refId }; target            = New-PortableStubTargetForProvider -Provider $prov -RequiredTargetKeys $reqKeys; authRef           = 'env:PENDING_CONNECTION_BINDING_298'; allowedRoles      = [string[]]@(if ($refObj.Contains('allowedRoles') -and @($refObj.allowedRoles).Count -gt 0) { @($refObj.allowedRoles) } else { @('researcher') }); allowedOperations = [string[]]@(if ($refObj.Contains('allowedOperations') -and @($refObj.allowedOperations).Count -gt 0) { @($refObj.allowedOperations) } else { @('read') }); isolationMode     = if ($refObj.Contains('isolationMode') -and [string]$refObj.isolationMode) { [string]$refObj.isolationMode } else { 'strict' }; status            = 'pending-connection-binding-298'
-
-
-
-
-
-
-
-
+                bindingId         = $refId
+                provider          = $prov
+                serverId          = if ($refObj.Contains('serverId') -and [string]$refObj.serverId) { [string]$refObj.serverId } else { $refId }
+                target            = New-PortableStubTargetForProvider -Provider $prov -RequiredTargetKeys $reqKeys
+                authRef           = 'env:PENDING_CONNECTION_BINDING_298'
+                allowedRoles      = [string[]]@(if ($refObj.Contains('allowedRoles') -and @($refObj.allowedRoles).Count -gt 0) { @($refObj.allowedRoles) } else { @('researcher') })
+                allowedOperations = [string[]]@(if ($refObj.Contains('allowedOperations') -and @($refObj.allowedOperations).Count -gt 0) { @($refObj.allowedOperations) } else { @('read') })
+                isolationMode     = if ($refObj.Contains('isolationMode') -and [string]$refObj.isolationMode) { [string]$refObj.isolationMode } else { 'strict' }
+                status            = 'pending-connection-binding-298'
             }
             if ($refObj.Contains('allowedConnectors') -and @($refObj.allowedConnectors).Count -gt 0) {
                 $stub['allowedConnectors'] = [string[]]@($refObj.allowedConnectors)
@@ -566,9 +566,9 @@ function ConvertTo-PortableConnectionsDocument {
         }
     }
     $doc = [ordered]@{
-        schemaVersion = '1.0'; scope         = $Scope; bindings      = [object[]]$bindings.ToArray()
-
-
+        schemaVersion = '1.0'
+        scope         = $Scope
+        bindings      = [object[]]$bindings.ToArray()
     }
     $check = Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope $Scope
     if ($check.status -cne 'ok') {
@@ -586,15 +586,15 @@ function Get-PortableInitPayload {
         $Connections = $null
     )
     $payload = [ordered]@{
-        squadRoot = $SquadRoot; runId = 'portable-import-' + $PlanIdentity.Substring(7, 16); roster = @(ConvertTo-PortableImportedRoster -Projection $Projection -TargetRoot $SquadRoot -EffectiveRouting $EffectiveRouting); provenance = 'portable-import:' + [string]$Projection.profile; modelRouting = $EffectiveRouting; sessionModel = ''; notify = [ordered]@{ approvalChannel = 'in-chat'; enabled = $false }; usage = @([ordered]@{ actor = 'coordinator'; consumption = Get-PortableZeroUsage }); mode = 'interactive'
-
-
-
-
-
-
-
-
+        squadRoot = $SquadRoot
+        runId = 'portable-import-' + $PlanIdentity.Substring(7, 16)
+        roster = @(ConvertTo-PortableImportedRoster -Projection $Projection -TargetRoot $SquadRoot -EffectiveRouting $EffectiveRouting)
+        provenance = 'portable-import:' + [string]$Projection.profile
+        modelRouting = $EffectiveRouting
+        sessionModel = ''
+        notify = [ordered]@{ approvalChannel = 'in-chat'; enabled = $false }
+        usage = @([ordered]@{ actor = 'coordinator'; consumption = Get-PortableZeroUsage })
+        mode = 'interactive'
     }
     if ($null -ne $Connections) {
         $payload['connections'] = $Connections
@@ -772,24 +772,6 @@ try {
         @($targetRoot)
     }
     Enter-PortableWriterLock -Paths $lockTargets
-    # Apply-time check is independent of the preview: no other import side
-    # effect may precede a discovered v2 target, even on a stale plan.
-    $connectionPaths = @(
-        (Join-Path $targetRoot 'connections.json'),
-        (Join-Path $RepoRoot '.copilot-tracking/squad/workspace-connections.json')
-    )
-    if ([string]$plan.topology -eq 'member') {
-        $connectionPaths += (Join-Path (Split-Path -Parent (Split-Path -Parent $targetRoot)) 'connections.json')
-    }
-    foreach ($targetConnections in @($connectionPaths | Select-Object -Unique)) {
-        if (Test-Path -LiteralPath $targetConnections -PathType Leaf) {
-            $targetCheck = Test-SquadConnectionBindingSchema -Path $targetConnections -RepoRoot $RepoRoot
-            if (-not $targetCheck.valid) { throw "Invalid target connections.json ($($targetCheck.reasonCode))." }
-            if ($targetCheck.schemaVersion -ceq '2.0') {
-                throw 'artifact-portable-disabled: a v1 import cannot downgrade or bypass an existing v2 registry.'
-            }
-        }
-    }
     if ([string]$plan.status -eq 'no-op') {
         $noOpReceiptPath = Join-Path $RepoRoot ([string]$plan.receiptPath)
         Assert-SquadPortableNoReparseChain -Path $noOpReceiptPath
@@ -836,20 +818,11 @@ try {
     if ([string]$plan.status -ne 'preview' -or @($plan.conflicts).Count) {
         throw 'Import plan is blocked; create a fresh preview and resolve every conflict.'
     }
+    $bundleHash = (Get-FileHash -LiteralPath ([string]$plan.bundlePath) -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($bundleHash -cne [string]$plan.bundleSha256) { throw 'Portable bundle changed after review.' }
     $bundle = Read-SquadPortableBundle -BundlePath ([string]$plan.bundlePath)
     if ($bundle.manifest.exportId -cne $plan.exportId) { throw 'Portable bundle identity changed after review.' }
     $migratedFileHashes = [ordered]@{}
-    # Each terminal import branch adds only its own verified target-state proof.
-    $receiptBase = [ordered]@{
-        schemaVersion = 1; status = 'imported'; planIdentity = $plan.planIdentity
-        exportId = $plan.exportId; bundleSha256 = $plan.bundleSha256
-        targetRoot = $targetRelative; topology = $plan.topology; selectedScope = $plan.kind
-        importedFiles = @($plan.files | Where-Object status -in @('create', 'exact-match-reuse') | ForEach-Object targetPath)
-        conflicts = @(); skipped = @($plan.files | Where-Object status -eq 'exact-match-reuse' | ForEach-Object targetPath)
-        migrations = @($plan.migrations); migratedFileHashes = $migratedFileHashes
-        targetStateHashes = $null; dependencyDisclosures = @($plan.dependencyDisclosures)
-        pendingConnectionRefs = @($remainingUnresolved); connectionRefsActivated = $false
-    }
     foreach ($reuseFile in @($plan.files | Where-Object status -eq 'exact-match-reuse')) {
         $reuseTarget = Join-Path $RepoRoot ([string]$reuseFile.targetPath)
         Assert-SquadPortableNoReparseChain -Path $reuseTarget
@@ -919,21 +892,21 @@ try {
                 $targetRole = $Matches.role
                 $targetMember = if ($Matches.ContainsKey('member')) { $Matches.member } else { '' }
                 $registration = [ordered]@{
-                    squadRoot = $targetRelative; manifestPath = [string]$binding.Manifest; bindingId = [string]$binding['Binding ID']; roleMode = [string]$binding['Role Mode']; targetRole = $targetRole; targetMember = $targetMember; memberName = [string]$binding['Member Name']; alignedRole = [string]$binding['Aligned Role']
-
-
-
-
-
-
-
+                    squadRoot = $targetRelative
+                    manifestPath = [string]$binding.Manifest
+                    bindingId = [string]$binding['Binding ID']
+                    roleMode = [string]$binding['Role Mode']
+                    targetRole = $targetRole
+                    targetMember = $targetMember
+                    memberName = [string]$binding['Member Name']
+                    alignedRole = [string]$binding['Aligned Role']
                     defaultExecution = if ($remainingUnresolved.Count -gt 0) {
                         if ([string]$binding['Role Mode'] -eq 'add') { 'ask' } else { 'original' }
                     }
                     else { [string]$binding['Default Execution'] }
-                    runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16); confirmationRef = $plan.planIdentity; rationale = 'Selected portable connector bundle import.'
-
-
+                    runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16)
+                    confirmationRef = $plan.planIdentity
+                    rationale = 'Selected portable connector bundle import.'
                 }
                 if ([string]$binding['Role Mode'] -eq 'add') {
                     $sourceRow = @($projection.teamRows | Where-Object {
@@ -954,9 +927,9 @@ try {
                         } | Select-Object -First 1)
                     if ($route.Count -eq 1) {
                         $registration.route = [ordered]@{
-                            pattern = [string]$route[0]['Pattern / Keyword']; autonomyTier = [string]$route[0]['Autonomy Tier']; parallelEligible = ([string]$route[0]['Parallel-Eligible'] -ceq 'yes')
-
-
+                            pattern = [string]$route[0]['Pattern / Keyword']
+                            autonomyTier = [string]$route[0]['Autonomy Tier']
+                            parallelEligible = ([string]$route[0]['Parallel-Eligible'] -ceq 'yes')
                         }
                     }
                 }
@@ -1052,28 +1025,43 @@ try {
             $receiptFile = Join-Path $RepoRoot ([string]$plan.receiptPath)
             [IO.Directory]::CreateDirectory((Split-Path -Parent $receiptFile)) | Out-Null
             if (Test-Path -LiteralPath $receiptFile) { throw 'Connector import receipt appeared after planning.' }
-            $receipt = $receiptBase
-            $receipt.selectedScope = 'connector'
-            $receipt.targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot
-            $receipt.connectionRefsActivated = $connectorConnectionRefsActivated
-            $receipt['validations'] = [ordered]@{
-                    ledger = 'PASS'; doctor = if ($doctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }; connectorRegistrations = @($projection.bindingRows | ForEach-Object { [string]$_['Binding ID'] })
-
-
+            $receipt = [ordered]@{
+                schemaVersion = 1
+                status = 'imported'
+                planIdentity = $plan.planIdentity
+                exportId = $plan.exportId
+                bundleSha256 = $plan.bundleSha256
+                targetRoot = $targetRelative
+                topology = $plan.topology
+                selectedScope = 'connector'
+                importedFiles = @($plan.files | Where-Object status -in @('create', 'exact-match-reuse') | ForEach-Object targetPath)
+                conflicts = @()
+                skipped = @($plan.files | Where-Object status -eq 'exact-match-reuse' | ForEach-Object targetPath)
+                migrations = @($plan.migrations)
+                migratedFileHashes = $migratedFileHashes
+                targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot
+                dependencyDisclosures = @($plan.dependencyDisclosures)
+                pendingConnectionRefs = @($remainingUnresolved)
+                connectionRefsActivated = $connectorConnectionRefsActivated
+                validations = [ordered]@{
+                    ledger = 'PASS'
+                    doctor = if ($doctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
+                    connectorRegistrations = @($projection.bindingRows | ForEach-Object { [string]$_['Binding ID'] })
                 }
-            $receipt['importedAtUtc'] = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+                importedAtUtc = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+            }
             [IO.File]::WriteAllText($receiptFile, ($receipt | ConvertTo-Json -Depth 40), [Text.UTF8Encoding]::new($false))
             $createdFiles.Add($receiptFile)
             [ordered]@{
-                status = 'imported'; planIdentity = $plan.planIdentity; exportId = $plan.exportId; targetRoot = $targetRelative; receiptPath = [string]$plan.receiptPath; importedFileCount = ($receipt.importedFiles.Count - $receipt.skipped.Count); reusedFileCount = $receipt.skipped.Count; connectorCount = @($projection.bindingRows).Count; ledgerCheck = 'PASS'
-
-
-
-
-
-
-
-
+                status = 'imported'
+                planIdentity = $plan.planIdentity
+                exportId = $plan.exportId
+                targetRoot = $targetRelative
+                receiptPath = [string]$plan.receiptPath
+                importedFileCount = @($plan.files | Where-Object status -eq 'create').Count
+                reusedFileCount = @($plan.files | Where-Object status -eq 'exact-match-reuse').Count
+                connectorCount = @($projection.bindingRows).Count
+                ledgerCheck = 'PASS'
             } | ConvertTo-Json -Depth 8 -Compress
             exit 0
         }
@@ -1145,8 +1133,8 @@ try {
                     $pattern = [string]$route['Pattern / Domain']
                     if ($pattern -ceq $sourceMember) { $pattern = [string]$plan.targetMemberName }
                     [ordered]@{
-                        pattern = $pattern; parallelEligible = ([string]$route['Parallel-Eligible'] -ceq 'yes')
-
+                        pattern = $pattern
+                        parallelEligible = ([string]$route['Parallel-Eligible'] -ceq 'yes')
                     }
                 }
             )
@@ -1155,31 +1143,31 @@ try {
             }
             $existingState = Get-Content -LiteralPath (Join-Path $federationRoot 'state.json') -Raw | ConvertFrom-Json -AsHashtable
             $expansion = [ordered]@{
-                schemaVersion = 2; operation = 'expand'; runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16)
-
-
+                schemaVersion = 2
+                operation = 'expand'
+                runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16)
                 rootBaseline = [ordered]@{
-                    kind = 'federation'; snapshot = $federationSnapshot; memberDirectories = $memberDirectories
-
-
+                    kind = 'federation'
+                    snapshot = $federationSnapshot
+                    memberDirectories = $memberDirectories
                 }
-                notify = $existingState.notify; sessionModel = [string]$existingState.currentRun.sessionModel; modelOverrides = $existingState.currentRun.modelOverrides
-
-
+                notify = $existingState.notify
+                sessionModel = [string]$existingState.currentRun.sessionModel
+                modelOverrides = $existingState.currentRun.modelOverrides
                 members = @([ordered]@{
-                        name = [string]$plan.targetMemberName; profile = [string]$projection.profile; owner = if ($registryRows.Count) { [string]$registryRows[0].Owner } else { '' }; description = if ($registryRows.Count) { [string]$registryRows[0].Description } else { "Portable member $($plan.targetMemberName)" }; routes = $memberRoutes
-
-
-
-
+                        name = [string]$plan.targetMemberName
+                        profile = [string]$projection.profile
+                        owner = if ($registryRows.Count) { [string]$registryRows[0].Owner } else { '' }
+                        description = if ($registryRows.Count) { [string]$registryRows[0].Description } else { "Portable member $($plan.targetMemberName)" }
+                        routes = $memberRoutes
                         initPayload = Get-PortableInitPayload -Projection $projection `
                             -SquadRoot ([string]$plan.targetRoot) `
                             -EffectiveRouting $effectiveRouting `
                             -PlanIdentity ([string]$plan.planIdentity) `
                             -Connections (ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope 'member' -EffectiveBindingMap $effectiveBindingMap)
                     })
-                generatedAt = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'"); orchestration = Get-PortableZeroUsage
-
+                generatedAt = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+                orchestration = Get-PortableZeroUsage
             }
             $payloadPath = Join-Path $stageRoot 'federation-expansion.json'
             [IO.File]::WriteAllText($payloadPath, ($expansion | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
@@ -1224,28 +1212,43 @@ try {
                 ))
             $receiptPath = Join-Path $RepoRoot ([string]$plan.receiptPath)
             [IO.Directory]::CreateDirectory((Split-Path -Parent $receiptPath)) | Out-Null
-            $receipt = $receiptBase
-            $receipt.topology = 'member'
-            $receipt.targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot -MemberRoots @($federationRoot)
-            $receipt.connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
-            $receipt.modelRouting = $effectiveRouting
-            $receipt['validations'] = [ordered]@{
-                    ledger = 'PASS'; federationExpansion = 'PASS'; doctor = if ($rootDoctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
-
-
+            $receipt = [ordered]@{
+                schemaVersion = 1
+                status = 'imported'
+                planIdentity = $plan.planIdentity
+                exportId = $plan.exportId
+                bundleSha256 = $plan.bundleSha256
+                targetRoot = $targetRelative
+                topology = 'member'
+                selectedScope = $plan.kind
+                importedFiles = @($plan.files | Where-Object status -in @('create', 'exact-match-reuse') | ForEach-Object targetPath)
+                conflicts = @()
+                skipped = @($plan.files | Where-Object status -eq 'exact-match-reuse' | ForEach-Object targetPath)
+                migrations = @($plan.migrations)
+                migratedFileHashes = $migratedFileHashes
+                targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $RepoRoot -RootPath $targetRoot -MemberRoots @($federationRoot)
+                dependencyDisclosures = @($plan.dependencyDisclosures)
+                pendingConnectionRefs = @($remainingUnresolved)
+                connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
+                modelRouting = $effectiveRouting
+                validations = [ordered]@{
+                    ledger = 'PASS'
+                    federationExpansion = 'PASS'
+                    doctor = if ($rootDoctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
                 }
-            $receipt['importedAtUtc'] = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+                importedAtUtc = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+            }
             [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 50), [Text.UTF8Encoding]::new($false))
             [ordered]@{
-                status = 'imported'; planIdentity = $plan.planIdentity; exportId = $plan.exportId; targetRoot = $targetRelative; receiptPath = [string]$plan.receiptPath; importedFileCount = ($receipt.importedFiles.Count - $receipt.skipped.Count); federationExpansion = 'PASS'; ledgerCheck = 'PASS'; dispatchBrief = 'PASS'
-
-
-
-
-
-
-
-
+                status = 'imported'
+                planIdentity = $plan.planIdentity
+                exportId = $plan.exportId
+                targetRoot = $targetRelative
+                receiptPath = [string]$plan.receiptPath
+                importedFileCount = @($plan.files | Where-Object status -eq 'create').Count
+                federationExpansion = 'PASS'
+                ledgerCheck = 'PASS'
+                dispatchBrief = 'PASS'
             } | ConvertTo-Json -Depth 8 -Compress
             exit 0
         }
@@ -1318,8 +1321,8 @@ try {
             $memberRoutes = @(
                 foreach ($route in @($plan.manifest.federation.routeRows | Where-Object { [string]$_['Sub-squad'] -ceq $memberName })) {
                     [ordered]@{
-                        pattern = [string]$route['Pattern / Domain']; parallelEligible = ([string]$route['Parallel-Eligible'] -ceq 'yes')
-
+                        pattern = [string]$route['Pattern / Domain']
+                        parallelEligible = ([string]$route['Parallel-Eligible'] -ceq 'yes')
                     }
                 }
             )
@@ -1327,11 +1330,11 @@ try {
                 $memberRoutes = @([ordered]@{ pattern = $memberName; parallelEligible = $false })
             }
             $members.Add([ordered]@{
-                    name = $memberName; profile = [string]$projection.profile; owner = if ($registry.Count) { [string]$registry[0].Owner } else { '' }; description = if ($registry.Count) { [string]$registry[0].Description } else { "Portable member $memberName" }; routes = $memberRoutes
-
-
-
-
+                    name = $memberName
+                    profile = [string]$projection.profile
+                    owner = if ($registry.Count) { [string]$registry[0].Owner } else { '' }
+                    description = if ($registry.Count) { [string]$registry[0].Description } else { "Portable member $memberName" }
+                    routes = $memberRoutes
                     initPayload = Get-PortableInitPayload -Projection $projection -SquadRoot $memberRoot `
                         -EffectiveRouting $memberRouting -PlanIdentity ([string]$plan.planIdentity) `
                         -Connections (ConvertTo-PortableConnectionsDocument -Projection $projection -Manifest $plan.manifest -Scope 'member' -EffectiveBindingMap $effectiveBindingMap)
@@ -1339,16 +1342,16 @@ try {
             $memberProjections.Add([ordered]@{ projection = $projection; root = $memberRoot; routing = $memberRouting })
         }
         $federationPayload = [ordered]@{
-            schemaVersion = 2; operation = 'fresh'; runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16); rootBaseline = [ordered]@{ kind = 'absent'; directories = @() }; notify = [ordered]@{ approvalChannel = 'in-chat'; enabled = $false }; sessionModel = ''; modelOverrides = [ordered]@{}; members = @($members); generatedAt = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'"); orchestration = Get-PortableZeroUsage
-
-
-
-
-
-
-
-
-
+            schemaVersion = 2
+            operation = 'fresh'
+            runId = 'portable-import-' + $plan.planIdentity.Substring(7, 16)
+            rootBaseline = [ordered]@{ kind = 'absent'; directories = @() }
+            notify = [ordered]@{ approvalChannel = 'in-chat'; enabled = $false }
+            sessionModel = ''
+            modelOverrides = [ordered]@{}
+            members = @($members)
+            generatedAt = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+            orchestration = Get-PortableZeroUsage
         }
         $initPath = Join-Path $stageRoot 'federation-init.json'
         [IO.File]::WriteAllText($initPath, ($federationPayload | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
@@ -1421,16 +1424,32 @@ try {
     $receiptRelative = [string]$plan.receiptPath
     $receiptPath = Join-Path $stageRepo $receiptRelative
     [IO.Directory]::CreateDirectory((Split-Path -Parent $receiptPath)) | Out-Null
-    $receipt = $receiptBase
-    $receipt.targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $stageRepo -RootPath $stageSquadRoot -MemberRoots $stagedMemberRootPaths
-    $receipt.connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
-    $receipt.modelRouting = $effectiveRouting
-    $receipt['validations'] = [ordered]@{
-            ledger = 'PASS'; dispatchBrief = 'PASS'; doctor = if ($stageDoctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
-
-
+    $receipt = [ordered]@{
+        schemaVersion = 1
+        status = 'imported'
+        planIdentity = $plan.planIdentity
+        exportId = $plan.exportId
+        bundleSha256 = $plan.bundleSha256
+        targetRoot = $targetRelative
+        topology = $plan.topology
+        selectedScope = $plan.kind
+        importedFiles = @($plan.files | Where-Object status -in @('create', 'exact-match-reuse') | ForEach-Object targetPath)
+        conflicts = @()
+        skipped = @($plan.files | Where-Object status -eq 'exact-match-reuse' | ForEach-Object targetPath)
+        migrations = @($plan.migrations)
+        migratedFileHashes = $migratedFileHashes
+        targetStateHashes = Get-PortableTargetStateHashTable -BaseRepoRoot $stageRepo -RootPath $stageSquadRoot -MemberRoots $stagedMemberRootPaths
+        dependencyDisclosures = @($plan.dependencyDisclosures)
+        pendingConnectionRefs = @($remainingUnresolved)
+        connectionRefsActivated = ($effectiveBindingMap.Count -gt 0 -and $remainingUnresolved.Count -eq 0)
+        modelRouting = $effectiveRouting
+        validations = [ordered]@{
+            ledger = 'PASS'
+            dispatchBrief = 'PASS'
+            doctor = if ($stageDoctor.status -eq 'healthy') { 'PASS' } else { 'STRUCTURAL-PASS-HOST-UNVERIFIED' }
         }
-    $receipt['importedAtUtc'] = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+        importedAtUtc = [DateTimeOffset]::UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'")
+    }
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 50), [Text.UTF8Encoding]::new($false))
 
     $targetParent = Split-Path -Parent $targetRoot
@@ -1497,16 +1516,16 @@ try {
     }
     $stageSquadRoot = $null
     [ordered]@{
-        status = 'imported'; planIdentity = $plan.planIdentity; exportId = $plan.exportId; targetRoot = $targetRelative; receiptPath = [string]$plan.receiptPath; importedFileCount = ($receipt.importedFiles.Count - $receipt.skipped.Count); reusedFileCount = $receipt.skipped.Count; pendingConnectionRefs = $remainingUnresolved.Count; ledgerCheck = 'PASS'; dispatchBrief = 'PASS'
-
-
-
-
-
-
-
-
-
+        status = 'imported'
+        planIdentity = $plan.planIdentity
+        exportId = $plan.exportId
+        targetRoot = $targetRelative
+        receiptPath = [string]$plan.receiptPath
+        importedFileCount = @($plan.files | Where-Object status -eq 'create').Count
+        reusedFileCount = @($plan.files | Where-Object status -eq 'exact-match-reuse').Count
+        pendingConnectionRefs = $remainingUnresolved.Count
+        ledgerCheck = 'PASS'
+        dispatchBrief = 'PASS'
     } | ConvertTo-Json -Depth 8 -Compress
 }
 catch {

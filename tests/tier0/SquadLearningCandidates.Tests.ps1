@@ -14,6 +14,7 @@ BeforeAll {
     }
     $script:Scripts = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts'
     $script:Seed = Join-Path $SourceRoot 'tests/fixtures/scribe-benchmark/seed'
+    $script:SettingsFixtures = Join-Path $SourceRoot 'tests/fixtures/squad-learning'
     Import-Module (Join-Path $script:Scripts 'SquadLearningCandidates.psm1') -Force
 
     function New-CandidateFixture {
@@ -199,6 +200,61 @@ Describe 'P03-T02 local candidate capture' {
         $result = Invoke-CouncilCandidate -Root $fixture.root -Topic 'unattended' -Origin interactive
         $result.exit | Should -Be 0
         (Read-SquadLearningCandidateState -SquadRoot $fixture.root).candidates[0].originMode | Should -Be 'autopilot'
+    }
+
+    It 'names the attended review step from the saved preference and never for unattended origins' {
+        $fixture = New-CandidateFixture
+        $first = Invoke-CouncilCandidate -Root $fixture.root -Topic 'hint-first'
+        $first.exit | Should -Be 0 -Because $first.detail
+        $first.receipt.learningStage.status | Should -Be 'staged'
+        $first.receipt.learningReview | Should -BeExactly 'first-learning'
+        $settings = Join-Path $fixture.root 'learning-settings.json'
+        $storage = Join-Path $script:Scripts 'Set-SquadLearningStorage.ps1'
+        $saved = & pwsh -NoProfile -File $storage -SquadRoot $fixture.root -ReviewMode ask-per-learning | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $saved.reviewMode | Should -BeExactly 'ask-per-learning'
+        $offer = Invoke-CouncilCandidate -Root $fixture.root -Topic 'hint-offer' -Condition 'validate the privacy rule'
+        $offer.receipt.learningStage.status | Should -Be 'staged'
+        $offer.receipt.learningReview | Should -BeExactly 'offer'
+        $stop = Invoke-CouncilCandidate -Root $fixture.root -Topic 'hint-stop' -Verdict Block `
+            -Condition 'verify the access gate before proceeding'
+        $stop.receipt.label | Should -Be 'Stop'
+        $stop.receipt.learningStage.status | Should -Be 'staged'
+        $stop.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
+        $quiet = & pwsh -NoProfile -File $storage -SquadRoot $fixture.root -ReviewMode quiet | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $quiet.reviewMode | Should -BeExactly 'quiet'
+        $silent = Invoke-CouncilCandidate -Root $fixture.root -Topic 'hint-quiet' -Condition 'validate the rollback path'
+        $silent.receipt.learningStage.status | Should -Be 'staged'
+        $silent.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
+        $unattended = New-CandidateFixture
+        $watch = Invoke-CouncilCandidate -Root $unattended.root -Topic 'hint-watch' -Origin watch
+        $watch.receipt.learningStage.status | Should -Be 'staged'
+        $watch.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
+        Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates @() |
+            Should -BeNullOrEmpty
+        $pending = @(@{ id = 'lc-x'; preview = 'x' })
+        $hintSettings = Join-Path $unattended.root 'learning-settings.json'
+        # A valid storage-only 1.0 preference asks once; an enabled 1.0 switch is kept and not asked.
+        [IO.File]::Copy((Join-Path $script:SettingsFixtures 'settings-local-only.json'), $hintSettings, $true)
+        Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates $pending |
+            Should -BeExactly 'first-learning'
+        [IO.File]::WriteAllText($hintSettings, [IO.File]::ReadAllText($hintSettings).Replace('"query": false', '"query": true'))
+        Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates $pending |
+            Should -BeNullOrEmpty
+        # Invalid 1.0 or 2.0 settings never ask, so a refused answer cannot repeat on every learning.
+        foreach ($invalid in @('settings-invalid-switch.json', 'settings-invalid-duplicate.json', 'settings-invalid-secret.json')) {
+            [IO.File]::Copy((Join-Path $script:SettingsFixtures $invalid), $hintSettings, $true)
+            Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates $pending |
+                Should -BeNullOrEmpty -Because $invalid
+        }
+        foreach ($text in @('{"schemaVersion":"2.0","schemaVersion":"2.0"}',
+                '{"schemaVersion":"2.0","reviewMode":"ask-per-learning","switches":{"query":false}}')) {
+            [IO.File]::WriteAllText($hintSettings, $text)
+            Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates $pending |
+                Should -BeNullOrEmpty -Because $text
+        }
+        (Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json).schemaVersion | Should -BeExactly '2.0'
     }
 
     It 'does not stage ordinary Go, ambiguous conditions, or restricted inputs' {

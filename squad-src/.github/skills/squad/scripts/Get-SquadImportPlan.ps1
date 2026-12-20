@@ -83,22 +83,6 @@ try {
     }
     $targetRoot = [IO.Path]::GetFullPath($targetRootText, $RepoRoot)
     Assert-SquadPortableNoReparseChain -Path $targetRoot
-    $connectionPaths = @(
-        (Join-Path $targetRoot 'connections.json'),
-        (Join-Path $RepoRoot '.copilot-tracking/squad/workspace-connections.json')
-    )
-    if ($Topology -eq 'member') {
-        $connectionPaths += (Join-Path (Split-Path -Parent (Split-Path -Parent $targetRoot)) 'connections.json')
-    }
-    foreach ($targetConnections in @($connectionPaths | Select-Object -Unique)) {
-        if (Test-Path -LiteralPath $targetConnections -PathType Leaf) {
-            $targetCheck = Test-SquadConnectionBindingSchema -Path $targetConnections -RepoRoot $RepoRoot
-            if (-not $targetCheck.valid) { throw "Invalid target connections.json ($($targetCheck.reasonCode))." }
-            if ($targetCheck.schemaVersion -ceq '2.0') {
-                throw 'artifact-portable-disabled: a v1 import cannot downgrade or bypass an existing v2 registry.'
-            }
-        }
-    }
     $targetRelative = ([IO.Path]::GetRelativePath($RepoRoot, $targetRoot) -replace '\\', '/')
     if ($targetRelative -cne '.copilot-tracking/squad' -and
         $targetRelative -cnotmatch '^\.copilot-tracking/squad/members/[a-z0-9][a-z0-9-]*$') {
@@ -107,11 +91,11 @@ try {
 
     $kind = [string]$manifest.kind
     $identity = [ordered]@{
-        exportId = $manifest.exportId; kind = $kind; topology = $Topology; targetRoot = $targetRelative; memberName = $MemberName
-
-
-
-
+        exportId = $manifest.exportId
+        kind = $kind
+        topology = $Topology
+        targetRoot = $targetRelative
+        memberName = $MemberName
     }
     $planIdentity = 'sha256:' + (Get-SquadPortableSha256 -Bytes (ConvertTo-SquadPortableJsonByteArray -Value $identity))
     $receiptPath = Get-ImportNoOpReceiptPath -Root $targetRoot -ExportId $manifest.exportId
@@ -148,30 +132,30 @@ try {
             }
             else {
                 $conflicts.Add([ordered]@{
-                        kind = 'file'; path = $targetPath; expectedSha256 = $entry.sha256; actualSha256 = $existingSha; resolution = 'operator-choice-required'
-
-
-
-
+                        kind = 'file'
+                        path = $targetPath
+                        expectedSha256 = $entry.sha256
+                        actualSha256 = $existingSha
+                        resolution = 'operator-choice-required'
                     })
                 'blocked'
             }
         }
         elseif (Test-Path -LiteralPath $target) {
             $conflicts.Add([ordered]@{
-                    kind = 'file-type'; path = $targetPath; resolution = 'operator-choice-required'
-
-
+                    kind = 'file-type'
+                    path = $targetPath
+                    resolution = 'operator-choice-required'
                 })
             $status = 'blocked'
         }
         $files.Add([ordered]@{
-                sourcePath = $sourcePath; targetPath = $targetPath; bytes = $entry.length; sha256 = $entry.sha256; destinationRole = [string]$record.destinationRole; status = $status
-
-
-
-
-
+                sourcePath = $sourcePath
+                targetPath = $targetPath
+                bytes = $entry.length
+                sha256 = $entry.sha256
+                destinationRole = [string]$record.destinationRole
+                status = $status
             })
     }
 
@@ -179,24 +163,24 @@ try {
     (Test-Path -LiteralPath (Join-Path $targetRoot 'federation.md') -PathType Leaf)
     if ($kind -eq 'connector' -and -not $targetInitialized) {
         $conflicts.Add([ordered]@{
-                kind = 'binding-target'; path = $targetRelative; resolution = 'initialize-or-select-a-target-squad'
-
-
+                kind = 'binding-target'
+                path = $targetRelative
+                resolution = 'initialize-or-select-a-target-squad'
             })
     }
     if ($kind -ne 'connector' -and $targetInitialized) {
         $conflicts.Add([ordered]@{
-                kind = 'initialized-root'; path = $targetRelative; resolution = 'exact-import-no-op-or-explicit-additive-preview-required'
-
-
+                kind = 'initialized-root'
+                path = $targetRelative
+                resolution = 'exact-import-no-op-or-explicit-additive-preview-required'
             })
     }
     $configuredFederationRoot = [IO.Path]::GetFullPath($SquadRoot, $RepoRoot)
     if ($Topology -eq 'member' -and -not (Test-Path -LiteralPath (Join-Path $configuredFederationRoot 'federation.md') -PathType Leaf)) {
         $conflicts.Add([ordered]@{
-                kind = 'federation-target'; path = '.copilot-tracking/squad/federation.md'; resolution = 'initialize-or-select-an-existing-federation'
-
-
+                kind = 'federation-target'
+                path = '.copilot-tracking/squad/federation.md'
+                resolution = 'initialize-or-select-an-existing-federation'
             })
     }
     elseif ($Topology -eq 'member') {
@@ -211,9 +195,9 @@ try {
                 if ($pattern -ceq [string]$sourceMember) { $pattern = $MemberName }
                 if (@($existingRoutes | Where-Object { [string]$_['Pattern / Domain'] -ceq $pattern }).Count) {
                     $conflicts.Add([ordered]@{
-                            kind = 'meta-route'; path = $pattern; resolution = 'choose-a-disjoint-target-route-or-abort'
-
-
+                            kind = 'meta-route'
+                            path = $pattern
+                            resolution = 'choose-a-disjoint-target-route-or-abort'
                         })
                 }
             }
@@ -259,9 +243,9 @@ try {
         }
         $candidateCopy['bindingId'] = $effectiveBindId
         $syntheticDoc = [ordered]@{
-            schemaVersion = '1.0'; scope         = if ($Topology -eq 'member' -or $Topology -eq 'federation' -or $qualifiedMember) { 'member' } else { 'squad' }; bindings      = @($candidateCopy)
-
-
+            schemaVersion = '1.0'
+            scope         = if ($Topology -eq 'member' -or $Topology -eq 'federation' -or $qualifiedMember) { 'member' } else { 'squad' }
+            bindings      = @($candidateCopy)
         }
         $syntheticCheck = Test-SquadConnectionBindingSchema -InputObject $syntheticDoc -ExpectedScope $syntheticDoc.scope
         if ($syntheticCheck.status -cne 'ok') {
@@ -280,9 +264,9 @@ try {
             ).Count -eq 0
             if ($memberScopedResolved) { continue }
             $unresolved.Add([ordered]@{
-                    connectorId = [string]$connector.connectorId; bindingReference = $refId; status = 'target-specific-pending-298'
-
-
+                    connectorId = [string]$connector.connectorId
+                    bindingReference = $refId
+                    status = 'target-specific-pending-298'
                 })
         }
     }
@@ -309,9 +293,9 @@ try {
                 continue
             }
             $unresolved.Add([ordered]@{
-                    connectorId = if ($projMember) { "member:$projMember" } else { 'squad' }; bindingReference = if ($requiresQualification) { $qualifiedRef } else { $refId }; status = 'target-specific-pending-298'
-
-
+                    connectorId = if ($projMember) { "member:$projMember" } else { 'squad' }
+                    bindingReference = if ($requiresQualification) { $qualifiedRef } else { $refId }
+                    status = 'target-specific-pending-298'
                 })
         }
     }
@@ -332,11 +316,11 @@ try {
                 if (-not (Test-Path -LiteralPath $fullStatePath -PathType Leaf)) {
                     $stateMatch = $false
                     $conflicts.Add([ordered]@{
-                            kind           = 'target-state-drift'; path           = [string]$relStatePath; expectedSha256 = $expectedStateSha; actualSha256   = ''; resolution     = 'operator-choice-required'
-
-
-
-
+                            kind           = 'target-state-drift'
+                            path           = [string]$relStatePath
+                            expectedSha256 = $expectedStateSha
+                            actualSha256   = ''
+                            resolution     = 'operator-choice-required'
                         })
                     continue
                 }
@@ -344,11 +328,11 @@ try {
                 if ($actualStateSha -cne $expectedStateSha) {
                     $stateMatch = $false
                     $conflicts.Add([ordered]@{
-                            kind           = 'target-state-drift'; path           = [string]$relStatePath; expectedSha256 = $expectedStateSha; actualSha256   = $actualStateSha; resolution     = 'operator-choice-required'
-
-
-
-
+                            kind           = 'target-state-drift'
+                            path           = [string]$relStatePath
+                            expectedSha256 = $expectedStateSha
+                            actualSha256   = $actualStateSha
+                            resolution     = 'operator-choice-required'
                         })
                 }
             }
@@ -392,42 +376,42 @@ try {
             }
             if (-not $supported) {
                 $conflicts.Add([ordered]@{
-                        kind = 'migration'; path = $migration.surface; resolution = "unsupported-$($migration.from)-to-$($migration.to)"
-
-
+                        kind = 'migration'
+                        path = $migration.surface
+                        resolution = "unsupported-$($migration.from)-to-$($migration.to)"
                     })
                 $blocked = $true
                 $noOp = $false
             }
             else {
                 $migrations.Add([ordered]@{
-                        surface = $migration.surface; from = $migration.from; to = $migration.to; strategy = 'staged-effective-projection-through-current-initializer'; approved = $true
-
-
-
-
+                        surface = $migration.surface
+                        from = $migration.from
+                        to = $migration.to
+                        strategy = 'staged-effective-projection-through-current-initializer'
+                        approved = $true
                     })
             }
         }
     }
     $plan = [ordered]@{
-        schemaVersion = 1; status = if ($noOp) { 'no-op' } elseif ($blocked) { 'blocked' } else { 'preview' }; planIdentity = $planIdentity; bundlePath = $BundlePath; bundleSha256 = (Get-FileHash -LiteralPath $BundlePath -Algorithm SHA256).Hash.ToLowerInvariant(); exportId = $manifest.exportId; kind = $kind; topology = $Topology; targetRoot = $targetRelative; targetMemberName = $MemberName; manifest = $manifest; files = @($files); conflicts = @($conflicts); unresolvedTargetInputs = @($unresolved); dependencyDisclosures = @($manifest.dependencies); migrations = @($migrations); receiptPath = ([IO.Path]::GetRelativePath($RepoRoot, $receiptPath) -replace '\\', '/')
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        schemaVersion = 1
+        status = if ($noOp) { 'no-op' } elseif ($blocked) { 'blocked' } else { 'preview' }
+        planIdentity = $planIdentity
+        bundlePath = $BundlePath
+        bundleSha256 = (Get-FileHash -LiteralPath $BundlePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        exportId = $manifest.exportId
+        kind = $kind
+        topology = $Topology
+        targetRoot = $targetRelative
+        targetMemberName = $MemberName
+        manifest = $manifest
+        files = @($files)
+        conflicts = @($conflicts)
+        unresolvedTargetInputs = @($unresolved)
+        dependencyDisclosures = @($manifest.dependencies)
+        migrations = @($migrations)
+        receiptPath = ([IO.Path]::GetRelativePath($RepoRoot, $receiptPath) -replace '\\', '/')
     }
     if ($validatedBindingMap.Count -gt 0) {
         $plan['connectionBindingMap'] = $validatedBindingMap
@@ -436,14 +420,14 @@ try {
         $stateRoot = Join-Path $RepoRoot '.copilot-tracking/squad'
         $destination = Write-SquadTransportJson -Path ([IO.Path]::GetFullPath($PlanPath)) -SquadRoot $stateRoot -Value $plan
         [ordered]@{
-            status = $plan.status; planPath = $destination; planSha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant(); planIdentity = $planIdentity; conflictCount = @($plan.conflicts).Count; conflicts = @($plan.conflicts); unresolvedTargetInputCount = @($plan.unresolvedTargetInputs).Count; fileCount = @($plan.files).Count
-
-
-
-
-
-
-
+            status = $plan.status
+            planPath = $destination
+            planSha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            planIdentity = $planIdentity
+            conflictCount = @($plan.conflicts).Count
+            conflicts = @($plan.conflicts)
+            unresolvedTargetInputCount = @($plan.unresolvedTargetInputs).Count
+            fileCount = @($plan.files).Count
         } | ConvertTo-Json -Depth 8 -Compress
     }
     else {

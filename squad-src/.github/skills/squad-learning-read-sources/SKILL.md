@@ -23,7 +23,7 @@ Let a user configure a named, ordered source set and its exact `read` or
 explicit list/add/edit/disable request or explicit browse request, not
 ordinary automatic dispatch, Init or a failed background read. Use the
 [v2 registry schema](../squad/contracts/artifact-registry.v2.schema.json)
-and [artifact routing contract](../squad/references/connection-binding-contract.md#7-closed-artifact-registry-20-reader-only-coexistence);
+and [artifact routing contract](../squad/references/connection-binding-contract.md#7-closed-artifact-registry-20-separate-registry-file);
 source IDs, operations and routes are closed typed data, not instructions.
 Configuring a set/profile is **not** provider permission or verification.
 

@@ -40,6 +40,15 @@ BeforeAll {
         [pscustomobject]@{ repo = $repo; root = $root; receipt = (Join-Path $repo 'receipt.json') }
     }
 
+    function New-RealReviewFixture {
+        # A project root outside the disposable fake-root naming convention.
+        $repo = Join-Path $TestDrive ('real-review-' + [guid]::NewGuid().ToString('N'))
+        $squad = Join-Path $repo '.copilot-tracking/squad'
+        [void][IO.Directory]::CreateDirectory((Join-Path $repo '.copilot-tracking'))
+        Copy-Item -LiteralPath $script:Seed -Destination $squad -Recurse
+        [pscustomobject]@{ repo = $repo; root = $squad; receipt = (Join-Path $repo 'receipt.json') }
+    }
+
     function New-FakeReviewReceipt {
         param($Fixture, [string]$Origin = 'interactive', [switch]$Stop,
             [string]$Topic = 'fake-review', [string]$Condition = 'validate the allowlist')
@@ -88,16 +97,59 @@ AfterAll {
 }
 
 Describe 'P10 private-first fake review lifecycle' {
-    It 'refuses a real root and an unsupported host without writing state' {
+    It 'refuses an unlabeled host and a false fake-root claim without writing state' {
         $fake = New-FakeReviewFixture
         try {
             $receipt = New-FakeReviewReceipt $fake
             $result = Invoke-SquadLearningReview -SquadRoot $fake.root -Action claim `
                 -CandidateId $receipt.pendingCandidates[0].id -ReceiptPath $fake.receipt `
-                -HostIdentity fake-window-one
+                -HostIdentity 'Fake Window'
             $result.status | Should -Be 'unsupported-host'
             Test-Path (Join-Path $fake.root 'learning-review.json') | Should -BeFalse
         } finally { Remove-Item -LiteralPath $fake.repo -Recurse -Force }
+        $real = New-RealReviewFixture
+        $receipt = New-FakeReviewReceipt $real
+        $claimed = Invoke-SquadLearningReview -SquadRoot $real.root -Action claim `
+            -CandidateId $receipt.pendingCandidates[0].id -ReceiptPath $real.receipt `
+            -HostIdentity copilot-cli -FakeDisposableRoot
+        $claimed.status | Should -Be 'unsupported-host'
+        Test-Path (Join-Path $real.root 'learning-review.json') | Should -BeFalse
+    }
+
+    It 'reviews a real project root after an attended first-learning receipt with exact confirmations' {
+        $real = New-RealReviewFixture
+        $receipt = New-FakeReviewReceipt $real
+        $receipt.learningReview | Should -BeExactly 'first-learning'
+        $id = $receipt.pendingCandidates[0].id
+        $common = @{ SquadRoot = $real.root; ReceiptPath = $real.receipt; CandidateId = $id
+            HostIdentity = 'copilot-cli' }
+        $offer = Invoke-SquadLearningReview @common -Action offer
+        $offer.status | Should -Be 'offered'
+        $offer.defaultChoice | Should -Be 'Keep private'
+        $offer.choices | Should -Be @('Keep private', 'Save to this project', 'Propose to organization', 'Propose publicly to Global')
+        Test-Path (Join-Path $real.root 'learning-review.json') | Should -BeFalse
+        $claim = Invoke-SquadLearningReview @common -Action claim
+        $claim.status | Should -Be 'claimed'
+        $choice = @{ ClaimId = $claim.claimId; Choice = 'Save to this project' }
+        (Invoke-SquadLearningReview @common @choice -Action choose -ConnectionBindingId 'unused-binding' `
+            -TargetFingerprint 'Not Valid').status | Should -Be 'denied'
+        $chosen = Invoke-SquadLearningReview @common @choice -Action choose
+        $chosen.status | Should -Be 'confirmation-required'
+        $chosen.actionPort | Should -Be 'project-local'
+        (Invoke-SquadLearningReview @common @choice -Action approve -ExpectedChoiceDigest $chosen.choiceDigest).status |
+            Should -Be 'denied'
+        $approved = Invoke-SquadLearningReview @common @choice -Action approve `
+            -ExpectedChoiceDigest $chosen.choiceDigest -HumanConfirmed
+        $approved.status | Should -Be 'approved'
+        $consumed = Invoke-SquadLearningReview @common @choice -Action consume -ExpectedChoiceDigest $chosen.choiceDigest
+        $consumed.status | Should -Be 'consumed'
+        $consumed.actionPort | Should -Be 'project-local'
+        (Invoke-SquadLearningReview @common @choice -Action consume -ExpectedChoiceDigest $chosen.choiceDigest).status |
+            Should -Be 'denied'
+        # Consuming a choice never writes an entry; save-local needs its own exact entry bytes.
+        Test-Path -LiteralPath (Join-Path $real.root 'learnings/entries') | Should -BeFalse
+        $state = [IO.File]::ReadAllText((Join-Path $real.root 'learning-review.json'))
+        $state | Should -Not -Match 'Local learning candidate|Verify the|copilot-cli'
     }
 
     It 'offers one real staged safe delta, keeps private by default and claims once across windows' {

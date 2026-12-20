@@ -2218,7 +2218,12 @@ if ((Get-Kind $payload['learningEvidence']) -eq 'Object') {
         elseif ($verifiedMarker -and $kind -ceq 'accepted-correction') {
             $orchLines.Add("* Learning Acceptance Evidence: $($payload['learningEvidence'].ToJsonString())")
         }
-    } catch { }
+    }
+    catch {
+        # Evidence that cannot be verified adds no marker and never blocks the
+        # primary handoff; the secondary stage reports its own closed status.
+        Write-Verbose "Learning evidence marker skipped: $($_.Exception.GetType().Name)"
+    }
 }
 $orchLines.Add('')
 foreach ($l in (ConvertTo-ConsumptionBlock -Map $orchestration.Consumption -Orchestration $true)) { $orchLines.Add($l) }
@@ -2409,6 +2414,7 @@ catch {
 # recoverable secondary stage must never enter Restore-Originals or trigger replay.
 $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'none'; reasonCode = $null }
 $pendingCandidates = @()
+$learningReview = $null
 if ($null -ne $payload['learningEvidence']) {
     try {
         Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
@@ -2437,6 +2443,10 @@ if ($null -ne $payload['learningEvidence']) {
             }
             $learningStage = $stage.learningStage
             $pendingCandidates = @($stage.pendingCandidates)
+            if ($learningStage.status -ceq 'staged') {
+                $learningReview = Get-SquadLearningReviewHint -SquadRoot $SquadRoot -OriginMode $origin `
+                    -PendingCandidates $pendingCandidates
+            }
         }
     }
     catch { $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'failed'; reasonCode = 'stage-unavailable' } }
@@ -2458,6 +2468,8 @@ if ($Quiet) {
     }
     if ($learningStage.status -ceq 'staged' -and $pendingCandidates.Count -gt 0) {
         $receipt['pendingCandidates'] = $pendingCandidates
+        # Attended turns name the cold review step; the hint is not approval.
+        if ($learningReview) { $receipt['learningReview'] = $learningReview }
     }
     if ($null -ne $iqProof) {
         $receipt['iqProofDigest'] = $iqReceipt.proofDigest

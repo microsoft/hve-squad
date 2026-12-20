@@ -115,6 +115,9 @@ try {
     try {
         $mode = (Get-Content -LiteralPath (Join-Path $SquadRoot 'state.json') -Raw | ConvertFrom-Json).mode
         if ($mode -cnotin @('interactive', 'autonomous', 'autopilot', 'watch', 'cloud')) { $mode = 'autonomous' }
+        # Same unattended-host downgrade as the handoff and verdict writers.
+        if ($env:SQUAD_WATCH_RUN_ID) { $mode = 'watch' }
+        elseif ($env:GITHUB_ACTIONS -or $env:COPILOT_CLOUD_AGENT) { $mode = 'cloud' }
         $stage = Invoke-SquadLearningStage -SquadRoot $SquadRoot -SourceKind review-correction -SignalKind accepted-correction `
             -OwnerRole $OwnerRole -OriginMode $mode -EvidenceText $TopicId -EventIdentity $evidence.eventIdentity `
             -LearningEvidence $evidence
@@ -123,9 +126,17 @@ try {
     if ($stage.learningStage.status -eq 'failed') {
         [Console]::Error.WriteLine('WARN learning-stage: secondary stage unavailable; accepted decision committed. Use explicit cold discovery, not a replay.')
     }
-    [ordered]@{ schemaVersion = '1.0'; status = 'written'; decisionRef = $decisionRef
+    $acceptanceReceipt = [ordered]@{ schemaVersion = '1.0'; status = 'written'; decisionRef = $decisionRef
+        learningExtensionVersion = '1.0'
         learningEvidence = $evidence; learningStage = $stage.learningStage
-        pendingCandidates = @($stage.pendingCandidates) } | ConvertTo-Json -Compress -Depth 6
+        pendingCandidates = @($stage.pendingCandidates) }
+    if ($stage.learningStage.status -ceq 'staged' -and @($stage.pendingCandidates).Count -gt 0) {
+        # Same attended review hint as the writers; it is not approval.
+        $reviewHint = Get-SquadLearningReviewHint -SquadRoot $SquadRoot -OriginMode $mode `
+            -PendingCandidates @($stage.pendingCandidates)
+        if ($reviewHint) { $acceptanceReceipt['learningReview'] = $reviewHint }
+    }
+    $acceptanceReceipt | ConvertTo-Json -Compress -Depth 6
 }
 catch {
     if ($committed) {

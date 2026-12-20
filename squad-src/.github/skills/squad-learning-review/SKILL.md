@@ -1,11 +1,11 @@
 ---
 name: squad-learning-review
-description: 'Review one eligible staged Squad learning after an attended, committed turn with a real pendingCandidates delta, or on explicit interactive review. Use for private/project/organization/Global per-candidate decisions; never for ordinary no-candidate turns or installation.'
+description: 'Review one eligible staged Squad learning after an attended, committed turn whose writer receipt names learningReview, or on explicit interactive review. Use for private/project/organization/Global per-candidate decisions and the first-learning review preference; never for ordinary no-candidate turns, unattended runs or installation.'
 license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-12-19"
+  last_updated: "2026-12-20"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -26,22 +26,33 @@ review or publication. Read the cold
 entry; use the installed Squad scripts, not a copied implementation.
 
 Enter automatically only at Coordinator closeout **after the primary state
-commit and safe staging**, with a real versioned `pendingCandidates` delta,
-`ask-per-learning` enabled and a supported attended interactive host. An
-explicit user-initiated interactive review can instead select an eligible
-staged candidate. Missing/v1/quiet settings, duplicate, unsafe, expired,
-`Stop` or no-candidate turns do not open an automatic decision. Never run on
-install, scan raw history/memory, stage on behalf of a prompt or dispatch an
-agent to manufacture a candidate. Primary work remains committed even if
-review is unavailable. A manual visit under unsupported/v1 settings may
-show private candidates but cannot claim a confirmed choice.
+commit, Section 5 proof and safe staging**, when the writer receipt carries a
+real versioned `pendingCandidates` delta and `learningReview`:
+
+* `first-learning`: no review mode is saved yet. Ask where this learning
+  goes **and**, in the same prompt, **Ask me where each new learning goes?**
+  Yes saves `scripts/Set-SquadLearningStorage.ps1 -SquadRoot <root>
+  -ReviewMode ask-per-learning`; No saves `-ReviewMode quiet`. Dismissal,
+  silence or `Stop` saves no preference.
+* `offer`: the saved review mode is `ask-per-learning`.
+
+Writers omit `learningReview` for quiet/unreadable settings and for
+Autopilot, Watch, Cloud or autonomous origins. An explicit user-initiated
+interactive review can instead select an eligible staged candidate.
+Duplicate, unsafe, expired, `Stop` or no-candidate turns do not open an
+automatic decision. Never run on install, scan raw history/memory, stage on
+behalf of a prompt or dispatch an agent to manufacture a candidate. Primary
+work remains committed even if review is unavailable. A preference answer
+never confirms a save or proposal.
 
 ## Review one candidate
 
 1. Pass the committed receipt through the installed
-   `scripts/Invoke-SquadLearningReview.ps1` or an independently available
-   P10 fake port to verify active root/member, receipt/provenance,
-   freshness, host intent and single claim. The source-only
+   `scripts/Invoke-SquadLearningReview.ps1 -SquadRoot <root> -ReceiptPath
+   <saved receipt> -HostIdentity <host label>` (lowercase, such as
+   `copilot-cli`) or an independently available P10 fake port to verify
+   active root/member, receipt/provenance, freshness, host intent and single
+   claim. The source-only
    `services/squad-iq/src/learning-review.ts` names the port contract;
    it is not a required installed-file read. On an explicit revisit, read only the
    existing validated `learning-candidates.json` in the active root via
@@ -67,12 +78,17 @@ show private candidates but cannot claim a confirmed choice.
    An optional saved destination is a display suggestion, not a selection,
    configured permission or approval. Dismissal, silence, denial or `Stop`
    stays private and does not replay other pending candidates.
-3. Use the installed `scripts/Invoke-SquadLearningReview.ps1` for its
-   deterministic fake lifecycle (`offer`, `claim`, `choose`, `approve`,
-   `consume` and the separate `save-local` entry confirmation where
-   supported). The P10 fake-only per-choice port lives at
-   `services/squad-iq/src/coordinator-proposal.ts`; use it only if the
-   host independently exposes it, not by reading source as a provider.
+3. Use the installed `scripts/Invoke-SquadLearningReview.ps1` lifecycle on
+   the active root (`offer`, `claim`, `choose`, `approve`, `consume` and the
+   separate `save-local` entry confirmation). For **Save to this project**,
+   preview `scripts/New-SquadLearningEntry.ps1 -Action local -Scope local`
+   with the generalized entry fields and show its `entryContent`; after
+   `approve -HumanConfirmed`, run `save-local` with the same choice, claim and
+   entry fields plus `-EntryConfirmed -ExpectedEntryDigest
+   -ExpectedEntryBytes`. A saved entry is not indexed. The P10 fake-only
+   per-choice port lives at `services/squad-iq/src/coordinator-proposal.ts`;
+   use it only if the host independently exposes it, not by reading source
+   as a provider.
    Before any content-affecting action, have a human verify
    names, incident details and indirect identifiers are generalized.
    Require its own fresh exact confirmation of candidate/revision,
@@ -83,20 +99,21 @@ show private candidates but cannot claim a confirmed choice.
    drift needs a new preview and confirmation. Uncertain outcome permits
    only read-only reconciliation of that same operation/binding, never a
    blind retry.
-4. An unconfigured external choice may enter
+4. An unconfigured external choice (`setup-required`) continues into
    [artifact connection setup](../squad-artifact-connection-setup/SKILL.md)
-   interactively. Suspend the original action; successful local setup is
+   interactively for that destination (local files only, nothing installed).
+   Suspend the original action; successful local setup is
    `configured-not-verified`, not authority to resume a proposal. Require
    separate current admission and fresh action approval. Public projection
    excludes project/tenant identity, private candidate ID, history and proof.
 
 Autopilot, Watch, Cloud and other unattended origins **stage only**. Only a
 later explicitly initiated, independently host-verified interactive review
-can start a new transaction for such a staged candidate. The existing
-PowerShell writer returns `unsupported-host` for real roots; report that
-private/local outcome without a fake approval, sidecar write, provider call
-or alternate route. No networking, raw history scan or direct Global writes
-belong to this skill.
+can start a new transaction for such a staged candidate. An unlabeled host,
+or `-FakeDisposableRoot` outside a disposable test root, returns
+`unsupported-host`; report that private/local outcome without a fake
+approval, sidecar write, provider call or alternate route. No networking,
+raw history scan or direct Global writes belong to this skill.
 
 ## Manual compatibility path
 
@@ -114,8 +131,8 @@ preview, local entry or alias flag authorizes fork, push, PR or issue.
 ## Result
 
 Lead with **kept private**, **offered**, **saved locally (not indexed)**,
-**proposal prepared for separate approval**, or **unavailable** as actually
-proved. Identify the selected root, candidate, audience, destination,
-effect and missing gate without echoing rejected text, secrets, private
-proofs or a fabricated URL. Never describe a fake receipt as a live
-provider or host confirmation.
+**proposal prepared for separate approval**, **preference saved** or
+**unavailable** as actually proved. Identify the selected root, candidate,
+audience, destination, effect and missing gate without echoing rejected
+text, secrets, private proofs or a fabricated URL. Never describe a fake
+receipt as a live provider or host confirmation.

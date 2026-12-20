@@ -116,8 +116,15 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
         foreach ($name in @('squad-coordinator', 'squad-federation-coordinator')) {
             Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/agents/squad/$name.agent.md") | Should -BeLessOrEqual 6144
         }
-        foreach ($name in @('coordinator-runtime', 'coordinator-init', 'federation-runtime')) {
-            Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/skills/squad/references/$name.md") | Should -BeLessOrEqual 8192
+        # The single-squad runtime and Init carry two-to-three-line learning
+        # pointers (handoff evidence, attended review closeout, optional
+        # Configure sources). Their cap is raised deliberately by 512 bytes
+        # instead of rewording existing contract text; the aggregate below is
+        # unchanged and federation-runtime keeps 8 KiB.
+        $runtimeCaps = [ordered]@{ 'coordinator-runtime' = 8704; 'coordinator-init' = 8704; 'federation-runtime' = 8192 }
+        foreach ($name in $runtimeCaps.Keys) {
+            Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/skills/squad/references/$name.md") |
+                Should -BeLessOrEqual $runtimeCaps[$name] -Because "$name.md must stay within its measured runtime cap"
         }
         $single = Get-NormalizedByteCount (Join-Path $script:Root 'squad-src/.github/agents/squad/squad-coordinator.agent.md')
         $runtime = Get-NormalizedByteCount (Join-Path $script:Root 'squad-src/.github/skills/squad/references/coordinator-runtime.md')
@@ -134,7 +141,9 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
         $agentBytes = Get-NormalizedByteCount -Path (Join-Path $script:Root $agent)
         $contractBytes = Get-NormalizedByteCount -Path (Join-Path $script:Root $reference)
         $agentBytes | Should -BeLessThan 3000
-        $contractBytes | Should -BeLessOrEqual 3072
+        # The ordinary contract cap is raised deliberately from 3 KiB for the
+        # closed learningEvidence payload line; the 6 KiB envelope is unchanged.
+        $contractBytes | Should -BeLessOrEqual 3328
         ($agentBytes + $contractBytes) | Should -BeLessOrEqual 6144
         $body = Get-Content -LiteralPath (Join-Path $script:Root $agent) -Raw
         $ordinary = [regex]::Match($body, '(?s)## Ordinary handoff.*?(?=## Cold operations)').Value

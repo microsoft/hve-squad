@@ -49,9 +49,26 @@ BeforeAll {
     }
     function Write-ArtifactRegistry {
         param([string]$Root, $Document, [string]$Scope = 'squad')
+        # Artifact routes live in their own registry beside connections.json.
+        $path = if ($Scope -eq 'workspace') { Join-Path $Root '.copilot-tracking/squad/workspace-artifact-connections.json' }
+            else { Join-Path $Root '.copilot-tracking/squad/artifact-connections.json' }
+        [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $Document -Depth 30))
+        return $path
+    }
+    function Write-LegacyConnections {
+        param([string]$Root, $Document, [string]$Scope = 'squad')
         $path = if ($Scope -eq 'workspace') { Join-Path $Root '.copilot-tracking/squad/workspace-connections.json' }
             else { Join-Path $Root '.copilot-tracking/squad/connections.json' }
         [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $Document -Depth 30))
+        return $path
+    }
+    function New-LegacyBinding {
+        param([string]$BindingId = 'legacy-work')
+        return [ordered]@{
+            bindingId = $BindingId; provider = 'reference-mock'; serverId = 'legacy-work'
+            target = [ordered]@{ namespace = 'fixture'; targetId = 'alpha' }
+            authRef = 'env:FAKE_REF'; allowedRoles = @('developer'); allowedOperations = @('read')
+        }
     }
     function Select-Artifact {
         param([string]$Root, [string]$Selector = 'source-a', [string]$Operation = 'read',
@@ -94,31 +111,39 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         (Test-SquadConnectionBindingSchema -JsonText ($v1.Replace('"1.0"', '"3.0"'))).valid | Should -BeFalse
         (Test-SquadConnectionBindingSchema -JsonText '{"schemaVersion":"2.0","schemaVersion":"1.0"}').valid | Should -BeFalse
         $doc = New-ArtifactDocument
-        (Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope squad).valid | Should -BeTrue
+        # connections.json stays a closed 1.0 document; artifact routes use their own registry.
+        (Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope squad).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -InputObject $doc -ExpectedScope squad).valid | Should -BeTrue
+        (Test-SquadArtifactRegistry -JsonText (ConvertTo-Json -InputObject $doc -Depth 30) -ExpectedScope squad).valid |
+            Should -BeTrue
+        (Test-SquadArtifactRegistry -InputObject $doc -ExpectedScope workspace).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -JsonText '{"schemaVersion":"2.0","schemaVersion":"2.0"}').reasonCode |
+            Should -Be 'artifact-duplicate-key'
+        $withLegacy = New-ArtifactDocument
+        $withLegacy.bindings = @(New-LegacyBinding)
+        (Test-SquadArtifactRegistry -InputObject $withLegacy -ExpectedScope squad).reasonCode |
+            Should -Be 'artifact-invalid-schema'
         $doc.artifactBindings[0].bindingId = 'fake-a'
         $doc.artifactBindings += $doc.artifactBindings[0]
-        (Test-SquadConnectionBindingSchema -InputObject $doc).reasonCode | Should -Be 'artifact-duplicate-id'
+        (Test-SquadArtifactRegistry -InputObject $doc).reasonCode | Should -Be 'artifact-duplicate-id'
     }
-    It 'keeps non-artifact v2 entries on the exact v1 resolver without artifact fallback' {
+    It 'keeps ordinary bindings on the unchanged v1 resolver beside an artifact registry' {
         $root = New-ArtifactRepo
-        $old = [ordered]@{
-            bindingId = 'legacy-work'; provider = 'reference-mock'; serverId = 'legacy-work'
-            target = [ordered]@{ namespace = 'fixture'; targetId = 'alpha' }
-            authRef = 'env:FAKE_REF'; allowedRoles = @('developer'); allowedOperations = @('read')
-        }
+        $old = New-LegacyBinding
         $v1 = [ordered]@{ schemaVersion = '1.0'; scope = 'squad'; bindings = @($old) }
-        Write-ArtifactRegistry -Root $root -Document $v1
+        $legacyPath = Write-LegacyConnections -Root $root -Document $v1
         $oldResolution = Resolve-SquadConnectionBindingInternal -RepoRoot $root -Role developer `
             -Provider reference-mock -Operation read
         $oldResolution.status | Should -Be 'resolved'
-        $v2 = New-ArtifactDocument
-        $v2.bindings = @($old)
-        Write-ArtifactRegistry -Root $root -Document $v2
+        $legacyBytes = [IO.File]::ReadAllBytes($legacyPath)
+        $null = Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
         $newResolution = Resolve-SquadConnectionBindingInternal -RepoRoot $root -Role developer `
             -Provider reference-mock -Operation read
         $newResolution.status | Should -Be 'resolved'
         $newResolution.binding.bindingId | Should -BeExactly $oldResolution.binding.bindingId
         $newResolution.snapshot.schemaVersion | Should -BeExactly '1.0'
+        [IO.File]::ReadAllBytes($legacyPath) | Should -Be $legacyBytes
+        (Select-Artifact -Root $root).status | Should -Be 'resolved'
         (Select-Artifact -Root $root -Selector legacy-work).reasonCode | Should -Be 'artifact-route-not-found'
         (Resolve-SquadConnectionBindingInternal -RepoRoot $root -Role developer `
             -Capability artifact -Operation read).reasonCode | Should -Be 'artifact-cross-authority'
@@ -146,24 +171,24 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
     It 'refuses unknown kinds, operations, keys, secrets and cross-kind routes' {
         $doc = New-ArtifactDocument
         $doc.artifactBindings[0].grants[0].operations = @('transfer')
-        (Test-SquadConnectionBindingSchema -InputObject $doc).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -InputObject $doc).valid | Should -BeFalse
         $doc = New-ArtifactDocument
         $doc.artifactRoutes[0].collection.kind = 'project-history'
         $doc.artifactRoutes[0].collection.scopeKind = 'project'
-        (Test-SquadConnectionBindingSchema -InputObject $doc).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -InputObject $doc).valid | Should -BeFalse
         $doc = New-ArtifactDocument
         $doc.artifactBindings[0].authRef = 'Bearer PLACEHOLDER123456789'
-        (Test-SquadConnectionBindingSchema -InputObject $doc).reasonCode | Should -Be 'connection-binding-secret-rejected'
+        (Test-SquadArtifactRegistry -InputObject $doc).reasonCode | Should -Be 'connection-binding-secret-rejected'
         $doc = New-ArtifactDocument
         $doc.artifactBindings[0].target.unexpected = 'value'
-        (Test-SquadConnectionBindingSchema -InputObject $doc).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -InputObject $doc).valid | Should -BeFalse
         $doc = New-ArtifactDocument
         $doc.artifactBindings[0].Remove('semanticMapping')
-        (Test-SquadConnectionBindingSchema -InputObject $doc).valid | Should -BeFalse
+        (Test-SquadArtifactRegistry -InputObject $doc).valid | Should -BeFalse
     }
     It 'selects exact route with disabled admission and immutable snapshot; denies drift' {
         $root = New-ArtifactRepo
-        Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
+        $null = Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
         $match = Select-Artifact -Root $root
         $match.status | Should -Be 'resolved'
         $match.admission | Should -Be 'disabled'
@@ -182,12 +207,12 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         $doc = New-ArtifactDocument
         $doc.artifactRoutes[0].Remove('connectionBindingId')
         $doc.artifactRoutes[0].deny = $true
-        Write-ArtifactRegistry -Root $root -Document $doc
+        $null = Write-ArtifactRegistry -Root $root -Document $doc
         (Select-Artifact -Root $root).reasonCode | Should -Be 'artifact-route-denied'
     }
     It 'exposes the explicit CLI reader without a legacy or partial-intent fallback' {
         $root = New-ArtifactRepo
-        Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
+        $null = Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
         $cli = Join-Path $script:Skill 'scripts/Resolve-SquadConnectionBinding.ps1'
         $selected = & pwsh -NoProfile -File $cli -RepoRoot $root -Role developer `
             -ArtifactKind learning -ArtifactScopeKind organization -ArtifactBoundaryId tenant-a `
@@ -202,44 +227,40 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
     }
     It 'denies a shadowed same-ID reference rather than choosing an alternate binding' {
         $root = New-ArtifactRepo
-        Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
+        $null = Write-ArtifactRegistry -Root $root -Document (New-ArtifactDocument)
         $workspace = New-ArtifactDocument workspace
         $workspace.artifactRoutes = @()
-        Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
+        $null = Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
         (Select-Artifact -Root $root).reasonCode | Should -Be 'artifact-shadowed-binding'
+        # An ordinary binding with the same ID is never artifact authority.
+        [IO.File]::Delete((Join-Path $root '.copilot-tracking/squad/workspace-artifact-connections.json'))
         $workspace = [ordered]@{
-            schemaVersion = '1.0'; scope = 'workspace'
-            bindings = @([ordered]@{
-                bindingId = 'fake-a'; provider = 'reference-mock'; serverId = 'legacy-work'
-                target = [ordered]@{ namespace = 'fixture'; targetId = 'alpha' }
-                authRef = 'env:FAKE_REF'; allowedRoles = @('developer')
-                allowedOperations = @('read')
-            })
+            schemaVersion = '1.0'; scope = 'workspace'; bindings = @(New-LegacyBinding -BindingId 'fake-a')
         }
-        Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
+        $null = Write-LegacyConnections -Root $root -Document $workspace -Scope workspace
         (Select-Artifact -Root $root).reasonCode | Should -Be 'artifact-cross-authority'
     }
     It 'refuses a route pointing upward to a higher authority binding' {
         $root = New-ArtifactRepo
         $squad = New-ArtifactDocument
         $squad.artifactRoutes = @()
-        Write-ArtifactRegistry -Root $root -Document $squad
+        $null = Write-ArtifactRegistry -Root $root -Document $squad
         $workspace = New-ArtifactDocument workspace
         $workspace.artifactBindings = @()
-        Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
+        $null = Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
         (Select-Artifact -Root $root).reasonCode | Should -Be 'artifact-cross-authority'
     }
     It 'lets an exact connector route deny before the ordinary route at any lower scope' {
         $root = New-ArtifactRepo
         $squad = New-ArtifactDocument
-        Write-ArtifactRegistry -Root $root -Document $squad
+        $null = Write-ArtifactRegistry -Root $root -Document $squad
         $workspace = New-ArtifactDocument workspace
         $workspace.artifactBindings = @()
         $workspace.artifactRoutes = @([ordered]@{
             selector = 'source-a'; operation = 'read'; connectorId = 'iq'
             collection = $workspace.artifactRoutes[0].collection; deny = $true
         })
-        Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
+        $null = Write-ArtifactRegistry -Root $root -Document $workspace -Scope workspace
         $selected = Resolve-SquadArtifactBindingInternal -RepoRoot $root -Role developer `
             -Kind learning -ScopeKind organization -BoundaryId tenant-a -CollectionId alpha `
             -Selector source-a -Operation read -ConnectorId iq -PrincipalDigest $script:Principal `
@@ -256,19 +277,19 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         })
         $doc.artifactRoutes += [ordered]@{ selector = 'browse'; operation = 'read'
             collection = $doc.artifactRoutes[0].collection; readSetId = 'browse' }
-        Write-ArtifactRegistry -Root $root -Document $doc
+        $null = Write-ArtifactRegistry -Root $root -Document $doc
         (Select-Artifact -Root $root -Selector browse).reasonCode | Should -Be 'artifact-read-set-not-ordinary'
         $browse = Select-Artifact -Root $root -Selector browse -AllowReadSet
         $browse.status | Should -Be 'resolved'
         @($browse.readSet).Count | Should -Be 1
         $doc.artifactRoutes += $doc.artifactRoutes[1]
-        (Test-SquadConnectionBindingSchema -InputObject $doc).reasonCode | Should -Be 'artifact-ambiguous-route'
+        (Test-SquadArtifactRegistry -InputObject $doc).reasonCode | Should -Be 'artifact-ambiguous-route'
     }
     It 'pins the actual two source collections and shared ordered-set digest' {
         $fixture = Get-Content -Raw (Join-Path $script:Repo 'tests/fixtures/artifact-connection/read-set-two-collections.json') |
             ConvertFrom-Json -AsHashtable
         $root = New-ArtifactRepo
-        Write-ArtifactRegistry -Root $root -Document $fixture.registry
+        $null = Write-ArtifactRegistry -Root $root -Document $fixture.registry
         $result = Select-Artifact -Root $root -Selector browse -AllowReadSet
         $result.status | Should -Be 'resolved'
         @($result.readSet).Count | Should -Be 2
@@ -282,7 +303,7 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         }
         $changed = $fixture.registry | ConvertTo-Json -Depth 30 | ConvertFrom-Json -AsHashtable
         [array]::Reverse($changed.readSets[0].sources)
-        Write-ArtifactRegistry -Root $root -Document $changed
+        $null = Write-ArtifactRegistry -Root $root -Document $changed
         $reordered = Select-Artifact -Root $root -Selector browse -AllowReadSet
         $reordered.readSet[1].snapshot.collectionId | Should -BeExactly 'alpha'
         $reordered.readSet[1].snapshot.readSetDigest | Should -Not -BeExactly $fixture.expected.readSetDigest
@@ -303,10 +324,10 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         foreach ($source in $doc.readSets[0].sources) {
             $source.collection.boundaryId = 'tenant-b'
         }
-        (Test-SquadConnectionBindingSchema -InputObject $doc -ExpectedScope squad).reasonCode |
+        (Test-SquadArtifactRegistry -InputObject $doc -ExpectedScope squad).reasonCode |
             Should -BeExactly 'artifact-invalid-read-set'
         $root = New-ArtifactRepo
-        Write-ArtifactRegistry -Root $root -Document $doc
+        $null = Write-ArtifactRegistry -Root $root -Document $doc
         (Select-Artifact -Root $root -Selector browse -AllowReadSet).reasonCode |
             Should -BeExactly 'artifact-invalid-read-set'
     }
@@ -331,17 +352,16 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         $invalid.reasonCode | Should -Be 'artifact-invalid-schema'
         $invalid.query | Should -BeFalse
     }
-    It 'refuses a v2 writer even when the file validates for reading' {
+    It 'refuses an artifact document in connections.json without creating it' {
         $root = New-ArtifactRepo
         $target = Join-Path $root '.copilot-tracking/squad/connections.json'
         { Write-SquadConnectionsFile -RepoRoot $root -DestinationPath $target `
             -ConnectionsObject (New-ArtifactDocument) -ExpectedScope squad -Force } |
-            Should -Throw '*artifact-writer-unavailable*'
+            Should -Throw '*Invalid connections.json payload*'
         Test-Path -LiteralPath $target | Should -BeFalse
     }
-    It 'refuses a normal forced v1 update over a v2 destination without changing its routes or bytes' {
+    It 'updates connections.json 1.0 without touching an artifact registry, its routes or read sets' {
         $root = New-ArtifactRepo
-        $target = Join-Path $root '.copilot-tracking/squad/connections.json'
         $doc = New-ArtifactDocument
         $doc.readSets = @([ordered]@{ setId = 'browse'; sources = @([ordered]@{
             selector = 'source-a'; connectionBindingId = 'fake-a'
@@ -349,27 +369,37 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         }) })
         $doc.artifactRoutes += [ordered]@{ collection = $doc.artifactRoutes[0].collection
             selector = 'browse'; operation = 'read'; readSetId = 'browse' }
-        Write-ArtifactRegistry -Root $root -Document $doc
-        $before = [IO.File]::ReadAllBytes($target)
-        $legacy = [ordered]@{ schemaVersion = '1.0'; scope = 'squad'; bindings = @() }
-        { Write-SquadConnectionsFile -RepoRoot $root -DestinationPath $target `
-            -ConnectionsObject $legacy -ExpectedScope squad -Force } |
-            Should -Throw '*artifact-downgrade-denied*'
-        [IO.File]::ReadAllBytes($target) | Should -Be $before
-        $current = Test-SquadConnectionBindingSchema -Path $target -ExpectedScope squad -RepoRoot $root
+        $registry = Write-ArtifactRegistry -Root $root -Document $doc
+        $before = [IO.File]::ReadAllBytes($registry)
+        $target = Join-Path $root '.copilot-tracking/squad/connections.json'
+        # Add, then edit, an ordinary binding while the artifact registry exists.
+        $first = [ordered]@{ schemaVersion = '1.0'; scope = 'squad'; bindings = @(New-LegacyBinding) }
+        $null = Write-SquadConnectionsFile -RepoRoot $root -DestinationPath $target `
+            -ConnectionsObject $first -ExpectedScope squad
+        $second = [ordered]@{ schemaVersion = '1.0'; scope = 'squad'
+            bindings = @((New-LegacyBinding), (New-LegacyBinding -BindingId 'legacy-two')) }
+        $null = Write-SquadConnectionsFile -RepoRoot $root -DestinationPath $target `
+            -ConnectionsObject $second -ExpectedScope squad
+        $written = Test-SquadConnectionBindingSchema -Path $target -ExpectedScope squad -RepoRoot $root
+        $written.valid | Should -BeTrue
+        $written.schemaVersion | Should -BeExactly '1.0'
+        @($written.bindings).Count | Should -Be 2
+        [IO.File]::ReadAllBytes($registry) | Should -Be $before
+        $current = Test-SquadArtifactRegistry -Path $registry -ExpectedScope squad -RepoRoot $root
         $current.valid | Should -BeTrue
-        $current.schemaVersion | Should -BeExactly '2.0'
         @($current.artifactRoutes).Count | Should -Be 2
         @($current.readSets).Count | Should -Be 1
+        (Select-Artifact -Root $root).status | Should -Be 'resolved'
     }
-    It 'lets Doctor recognize a v2 registry without migration or rewriting it' {
+    It 'lets Doctor validate an artifact registry without migration or rewriting it' {
         $root = New-ArtifactRepo
-        $registry = Join-Path $root '.copilot-tracking/squad/connections.json'
+        $registry = Join-Path $root '.copilot-tracking/squad/artifact-connections.json'
         [IO.File]::Copy((Join-Path $script:Repo 'tests/fixtures/artifact-connection/registry-v2.json'), $registry)
         $digest = (Get-FileHash $registry -Algorithm SHA256).Hash
         $output = & pwsh -NoProfile -File (Join-Path $script:Skill 'scripts/Invoke-SquadDoctor.ps1') `
             -RepoRoot $root -PreviewMigration 2>&1 | Out-String
-        $output | Should -Match 'schemaVersion 2.0 is a current reader format'
+        $output | Should -Match 'Valid artifact registry \(squad scope, 1 disabled artifact binding'
         (Get-FileHash $registry -Algorithm SHA256).Hash | Should -BeExactly $digest
+        Test-Path -LiteralPath (Join-Path $root '.copilot-tracking/squad/connections.json') | Should -BeFalse
     }
 }

@@ -3,12 +3,16 @@
 # SPDX-License-Identifier: MIT
 #Requires -Version 7.4
 
-# Fake-only review state. No native host has supplied a verifiable delivery
-# identity or a durable approval consumer. Never enable this writer in a real
-# root on the strength of a caller-supplied mode, receipt or configuration.
+# Private per-learning review state for an attended interactive session. The
+# Coordinator enters it only after a committed writer receipt names a review
+# step (learningReview) or the user explicitly asks to review. Every outcome is
+# private until a separate exact human confirmation; a choice, receipt or
+# setting never approves a save or proposal on its own. Disposable fake roots
+# remain available to tests through -FakeDisposableRoot.
 Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force
 $script:ReviewChoices = @('Save to this project', 'Propose to organization', 'Propose publicly to Global')
 $script:ReviewPorts = @('fake-project-local', 'fake-organization-proposal', 'fake-global-proposal')
+$script:ReviewRealPorts = @('project-local', 'organization-proposal', 'global-proposal')
 
 function Get-ReviewHash {
     param([Parameter(Mandatory)][string]$Text)
@@ -16,25 +20,51 @@ function Get-ReviewHash {
         [Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant()
 }
 
+function Get-ReviewCanonicalPath {
+    # Same link resolution as the handoff, verdict and acceptance writers, so
+    # the private key, per-root lock and state paths match their staged root.
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $pathRoot = [IO.Path]::GetPathRoot($full)
+    $current = $pathRoot
+    foreach ($part in @($full.Substring($pathRoot.Length) -split '[\\/]' | Where-Object { $_ })) {
+        $candidate = Join-Path $current $part
+        $item = Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) { $current = $candidate; continue }
+        $current = $item.FullName
+        $target = $null
+        try { $target = $item.ResolveLinkTarget($true) } catch { Write-Verbose "link resolution failed: $($_.Exception.Message)" }
+        if ($null -ne $target) { $current = Get-ReviewCanonicalPath $target.FullName }
+    }
+    $current.TrimEnd('\', '/')
+}
+
 function Assert-ReviewRoot {
     param([string]$SquadRoot)
-    $root = [IO.Path]::GetFullPath($SquadRoot)
-    if ($root -match '^(\\\\|//)' -or
-        $root.Replace('\', '/') -notmatch '(?i)/\.copilot-tracking/squad(?:/members/[a-z0-9][a-z0-9-]*)?$' -or
+    $root = [IO.Path]::GetFullPath($SquadRoot).TrimEnd('\', '/')
+    $normalized = $root.Replace('\', '/')
+    $match = [regex]::Match($normalized, '(?i)^(?<repo>.+?)/\.copilot-tracking/squad(?:/members/[a-z0-9][a-z0-9-]*)?$')
+    if ($root -match '^(\\\\|//)' -or -not $match.Success -or
         -not (Test-Path -LiteralPath $root -PathType Container)) { throw 'review-root-invalid' }
+    # Refuse links from the repository root down to the selected squad root,
+    # like the other local writers; ancestors above the repository (a synced
+    # profile folder or a temp alias) are outside the squad's authority.
+    $repoRoot = [IO.Path]::GetFullPath($match.Groups['repo'].Value)
     $cursor = $root
     while ($cursor) {
         if ([IO.File]::GetAttributes($cursor) -band [IO.FileAttributes]::ReparsePoint) { throw 'review-root-invalid' }
+        if ([string]::Equals($cursor.TrimEnd('\', '/'), $repoRoot.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) { break }
         $parent = [IO.Path]::GetDirectoryName($cursor)
         if (-not $parent -or $parent -eq $cursor) { break }
         $cursor = $parent
     }
-    $root
+    # Resolve links above the repository exactly as the writers did when staging.
+    Get-ReviewCanonicalPath $root
 }
 
 function Test-ReviewFakeRoot {
     param([string]$Root)
-    $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $temp = (Get-ReviewCanonicalPath ([IO.Path]::GetTempPath())) + [IO.Path]::DirectorySeparatorChar
     $relative = [IO.Path]::GetRelativePath($temp, $Root).Replace('\', '/')
     $Root.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -and
         $relative -match '^squad-review-fake-[0-9a-f]{32}/(?:.+/)?\.copilot-tracking/squad(?:/members/[a-z0-9][a-z0-9-]*)?$'
@@ -134,6 +164,19 @@ function Get-ReviewChoiceDigest {
     if ($Choice -ne 'Save to this project' -and -not $ConnectionBindingId) {
         throw 'binding-unconfigured'
     }
+    if ($Choice -eq 'Save to this project') {
+        # A project save has no remote target, ACL or route: bind the digest to
+        # fixed local markers unless a caller supplies exact values.
+        if (-not $TargetFingerprint) { $TargetFingerprint = 'project-local' }
+        if (-not $TargetNamespace) { $TargetNamespace = 'project-local' }
+        if (-not $TargetCollection) { $TargetCollection = 'project-local' }
+        if (-not $AdapterVersion) { $AdapterVersion = 'local-1.0' }
+        if (-not $PolicyVersion) { $PolicyVersion = 'local-1.0' }
+        if (-not $ToolVersion) { $ToolVersion = 'local-1.0' }
+        if (-not $AclFingerprint) { $AclFingerprint = 'project-local' }
+        if (-not $RouteFingerprint) { $RouteFingerprint = 'project-local' }
+        if (-not $ActorIdentity) { $ActorIdentity = 'local-user' }
+    }
     $targetValues = @($TargetFingerprint, $TargetNamespace, $TargetCollection,
         $AdapterVersion, $PolicyVersion, $ToolVersion, $AclFingerprint,
         $RouteFingerprint, $ActorIdentity)
@@ -151,9 +194,10 @@ function Get-ReviewChoiceDigest {
 }
 
 function Get-ReviewFakePort {
-    param([string]$Choice)
+    param([string]$Choice, [switch]$Real)
     $index = [Array]::IndexOf($script:ReviewChoices, $Choice)
     if ($index -lt 0) { throw 'choice-invalid' }
+    if ($Real) { return $script:ReviewRealPorts[$index] }
     $script:ReviewPorts[$index]
 }
 
@@ -206,7 +250,9 @@ function Invoke-SquadLearningReview {
         [switch]$Stop
     )
     $root = Assert-ReviewRoot $SquadRoot
-    if (-not $FakeDisposableRoot -or -not (Test-ReviewFakeRoot $root)) {
+    # A caller that claims a disposable fake root must really be in one; real
+    # project roots are supported for an attended interactive host.
+    if ($FakeDisposableRoot -and -not (Test-ReviewFakeRoot $root)) {
         return [pscustomobject]@{ status = 'unsupported-host'; reasonCode = 'verified-host-unavailable' }
     }
     if ($Origin -ne 'interactive') {
@@ -373,7 +419,7 @@ function Invoke-SquadLearningReview {
             $claim.state = 'chosen'
             Write-ReviewState -Root $root -State $state
             return [pscustomobject]@{ status = 'confirmation-required'; choiceDigest = $currentChoice
-                choice = $Choice; actionPort = (Get-ReviewFakePort $Choice)
+                choice = $Choice; actionPort = (Get-ReviewFakePort $Choice -Real:(-not $FakeDisposableRoot))
                 targetFingerprint = $TargetFingerprint; namespace = $TargetNamespace
                 collection = $TargetCollection }
         }
@@ -385,7 +431,8 @@ function Invoke-SquadLearningReview {
             $claim.state = 'approved'
             $claim.approvedUntil = (Test-LearningUtc $claim.claimedAt).AddMinutes(5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
             Write-ReviewState -Root $root -State $state
-            return [pscustomobject]@{ status = 'approved-fake-only'; expiresAt = $claim.approvedUntil }
+            return [pscustomobject]@{ status = $(if ($FakeDisposableRoot) { 'approved-fake-only' } else { 'approved' })
+                expiresAt = $claim.approvedUntil }
         }
         if ($Action -eq 'consume') {
             if ($claim.state -ne 'approved' -or $claim.choiceDigest -cne $ExpectedChoiceDigest -or
@@ -394,8 +441,9 @@ function Invoke-SquadLearningReview {
             }
             $claim.state = 'consumed'
             Write-ReviewState -Root $root -State $state
-            return [pscustomobject]@{ status = 'consumed-fake-only'; reasonCode = 'separate-action-required'
-                actionPort = (Get-ReviewFakePort $Choice) }
+            return [pscustomobject]@{ status = $(if ($FakeDisposableRoot) { 'consumed-fake-only' } else { 'consumed' })
+                reasonCode = 'separate-action-required'
+                actionPort = (Get-ReviewFakePort $Choice -Real:(-not $FakeDisposableRoot)) }
         }
         return [pscustomobject]@{ status = 'denied'; reasonCode = 'action-invalid' }
     } finally {

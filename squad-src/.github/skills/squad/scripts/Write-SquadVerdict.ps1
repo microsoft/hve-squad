@@ -617,6 +617,7 @@ $decisionPath = Get-DecisionPath $SquadRoot
 $decisionRef = "$decisionPath#$(Get-HeadingAnchor $heading)"
 $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'none'; reasonCode = $null }
 $pendingCandidates = @()
+$learningReview = $null
 if ($learningSignal -and $learningRole) {
     try {
         Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
@@ -625,6 +626,11 @@ if ($learningSignal -and $learningRole) {
             -EventIdentity "$decisionRef|$learningRole"
         $learningStage = $stage.learningStage
         $pendingCandidates = @($stage.pendingCandidates)
+        # A Stop candidate stays a local gate-preserving preview; review refuses it.
+        if ($learningStage.status -ceq 'staged' -and $learningKind -cne 'stop') {
+            $learningReview = Get-SquadLearningReviewHint -SquadRoot $SquadRoot -OriginMode $learningOrigin `
+                -PendingCandidates $pendingCandidates
+        }
     }
     catch { $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'failed'; reasonCode = 'stage-unavailable' } }
 }
@@ -644,6 +650,8 @@ $receipt = [ordered]@{
 }
 if ($learningStage.status -ceq 'staged' -and $pendingCandidates.Count -gt 0) {
     $receipt['pendingCandidates'] = $pendingCandidates
+    # Attended turns name the cold review step; the hint is not approval.
+    if ($learningReview) { $receipt['learningReview'] = $learningReview }
 }
 if (-not $Quiet) { Write-Output "WROTE $decisionPath (+1 $kind verdict)" }
 $receipt | ConvertTo-Json -Compress

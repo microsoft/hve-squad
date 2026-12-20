@@ -143,17 +143,30 @@ The watcher reads the pinned work repository/ref/path to validate the admitted i
 | `legacy-target-unverifiable` | Unbound legacy fallback attempted when single-target identity cannot be verified |
 | `pending-connection-binding-298` | Binding or imported stub is marked `pending-connection-binding-298` or `target-specific-pending-298` |
 
-## 7. Closed artifact registry `2.0` (reader-only coexistence)
+## 7. Closed artifact registry `2.0` (separate registry file)
 
-The existing `1.0` document, non-artifact parser, six-level resolution,
-defaults, snapshot and files remain unchanged. The same three file locations
-may contain a `2.0` registry, validated by the canonical
-[artifact-registry.v2.schema.json](../contracts/artifact-registry.v2.schema.json).
-It retains `bindings` and `defaultBindings` for ordinary connections and adds
-independent `artifactBindings`, `artifactRoutes` and `readSets`. The existing
+The existing `1.0` document, non-artifact parser, writer, six-level
+resolution, defaults, snapshot and files remain unchanged and never carry
+artifact entries. Artifact bindings, routes and read sets live in a
+**separate** registry file beside each connection file:
+
+* **Workspace scope**: `.copilot-tracking/squad/workspace-artifact-connections.json`
+* **Single-squad or federation root scope**: `<squadRoot>/artifact-connections.json`
+* **Federation member scope**: `<squadRoot>/members/<member>/artifact-connections.json`
+
+Each registry is validated by the canonical
+[artifact-registry.v2.schema.json](../contracts/artifact-registry.v2.schema.json)
+with an empty `bindings` array and no `defaultBindings`; ordinary bindings and
+defaults stay in `connections.json`. `Test-SquadArtifactRegistry` validates a
+registry, `Get-SquadArtifactRegistryPaths` names the three files for the active
+hierarchy and `Set-SquadArtifactConnection.ps1` is the only writer. Federation
+promotion moves a registry with its connection file: the plain squad registry
+becomes the member registry (`squad` scope to `member`) and the workspace
+registry stays at the root. The existing
 IQ `connection.v1` is a separate endpoint admission contract, **not** a
 registry or a migration target. Neither GitHub work/approval, generic Azure,
-generic MCP nor legacy defaults ever match artifact intent.
+generic MCP nor legacy defaults ever match artifact intent, and an artifact
+binding ID never reuses an ordinary binding ID at any scope.
 
 An artifact binding carries a unique `bindingId`, shipped profile ID/pinned
 version, typed target identifier/audience/tenant boundary, named `authRef`,
@@ -204,17 +217,16 @@ target IDs/credential references in prompt, export or default log.
 `artifact-ambiguous-route`, `artifact-shadowed-binding`,
 `artifact-route-denied`, `artifact-route-not-found`,
 `artifact-invalid-read-set`, `artifact-unauthorized-kind`,
-`artifact-unauthorized-operation`, `artifact-identity-drift` and
-`artifact-portable-disabled` are closed, non-disclosing outcomes; do not
-silently convert them to a `1.0` route.
+`artifact-unauthorized-operation`, `artifact-identity-drift`,
+`artifact-registry-not-found` and `artifact-cross-authority` are closed,
+non-disclosing outcomes; do not silently convert them to a `1.0` route.
 
-Migration/rollback are reader-before-writer: `P09-T01` can read `2.0` but
-its file writer rejects it, and Doctor does not migrate or rewrite it.
-Portable export/import refuses a populated v2 artifact registry or a v2
-target rather than copying concrete target, authRef, receipts or silently
-downgrading it. Future portable entries may carry pending-disabled identifiers
-only, with no automatic rebind or activation. A mixed old-reader fleet
-remains on `1.0` or refuses v2 writes. A later exact user-approved migration
-must preserve prior bytes under CAS; rollback may disable v2 with a
-compatible reader, or restore a verified pre-migration version under CAS,
-never drop live entries or synthesize v1 from v2.
+Because `connections.json` is never upgraded, `Set-SquadConnectionBinding.ps1`,
+`Write-SquadConnectionsFile`, Doctor and portable export/import keep working
+beside an artifact registry. Doctor validates an artifact registry read-only
+and never migrates, enables or rewrites it. Portable export never copies an
+artifact registry (it carries concrete target identifiers and `authRef`
+names), and import never creates one; a destination rebinds through a fresh
+local setup preview. A later reviewed portability format may carry
+pending-disabled identifiers only, with no automatic rebind or activation; it
+must never fold artifact entries into `connections.json`.

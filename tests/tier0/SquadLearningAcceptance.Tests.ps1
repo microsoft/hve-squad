@@ -7,6 +7,11 @@
 param([Parameter(Mandatory)][string]$SourceRoot)
 
 BeforeAll {
+    $script:LearningHostEnvironment = @{}
+    foreach ($name in @('GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_WATCH_RUN_ID')) {
+        $script:LearningHostEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
     $script:Scripts = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts'
     $script:Seed = Join-Path $SourceRoot 'tests/fixtures/scribe-benchmark/seed'
     Import-Module (Join-Path $script:Scripts 'SquadLearningCandidates.psm1') -Force
@@ -44,6 +49,12 @@ BeforeAll {
     }
 }
 
+AfterAll {
+    foreach ($name in $script:LearningHostEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:LearningHostEnvironment[$name], 'Process')
+    }
+}
+
 Describe 'Confirmed human-accepted review correction' {
     It 'writes one digest- and proof-bound member decision and stages a local candidate' {
         $fixture = New-AcceptanceFixture -Member
@@ -69,6 +80,22 @@ Describe 'Confirmed human-accepted review correction' {
         $repeat.exit | Should -Be 2
         @([regex]::Matches([IO.File]::ReadAllText((Join-Path $fixture.root 'decisions.md')),
             '(?m)^## Human Accepted Review Correction ')).Count | Should -Be 1
+    }
+
+    It 'names the attended review step only outside Watch and Cloud runs' {
+        $fixture = New-AcceptanceFixture
+        $result = Invoke-Acceptance -Fixture $fixture -Confirmed
+        $result.exit | Should -Be 0 -Because $result.detail
+        $result.receipt.learningStage.status | Should -Be 'staged'
+        $result.receipt.learningReview | Should -BeExactly 'first-learning'
+        $watch = New-AcceptanceFixture
+        [Environment]::SetEnvironmentVariable('SQUAD_WATCH_RUN_ID', 'watch-run-1', 'Process')
+        try { $watched = Invoke-Acceptance -Fixture $watch -Confirmed }
+        finally { [Environment]::SetEnvironmentVariable('SQUAD_WATCH_RUN_ID', $null, 'Process') }
+        $watched.exit | Should -Be 0 -Because $watched.detail
+        $watched.receipt.learningStage.status | Should -Be 'staged'
+        $watched.receipt.Keys | Should -Not -Contain 'learningReview'
+        (Read-SquadLearningCandidateState -SquadRoot $watch.root).candidates[0].originMode | Should -BeExactly 'watch'
     }
 
     It 'refuses absent confirmation, replay, URLs, traversal, links and invalid UTF-8 without changing the ledger' {

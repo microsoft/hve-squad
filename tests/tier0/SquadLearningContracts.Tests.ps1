@@ -204,6 +204,79 @@ Describe 'P03-T04 closed offline learning contracts' {
             [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $before) | Should -BeTrue
     }
 
+    It 'saves the per-learning review mode as a versioned preference without enabling a remote switch' {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($root)
+        $settings = Join-Path $root 'learning-settings.json'
+        $run = {
+            param([string[]]$Extra)
+            $output = & pwsh -NoProfile -File $script:StorageAction -SquadRoot $root @Extra
+            [pscustomobject]@{ Exit = $LASTEXITCODE; Result = ($output | ConvertFrom-Json) }
+        }
+        (& $run @()).Result.reasonCode | Should -BeExactly 'settings-invalid'
+        Test-Path -LiteralPath $settings | Should -BeFalse
+        (& $run @('-ConnectionBindingId', 'existing-binding', '-ReviewMode', 'quiet')).Result.reasonCode |
+            Should -BeExactly 'binding-invalid'
+        Test-Path -LiteralPath $settings | Should -BeFalse
+        $first = & $run @('-ReviewMode', 'ask-per-learning')
+        $first.Exit | Should -Be 0
+        $first.Result.status | Should -BeExactly 'saved'
+        $first.Result.reviewMode | Should -BeExactly 'ask-per-learning'
+        $first.Result.effectiveStorage | Should -BeExactly 'local-only'
+        $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -BeExactly '2.0'
+        $doc.reviewMode | Should -BeExactly 'ask-per-learning'
+        $doc.switches.query | Should -BeFalse
+        $doc.switches.propose | Should -BeFalse
+        $doc.switches.feedback | Should -BeFalse
+        $bytes = [IO.File]::ReadAllBytes($settings)
+        (& $run @('-ReviewMode', 'ask-per-learning')).Result.reasonCode | Should -BeExactly 'selection-unchanged'
+        [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $bytes) | Should -BeTrue
+        # A storage change keeps the saved review mode instead of downgrading to 1.0.
+        $storage = & $run @('-Storage', 'organization-github', '-ConnectionBindingId', 'existing-binding')
+        $storage.Exit | Should -Be 0
+        $storage.Result.reasonCode | Should -BeExactly 'binding-unverified'
+        $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -BeExactly '2.0'
+        $doc.reviewMode | Should -BeExactly 'ask-per-learning'
+        $doc.storage | Should -BeExactly 'organization-github'
+        $doc.connectionBindingId | Should -BeExactly 'existing-binding'
+        $state = & $script:Module { param($dir) Read-LearningSettings $dir -WithQuery } $root
+        $state.status | Should -BeExactly 'configured-disabled'
+        $state.reviewMode | Should -BeExactly 'ask-per-learning'
+        $state.query | Should -BeFalse
+        $quiet = & $run @('-ReviewMode', 'quiet')
+        $quiet.Result.reviewMode | Should -BeExactly 'quiet'
+        $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
+        $doc.storage | Should -BeExactly 'organization-github'
+        $doc.connectionBindingId | Should -BeExactly 'existing-binding'
+        # An enabled 1.0 switch is never ended by saving a review mode: 2.0 switches stay display-only.
+        [IO.File]::WriteAllBytes($settings, [IO.File]::ReadAllBytes((Join-Path $script:Fixtures 'settings-local-only.json')))
+        $withSwitch = [IO.File]::ReadAllText($settings, $script:Utf8).Replace('"query": false', '"query": true')
+        [IO.File]::WriteAllText($settings, $withSwitch, $script:Utf8)
+        $switchBytes = [IO.File]::ReadAllBytes($settings)
+        $kept = & $run @('-ReviewMode', 'quiet')
+        $kept.Exit | Should -Be 2
+        $kept.Result.reasonCode | Should -BeExactly 'settings-switches-enabled'
+        [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $switchBytes) | Should -BeTrue
+        (& $script:Module { param($dir) Read-LearningSettings $dir -WithQuery } $root).query | Should -BeTrue
+        # A storage-only 1.0 preference becomes 2.0 with its storage when the first review mode is saved.
+        [IO.File]::WriteAllBytes($settings, [IO.File]::ReadAllBytes((Join-Path $script:Fixtures 'settings-local-only.json')))
+        (& $run @('-ReviewMode', 'quiet')).Exit | Should -Be 0
+        $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -BeExactly '2.0'
+        $doc.reviewMode | Should -BeExactly 'quiet'
+        $doc.switches.query | Should -BeFalse
+        $doc.storage | Should -BeExactly 'local-only'
+        $doc.Keys | Should -Not -Contain 'connectionBindingId'
+        [IO.File]::WriteAllText($settings, '{"schemaVersion":"2.0","reviewMode":"sometimes","switches":{"query":false,"propose":false,"feedback":false}}', $script:Utf8)
+        $before = [IO.File]::ReadAllBytes($settings)
+        $denied = & $run @('-ReviewMode', 'quiet')
+        $denied.Exit | Should -Be 2
+        $denied.Result.reasonCode | Should -BeExactly 'settings-invalid'
+        [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $before) | Should -BeTrue
+    }
+
     It 'enrolls both gates alongside all focused suites without an IQ or provider prerequisite' {
         Import-Module (Join-Path $SourceRoot 'tests/tier0/Tier0TestPlan.psm1') -Force
         $repository = @(Get-Tier0TestPlan -Mode Source -Scope Repository -Shard Contracts | ForEach-Object Name)
@@ -760,7 +833,9 @@ Describe 'P03-T04 reviewed cold index publisher' {
                 try {
                     $null = [IO.File]::CreateSymbolicLink($link, $fixture.Entry)
                 }
-                catch [UnauthorizedAccessException], [IO.IOException] { }
+                catch [UnauthorizedAccessException], [IO.IOException] {
+                    Write-Verbose "Symbolic-link fixture unavailable on this host: $($_.Exception.GetType().Name)"
+                }
                 if (Test-Path -LiteralPath $link) {
                     (Invoke-Publisher $fixture).Receipt.reasonCode | Should -BeExactly 'index-path'
                 }

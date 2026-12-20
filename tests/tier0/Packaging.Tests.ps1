@@ -511,7 +511,9 @@ Describe 'D7-5 Ordinary hot contract shrinks while legacy cold protections remai
     It 'keeps agent plus ordinary contract within 6 KiB' {
         $script:ScribeHotCoreBytes | Should -BeLessOrEqual 6144
         $path = Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/references/economy-scribe.md'
-        Get-SquadContractByteCount -Text ([IO.File]::ReadAllText($path)) | Should -BeLessOrEqual 3072
+        # Raised deliberately from 3 KiB for the closed learningEvidence payload line;
+        # the 6 KiB agent-plus-contract envelope above is unchanged.
+        Get-SquadContractByteCount -Text ([IO.File]::ReadAllText($path)) | Should -BeLessOrEqual 3328
     }
 
     It 'measured the BEFORE baseline scribe/plugin-cli figure' {

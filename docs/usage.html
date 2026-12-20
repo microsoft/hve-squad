@@ -1315,13 +1315,14 @@ flowchart TD
       <p data-release-change="squad-learning-connection-plane">Run one Squad with <code>/squad</code>,
         or coordinate named squads with <code>/squad-federation</code>. Both retain their
         own project history. HVE detects an eligible verified outcome and stages a
-        sanitized candidate privately without a Learn command. If you have enabled
-        <strong>Ask for each new learning</strong>, an eligible attended close can
-        offer just one candidate; Autopilot, Watch and other unattended runs
-        stage only. Missing or older settings stay quiet. A later manual
+        sanitized candidate privately without a Learn command. The first eligible
+        learning in an attended session asks where it goes and whether to
+        <strong>Ask for each new learning</strong>; your answer is saved as the review
+        mode, so later learnings are offered one at a time or simply kept private.
+        Autopilot, Watch and other unattended runs stage only. A later manual
         <code>/squad-learn</code> review is optional, fresh and never a publication shortcut.
-        The existing real-root review writer is <code>unsupported-host</code>;
-        this describes the local/fake contract, not working native approval UI.</p>
+        The review runs on the real project root through the host's question tool; an
+        unlabeled host reports <code>unsupported-host</code> and keeps the learning private.</p>
       <p data-release-change="squad-learning-connection-plane">Show the exact safe preview,
         destination, audience and effect with four equally prominent, visible choices:</p>
       <ul data-release-change="squad-learning-connection-plane">
