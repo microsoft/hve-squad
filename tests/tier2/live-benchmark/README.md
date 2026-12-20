@@ -14,7 +14,7 @@ Offline self-tests do not call models. Live benchmark and judge scripts spend cr
 
 - PowerShell 7.4 or later
 - Python 3 with pytest: `python -m pip install pytest`, or use a venv
-- APM 0.29.0
+- APM 1.0.0
 - GitHub Copilot CLI
 - `COPILOT_GITHUB_TOKEN` for live runs
 

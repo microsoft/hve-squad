@@ -95,7 +95,7 @@ permissions:
 
 env:
   COPILOT_CLI_VERSION: '1.0.106'
-  APM_VERSION: '0.18.0'
+  APM_VERSION: '1.0.0'
 
 jobs:
   # Mutation controls for the state contract: each one breaks a schema-correct fixture

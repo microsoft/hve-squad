@@ -131,7 +131,8 @@ Describe 'Selected-source replacement' {
                 '  apm:'
                 '    - microsoft/hve-core/.github/agents/code-review.agent.md#abcdef1234567890abcdef1234567890abcdef12'
                 '    - microsoft/hve-squad/squad-src/.github/agents/squad/squad-connection-setup.agent.md'
-                '    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connection-setup.prompt.md'
+                '    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connection-setup.prompt.md'
+                '      alias: hve-squad-squad-connection-setup.prompt'
             )
             & (Join-Path $PSScriptRoot '../../scripts/Set-SquadSelfRefPin.ps1') -ApmFile $manifest -Ref $ref
             $pinned = Get-Content -LiteralPath $manifest -Raw
@@ -139,6 +140,9 @@ Describe 'Selected-source replacement' {
             $pinned | Should -Match ([regex]::Escape("squad-connection-setup.prompt.md#$ref"))
             $pinned | Should -Match '(?m)^version: 0\.22\.0\r?$'
             $pinned | Should -Match 'microsoft/hve-core/.github/agents/code-review\.agent\.md#abcdef1234567890abcdef1234567890abcdef12'
+            $pinned | Should -Match '(?m)^      alias: hve-squad-squad-connection-setup\.prompt\r?$'
+            & (Join-Path $PSScriptRoot '../../scripts/Set-SquadSelfRefPin.ps1') -ApmFile $manifest -Ref $ref
+            Get-Content -LiteralPath $manifest -Raw | Should -BeExactly $pinned
         }
     }
 

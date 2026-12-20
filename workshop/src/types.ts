@@ -392,7 +392,7 @@ export const squadReleaseUrl: string = hveSquadRelease.url
 export const pluginMarketplace = 'microsoft/hve-squad#plugin'
 export const legacyRepoMarketplace = 'Peter-N91/hve-squad#plugin'
 export const pluginId = 'hve-squad@hve-squad'
-export const apmCliVersion = 'v0.29.0'
+export const apmCliVersion = 'v1.0.0'
 export const apmCliReleaseUrl = `https://github.com/microsoft/apm/releases/tag/${apmCliVersion}`
 /** diagrams 0.25.0 moved its Azure nodes to Microsoft's Azure icons V18; 0.25.1 fixed the packaged icons. */
 export const diagramsVersion = '0.25.1'

@@ -14,7 +14,7 @@ Licensed under the MIT license.
 - **Plugin installation (`hve-squad`) — ready automatically:**
   Add `microsoft/hve-squad#plugin` under **Customize → Plugins** in the GitHub Copilot app and install `hve-squad`, then start a new project session. `plugin.json` registers `skills/squad/extensions`, so **HVE Squad Studio** is available right away with no extra setup.
 - **APM repository fallback (`apm install`) — one-time helper step:**
-  Because APM `0.29.0` deploys skill directories under `.agents/skills/squad/` rather than `.github/extensions/`, materialize the extension once into your repository (`.github/extensions/hve-squad-studio/`) or user profile (`~/.copilot/extensions/hve-squad-studio/`):
+  Because APM deploys skill directories under `.agents/skills/squad/` rather than `.github/extensions/`, materialize the extension once into your repository (`.github/extensions/hve-squad-studio/`) or user profile (`~/.copilot/extensions/hve-squad-studio/`):
 
 ```powershell
 pwsh -File .agents/skills/squad/scripts/Install-SquadStudioExtension.ps1 -Scope repository

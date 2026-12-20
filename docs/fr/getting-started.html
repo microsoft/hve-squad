@@ -144,26 +144,27 @@ copilot plugin update hve-squad</code></pre>
       <ul>
         <li>PowerShell 7 ou version ultérieure (<code>pwsh</code>) sur toutes les plateformes — voir la note ci-dessus ; sous macOS et Linux, les commandes APM ci-dessous s'exécutent dans votre shell <code>zsh</code>/<code>bash</code> habituel</li>
         <li>Git</li>
-        <li>APM CLI <strong>0.29.0</strong> installé et disponible dans <code>PATH</code></li>
+        <li>APM CLI <strong>1.0.0</strong> installé et disponible dans <code>PATH</code></li>
         <li>Accès au dépôt <a href="https://github.com/microsoft/hve-core">microsoft/hve-core</a></li>
         <li>Accès GitHub authentifié (<code>gh auth login</code> ou <code>GITHUB_TOKEN</code>) — vivement recommandé ; voir la note à l'étape 1</li>
       </ul>
 
-      <div class="callout warn">
+      <div class="callout warn" data-release-change="20261220-apm-installation-compatibility">
         <p>
-          <strong>APM CLI 0.29.0 est requis pour la méthode d'installation APM.</strong>
-          APM 0.29.0 est la dernière version connue qui installe toutes les dépendances HVE Squad
-          correctement. Une régression dans les versions 0.29.1 et 0.30.0, qu'un installateur sans version explicite peut
-          sélectionner, provoque l'échec des mêmes 11 dépendances. La version d'APM CLI et celle du package HVE Squad
+          <strong>Utilisez APM CLI 1.0.0 avec une version Squad contenant la correction des alias.</strong>
+          Les agents, instructions et prompts conservent leurs noms mais s'installent dans des
+          répertoires de packages distincts. Les anciens manifestes publiés gardent les collisions :
+          mettre à jour APM seul ne les corrige pas ; utilisez la préversion corrigée jusqu'à sa
+          publication stable. La version d'APM CLI et celle du package HVE Squad
           sont épinglées séparément : <code>apm --version</code> doit afficher
-          <code>0.29.0</code>, tandis que <code>#vX.Y.z</code> sélectionne la version HVE Squad.
+          <code>1.0.0</code>, tandis que <code>#vX.Y.z</code> sélectionne la version HVE Squad.
         </p>
       </div>
 
-      <h3>Installer APM CLI 0.29.0</h3>
+      <h3>Installer APM CLI 1.0.0</h3>
       <p><strong>Windows (PowerShell)</strong></p>
-      <pre><code>$env:VERSION = 'v0.29.0'; irm https://aka.ms/apm-windows | iex
-apm --version  # must report 0.29.0</code></pre>
+      <pre><code>$env:VERSION = 'v1.0.0'; irm https://aka.ms/apm-windows | iex
+apm --version  # must report 1.0.0</code></pre>
       <p>
         Si la version reste incorrecte, ouvrez une nouvelle fenêtre PowerShell et vérifiez à nouveau. Utilisez
         <code>Get-Command apm -All</code> pour repérer un ancien exécutable placé plus tôt dans
@@ -174,17 +175,22 @@ apm --version  # must report 0.29.0</code></pre>
       <pre><code># Run this only if Homebrew currently manages apm; the pinned installer cannot overwrite it.
 brew uninstall apm
 
-curl -sSL https://aka.ms/apm-unix | sh -s -- @v0.29.0
+curl -sSL https://aka.ms/apm-unix | sh -s -- @v1.0.0
 
 # The installer uses ~/.local/bin. Add this line to ~/.zshrc to persist it.
 export PATH="$HOME/.local/bin:$PATH"
 hash -r
-apm --version  # must report 0.29.0</code></pre>
+apm --version  # must report 1.0.0</code></pre>
       <p>
         Si vous préférez une installation isolée plutôt que de modifier la copie gérée par Homebrew,
-        installez la même version avec <code>uv tool install apm-cli@0.29.0</code>. Résolvez toute
+        installez la même version avec <code>uv tool install apm-cli@1.0.0</code>. Résolvez toute
         ambiguïté de <code>PATH</code> avant de continuer.
       </p>
+      <p><strong>Linux (x86_64 ou ARM64)</strong></p>
+      <pre><code>curl -sSL https://aka.ms/apm-unix | sh -s -- @v1.0.0
+export PATH="$HOME/.local/bin:$PATH"
+hash -r
+apm --version  # must report 1.0.0</code></pre>
 
       <h3>Installer le package</h3>
       <p>Exécutez <code>apm install</code> depuis la racine du projet dans lequel vous souhaitez utiliser la squad.</p>
@@ -512,7 +518,7 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
         <p>
           <strong>Solution de repli APM pour la preview.</strong> Lorsque vous avez précisément
           besoin de personnalisations déployées dans le dépôt, utilisez le tag de préversion
-          glissant ci-dessous avec APM CLI 0.29.0 au lieu du plugin preview.
+          glissant ci-dessous avec APM CLI 1.0.0 au lieu du plugin preview.
         </p>
       </div>
       <div data-release-install="preview"></div>

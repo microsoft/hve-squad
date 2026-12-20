@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.1"
-  last_updated: "2026-12-15"
+  last_updated: "2026-12-18"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -16,8 +16,8 @@ Licensed under the MIT license.
 
 **This catalog is declared, not live-discovered.** No chat or interactive Copilot host exposes a callable model-list API to the agent at dispatch time (research finding F7); the CLI's dispatch tool advertises an enum, which this catalog intersects. Every row below was retrieved by fetching GitHub's own documentation pages on the date stamped below (`scripts/Sync-ModelCatalog.ps1`), not by querying a runtime discovery endpoint. A routing procedure that reads this file is reading a curated, dated snapshot — never an assertion that the catalog was assembled live for the current session.
 
-* **Retrieved: 2026-12-15**
-* Sources (fetched directly for this snapshot; all retrieved 2026-12-15):
+* **Retrieved: 2026-12-18**
+* Sources (fetched directly for this snapshot; all retrieved 2026-12-18):
   * Supported AI models in GitHub Copilot — <https://docs.github.com/en/copilot/reference/ai-models/supported-models>
   * Models and pricing for GitHub Copilot — <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
   * AI model comparison — <https://docs.github.com/en/copilot/reference/ai-models/model-comparison>
@@ -37,7 +37,7 @@ This file is CODEOWNERS-level content refreshed by `scripts/Sync-ModelCatalog.ps
 
 The retrieval date above is this catalog's freshness signal. **A catalog older than 90 days from its `Retrieved:` date, or a catalog that fails to parse, is stale**: the routing procedure that would otherwise rank against it must fall back to `consumption.md`'s static `fast`/`default`/`extended` tiers and log a warning, rather than blocking the run or guessing at a value this file no longer confirms.
 
-`consumption-rates.md`'s `Observed-on:` date **must equal** this file's `Retrieved:` date exactly, not merely "close" — both are `2026-12-15` as of this snapshot. A future re-verification that updates one must update the other in the same change.
+`consumption-rates.md`'s `Observed-on:` date **must equal** this file's `Retrieved:` date exactly, not merely "close" — both are `2026-12-18` as of this snapshot. A future re-verification that updates one must update the other in the same change.
 
 ## How This Catalog Is Consumed
 
@@ -88,7 +88,6 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 
 | Catalog ID | ID source | Display name | Status | Capability class | Context window | Reasoning effort | Best-fit assignment classes | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `claude-fable-5` | constructed | Claude Fable 5 | GA (documented, not advertised) | frontier-reasoning | 1M | configurable | research, planning | "Long-horizon, autonomous coding and knowledge-work — First-attempt correctness through upfront reasoning, aggressive parallel tool batching, and proactive verification of pre-existing test state before debugging"; enterprise ZDR/EFS data-retention gating |
 | `claude-fable-5.1` | constructed | Claude Fable 5.1 | GA (documented, not advertised) | frontier-reasoning | 1M | configurable | research, planning | "Long-horizon, autonomous coding and knowledge-work — Substantial, long-running coding tasks, including deep codebase research, feature development, and complex agentic workflows"; enterprise ZDR/EFS data-retention gating |
 | `claude-fable-5.2` | constructed | Claude Fable 5.2 | GA (documented, not advertised) | frontier-reasoning | 1M | configurable | research, planning, implementation | "Long-horizon, autonomous coding and knowledge-work — Substantial, long-running coding tasks, including deep codebase research, feature development, and complex agentic workflows"; enterprise ZDR/EFS data-retention gating |
 | `claude-haiku-4.5` | advertised | Claude Haiku 4.5 | GA | fast-lightweight | undocumented | undocumented | intake, bookkeeping | "Fast help with simple or repetitive tasks — Fast, reliable answers to lightweight coding questions" |
@@ -104,8 +103,6 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 
 | Catalog ID | ID source | Display name | Status | Capability class | Context window | Reasoning effort | Best-fit assignment classes | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gemini-3.8-flash` | advertised | Gemini 3.8 Flash | GA | balanced | undocumented | undocumented | intake, bookkeeping | "Fast help with simple or repetitive tasks — Fast, reliable answers to lightweight coding questions" |
-| `gemini-4-argon` | advertised | Gemini 4 Argon | GA | frontier-reasoning | undocumented | undocumented | planning, implementation, review, council | "Complex coding, agentic, and reasoning tasks — Thorough work that tests edge cases before finishing" |
 | `gemini-4-carbon` | advertised | Gemini 4 Carbon | GA | frontier-reasoning | undocumented | undocumented | implementation, review, council | "Complex coding, agentic, and reasoning tasks — Secure code generation and security-focused work" |
 | `gemini-4-hydrogen` | advertised | Gemini 4 Hydrogen | GA | balanced | undocumented | undocumented | planning, implementation, review | "Fast, efficient agentic coding and multistep workflows — Fast tool use with improved instruction following" |
 | `gemini-4-neon` | advertised | Gemini 4 Neon | GA | balanced | undocumented | undocumented | planning, implementation, review | "Agentic coding, multistep tool use, and knowledge work — Near Gemini 4 Carbon quality at a lower token cost per task" |
@@ -115,7 +112,6 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 | Catalog ID | ID source | Display name | Status | Capability class | Context window | Reasoning effort | Best-fit assignment classes | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `grok-4.5` | constructed | Grok 4.5 | GA (documented, not advertised) | balanced | undocumented | undocumented | planning, implementation, review | "General-purpose coding and agent tasks — Complex problem-solving challenges, sophisticated reasoning" |
-| `grok-4.6` | advertised | Grok 4.6 | GA | balanced | undocumented | undocumented | planning, implementation, review | "General-purpose coding and agent tasks — Complex problem-solving challenges, sophisticated reasoning" |
 | `grok-4.7` | advertised | Grok 4.7 | GA | balanced | undocumented | undocumented | planning, implementation, review | "Agentic coding and complex, multistep workflows — Complex problem-solving challenges, sophisticated reasoning" |
 
 ### Microsoft
@@ -131,6 +127,7 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 | Catalog ID | ID source | Display name | Status | Capability class | Context window | Reasoning effort | Best-fit assignment classes | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `kimi-k3` | constructed | Kimi K3 | GA (documented, not advertised) | code-specialized | 1M | configurable | implementation | "Agentic coding and long-context work — Multi-step agent tasks across large codebases"; elevated-risk safeguards per source note |
+| `kimi-k3.1-pro` | advertised | Kimi K3.1 Pro | GA | frontier-reasoning | 1M | configurable | research, planning, implementation, review, council | "Agentic coding and long-context work — Multi-step agent tasks across large codebases" |
 
 ### Copilot Fusion
 
@@ -142,7 +139,7 @@ Catalog IDs use the same lowercase, hyphenated form as this CLI host's advertise
 
 ## Catalog: Pricing (USD per 1M tokens)
 
-Every single-model price below is transcribed verbatim from the "Models and pricing" page retrieved 2026-12-15; **`unpriced` never means `0`**. Copilot Fusion rows record representative blended solver rates for Cost Preflight and fallback estimation (live native billing charges each underlying model invoked). The `Rate-row alias` column names the exact `consumption-rates.md` "Model (as routed)" row this ID prices as.
+Every single-model price below is transcribed verbatim from the "Models and pricing" page retrieved 2026-12-18; **`unpriced` never means `0`**. Copilot Fusion rows record representative blended solver rates for Cost Preflight and fallback estimation (live native billing charges each underlying model invoked). The `Rate-row alias` column names the exact `consumption-rates.md` "Model (as routed)" row this ID prices as.
 
 ### OpenAI (has a documented long-context tier)
 
@@ -165,7 +162,6 @@ Every single-model price below is transcribed verbatim from the "Models and pric
 
 | Catalog ID | Rate-row alias | LC threshold | Input | Cached | Cache write | Output | LC input | LC cached | LC cache write | LC output |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `claude-fable-5` | Claude Fable 5 | none (flat rate) | 10.00 | 1.00 | 12.50 | 50.00 | n/a | n/a | n/a | n/a |
 | `claude-fable-5.1` | Claude Fable 5.1 | none (flat rate) | 10.00 | 0.25 | 12.50 | 50.00 | n/a | n/a | n/a | n/a |
 | `claude-fable-5.2` | Claude Fable 5.2 | none (flat rate) | 8.00 | 0.20 | 10.00 | 40.00 | n/a | n/a | n/a | n/a |
 | `claude-haiku-4.5` | Claude Haiku 4.5 | none (flat rate) | 1.00 | 0.10 | 1.25 | 5.00 | n/a | n/a | n/a | n/a |
@@ -181,8 +177,6 @@ Every single-model price below is transcribed verbatim from the "Models and pric
 
 | Catalog ID | Rate-row alias | LC threshold | Input | Cached | Cache write | Output |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `gemini-3.8-flash` | Gemini 3.8 Flash | none (flat rate) | 0.75 | 0.075 | 0 | 3.75 |
-| `gemini-4-argon` | Gemini 4 Argon | none (flat rate) | 4.00 | 0.20 | 0 | 20.00 |
 | `gemini-4-carbon` | Gemini 4 Carbon | none (flat rate) | 4.00 | 0.20 | 0 | 20.00 |
 | `gemini-4-hydrogen` | Gemini 4 Hydrogen | none (flat rate) | 1.50 | 0.075 | 0 | 7.50 |
 | `gemini-4-neon` | Gemini 4 Neon | none (flat rate) | 3.00 | 0.15 | 0 | 15.00 |
@@ -192,7 +186,6 @@ Every single-model price below is transcribed verbatim from the "Models and pric
 | Catalog ID | Rate-row alias | LC threshold | Input | Cached | Cache write | Output | LC input | LC cached | LC cache write | LC output |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `grok-4.5` | Grok 4.5 | ≤200K / >200K | 2.00 | 0.50 | 0 | 6.00 | 4.00 | 1.00 | 0 | 12.00 |
-| `grok-4.6` | Grok 4.6 | ≤200K / >200K | 2.00 | 0.50 | 0 | 6.00 | 4.00 | 1.00 | 0 | 12.00 |
 | `grok-4.7` | Grok 4.7 | ≤200K / >200K | 2.00 | 0.50 | 0 | 6.00 | 4.00 | 1.00 | 0 | 12.00 |
 
 ### Microsoft and Moonshot AI (no long-context tier documented — flat rate)
@@ -203,6 +196,7 @@ Every single-model price below is transcribed verbatim from the "Models and pric
 | `mai-code-2` | MAI Code 2 | none (flat rate) | 0.50 | 0.025 | 0 | 2.50 |
 | `mai-code-2-flash` | MAI Code 2 Flash | none (flat rate) | 0.05 | 0.005 | 0 | 0.25 |
 | `kimi-k3` | Kimi K3 | none (flat rate) | 3.00 | 0.30 | 0 | 15.00 |
+| `kimi-k3.1-pro` | Kimi K3.1 Pro | none (flat rate) | 2.00 | 0.20 | 0 | 10.00 |
 
 ### Copilot Fusion (has a documented long-context tier)
 
@@ -241,18 +235,14 @@ This table is Ranked's operational fallback when the pinned independent evidence
 | `claude-opus-4.8` | claude-opus | 4.8 | 2 | 3 | 2 | 3 | 3 | 2 | 0 | 2.400 |
 | `claude-fable-5.2` | claude-fable | 5.2 | 3 | 3 | 3 | 2 | 2 | 1 | 0 | 3.360 |
 | `claude-fable-5.1` | claude-fable | 5.1 | 3 | 2 | 3 | 2 | 2 | 1 | 0 | 4.200 |
-| `claude-fable-5` | claude-fable | 5 | 3 | 3 | 2 | 2 | 2 | 1 | 0 | 4.800 |
 | `claude-sonnet-5.5` | claude-sonnet | 5.5 | 2 | 2 | 3 | 2 | 2 | 3 | 0 | 0.880 |
 | `claude-sonnet-5` | claude-sonnet | 5 | 2 | 2 | 2 | 2 | 2 | 3 | 0 | 0.960 |
 | `claude-sonnet-4.6` | claude-sonnet | 4.6 | 1 | 2 | 2 | 2 | 1 | 2 | 0 | 1.440 |
 | `claude-sonnet-4` | claude-sonnet | 4 | 1 | 1 | 1 | 1 | 1 | 1 | 0 | 1.440 |
 | `claude-haiku-5.5` | claude-haiku | 5.5 | 1 | 0 | 1 | 1 | 0 | 2 | 3 | 0.048 |
 | `claude-haiku-4.5` | claude-haiku | 4.5 | 1 | 0 | 1 | 1 | 0 | 2 | 3 | 0.480 |
-| `gemini-4-argon` | gemini-argon | 4 | 2 | 3 | 3 | 3 | 2 | 2 | 0 | 1.360 |
 | `gemini-4-carbon` | gemini-carbon | 4 | 2 | 2 | 3 | 3 | 3 | 2 | 0 | 1.360 |
-| `gemini-3.8-flash` | gemini-flash | 3.8 | 1 | 1 | 1 | 1 | 0 | 1 | 2 | 0.285 |
 | `grok-4.7` | grok | 4.7 | 1 | 2 | 2 | 2 | 1 | 2 | 0 | 0.920 |
-| `grok-4.6` | grok | 4.6 | 1 | 1 | 2 | 1 | 1 | 1 | 0 | 0.920 |
 | `grok-4.5` | grok | 4.5 | 1 | 1 | 2 | 1 | 1 | 1 | 0 | 0.920 |
 | `kimi-k3` | kimi | 3 | 1 | 1 | 2 | 1 | 0 | 1 | 0 | 1.140 |
 | `mai-code-2-flash` | mai-code-flash | 2 | 1 | 1 | 3 | 2 | 0 | 1 | 0 | 0.019 |
@@ -262,6 +252,7 @@ This table is Ranked's operational fallback when the pinned independent evidence
 | `fusion-standard` | copilot-fusion | 1 | 1 | 2 | 2 | 1 | 1 | 2 | 2 | 0.180 |
 | `gemini-4-hydrogen` | gemini-hydrogen | 4 | 1 | 2 | 2 | 2 | 1 | 2 | 0 | 0.510 |
 | `gemini-4-neon` | gemini-neon | 4 | 1 | 2 | 2 | 2 | 1 | 2 | 0 | 1.020 |
+| `kimi-k3.1-pro` | kimi-k-pro | 3.1 | 3 | 3 | 3 | 2 | 2 | 1 | 0 | 0.760 |
 | `mai-code-2` | mai-code | 2 | 1 | 1 | 3 | 2 | 0 | 1 | 0 | 0.170 |
 
 ## Advertised but Unevaluated
@@ -278,7 +269,6 @@ These models are named by the official sources but are not in the default static
 
 | Catalog ID | Display name | Why not advertised (as observed, not asserted) |
 | --- | --- | --- |
-| `claude-fable-5` | Claude Fable 5 | Enterprise-gated ZDR/EFS model; requires enterprise enablement |
 | `claude-fable-5.1` | Claude Fable 5.1 | Enterprise-gated ZDR/EFS model; requires enterprise enablement |
 | `claude-fable-5.2` | Claude Fable 5.2 | Enterprise-gated ZDR/EFS model; requires enterprise enablement |
 | `claude-sonnet-4` | Claude Sonnet 4 | Absent from "Supported AI models" (see Contradictions); retained from billing table |
@@ -298,7 +288,7 @@ These models are named by the official sources but are not in the default static
 
 * **Claude Sonnet 4 is priced but not currently in Supported AI models.** The "Models and pricing" Anthropic table lists Claude Sonnet 4 ($3.00 / $0.30 / $3.75 / $15.00), while "Supported AI models" omits it. Retained cautiously so historical/legacy dispatches remain priceable and auditable.
 * **Copilot Fusion effort levels (`fusion-standard`, `hydrafusion`, `hydrafusion-max`).** Copilot Fusion dynamically selects models and execution patterns (`Single`, `Cascade`, `Critique`) across three user-selectable effort levels (`Standard`, `High`, `Max`) and bills each underlying model at its standard rate. The catalog records all three effort levels distinctly instead of collapsing `hydrafusion` (High) into `hydrafusion-max` (Max).
-* **Retired models pruned from active selection.** Models listed in GitHub's retirement history and absent from current supported/pricing tables — including Claude Opus 4.6 (2026-09-01), Claude Opus 4.8 (fast mode) (preview) (2026-11-30), Raptor mini (2026-09-01), o3-mini (2025-10-23), GPT-5 mini (2026-10-19), GPT-5.1-Codex-Max (2026-04-01), GPT-5.2-Codex (2026-06-05), Gemini 2.5 Pro (2026-07-31), Gemini 3.5 Flash (2026-10-02), Gemini 3.1 Pro (2026-09-01) — are excluded from active catalog ranking and benchmark coverage gates.
+* **Retired models pruned from active selection.** Models listed in GitHub's retirement history and absent from current supported/pricing tables — including Claude Opus 4.7 (2026-10-02), Claude Sonnet 3.7 Thinking (2025-10-23), o1-mini (2025-10-23), Raptor mini (2026-09-01), Claude Sonnet 4 (2026-05-01), Gemini 4 Argon (2026-12-14), Claude Sonnet 3.7 (2025-10-23), GPT-5.1-Codex (2026-04-01), Claude Opus 4.8 (fast mode) (preview) (2026-11-30), Gemini 3.5 Flash (2026-10-02) — are excluded from active catalog ranking and benchmark coverage gates.
 
 ## Squad Assignment Classes Referenced Above
 

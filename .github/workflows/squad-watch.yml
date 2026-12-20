@@ -176,7 +176,7 @@ env:
   # The run uses exactly that profile with no packs and no added roles, which is what the
   # publication gate accepts. auto lets the squad pick one catalog profile.
   SQUAD_PROFILE: default
-  APM_VERSION: '0.18.0'
+  APM_VERSION: '1.0.0'
 
 concurrency:
   # One complete delivery at a time for this repository. Never cancel in-flight work.

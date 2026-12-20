@@ -107,13 +107,15 @@ every HVE Squad release, so the published guide follows new releases.
 All three clients use the stable, self-contained plugin from `microsoft/hve-squad#plugin`
 (`hve-squad@hve-squad` in the CLI). It bundles the HVE Core commit pinned by that release.
 The guide includes switching instructions from pre-transfer `Peter-N91/hve-squad#plugin` installs
-as well as migration from the retired `hve-squad-plugin` two-plugin marketplace; APM (`v0.29.0`)
+as well as migration from the retired `hve-squad-plugin` two-plugin marketplace; APM (`v1.0.0`)
 remains only a repository-local VS Code fallback or an opt-in installer for optional external pack
 skills/Alternates (`azure-cloud`, `dotnet`, `power-platform`). Both readiness scripts require the
 exact targeted plugin version, flag legacy or mixed installations, and never report an unreadable
 version as OK. App and VS Code installs must be checked within those clients (and verified with
 `Squad Doctor`). Existing participants must download a fresh starter to get updated readiness
 scripts.
+The APM fallback requires a Squad release containing the dependency-alias fix. Older tagged
+manifests are not repaired by upgrading the CLI alone; use the fixed preview until it ships.
 
 ## Change the starter
 

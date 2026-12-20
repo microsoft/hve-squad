@@ -71,7 +71,8 @@ dependencies:
     - microsoft/hve-core/.github/plugins/project-planning/agents/project-planning/subagents/prd-quality-reviewer.agent.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/project-planning/agents/project-planning/system-architecture-reviewer.agent.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/project-planning/agents/project-planning/ux-ui-designer.agent.md#35cda9b22393efe80333de26155ae32bba919536
-    - microsoft/hve-core/.github/plugins/project-planning/instructions/experimental/experiment-designer.instructions.md#35cda9b22393efe80333de26155ae32bba919536
+    - git: microsoft/hve-core/.github/plugins/project-planning/instructions/experimental/experiment-designer.instructions.md#35cda9b22393efe80333de26155ae32bba919536
+      alias: hve-core-experiment-designer.instructions
     - microsoft/hve-core/.github/plugins/project-planning/instructions/project-planning/adr-byo-template.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/project-planning/instructions/project-planning/adr-handoff.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/project-planning/instructions/project-planning/adr-standards.instructions.md#35cda9b22393efe80333de26155ae32bba919536
@@ -131,7 +132,8 @@ dependencies:
     - microsoft/hve-core/.github/plugins/sdlc-security/instructions/rai/rai-telemetry.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/identity.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/security-telemetry.instructions.md#35cda9b22393efe80333de26155ae32bba919536
-    - microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/sssc-planner.instructions.md#35cda9b22393efe80333de26155ae32bba919536
+    - git: microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/sssc-planner.instructions.md#35cda9b22393efe80333de26155ae32bba919536
+      alias: hve-core-sssc-planner.instructions
     - microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/standards-mapping.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/sdlc-security/instructions/security/vex-standards.instructions.md#35cda9b22393efe80333de26155ae32bba919536
     - microsoft/hve-core/.github/plugins/sdlc-security/skills/accessibility/accessibility#35cda9b22393efe80333de26155ae32bba919536
@@ -270,7 +272,8 @@ dependencies:
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-council.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-discovery-gate.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-federation-autopilot.instructions.md
-    - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-federation.instructions.md
+    - git: microsoft/hve-squad/squad-src/.github/instructions/squad/squad-federation.instructions.md
+      alias: hve-squad-squad-federation.instructions
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-floor.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-intake-gate.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md
@@ -279,16 +282,26 @@ dependencies:
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-routing.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-state.instructions.md
     - microsoft/hve-squad/squad-src/.github/instructions/squad/squad-watch-mode.instructions.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-coach.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connection-setup.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connector-builder.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-doctor.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-document.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-external-agent-builder.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-federation.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-foundry-exporter.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-governance-report.prompt.md
-    - microsoft/hve-squad/squad-src/.github/prompts/squad/squad-learn.prompt.md
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-coach.prompt.md
+      alias: hve-squad-squad-coach.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connection-setup.prompt.md
+      alias: hve-squad-squad-connection-setup.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-connector-builder.prompt.md
+      alias: hve-squad-squad-connector-builder.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-doctor.prompt.md
+      alias: hve-squad-squad-doctor.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-document.prompt.md
+      alias: hve-squad-squad-document.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-external-agent-builder.prompt.md
+      alias: hve-squad-squad-external-agent-builder.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-federation.prompt.md
+      alias: hve-squad-squad-federation.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-foundry-exporter.prompt.md
+      alias: hve-squad-squad-foundry-exporter.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-governance-report.prompt.md
+      alias: hve-squad-squad-governance-report.prompt
+    - git: microsoft/hve-squad/squad-src/.github/prompts/squad/squad-learn.prompt.md
+      alias: hve-squad-squad-learn.prompt
     - microsoft/hve-squad/squad-src/.github/prompts/squad/squad.prompt.md
     - microsoft/hve-squad/squad-src/.github/skills/azure-scaffold
     - microsoft/hve-squad/squad-src/.github/skills/python-diagrams
