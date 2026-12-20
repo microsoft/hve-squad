@@ -74,6 +74,19 @@ BeforeAll {
         ($json[0] | ConvertFrom-Json)
     }
 
+    function ConvertTo-IndexArgument {
+        # ConvertFrom-Json turns the offered UTC GeneratedAt text into a DateTime;
+        # restore the exact string the index preview was computed with.
+        param($Arguments)
+        $result = @{}
+        foreach ($property in $Arguments.PSObject.Properties) { $result[$property.Name] = $property.Value }
+        if ($result.GeneratedAt -is [DateTime]) {
+            $result.GeneratedAt = $result.GeneratedAt.ToUniversalTime().ToString(
+                "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
+        }
+        $result
+    }
+
     function Invoke-FakeReview {
         param($Fixture, [string]$Action, [string]$CandidateId,
             [string]$ClaimId = '', [hashtable]$Extra = @{})
@@ -159,6 +172,123 @@ Describe 'P10 private-first fake review lifecycle' {
         Test-Path -LiteralPath (Join-Path $real.root 'learnings/entries') | Should -BeFalse
         $state = [IO.File]::ReadAllText((Join-Path $real.root 'learning-review.json'))
         $state | Should -Not -Match 'Local learning candidate|Verify the|copilot-cli'
+    }
+
+    It 'derives a fixed project target in the wrapper, keeps exact proposal targets and offers the index after a real save' {
+        $real = New-RealReviewFixture
+        $receipt = New-FakeReviewReceipt $real
+        $id = $receipt.pendingCandidates[0].id
+        $wrapper = Join-Path $script:Scripts 'Invoke-SquadLearningReview.ps1'
+        $common = @{ SquadRoot = $real.root; ReceiptPath = $real.receipt; CandidateId = $id; HostIdentity = 'copilot-cli' }
+        $claim = Invoke-SquadLearningReview @common -Action claim
+        $claim.status | Should -Be 'claimed'
+        $common.ClaimId = $claim.claimId
+        (& $wrapper @common -Action choose -Choice 'Propose to organization' -ConnectionBindingId 'org-only' |
+            ConvertFrom-Json).reasonCode | Should -Be 'target-unverified'
+        $chosen = & $wrapper @common -Action choose -Choice 'Save to this project' | ConvertFrom-Json
+        $chosen.status | Should -Be 'confirmation-required'
+        $chosen.actionPort | Should -Be 'project-local'
+        $chosen.targetFingerprint | Should -Match '^project-local:[0-9a-f]{32}$'
+        $chosen.localTarget.destination | Should -BeExactly '.copilot-tracking/squad/learnings/entries'
+        $chosen.localTarget.audience | Should -BeExactly 'this project only'
+        $chosen.localTarget.TargetFingerprint | Should -BeExactly $chosen.targetFingerprint
+        (& $wrapper @common -Action approve -Choice 'Save to this project' -ExpectedChoiceDigest $chosen.choiceDigest `
+            -HumanConfirmed | ConvertFrom-Json).status | Should -Be 'approved'
+        [IO.Directory]::CreateDirectory((Join-Path $real.root 'learnings/entries')) | Out-Null
+        $entryArgs = @{
+            CandidateId = $id; SquadRoot = $real.root; DestinationRoot = $real.root
+            Slug = 'verify-real-gate'; SourceContext = 'General verified event'
+            Profiles = @('*'); Packs = @('*'); Roles = @('coordinator')
+            DateAdded = '2026-12-19'; LastVerified = '2026-12-19'
+        }
+        $entry = & (Join-Path $script:Scripts 'New-SquadLearningEntry.ps1') @entryArgs -Scope local -Action local |
+            ConvertFrom-Json
+        $entry.status | Should -Be 'preview'
+        $saveArgs = $entryArgs.Clone()
+        foreach ($key in $common.Keys) { $saveArgs[$key] = $common[$key] }
+        $saved = & $wrapper @saveArgs -Action save-local -Choice 'Save to this project' `
+            -ExpectedChoiceDigest $chosen.choiceDigest -HumanConfirmed -EntryConfirmed `
+            -ExpectedEntryDigest $entry.digest -ExpectedEntryBytes ([string]$entry.utf8Bytes) | ConvertFrom-Json
+        $saved.status | Should -Be 'saved-local'
+        $saved.indexStatus | Should -Be 'separate-review-required'
+        $saved.indexPreview.status | Should -Be 'preview'
+        $saved.indexPreview.entries | Should -Be 1
+        $saved.indexPreview.arguments.SourceId | Should -BeExactly ($chosen.targetFingerprint -replace '^project-local:', '')
+        Test-Path (Join-Path $real.root 'learnings/index.json') | Should -BeFalse
+        $indexArgs = ConvertTo-IndexArgument $saved.indexPreview.arguments
+        $written = & (Join-Path $script:Scripts 'New-SquadLearningIndex.ps1') @indexArgs -Write -Confirmed `
+            -ExpectedDigest $saved.indexPreview.digest -ExpectedBytes ([string]$saved.indexPreview.utf8Bytes) |
+            ConvertFrom-Json
+        $written.status | Should -Be 'written-local'
+        Test-Path (Join-Path $real.root 'learnings/index.json') | Should -BeTrue
+        # A later save extends the reviewed index with its source ID, never a new one.
+        $second = New-FakeReviewReceipt $real -Topic 'second-review' -Condition 'confirm the rollback plan'
+        $secondId = $second.pendingCandidates[0].id
+        $secondId | Should -Not -BeExactly $id
+        $next = @{ SquadRoot = $real.root; ReceiptPath = $real.receipt; CandidateId = $secondId; HostIdentity = 'copilot-cli' }
+        $nextClaim = Invoke-SquadLearningReview @next -Action claim
+        $nextClaim.status | Should -Be 'claimed'
+        $next.ClaimId = $nextClaim.claimId
+        $nextChosen = & $wrapper @next -Action choose -Choice 'Save to this project' | ConvertFrom-Json
+        $nextChosen.targetFingerprint | Should -BeExactly $chosen.targetFingerprint
+        (& $wrapper @next -Action approve -Choice 'Save to this project' -ExpectedChoiceDigest $nextChosen.choiceDigest `
+            -HumanConfirmed | ConvertFrom-Json).status | Should -Be 'approved'
+        $nextEntryArgs = $entryArgs.Clone()
+        $nextEntryArgs.CandidateId = $secondId
+        $nextEntryArgs.Slug = 'verify-real-rollback'
+        $nextEntry = & (Join-Path $script:Scripts 'New-SquadLearningEntry.ps1') @nextEntryArgs -Scope local -Action local |
+            ConvertFrom-Json
+        $nextEntry.status | Should -Be 'preview'
+        $nextSave = $nextEntryArgs.Clone()
+        foreach ($key in $next.Keys) { $nextSave[$key] = $next[$key] }
+        $nextSaved = & $wrapper @nextSave -Action save-local -Choice 'Save to this project' `
+            -ExpectedChoiceDigest $nextChosen.choiceDigest -HumanConfirmed -EntryConfirmed `
+            -ExpectedEntryDigest $nextEntry.digest -ExpectedEntryBytes ([string]$nextEntry.utf8Bytes) | ConvertFrom-Json
+        $nextSaved.status | Should -Be 'saved-local'
+        $nextSaved.indexPreview.status | Should -Be 'preview'
+        $nextSaved.indexPreview.generation | Should -Be 2
+        $nextSaved.indexPreview.entries | Should -Be 2
+        $nextSaved.indexPreview.arguments.SourceId | Should -BeExactly $saved.indexPreview.arguments.SourceId
+        $nextArgs = ConvertTo-IndexArgument $nextSaved.indexPreview.arguments
+        (& (Join-Path $script:Scripts 'New-SquadLearningIndex.ps1') @nextArgs -Write -Confirmed `
+            -ExpectedDigest $nextSaved.indexPreview.digest -ExpectedBytes ([string]$nextSaved.indexPreview.utf8Bytes) |
+            ConvertFrom-Json).status | Should -Be 'written-local'
+    }
+
+    It 're-claims an expired open claim only through a fresh manual review and prunes dead records' {
+        $fake = New-FakeReviewFixture
+        try {
+            $receipt = New-FakeReviewReceipt $fake
+            $id = $receipt.pendingCandidates[0].id
+            $first = Invoke-FakeReview $fake claim $id
+            $first.status | Should -Be 'claimed'
+            $statePath = Join-Path $fake.root 'learning-review.json'
+            $old = [DateTimeOffset]::UtcNow.AddMinutes(-10).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+            $state = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable
+            $state.claims[0].claimedAt = $old
+            $dead = [ordered]@{}
+            foreach ($key in $state.claims[0].Keys) { $dead[$key] = $state.claims[0][$key] }
+            $dead.candidateId = 'lc-' + ('0' * 32)
+            $dead.claimId = 'f' * 32
+            $state.claims = @($state.claims) + @($dead)
+            [IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 8 -Compress))
+            (Invoke-FakeReview $fake claim $id).reasonCode | Should -Be 'candidate-ineligible'
+            $manual = @{ ManualReview = $true; ManualIntentId = [guid]::NewGuid().ToString('N') }
+            (Invoke-FakeReview $fake offer $id -Extra $manual).status | Should -Be 'offered'
+            $again = Invoke-FakeReview $fake claim $id -Extra $manual
+            $again.status | Should -Be 'claimed'
+            $again.claimId | Should -Not -Be $first.claimId
+            $claims = @((Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable).claims)
+            $claims.Count | Should -Be 1
+            $claims[0].claimId | Should -BeExactly $again.claimId
+            (Invoke-FakeReview $fake dismiss $id $first.claimId).reasonCode | Should -Be 'claim-invalid'
+            (Invoke-FakeReview $fake dismiss $id $again.claimId -Extra $manual).status | Should -Be 'private'
+            $state = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable
+            $state.claims[0].claimedAt = $old
+            [IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 8 -Compress))
+            $later = @{ ManualReview = $true; ManualIntentId = [guid]::NewGuid().ToString('N') }
+            (Invoke-FakeReview $fake claim $id -Extra $later).reasonCode | Should -Be 'candidate-ineligible'
+        } finally { Remove-Item -LiteralPath $fake.repo -Recurse -Force }
     }
 
     It 'offers one real staged safe delta, keeps private by default and claims once across windows' {
@@ -402,20 +532,24 @@ Describe 'P10 private-first fake review lifecycle' {
                 ConvertFrom-Json)
             $saved.status | Should -Be 'saved-local'
             $saved.indexStatus | Should -Be 'separate-review-required'
+            $saved.indexPreview.status | Should -Be 'preview'
+            $saved.indexPreview.generation | Should -Be 1
+            $saved.indexPreview.entries | Should -Be 1
             Test-Path (Join-Path $fake.root $entryPreview.entryPath) | Should -BeTrue
             Test-Path (Join-Path $fake.root 'learnings/index.json') | Should -BeFalse
             $replayed = (& (Join-Path $script:Scripts 'Invoke-SquadLearningReview.ps1') @saveArgs |
                 ConvertFrom-Json)
             $replayed.status | Should -Be 'denied'
             @((Get-ChildItem (Join-Path $fake.root 'learnings/entries') -File)).Count | Should -Be 1
-            $indexArgs = @{
-                CorpusRoot = (Join-Path $fake.root 'learnings')
-                SourceId = ('b' * 32); SourceKind = 'workspace'; Scope = 'local'
-                Generation = 1; GeneratedAt = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
-            }
+            # The offered preview carries the exact arguments a separate confirmation reuses.
+            $indexArgs = ConvertTo-IndexArgument $saved.indexPreview.arguments
+            $indexArgs.CorpusRoot | Should -BeExactly (Join-Path ([IO.Path]::GetFullPath($fake.root)) 'learnings')
+            $indexArgs.SourceKind | Should -BeExactly 'workspace'
+            $indexArgs.Scope | Should -BeExactly 'local'
             $indexScript = Join-Path $script:Scripts 'New-SquadLearningIndex.ps1'
             $indexPreview = (& $indexScript @indexArgs | ConvertFrom-Json)
             $indexPreview.status | Should -Be 'preview'
+            $indexPreview.digest | Should -BeExactly $saved.indexPreview.digest
             Test-Path (Join-Path $fake.root 'learnings/index.json') | Should -BeFalse
             $indexApproval = & $indexScript @indexArgs -Write -Confirmed `
                 -ExpectedDigest $indexPreview.digest -ExpectedBytes ([string]$indexPreview.utf8Bytes) |

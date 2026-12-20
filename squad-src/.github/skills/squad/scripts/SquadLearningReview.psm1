@@ -320,7 +320,13 @@ function Invoke-SquadLearningReview {
             if ($ManualReview -and @($state.claims | Where-Object { $_.hostDigest -ceq $hostDigest }).Count) {
                 return [pscustomobject]@{ status = 'private'; reasonCode = 'manual-intent-replayed' }
             }
-            if ($claim.Count -or $candidate.status -cne 'staged' -or $candidate.signalKind -ceq 'stop' -or
+            # An open claim that expired unconsumed no longer holds its candidate
+            # for a fresh manual revisit; a turn receipt is never replayed, and a
+            # dismissed or consumed claim keeps the candidate private.
+            $reclaimable = $ManualReview -and $claim.Count -eq 1 -and
+                $claim[0].state -in @('claimed', 'chosen', 'approved') -and
+                (Test-LearningUtc $claim[0].claimedAt).AddMinutes(5) -le $now
+            if (($claim.Count -and -not $reclaimable) -or $candidate.status -cne 'staged' -or $candidate.signalKind -ceq 'stop' -or
                 (-not $ManualReview -and $candidate.preview -cne $receipt.pendingCandidates[0].preview) -or
                 $candidate.preview -cne "Local learning candidate: $($candidate.rule)" -or
                 $expiry -le $now -or ($candidate.originMode -cne 'interactive' -and -not $ManualReview) -or
@@ -339,6 +345,14 @@ function Invoke-SquadLearningReview {
                     choices = $choices
                     payloadDigest = $digest }
             }
+            # Records for candidates that can no longer be offered, and this
+            # candidate's expired claim, are dead; dropping them keeps the
+            # bounded state from filling with closed reviews.
+            $live = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($item in @($candidateState.candidates)) {
+                if ($item.status -ceq 'staged' -and (Test-LearningUtc $item.expiresAt) -gt $now) { [void]$live.Add($item.id) }
+            }
+            $state.claims = @($state.claims | Where-Object { $_.candidateId -cne $CandidateId -and $live.Contains($_.candidateId) })
             if ($state.claims.Count -ge 64) {
                 return [pscustomobject]@{ status = 'private'; reasonCode = 'review-capacity' }
             }

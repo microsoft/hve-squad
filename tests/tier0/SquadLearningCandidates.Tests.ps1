@@ -411,3 +411,50 @@ Describe 'P03-T02 local candidate capture' {
         $result | Should -Not -Match 'schemaVersion'
     }
 }
+
+Describe 'LRN-12 verified-fix runner result formats' {
+    It 'verifies one fail-then-pass check from JUnit, NUnit 2.5 and NUnit 3 results and nothing else' {
+        $root = Join-Path $TestDrive ('fix-evidence-' + [guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $root 'evidence'))
+        $cases = @(
+            @{ Id = 'tests.test_allowlist.test_blocks_unknown'
+                Failed = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_allowlist" name="test_blocks_unknown"><failure message="boom">trace</failure></testcase></testsuite></testsuites>'
+                Passed = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_allowlist" name="test_blocks_unknown"/></testsuite></testsuites>' }
+            @{ Id = 'allowlist blocks unknown hosts'
+                Failed = '<testsuites name="jest"><testsuite name="allowlist"><testcase classname="allowlist" name="allowlist blocks unknown hosts"><error message="boom"/></testcase></testsuite></testsuites>'
+                Passed = '<testsuites name="jest"><testsuite name="allowlist"><testcase classname="allowlist" name="allowlist blocks unknown hosts"></testcase></testsuite></testsuites>' }
+            @{ Id = 'Allowlist.blocks unknown hosts'
+                Failed = '<test-results><test-suite><results><test-case name="Allowlist.blocks unknown hosts" executed="True" result="Failure" success="False"/></results></test-suite></test-results>'
+                Passed = '<test-results><test-suite><results><test-case name="Allowlist.blocks unknown hosts" executed="True" result="Success" success="True"/></results></test-suite></test-results>' }
+            @{ Id = 'Suite.Allowlist.BlocksUnknown'
+                Failed = '<test-run><test-case name="BlocksUnknown" fullname="Suite.Allowlist.BlocksUnknown" result="Failed"/></test-run>'
+                Passed = '<test-run><test-case name="BlocksUnknown" fullname="Suite.Allowlist.BlocksUnknown" result="Passed"/></test-run>' }
+        )
+        $number = 0
+        foreach ($case in $cases) {
+            $number++
+            $failure = "evidence/case-$number-failed.xml"
+            $success = "evidence/case-$number-passed.xml"
+            [IO.File]::WriteAllText((Join-Path $root $failure), $case.Failed)
+            [IO.File]::WriteAllText((Join-Path $root $success), $case.Passed)
+            (Get-Item (Join-Path $root $failure)).LastWriteTimeUtc = [DateTime]'2026-12-19T09:00:00Z'
+            (Get-Item (Join-Path $root $success)).LastWriteTimeUtc = [DateTime]'2026-12-19T09:01:00Z'
+            $evidence = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'; checkId = $case.Id
+                failureResult = $failure; successResult = $success }
+            Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $evidence | Should -BeTrue -Because $case.Id
+            $reversed = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'; checkId = $case.Id
+                failureResult = $success; successResult = $failure }
+            Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $reversed | Should -BeFalse -Because $case.Id
+        }
+        [IO.File]::WriteAllText((Join-Path $root 'evidence/skipped.xml'),
+            '<testsuites><testsuite><testcase classname="tests.test_allowlist" name="test_blocks_unknown"><skipped/></testcase></testsuite></testsuites>')
+        (Get-Item (Join-Path $root 'evidence/skipped.xml')).LastWriteTimeUtc = [DateTime]'2026-12-19T09:02:00Z'
+        $skipped = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'
+            checkId = 'tests.test_allowlist.test_blocks_unknown'
+            failureResult = 'evidence/case-1-failed.xml'; successResult = 'evidence/skipped.xml' }
+        Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $skipped | Should -BeFalse
+        $unknown = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test_other'
+            failureResult = 'evidence/case-1-failed.xml'; successResult = 'evidence/case-1-passed.xml' }
+        Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $unknown | Should -BeFalse
+    }
+}

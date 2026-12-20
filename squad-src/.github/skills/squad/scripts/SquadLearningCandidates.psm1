@@ -182,6 +182,46 @@ function Write-LearningState {
     finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
 }
 
+function Get-LearningCheckOutcome {
+    # One named check's outcome in a bounded runner result: NUnit 3 (Passed or
+    # Failed), NUnit 2.5 such as Pester (Success, Failure or Error), or JUnit
+    # such as pytest, Jest or Surefire (a failure or error child fails it and a
+    # skipped child never counts). The first matching check decides.
+    param([string]$Path, [string]$CheckId)
+    $settings = [Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $reader = [Xml.XmlReader]::Create($Path, $settings)
+    try {
+        while ($reader.Read()) {
+            if ($reader.NodeType -ne [Xml.XmlNodeType]::Element) { continue }
+            if ($reader.LocalName -ceq 'test-case' -and
+                ($reader.GetAttribute('name') -ceq $CheckId -or $reader.GetAttribute('fullname') -ceq $CheckId)) {
+                $result = $reader.GetAttribute('result')
+                if ($result -cin @('Passed', 'Success')) { return 'Passed' }
+                if ($result -cin @('Failed', 'Failure', 'Error')) { return 'Failed' }
+                return ''
+            }
+            if ($reader.LocalName -ceq 'testcase') {
+                $name = $reader.GetAttribute('name')
+                $class = $reader.GetAttribute('classname')
+                if ($name -cne $CheckId -and (-not $class -or "$class.$name" -cne $CheckId)) { continue }
+                if ($reader.IsEmptyElement) { return 'Passed' }
+                $depth = $reader.Depth
+                $outcome = 'Passed'
+                while ($reader.Read() -and $reader.Depth -gt $depth) {
+                    if ($reader.NodeType -eq [Xml.XmlNodeType]::Element -and $reader.Depth -eq $depth + 1) {
+                        if ($reader.LocalName -cin @('failure', 'error')) { $outcome = 'Failed' }
+                        elseif ($reader.LocalName -ceq 'skipped') { return '' }
+                    }
+                }
+                return $outcome
+            }
+        }
+        return ''
+    } finally { $reader.Dispose() }
+}
+
 function Test-SquadLearningFixEvidence {
     # Independently inspect two bounded local test-runner artifacts, not handoff prose.
     param([string]$SquadRoot, $Evidence)
@@ -204,18 +244,7 @@ function Test-SquadLearningFixEvidence {
                 $parent = Split-Path -Parent $parent
             }
             if (((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
-            $settings = [Xml.XmlReaderSettings]::new()
-            $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
-            $settings.XmlResolver = $null
-            $reader = [Xml.XmlReader]::Create($path, $settings)
-            try {
-                $found = ''
-                while ($reader.Read()) {
-                    if ($reader.NodeType -eq [Xml.XmlNodeType]::Element -and $reader.LocalName -eq 'test-case' -and
-                        $reader.GetAttribute('name') -ceq $Evidence.checkId) { $found = $reader.GetAttribute('result'); break }
-                }
-                $results.Add($found)
-            } finally { $reader.Dispose() }
+            $results.Add((Get-LearningCheckOutcome -Path $path -CheckId $Evidence.checkId))
         }
         $failure = (Get-Item -LiteralPath (Join-Path $SquadRoot $Evidence.failureResult)).LastWriteTimeUtc
         $success = (Get-Item -LiteralPath (Join-Path $SquadRoot $Evidence.successResult)).LastWriteTimeUtc

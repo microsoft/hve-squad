@@ -223,6 +223,26 @@ the current verified event in O(1), not the full decisions/history corpus.
 Only deterministic evidence can stage: a recorded `Stop` or
 `Go-With-Conditions` receipt, an independently verified gate/test
 failure-to-fix transition, or a human-accepted review correction.
+
+A failure-to-fix transition is the handoff `learningEvidence` object
+`{schemaVersion: "1.0", kind: "verified-fix", checkId, failureResult,
+successResult}`. The two results are root-relative files of at most 64 KB
+that the owning `developer` has its test runner write under the active squad
+or member root (for example `evidence/`), the failing run first: NUnit 3
+(`result` `Passed`/`Failed`), NUnit 2.5 such as Pester (`Success`/`Failure`/
+`Error`) or JUnit such as pytest `--junitxml`, `jest-junit` or Surefire (a
+`failure` or `error` child fails; a `skipped` child never counts). `checkId`
+is the check's NUnit `name` or `fullname`, or its JUnit `name` or
+`classname.name`; the first match decides, and the failing file must be
+older than the passing one. The Coordinator attaches it only when both
+files exist exactly as the runner wrote them; touching, copying or
+backdating a result never makes it evidence.
+
+The Coordinator runs `Write-SquadLearningAcceptance.ps1 -Confirmed` only
+after the user explicitly accepts, in an attended turn, a correction from an
+existing review file under `.copilot-tracking/reviews/`, and attaches its
+returned `learningEvidence` to that turn's handoff. Silence, a dismissed
+finding, a reviewer verdict or an unattended run is not acceptance.
 The only human-acceptance authority for a review correction is an append-only
 `decisions.md` entry written by `Write-SquadLearningAcceptance.ps1 -Confirmed`
 in the selected squad/member root. Its heading is
@@ -713,10 +733,22 @@ repository root down to the squad root are refused. The bounded, locked local
 preview and host identity never enter it. A delivered, dismissed or selected
 choice is not approval. Exact separate approval expires within five
 minutes of the original claim and is consumed at most once; uncertainty
-stops, not retries. The local-save path invokes the existing entry writer
+stops, not retries. An open claim that expires unconsumed can be claimed
+again only through a fresh manual review, never by replaying its turn
+receipt; a dismissed or consumed claim keeps its candidate private, and the
+next claim prunes records for candidates that can no longer be offered.
+**Save to this project** binds a fixed project-local target that the
+wrapper derives from the active root when the caller names none:
+`project-local:<id>` over `<root>/learnings/entries`, where `<id>` also
+seeds the source ID of a new local index (an existing index keeps its own).
+`choose` returns it as `localTarget` for the
+confirmation; organization and Global choices still require their exact
+bound target values. The local-save path invokes the existing entry writer
 only after an independent exact entry-byte confirmation. Its index still
-requires the existing separately reviewed index writer; saving an entry
-alone cannot make it eligible for selector injection.
+requires the existing separately reviewed index writer: `save-local` returns
+an `indexPreview` (exact `arguments`, `digest` and `utf8Bytes`) and never
+writes it, so saving an entry alone cannot make it eligible for selector
+injection.
 
 Private review and approval state, including atomic staging files, is
 ignored by Git, refused even if force-added or tracked by the commit

@@ -128,7 +128,8 @@ no handoff. Exit 2 takes the cold path. Supply actual usage;
 `activeRoles` lists workers, not Scribe. Gate verdicts use
 `Write-SquadVerdict.ps1 -Quiet` at that root per
 `verdict-writer.md`; validate its Decision Ref first.
-Attach `learningEvidence` only for a verified fail-then-pass check or
+Attach `learningEvidence` only for a developer's fail-then-pass results or,
+once the user accepts a review correction,
 `Write-SquadLearningAcceptance.ps1 -Confirmed` output. After Section 5 proof,
 a receipt `learningReview` loads cold `squad-learning-review`.
 

@@ -58,7 +58,7 @@ never confirms a save or proposal.
    existing validated `learning-candidates.json` in the active root via
    `Read-SquadLearningCandidateState` in the installed
    `scripts/SquadLearningCandidates.psm1`, then start a fresh
-   `manual-review` transaction through the P10 port. Do not invoke
+   `manual-review` transaction (also after a claim expires). Do not invoke
    `Get-SquadLearningCandidates.ps1`: even without `-Stage` it scans
    source windows. Never replay a turn-close receipt or trust an ID, an
    old flag or candidate text as proof of origin, delivery or approval.
@@ -81,11 +81,16 @@ never confirms a save or proposal.
 3. Use the installed `scripts/Invoke-SquadLearningReview.ps1` lifecycle on
    the active root (`offer`, `claim`, `choose`, `approve`, `consume` and the
    separate `save-local` entry confirmation). For **Save to this project**,
-   preview `scripts/New-SquadLearningEntry.ps1 -Action local -Scope local`
+   pass no target values: `choose` derives the fixed project target and
+   returns it as `localTarget` to show. Preview
+   `scripts/New-SquadLearningEntry.ps1 -Action local -Scope local`
    with the generalized entry fields and show its `entryContent`; after
    `approve -HumanConfirmed`, run `save-local` with the same choice, claim and
    entry fields plus `-EntryConfirmed -ExpectedEntryDigest
-   -ExpectedEntryBytes`. A saved entry is not indexed. The P10 fake-only
+   -ExpectedEntryBytes`. The entry is used only once indexed: offer the
+   returned `indexPreview` as its own decision; on fresh confirmation run
+   `scripts/New-SquadLearningIndex.ps1` with its `arguments` plus `-Write
+   -Confirmed -ExpectedDigest -ExpectedBytes`. The P10 fake-only
    per-choice port lives at `services/squad-iq/src/coordinator-proposal.ts`;
    use it only if the host independently exposes it, not by reading source
    as a provider.
@@ -130,7 +135,7 @@ preview, local entry or alias flag authorizes fork, push, PR or issue.
 
 ## Result
 
-Lead with **kept private**, **offered**, **saved locally (not indexed)**,
+Lead with **kept private**, **offered**, **saved locally**, **indexed**,
 **proposal prepared for separate approval**, **preference saved** or
 **unavailable** as actually proved. Identify the selected root, candidate,
 audience, destination, effect and missing gate without echoing rejected
