@@ -62,9 +62,28 @@ BeforeAll {
         if ($Stop) { $arguments += '-Stop' }
         if ($ExpectedDigest) { $arguments += @('-ExpectedDigest', $ExpectedDigest) }
         if ($ExpectedBytes) { $arguments += @('-ExpectedBytes', "$ExpectedBytes") }
-        $raw = & pwsh @arguments 2>&1 | Out-String
-        $code = $LASTEXITCODE
-        [pscustomobject]@{ exit = $code; receipt = ($raw | ConvertFrom-Json); raw = $raw }
+        $result = Invoke-EntryArguments -Arguments $arguments
+        [pscustomobject]@{
+            exit = $result.ExitCode
+            receipt = ($result.Stdout | ConvertFrom-Json)
+            raw = $result.Stdout + $result.Stderr
+        }
+    }
+    function Invoke-EntryArguments {
+        param([Parameter(Mandatory)][string[]]$Arguments)
+        $info = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+        foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $info.UseShellExecute = $false
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+            [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdout.Result; Stderr = $stderr.Result }
+        }
+        finally { $process.Dispose() }
     }
 }
 
@@ -390,12 +409,15 @@ Describe 'P03-T03 exact local authoring and promotion plans' -Tag 'Unit' {
             '-Slug', 'verify-candidate', '-Scope', 'local', '-Profiles', '*', '-Packs', '*',
             '-Roles', 'coordinator', '-SourceContext', 'General verified event',
             '-DateAdded', '2026-12-16', '-LastVerified', '2026-12-16')
-        $preview = (& pwsh @candidateArguments | ConvertFrom-Json)
-        $LASTEXITCODE | Should -Be 0 -Because ($preview | ConvertTo-Json -Compress)
+        $previewResult = Invoke-EntryArguments -Arguments $candidateArguments
+        $previewResult.ExitCode | Should -Be 0 -Because $previewResult.Stderr
+        $preview = $previewResult.Stdout | ConvertFrom-Json
         $preview.status | Should -BeExactly 'preview'
-        $denied = (& pwsh @candidateArguments -Write -ExpectedDigest $preview.digest `
-                -ExpectedBytes $preview.utf8Bytes | ConvertFrom-Json)
-        $LASTEXITCODE | Should -Be 2
+        $deniedResult = Invoke-EntryArguments -Arguments ($candidateArguments + @(
+                '-Write', '-ExpectedDigest', $preview.digest, '-ExpectedBytes', "$($preview.utf8Bytes)"
+            ))
+        $deniedResult.ExitCode | Should -Be 2
+        $denied = $deniedResult.Stdout | ConvertFrom-Json
         $denied.reasonCode | Should -BeExactly 'entry-confirmation'
         (Get-FileHash $candidatePath).Hash | Should -BeExactly $before
         @(Get-ChildItem -LiteralPath $fixture.entries -File).Count | Should -Be 0

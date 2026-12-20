@@ -1724,8 +1724,14 @@ function New-SquadArtifactSnapshot {
     $targetFp = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
         profile = $profile; target = $target
     }))
+    $workspaceRoot = $RepoRoot.Replace('\', '/')
+    $workspaceRoot = if (-not $IsWindows -and $workspaceRoot -cmatch '^[A-Za-z]:/') {
+        $workspaceRoot.TrimEnd('/')
+    } else {
+        [IO.Path]::GetFullPath($RepoRoot).Replace('\', '/').TrimEnd('/')
+    }
     $dispatchDigest = Get-SquadConnectionSha256 -Text (ConvertTo-SquadConnectionCanonicalJson -Value ([ordered]@{
-        sessionId = $SessionId; workspaceRoot = [IO.Path]::GetFullPath($RepoRoot).Replace('\', '/'); squadRoot = $SquadRoot; memberName = $MemberName; role = $Role; stage = $Stage; connectorId = $ConnectorId
+        sessionId = $SessionId; workspaceRoot = $workspaceRoot; squadRoot = $SquadRoot; memberName = $MemberName; role = $Role; stage = $Stage; connectorId = $ConnectorId
 
     }))
     $core = [ordered]@{

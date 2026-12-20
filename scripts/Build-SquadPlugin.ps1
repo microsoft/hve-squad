@@ -201,7 +201,7 @@ function Get-SourceFileList {
     if ($Source.Mode -eq 'Source') {
         $absDir = Join-Path $Source.SourceRoot $RelativeDir
         if (-not (Test-Path -LiteralPath $absDir)) { return @() }
-        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File |
+        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File -Force |
                 ForEach-Object { ($_.FullName.Substring($Source.SourceRoot.Length + 1)) -replace '\\', '/' } |
                 Where-Object { $_ -notmatch $bytecodePattern })
     }

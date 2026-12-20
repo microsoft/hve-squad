@@ -11,6 +11,8 @@ param(
 )
 
 BeforeAll {
+    $script:PreviousTerm = [Environment]::GetEnvironmentVariable('TERM', 'Process')
+    [Environment]::SetEnvironmentVariable('TERM', 'dumb', 'Process')
     $script:SourceRootResolved = $SourceRoot
     Import-Module (Join-Path $PSScriptRoot 'SquadPackage.psm1') -Force
     $script:BuildScript = Join-Path $SourceRoot 'scripts/Build-SquadPlugin.ps1'
@@ -107,6 +109,16 @@ BeforeAll {
     . $script:BuildScript
     . (Join-Path $script:SourceRootResolved 'scripts/Update-ApmDependencies.ps1')
     . (Join-Path $script:SourceRootResolved 'scripts/Get-HveCoreCastDelta.ps1')
+
+    function Get-PlainPluginOutput {
+        param($Lines)
+        (($Lines -join "`n") -replace '\x1B\[[0-9;]*m', '' -replace '\s*\|\s*', ' ' `
+            -replace '\s+', ' ').Trim()
+    }
+}
+
+AfterAll {
+    [Environment]::SetEnvironmentVariable('TERM', $script:PreviousTerm, 'Process')
 }
 
 Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
@@ -346,7 +358,8 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
             $output = @(& pwsh -NoProfile -File $script:HostContractScript `
                     -PluginRoot $brokenRoot -HostName cli 2>&1)
             $LASTEXITCODE | Should -Not -Be 0
-            ($output -join "`n") | Should -Match "alias '$alias' does not forward the Coordinator policy pointer"
+            (Get-PlainPluginOutput -Lines $output) |
+                Should -Match "alias '$alias' does not forward the Coordinator policy pointer"
             [IO.File]::WriteAllText($path, $original, [Text.UTF8Encoding]::new($false))
         }
     }
@@ -712,7 +725,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $output = @(& pwsh -NoProfile -File $script:VersionGateScript `
                 -Channel stable -NewVersion '0.19.3-pre' -OldVersion '0.19.3' 2>&1)
         $LASTEXITCODE | Should -Be 1
-        $output -join "`n" | Should -Match 'Stable plugin publication requires'
+        (Get-PlainPluginOutput -Lines $output) | Should -Match 'Stable plugin publication requires'
     }
 
     It 'uses SemVer ordering to reject a stable rollback' {
@@ -1377,7 +1390,7 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
         $out = @(& pwsh -NoProfile -File $script:HostContractScript `
                 -PluginRoot $script:IqOptInRoot -HostName cli 2>&1)
         $LASTEXITCODE | Should -Not -Be 0
-        ($out -join "`n") | Should -Match 'forbids bundled MCP'
+        (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids bundled MCP'
     }
 
     It 'rejects malformed, secret-bearing, HTTP/local, endpoint and format substitutions' {
@@ -1403,7 +1416,7 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
                 $out = @(& pwsh -NoProfile -File $script:HostContractScript `
                         -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
                 $LASTEXITCODE | Should -Not -Be 0 -Because $variant.name
-                ($out -join "`n") | Should -Match 'inert, secret-free Copilot-format'
+                (Get-PlainPluginOutput -Lines $out) | Should -Match 'inert, secret-free Copilot-format'
             }
         }
         finally { [IO.File]::WriteAllBytes($template, $original) }
@@ -1417,9 +1430,13 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
                 $out = @(& pwsh -NoProfile -File $script:HostContractScript `
                         -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
                 $LASTEXITCODE | Should -Not -Be 0
-                ($out -join "`n") | Should -Match 'forbids bundled MCP'
+                (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids bundled MCP'
             }
-            finally { Remove-Item -LiteralPath $stray -ErrorAction SilentlyContinue }
+            finally {
+                if (Test-Path -LiteralPath $stray -PathType Leaf) {
+                    [IO.File]::Delete($stray)
+                }
+            }
         }
 
         foreach ($field in @('mcpServers', '$schema')) {
@@ -1436,7 +1453,7 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
                 $out = @(& pwsh -NoProfile -File $script:HostContractScript `
                         -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
                 $LASTEXITCODE | Should -Not -Be 0 -Because $field
-                ($out -join "`n") | Should -Match 'forbids legacy field'
+                (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids legacy field'
             }
             finally {
                 [IO.File]::WriteAllBytes($rootManifest, $original)
@@ -1453,7 +1470,7 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
             $out = @(& pwsh -NoProfile -File $script:HostContractScript `
                     -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
             $LASTEXITCODE | Should -Not -Be 0
-            ($out -join "`n") | Should -Match 'forbids marketplace plugin field'
+            (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids marketplace plugin field'
         }
         finally { [IO.File]::WriteAllBytes($marketplacePath, $marketplaceBytes) }
     }
@@ -1473,7 +1490,7 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
                     -HveCoreRoot $script:HveCoreRoot -OutputRoot $outputRoot `
                     -AllowUnverifiedHveCoreSource -IncludeSquadIqTemplate 2>&1)
             $LASTEXITCODE | Should -Not -Be 0
-            ($out -join "`n") | Should -Match 'inert, secret-free Copilot-format'
+            (Get-PlainPluginOutput -Lines $out) | Should -Match 'inert, secret-free Copilot-format'
             Test-Path -LiteralPath $outputRoot | Should -BeFalse
 
             Copy-Item -LiteralPath $script:IqTemplatePath -Destination $template -Force
@@ -1482,7 +1499,8 @@ Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
                     -HveCoreRoot $script:HveCoreRoot -OutputRoot $outputRoot `
                     -AllowUnverifiedHveCoreSource -IncludeSquadIqTemplate 2>&1)
             $LASTEXITCODE | Should -Not -Be 0
-            ($out -join "`n") | Should -Match 'permits only scripts/plugin-config/squad-iq.mcp.json'
+            (Get-PlainPluginOutput -Lines $out) |
+                Should -Match 'permits only scripts/plugin-config/squad-iq.mcp.json'
             Test-Path -LiteralPath $outputRoot | Should -BeFalse
         }
         finally { Remove-Item -LiteralPath (Join-Path $configDir 'unrelated.mcp.json') -ErrorAction SilentlyContinue }
