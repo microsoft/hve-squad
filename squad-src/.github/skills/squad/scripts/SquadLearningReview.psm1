@@ -164,19 +164,6 @@ function Get-ReviewChoiceDigest {
     if ($Choice -ne 'Save to this project' -and -not $ConnectionBindingId) {
         throw 'binding-unconfigured'
     }
-    if ($Choice -eq 'Save to this project') {
-        # A project save has no remote target, ACL or route: bind the digest to
-        # fixed local markers unless a caller supplies exact values.
-        if (-not $TargetFingerprint) { $TargetFingerprint = 'project-local' }
-        if (-not $TargetNamespace) { $TargetNamespace = 'project-local' }
-        if (-not $TargetCollection) { $TargetCollection = 'project-local' }
-        if (-not $AdapterVersion) { $AdapterVersion = 'local-1.0' }
-        if (-not $PolicyVersion) { $PolicyVersion = 'local-1.0' }
-        if (-not $ToolVersion) { $ToolVersion = 'local-1.0' }
-        if (-not $AclFingerprint) { $AclFingerprint = 'project-local' }
-        if (-not $RouteFingerprint) { $RouteFingerprint = 'project-local' }
-        if (-not $ActorIdentity) { $ActorIdentity = 'local-user' }
-    }
     $targetValues = @($TargetFingerprint, $TargetNamespace, $TargetCollection,
         $AdapterVersion, $PolicyVersion, $ToolVersion, $AclFingerprint,
         $RouteFingerprint, $ActorIdentity)

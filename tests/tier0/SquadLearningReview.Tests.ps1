@@ -130,9 +130,18 @@ Describe 'P10 private-first fake review lifecycle' {
         Test-Path (Join-Path $real.root 'learning-review.json') | Should -BeFalse
         $claim = Invoke-SquadLearningReview @common -Action claim
         $claim.status | Should -Be 'claimed'
-        $choice = @{ ClaimId = $claim.claimId; Choice = 'Save to this project' }
-        (Invoke-SquadLearningReview @common @choice -Action choose -ConnectionBindingId 'unused-binding' `
-            -TargetFingerprint 'Not Valid').status | Should -Be 'denied'
+        $choice = @{
+            ClaimId = $claim.claimId; Choice = 'Save to this project'; TargetFingerprint = 'local-fingerprint'
+            TargetNamespace = 'local-workspace'; TargetCollection = 'local-learnings'
+            AdapterVersion = 'local-1'; PolicyVersion = 'policy-1'; ToolVersion = 'tool-1'
+            AclFingerprint = 'local-acl'; RouteFingerprint = 'local-route'; ActorIdentity = 'local-person'
+        }
+        $invalid = $choice.Clone()
+        $invalid.TargetFingerprint = 'Not Valid'
+        (Invoke-SquadLearningReview @common @invalid -Action choose -ConnectionBindingId 'unused-binding').status |
+            Should -Be 'denied'
+        (Invoke-SquadLearningReview @common -ClaimId $claim.claimId -Choice 'Save to this project' -Action choose).reasonCode |
+            Should -Be 'target-unverified'
         $chosen = Invoke-SquadLearningReview @common @choice -Action choose
         $chosen.status | Should -Be 'confirmation-required'
         $chosen.actionPort | Should -Be 'project-local'
