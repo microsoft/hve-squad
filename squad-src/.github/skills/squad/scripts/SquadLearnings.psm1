@@ -12,9 +12,9 @@ $script:LegacyIdPattern = '^(?:SL|TL)-[0-9]{3,}$'
 # Package-pinned bytes, not a caller path or a self-asserted marker, establish
 # immutable shipped legacy provenance when the disposable index is absent.
 $script:ShippedLegacySourceId = '99999999999999999999999999999991'
-$script:ShippedLegacyDigest = 'sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74'
-$script:ShippedIndexDigest = 'sha256:110167e888681d6066df619b5fb9549556498b446f360c987092ae6e56a5f39f'
-$script:ShippedLegacyGenerationDigest = 'sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba'
+$script:ShippedLegacyDigest = 'sha256:866123f02aa8ed77b91d7985985c2855da9f3d7272de17f7d69d78104c603443'
+$script:ShippedIndexDigest = 'sha256:dc33a71192f9a6de9b2379fcda8ff84639a959157f6a18d4e42682fb1b2aeb7c'
+$script:ShippedLegacyGenerationDigest = 'sha256:c8358890a784ff4263c6f2f25c84dd7201a9f4b8330b4f429add7339c47cad19'
 $script:ShippedLegacySuppressedIds = [string[]]@()
 . (Join-Path $PSScriptRoot 'Test-SquadLearningSanitization.ps1') -Scope tenant
 

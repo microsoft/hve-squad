@@ -529,7 +529,7 @@ Describe 'P03-T04 reviewed cold index publisher' {
                 $shipped.status | Should -BeExactly 'preview'
                 $shipped.entries | Should -Be 1
                 $shipped.corpusGenerationDigest | Should -BeExactly `
-                    'sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba'
+                    'sha256:c8358890a784ff4263c6f2f25c84dd7201a9f4b8330b4f429add7339c47cad19'
             }
 
             It 'does not treat an older tenant index as approval for newly unsafe legacy content' {

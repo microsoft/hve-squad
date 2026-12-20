@@ -11,7 +11,12 @@ BeforeAll {
     $script:Skill = Join-Path $SourceRoot 'squad-src/.github/skills/squad'
     $script:ModulePath = Join-Path $script:Skill 'scripts/SquadLearnings.psm1'
     $script:BriefPath = Join-Path $script:Skill 'scripts/Get-SquadDispatchBrief.ps1'
-    Import-Module $script:ModulePath -Force
+    $script:LearningModule = Import-Module $script:ModulePath -Force -PassThru
+    foreach ($loaded in @(Get-Module -Name SquadLearnings | Where-Object {
+                -not [StringComparer]::OrdinalIgnoreCase.Equals($_.Path, $script:ModulePath)
+            })) {
+        Remove-Module -ModuleInfo $loaded -Force
+    }
     $script:Utf8 = [Text.UTF8Encoding]::new($false)
     $script:EmptyHome = Join-Path $TestDrive 'no-user-skill'
 
@@ -77,7 +82,7 @@ Licensed under the MIT license.
         $rows = [Collections.Generic.List[object]]::new()
         foreach ($path in $Paths) {
             $bytes = [IO.File]::ReadAllBytes($path)
-            $entry = & (Get-Module SquadLearnings) { param($b) Read-LearningEntry $b } $bytes
+            $entry = & $script:LearningModule { param($b) Read-LearningEntry $b } $bytes
             $digest = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
             $rows.Add([ordered]@{
                     sourceId = $SourceId; id = $entry['id']; scope = $entry['scope']
@@ -305,7 +310,7 @@ Describe 'P03-T01 bounded local learning resolver' {
             $root = Join-Path $repo.Repo '.github/skills/squad-learnings-tenant'
             $file = Write-TestEntry $root 'escapes' 'TL-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' -Rule $vector.Raw
             $null = Write-TestIndex $root workspace ('c' * 32) @($file)
-            $parsed = & (Get-Module SquadLearnings) {
+            $parsed = & $script:LearningModule {
                 param($sourceBytes) Read-LearningEntry $sourceBytes
             } ([IO.File]::ReadAllBytes($file))
             $expectedFromParsed = $parsed['rule'].Replace('&', '&amp;').Replace('<', '&lt;').
@@ -480,10 +485,10 @@ Describe 'P03-T01 bounded local learning resolver' {
         $index = [IO.File]::ReadAllText($indexPath, $script:Utf8) | ConvertFrom-Json -AsHashtable
         $index.entries[0].roles = @('tester')
         Write-TestText $indexPath (ConvertTo-Json -InputObject $index -Depth 15)
-        $parsed = & (Get-Module SquadLearnings) {
+        $parsed = & $script:LearningModule {
             param($path) Read-LearningJson $path 4194304
         } $indexPath
-        { & (Get-Module SquadLearnings) { param($value) Assert-LearningIndex $value 'pack' } $parsed } |
+        { & $script:LearningModule { param($value) Assert-LearningIndex $value 'pack' } $parsed } |
             Should -Not -Throw -Because 'the change is outside the canonical generation tuple'
         $result = Resolve-TestLearning $repo -Audience role
         @($result.learnings.selected | Where-Object sourceScope -eq tenant).Count | Should -Be 0
@@ -583,7 +588,7 @@ Describe 'P03-T01 bounded local learning resolver' {
         )
         $marker.corpusGenerationDigest | Should -BeExactly $preview.corpusGenerationDigest
         $marker.fileDigest | Should -BeExactly $preview.digest
-        $module = Get-Module SquadLearnings
+        $module = $script:LearningModule
         try {
             & $module {
                 param($fileDigest, $generation, $indexDigest)
@@ -608,9 +613,9 @@ Describe 'P03-T01 bounded local learning resolver' {
         }
         finally {
             & $module {
-                $script:ShippedLegacyDigest = 'sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74'
-                $script:ShippedIndexDigest = 'sha256:110167e888681d6066df619b5fb9549556498b446f360c987092ae6e56a5f39f'
-                $script:ShippedLegacyGenerationDigest = 'sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba'
+                $script:ShippedLegacyDigest = 'sha256:866123f02aa8ed77b91d7985985c2855da9f3d7272de17f7d69d78104c603443'
+                $script:ShippedIndexDigest = 'sha256:dc33a71192f9a6de9b2379fcda8ff84639a959157f6a18d4e42682fb1b2aeb7c'
+                $script:ShippedLegacyGenerationDigest = 'sha256:c8358890a784ff4263c6f2f25c84dd7201a9f4b8330b4f429add7339c47cad19'
             }
         }
     }
@@ -640,13 +645,13 @@ Describe 'P03-T01 bounded local learning resolver' {
         $marker.fileDigest = 'sha256:' + [Convert]::ToHexString(
             [Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($fixture.Index))).ToLowerInvariant()
         Write-TestText $fixture.Marker (ConvertTo-Json -InputObject $marker -Depth 8)
-        $validated = & (Get-Module SquadLearnings) {
+        $validated = & $script:LearningModule {
             param($path) Read-LearningJson $path 4194304
         } $fixture.Index
-        { & (Get-Module SquadLearnings) {
+        { & $script:LearningModule {
                 param($data) Assert-LearningIndex $data 'pack'
             } $validated } | Should -Not -Throw
-        $module = Get-Module SquadLearnings
+        $module = $script:LearningModule
         try {
             & $module {
                 param($digest, $indexDigest)
@@ -669,9 +674,9 @@ Describe 'P03-T01 bounded local learning resolver' {
         }
         finally {
             & $module {
-                $script:ShippedLegacyGenerationDigest = 'sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba'
+                $script:ShippedLegacyGenerationDigest = 'sha256:c8358890a784ff4263c6f2f25c84dd7201a9f4b8330b4f429add7339c47cad19'
                 $script:ShippedLegacySuppressedIds = [string[]]@()
-                $script:ShippedIndexDigest = 'sha256:110167e888681d6066df619b5fb9549556498b446f360c987092ae6e56a5f39f'
+                $script:ShippedIndexDigest = 'sha256:dc33a71192f9a6de9b2379fcda8ff84639a959157f6a18d4e42682fb1b2aeb7c'
             }
         }
     }
@@ -685,9 +690,9 @@ Describe 'P03-T01 bounded local learning resolver' {
             switch ($variant) {
                 missing { [IO.File]::Delete($fixture.Marker) }
                 wrong-digest { [IO.File]::WriteAllText($fixture.Marker,
-                        ([IO.File]::ReadAllText($fixture.Marker, $script:Utf8) -replace '57aab0', 'aaaaaa'), $script:Utf8) }
+                        ([IO.File]::ReadAllText($fixture.Marker, $script:Utf8) -replace '866123', 'aaaaaa'), $script:Utf8) }
                 wrong-generation { [IO.File]::WriteAllText($fixture.Marker,
-                        ([IO.File]::ReadAllText($fixture.Marker, $script:Utf8) -replace '8f5c54', 'aaaaaa'), $script:Utf8) }
+                        ([IO.File]::ReadAllText($fixture.Marker, $script:Utf8) -replace 'c83588', 'aaaaaa'), $script:Utf8) }
                 suppression-conflict { [IO.File]::WriteAllText($fixture.Marker,
                         ([IO.File]::ReadAllText($fixture.Marker, $script:Utf8) -replace
                             '"suppressedIds": \[\]', '"suppressedIds": ["SL-001"]'), $script:Utf8) }
@@ -813,7 +818,7 @@ Describe 'P03-T01 bounded local learning resolver' {
         $file = Join-Path $root $preview.entryPath
         $bytes = [IO.File]::ReadAllBytes($file)
         [Linq.Enumerable]::SequenceEqual($bytes, $script:Utf8.GetBytes($preview.entryContent)) | Should -BeTrue
-        $entry = & (Get-Module SquadLearnings) { param($content) Read-LearningEntry -Bytes $content } $bytes
+        $entry = & $script:LearningModule { param($content) Read-LearningEntry -Bytes $content } $bytes
         $entry['id'] | Should -BeExactly $preview.id
         @($entry.Keys | Sort-Object) | Should -Be @(@('schemaVersion', 'id', 'scope', 'profiles',
                     'packs', 'roles', 'trigger', 'rule', 'source_context', 'date_added',
@@ -833,8 +838,8 @@ Describe 'P03-T01 bounded local learning resolver' {
         $LASTEXITCODE | Should -Be 0
         $published.status | Should -BeExactly 'written-local'
         $index = Join-Path $root 'learnings/index.json'
-        $parsed = & (Get-Module SquadLearnings) { param($path) Read-LearningJson $path 4194304 } $index
-        { & (Get-Module SquadLearnings) { param($data) Assert-LearningIndex $data 'pack' } $parsed } |
+        $parsed = & $script:LearningModule { param($path) Read-LearningJson $path 4194304 } $index
+        { & $script:LearningModule { param($data) Assert-LearningIndex $data 'pack' } $parsed } |
             Should -Not -Throw
         $first = Resolve-TestLearning $repo -SuppressId @('SL-001')
         $second = Resolve-TestLearning $repo -SuppressId @('SL-001')
@@ -942,7 +947,7 @@ Describe 'P03-T01 bounded local learning resolver' {
                 [IO.File]::ReadAllBytes((Join-Path $root 'learnings/provenance.json'))
             )
         }
-        $original = & (Get-Module SquadLearnings) { (Get-Command Read-LearningSelectedBytes).ScriptBlock }
+        $original = & $script:LearningModule { (Get-Command Read-LearningSelectedBytes).ScriptBlock }
         $hydrationReads = [Collections.Generic.List[object]]::new()
         # Intercept the selected-source read seam; it still performs the real file I/O.
         Mock -ModuleName SquadLearnings -CommandName Read-LearningSelectedBytes -MockWith {

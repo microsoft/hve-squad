@@ -151,7 +151,7 @@ Describe 'Synchronous ordinary handoffs and cold Scribe pipelining (GATE-22..GAT
             $script:AutopilotInstructions.Body | Should -Match ([regex]::Escape('the next stage''s dispatch must share a parallel tool-call block with that hand-off whenever the Enablement Predicate holds'))
             $federationCoordinator = @($script:Model.SquadAgents | Where-Object Name -eq 'squad-federation-coordinator.agent.md')[0]
             $federationCoordinator.Body | Should -Match 'references/coordinator-runtime\.md'
-            (Get-SquadReferenceBody 'coordinator-runtime.md') | Should -Match 'For cold Scribe dispatches only, pipeline per references/gates-and-modes\.md'
+            (Get-SquadReferenceBody 'coordinator-runtime.md') | Should -Match 'Cold Scribe only: pipeline per gates-and-modes\.md'
         }
 
         It 'the Scribe ignores legacy ledgerCommand text and invokes the trusted helper instead of hand-writing the ledger' {
@@ -301,9 +301,9 @@ Describe 'Synchronous ordinary handoffs and cold Scribe pipelining (GATE-22..GAT
 
         It 'blocks progress completion and the next worker until ordinary proof succeeds' {
             $script:OrdinaryHandoffBody | Should -Match 'Receipt\+proof gate progress/next worker'
-            $script:CoordinatorRuntimeBody | Should -Match '(?s)Run `Write-SquadHandoff\.ps1 -Quiet` synchronously.+Exit 0 requires Section 5 proof before progress/next task'
+            $script:CoordinatorRuntimeBody | Should -Match '(?s)Run `Write-SquadHandoff\.ps1 -Quiet` synchronously.+Exit 0 needs Section 5 proof before progress/next task'
             $script:CoordinatorRuntimeBody | Should -Match 'routing/artifact is\s+no handoff'
-            $script:CoordinatorRuntimeBody | Should -Match 'Exit 2 takes the cold path'
+            $script:CoordinatorRuntimeBody | Should -Match 'Exit 2 is cold'
         }
 
         It 'applies the same per-stage barrier inside targeted federation autopilot' {

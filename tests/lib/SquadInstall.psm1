@@ -183,9 +183,10 @@ function Assert-TolerableInstallFailure {
     $missing = @(
         foreach ($record in $failed) {
             $errorText = $record.Groups['error'].Value
-            # APM 0.29 uses the second form after its sparse-checkout fallback.
+            # APM 0.29 uses the latter forms after its sparse-checkout fallback.
             $paths = @(@([regex]::Matches($errorText, 'File not found: (?<path>\S+) in ')) +
-                @([regex]::Matches($errorText, "File '(?<path>[^']+)' not found after git sparse checkout")) |
+                @([regex]::Matches($errorText, "File '(?<path>[^']+)' not found after git sparse checkout")) +
+                @([regex]::Matches($errorText, "Subdirectory '(?<path>[^']+)' not found in repository")) |
                 ForEach-Object { $_.Groups['path'].Value } | Sort-Object -Unique)
             if ($paths.Count -ne 1) { throw "$generic Unexplained failure for $($record.Groups['package'].Value)." }
             $paths[0]

@@ -34,10 +34,15 @@ BeforeAll {
         param([string]$Root, [string]$Path, $Preview, [switch]$Confirmed)
         $argsList = @('-NoProfile', '-File', $script:Setup, '-RepoRoot', $Root, '-InputPath', $Path)
         if ($Confirmed) {
+            $dependenciesSha256 = if ($Preview.confirmation.PSObject.Properties.Name -contains
+                'dependenciesSha256') {
+                [string]$Preview.confirmation.dependenciesSha256
+            }
+            else { '' }
             $argsList += @('-Confirmed', '-ExpectedPath', [string]$Preview.confirmation.path,
                 '-ExpectedDocumentHash', [string]$Preview.confirmation.documentSha256,
                 '-ExpectedProposalSha256', [string]$Preview.confirmation.proposalSha256,
-                '-ExpectedDependenciesSha256', [string]$Preview.confirmation.dependenciesSha256)
+                '-ExpectedDependenciesSha256', $dependenciesSha256)
         }
         $text = & pwsh @argsList 2>&1 | Out-String
         return [pscustomobject]@{ code = $LASTEXITCODE; text = $text }

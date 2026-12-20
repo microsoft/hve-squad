@@ -569,8 +569,8 @@ Describe 'CONN-28 ordinary resume preserves a durable collision snapshot' {
         $coordinator = Get-Content -LiteralPath (Join-Path $script:Root 'squad-src/.github/agents/squad/squad-coordinator.agent.md') -Raw
         $coordinator | Should -Match 'references/coordinator-runtime\.md'
         $runtime = Get-Content -LiteralPath (Join-Path $script:Root 'squad-src/.github/skills/squad/references/coordinator-runtime.md') -Raw
-        $runtime | Should -Match 'Resume pending connectors through native `Squad Connector` with the original'
-        $runtime | Should -Match '(?s)task id; never run its wrapper inline or create a replacement request'
+        $runtime | Should -Match 'Resume pending connectors via native `Squad Connector` with the original'
+        $runtime | Should -Match '(?s)task ID; no inline wrapper or replacement request'
     }
 
     It 'preserves <_> pre-existing paths through library and CLI validation' -ForEach @(0, 1, 2, 3) {

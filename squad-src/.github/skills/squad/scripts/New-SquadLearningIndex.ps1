@@ -103,8 +103,8 @@ function Get-LegacyRows {
     # content was independently reviewed or safe to exempt.
     if ($EntryScope -ceq 'upstream' -and $SourceKind -cin @('shipped', 'plugin') -and
         $item.Id -ceq 'SL-001' -and $LegacySourceId -ceq '99999999999999999999999999999991' -and
-        $fileDigest -ceq 'sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74' -and
-        $item.Digest -ceq 'sha256:670ce727eb43dd1a43128d320d1c5ee28516d9c642478f9c46cc3521fe6192ab' -and
+        $fileDigest -ceq 'sha256:866123f02aa8ed77b91d7985985c2855da9f3d7272de17f7d69d78104c603443' -and
+        $item.Digest -ceq 'sha256:fdbfb31537caeca19239d7ddf1564558c8b3d3baa86c35dbdff2e7121074a9b5' -and
         $prior -and $prior['sourceId'] -ceq $LegacySourceId -and
         $prior['fileDigest'] -ceq $fileDigest -and
         $prior['legacySpan']['digest'] -ceq $item.Digest -and

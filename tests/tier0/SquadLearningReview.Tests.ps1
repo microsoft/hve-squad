@@ -68,7 +68,9 @@ BeforeAll {
             CandidateId = $CandidateId; ClaimId = $ClaimId
             HostIdentity = 'fake-window-one'; FakeDisposableRoot = $true
         }
-        if ($Extra.ManualReview) { $args.Remove('ReceiptPath') }
+        if ($Extra.ContainsKey('ManualReview') -and $Extra.ManualReview) {
+            $args.Remove('ReceiptPath')
+        }
         foreach ($key in $Extra.Keys) { $args[$key] = $Extra[$key] }
         Invoke-SquadLearningReview @args
     }

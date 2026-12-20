@@ -72,6 +72,19 @@ Describe 'Selected-source replacement' {
                 Should -BeExactly 'selected Coach prompt'
         }
 
+        It 'overlays a PR-added skill after the APM subdirectory diagnostic' {
+            $skillPath = 'squad-src/.github/skills/squad-learning-review'
+            Write-InstallFixture $script:Source "$skillPath/SKILL.md" 'selected review skill'
+            $diagnostics = @(
+                "+- hve-squad-squad-learning-review -- Failed to download dependency microsoft/hve-squad: Subdirectory '$skillPath' not found in repository"
+            )
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }.GetNewClosure()
+            $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
+            $result.Mode | Should -BeExactly 'Source'
+            Get-Content -LiteralPath (Join-Path $result.Root '.agents/skills/squad-learning-review/SKILL.md') |
+                Should -BeExactly 'selected review skill'
+        }
+
         It 'rejects a separate unexplained dependency failure even beside tolerated self-references' {
             $diagnostics = @(
                 "+- hve-squad-squad-coach -- File not found: $script:AgentPath in microsoft/hve-squad"
@@ -150,7 +163,10 @@ Describe 'Selected-source replacement' {
         $Repo = Join-Path $TestDrive 'native-cli-repo'
         $Source = Join-Path $Repo 'squad-src'
         $Install = Join-Path $TestDrive 'native-cli-install'
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../scripts/Build-SquadPlugin.ps1') -Destination (Join-Path (New-Item -ItemType Directory -Path (Join-Path $Repo 'scripts') -Force).FullName 'Build-SquadPlugin.ps1') -Force
+        $scripts = New-Item -ItemType Directory -Path (Join-Path $Repo 'scripts') -Force
+        foreach ($name in @('Build-SquadPlugin.ps1', 'Assert-SquadIqMcpTemplate.ps1')) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../../scripts/$name") -Destination (Join-Path $scripts.FullName $name) -Force
+        }
         Write-InstallFixture $Repo 'apm.yml' "name: hve-squad`nversion: 1.0.0"
         Write-InstallFixture $Source '.github/agents/squad/squad-azure-architect.agent.md' '# Architect'
         Write-InstallFixture $Source '.github/instructions/squad/squad-floor.instructions.md' "---`ndescription: floor`napplyTo: '**'`n---`n# Floor`n"

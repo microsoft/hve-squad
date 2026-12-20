@@ -151,11 +151,11 @@ and never authorizes an unreviewed index.
 The immutable shipped `SL-NNN` table additionally has independent package
 pins in the selector for `sourceId`
 `99999999999999999999999999999991`, table digest
-`sha256:57aab0ceff56d2e46628f753cef46b3618fe3a0876ca844f4d5510105fa3ce74`,
+`sha256:866123f02aa8ed77b91d7985985c2855da9f3d7272de17f7d69d78104c603443`,
 index digest
-`sha256:110167e888681d6066df619b5fb9549556498b446f360c987092ae6e56a5f39f`,
+`sha256:dc33a71192f9a6de9b2379fcda8ff84639a959157f6a18d4e42682fb1b2aeb7c`,
 generation digest
-`sha256:8f5c5402af4f266fd31d666dcd8e5227500070cf384a386183824e4ed89d19ba`,
+`sha256:c8358890a784ff4263c6f2f25c84dd7201a9f4b8330b4f429add7339c47cad19`,
 and its exact empty suppression array. Shipped packaging checks marker,
 index and complete table against these independent values. Only when the
 shipped index is **missing**, not invalid, may this exact immutable table use
