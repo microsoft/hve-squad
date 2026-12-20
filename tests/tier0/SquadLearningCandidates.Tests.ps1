@@ -7,6 +7,11 @@
 param([Parameter(Mandatory)][string]$SourceRoot)
 
 BeforeAll {
+    $script:LearningHostEnvironment = @{}
+    foreach ($name in @('GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_WATCH_RUN_ID')) {
+        $script:LearningHostEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
     $script:Scripts = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts'
     $script:Seed = Join-Path $SourceRoot 'tests/fixtures/scribe-benchmark/seed'
     Import-Module (Join-Path $script:Scripts 'SquadLearningCandidates.psm1') -Force
@@ -46,6 +51,12 @@ BeforeAll {
         $code = $LASTEXITCODE
         $json = @($raw | Where-Object { $_ -is [string] -and $_ -like '{*' } | Select-Object -Last 1)
         @{ exit = $code; receipt = $(if ($json.Count) { $json[0] | ConvertFrom-Json } else { $null }); receiptJson = $(if ($json.Count) { $json[0] } else { '' }); detail = ($raw | Out-String) }
+    }
+}
+
+AfterAll {
+    foreach ($name in $script:LearningHostEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:LearningHostEnvironment[$name], 'Process')
     }
 }
 

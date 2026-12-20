@@ -8,6 +8,11 @@
 param([Parameter(Mandatory)][string]$SourceRoot)
 
 BeforeAll {
+    $script:LearningHostEnvironment = @{}
+    foreach ($name in @('GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_WATCH_RUN_ID')) {
+        $script:LearningHostEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
     $script:Scripts = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts'
     $script:Seed = Join-Path $SourceRoot 'tests/fixtures/scribe-benchmark/seed'
     $script:Utf8 = [Text.UTF8Encoding]::new($false)
@@ -23,6 +28,23 @@ BeforeAll {
         $memory = Join-Path $repo 'memories/repo/squad-notes.md'
         [IO.File]::WriteAllText($memory, 'Synthetic local memory is not evidence.', $script:Utf8)
         [pscustomobject]@{ Repo = $repo; Squad = $squad; Memory = $memory }
+    }
+
+    function Invoke-EntryCli {
+        param([Parameter(Mandatory)][string[]]$Arguments)
+        $info = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+        foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $info.UseShellExecute = $false
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+            [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdout.Result; Stderr = $stderr.Result }
+        }
+        finally { $process.Dispose() }
     }
 
     function New-VerdictPayload {
@@ -55,6 +77,12 @@ BeforeAll {
         }
         [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $payload -Depth 6 -Compress), $script:Utf8)
         $path
+    }
+}
+
+AfterAll {
+    foreach ($name in $script:LearningHostEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:LearningHostEnvironment[$name], 'Process')
     }
 }
 
@@ -125,17 +153,21 @@ Describe 'P03-T04 automatic, local-only workflow' {
             '-Profiles', '*', '-Packs', '*', '-Roles', 'coordinator',
             '-DateAdded', '2026-12-16', '-LastVerified', '2026-12-16',
             '-Scope', 'local', '-DestinationRoot', $fixture.Squad)
-        $preview = & pwsh @arguments | ConvertFrom-Json
-        $LASTEXITCODE | Should -Be 0
+        $previewResult = Invoke-EntryCli -Arguments $arguments
+        $previewResult.ExitCode | Should -Be 0 -Because $previewResult.Stderr
+        $preview = $previewResult.Stdout | ConvertFrom-Json
         $preview.status | Should -BeExactly 'preview'
         $preview.remoteApproved | Should -BeFalse
         $preview.entryContent | Should -Match ([regex]::Escape($candidate.rule))
-        $stop = & pwsh @arguments -Stop | ConvertFrom-Json
-        $LASTEXITCODE | Should -Be 2
+        $stopResult = Invoke-EntryCli -Arguments ($arguments + @('-Stop'))
+        $stopResult.ExitCode | Should -Be 2
+        $stop = $stopResult.Stdout | ConvertFrom-Json
         $stop.reasonCode | Should -BeExactly 'stopped'
-        $denied = & pwsh @arguments -Write -ExpectedDigest $preview.digest `
-            -ExpectedBytes $preview.utf8Bytes | ConvertFrom-Json
-        $LASTEXITCODE | Should -Be 2
+        $deniedResult = Invoke-EntryCli -Arguments ($arguments + @(
+                '-Write', '-ExpectedDigest', $preview.digest, '-ExpectedBytes', "$($preview.utf8Bytes)"
+            ))
+        $deniedResult.ExitCode | Should -Be 2
+        $denied = $deniedResult.Stdout | ConvertFrom-Json
         $denied.reasonCode | Should -BeExactly 'entry-confirmation'
         Test-Path -LiteralPath (Join-Path $fixture.Squad $preview.entryPath) | Should -BeFalse
         (Get-FileHash -LiteralPath $stateFile).Hash | Should -BeExactly $before

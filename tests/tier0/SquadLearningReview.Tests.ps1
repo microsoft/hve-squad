@@ -8,6 +8,11 @@ param([string]$SourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 
     [string]$PackageRoot)
 
 BeforeAll {
+    $script:LearningHostEnvironment = @{}
+    foreach ($name in @('GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_WATCH_RUN_ID')) {
+        $script:LearningHostEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
     $script:Repo = (Resolve-Path -LiteralPath $SourceRoot).Path
     if ($PackageRoot) {
         $pluginScripts = Join-Path $PackageRoot 'skills/squad/scripts'
@@ -73,6 +78,12 @@ BeforeAll {
         }
         foreach ($key in $Extra.Keys) { $args[$key] = $Extra[$key] }
         Invoke-SquadLearningReview @args
+    }
+}
+
+AfterAll {
+    foreach ($name in $script:LearningHostEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:LearningHostEnvironment[$name], 'Process')
     }
 }
 

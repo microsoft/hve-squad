@@ -17,6 +17,13 @@ param(
 )
 
 BeforeAll {
+    # These fixtures declare their host explicitly; inherited CI host markers would
+    # correctly relabel an otherwise unattended test payload as Cloud.
+    $script:LearningHostEnvironment = @{}
+    foreach ($name in @('GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_WATCH_RUN_ID')) {
+        $script:LearningHostEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
     $skillRoot = Join-Path $PackageRoot '.agents/skills/squad'
     $script:Writer = Join-Path $skillRoot 'scripts/Write-SquadHandoff.ps1'
     $script:Ledger = Join-Path $skillRoot 'scripts/Measure-SquadLedger.ps1'
@@ -204,6 +211,12 @@ BeforeAll {
         $edited = $text -replace '(?m)^\| \(additional\)', ($bad + "`n| (additional)")
         if ($edited -eq $text) { throw 'The seeded rate table lacks its additional-model placeholder.' }
         [System.IO.File]::WriteAllText($path, $edited, [System.Text.UTF8Encoding]::new($false))
+    }
+}
+
+AfterAll {
+    foreach ($name in $script:LearningHostEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $script:LearningHostEnvironment[$name], 'Process')
     }
 }
 
