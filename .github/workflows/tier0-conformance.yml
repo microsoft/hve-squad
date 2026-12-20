@@ -354,11 +354,29 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || inputs.source-ref || github.sha }}
 
       - name: Install APM CLI 1.0.0
+        if: runner.os != 'Windows'
         uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
         with:
           setup-only: 'true'
           apm-version: '1.0.0'
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install APM CLI 1.0.0 on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'apm-windows-x86_64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/microsoft/apm/releases/download/v1.0.0/apm-windows-x86_64.zip' -OutFile $archive
+          $expected = '8b25105ca4b6b910e86b3d2a55e111617efebba69c057d84c709ce9213fc3eab'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw 'APM Windows release archive SHA-256 mismatch.'
+          }
+          $destination = Join-Path $env:RUNNER_TEMP 'apm-cli'
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $binary = @(Get-ChildItem -LiteralPath $destination -Recurse -File -Filter apm.exe)
+          if ($binary.Count -ne 1) { throw 'Expected exactly one APM Windows executable.' }
+          Split-Path -Parent $binary[0].FullName | Add-Content -LiteralPath $env:GITHUB_PATH
 
       - name: Install and reinstall without overlays
         shell: pwsh
