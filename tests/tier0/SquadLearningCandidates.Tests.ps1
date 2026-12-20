@@ -50,6 +50,25 @@ BeforeAll {
 }
 
 Describe 'P03-T02 local candidate capture' {
+    It 'creates the Unix private key store with owner-only permissions' -Skip:$IsWindows {
+        $fixture = New-CandidateFixture
+        $key = Get-LearningPrivateKey -SquadRoot $fixture.root
+        $key.Length | Should -Be 32
+        $rootDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+            [Text.Encoding]::UTF8.GetBytes($fixture.root.ToLowerInvariant()))).ToLowerInvariant()
+        $base = [Environment]::GetFolderPath('LocalApplicationData')
+        if (-not $base) { $base = Join-Path $HOME '.local/share' }
+        $directory = Join-Path $base 'hve-squad/private-learnings'
+        $path = Join-Path $directory "$rootDigest.key"
+        try {
+            [IO.File]::GetUnixFileMode($directory) | Should -Be `
+                ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute)
+            [IO.File]::GetUnixFileMode($path) | Should -Be `
+                ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite)
+        }
+        finally { if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force } }
+    }
+
     It 'stages one compact versioned delta for a verified conditional finding in the member root' {
         $fixture = New-CandidateFixture -Member
         $first = Invoke-CouncilCandidate -Root $fixture.root -Topic 'first'

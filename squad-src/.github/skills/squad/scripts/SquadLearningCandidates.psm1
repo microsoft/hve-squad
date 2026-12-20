@@ -134,7 +134,7 @@ function Get-LearningPrivateKey {
     $directory = Join-Path $base 'hve-squad/private-learnings'
     if ($ExistingOnly -and -not (Test-Path -LiteralPath $directory -PathType Container)) { throw 'key-unavailable' }
     [void][IO.Directory]::CreateDirectory($directory)
-    if (-not $IsWindows -and -not $ExistingOnly) { [IO.Directory]::SetUnixFileMode($directory, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) }
+    if (-not $IsWindows -and -not $ExistingOnly) { [IO.File]::SetUnixFileMode($directory, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) }
     $path = Join-Path $directory "$digest.key"
     if (Test-Path -LiteralPath $path) {
         if (((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'key-unavailable' }
