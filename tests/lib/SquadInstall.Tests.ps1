@@ -63,7 +63,8 @@ Describe 'Selected-source replacement' {
                 "$script:AgentPath in microsoft/hve-squad"
                 "+- hve-squad-squad-coach -- File '$script:PromptPath' not found after git sparse checkout"
             )
-            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }.GetNewClosure()
+            # The reinstall without the withheld self-references succeeds, as APM's does.
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = [int]($Attempt -eq 1); Output = $diagnostics } }.GetNewClosure()
             $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
             $result.Mode | Should -BeExactly 'Source'
             Get-Content -LiteralPath (Join-Path $result.Root '.github/agents/squad-coach.agent.md') |
@@ -78,11 +79,65 @@ Describe 'Selected-source replacement' {
             $diagnostics = @(
                 "+- hve-squad-squad-learning-review -- Failed to download dependency microsoft/hve-squad: Subdirectory '$skillPath' not found in repository"
             )
-            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }.GetNewClosure()
+            # The reinstall without the withheld self-references succeeds, as APM's does.
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = [int]($Attempt -eq 1); Output = $diagnostics } }.GetNewClosure()
             $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
             $result.Mode | Should -BeExactly 'Source'
             Get-Content -LiteralPath (Join-Path $result.Root '.agents/skills/squad-learning-review/SKILL.md') |
                 Should -BeExactly 'selected review skill'
+        }
+
+        It 'reinstalls without the supplied self-references when APM integrates nothing after a failure' {
+            $skillPath = 'squad-src/.github/skills/squad-learning-review'
+            Write-InstallFixture $script:Source "$skillPath/SKILL.md" 'selected review skill'
+            Set-Content -LiteralPath (Join-Path $script:Source 'apm.yml') -Value @(
+                'name: hve-squad'
+                'dependencies:'
+                '  apm:'
+                '    - microsoft/hve-core/.github/agents/code-review.agent.md#abcdef1234567890abcdef1234567890abcdef12'
+                "    - microsoft/hve-squad/$script:AgentPath"
+                "    - git: microsoft/hve-squad/$script:PromptPath"
+                '      alias: hve-squad-squad-coach.prompt'
+                "    - microsoft/hve-squad/$skillPath"
+                '  mcp: []'
+            )
+            $sourceManifest = Get-Content -LiteralPath (Join-Path $script:Source 'apm.yml') -Raw
+            $diagnostics = @(
+                "+- hve-squad-squad-coach.prompt -- File '$script:PromptPath' not found after git sparse checkout"
+                "+- hve-squad-squad-learning-review -- Failed to download dependency microsoft/hve-squad: Subdirectory '$skillPath' not found in repository"
+            )
+            $manifests = [System.Collections.Generic.List[string]]::new()
+            $install = {
+                param($InstallArgs, $Target, $Attempt)
+                $manifests.Add((Get-Content -LiteralPath 'apm.yml' -Raw))
+                if ($Attempt -eq 1) { [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }
+                else { [pscustomobject]@{ ExitCode = 0; Output = @('installed') } }
+            }.GetNewClosure()
+            $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
+            $manifests.Count | Should -Be 2
+            $manifests[0] | Should -BeExactly $sourceManifest
+            $manifests[1] | Should -Not -Match 'squad-learning-review|squad-coach\.prompt'
+            $manifests[1] | Should -Match ([regex]::Escape("    - microsoft/hve-squad/$script:AgentPath"))
+            $manifests[1] | Should -Match ([regex]::Escape('code-review.agent.md#abcdef1234567890abcdef1234567890abcdef12'))
+            $manifests[1] | Should -Match '(?m)^  mcp: \[\]\r?$'
+            Get-Content -LiteralPath (Join-Path $result.Root 'apm.yml') -Raw | Should -BeExactly $sourceManifest
+            Get-Content -LiteralPath (Join-Path $result.Root '.agents/skills/squad-learning-review/SKILL.md') |
+                Should -BeExactly 'selected review skill'
+        }
+
+        It 'fails when the reinstall still fails after withholding the supplied self-references' {
+            $skillPath = 'squad-src/.github/skills/squad-learning-review'
+            Write-InstallFixture $script:Source "$skillPath/SKILL.md" 'selected review skill'
+            $diagnostics = @(
+                "+- hve-squad-squad-learning-review -- Failed to download dependency microsoft/hve-squad: Subdirectory '$skillPath' not found in repository"
+            )
+            $install = {
+                param($InstallArgs, $Target, $Attempt)
+                if ($Attempt -eq 1) { [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }
+                else { [pscustomobject]@{ ExitCode = 1; Output = @('[x] Lockfile write refused.') } }
+            }.GetNewClosure()
+            { Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install } |
+                Should -Throw '*still failed after withholding*'
         }
 
         It 'rejects a separate unexplained dependency failure even beside tolerated self-references' {

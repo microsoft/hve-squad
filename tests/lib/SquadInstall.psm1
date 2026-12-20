@@ -162,8 +162,11 @@ function Assert-TolerableInstallFailure {
         the working copy, because that is the file the overlay is about to supply. A
         failure naming anything else is a real one and still throws. Validate each
         failed dependency record independently: an agent and prompt can share a package slug.
+    .OUTPUTS
+        Each repository-relative path the overlay supplies, once.
     #>
     [CmdletBinding()]
+    [OutputType([string])]
     param(
         [Parameter(Mandatory)]
         [string]$InstallLog,
@@ -200,7 +203,48 @@ function Assert-TolerableInstallFailure {
         throw "$generic Not explained by the working copy: $($unexplained -join ', ')."
     }
 
-    Write-Warning ("apm install reported {0} unresolvable self-reference record(s); every one names content this branch supplies through the overlay: {1}" -f $failed.Count, (($missing | Sort-Object -Unique) -join ', '))
+    $supplied = @($missing | Sort-Object -Unique)
+    Write-Warning ("apm install reported {0} unresolvable self-reference record(s); every one names content this branch supplies through the overlay: {1}" -f $failed.Count, ($supplied -join ', '))
+    $supplied
+}
+
+function Get-SquadManifestWithoutSelfReference {
+    <#
+    .SYNOPSIS
+        Returns a manifest's lines without the dependency items that name the given squad paths.
+    .DESCRIPTION
+        Drops each `- <slug>/<path>` or `- git: <slug>/<path>` item, with any `#ref`, and the
+        `alias:` line of a dropped `git:` item. Every other line is returned unchanged, so the
+        remaining dependencies install exactly as declared.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [Parameter(Mandatory)]
+        [string[]]$RelativePath
+    )
+
+    $patterns = @($RelativePath | ForEach-Object { '^\s*-\s+(?<git>git:\s+)?\S+/' + [regex]::Escape($_) + '(?:#\S*)?\s*$' })
+    $dropAlias = $false
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($dropAlias) {
+            $dropAlias = $false
+            if ($line -match '^\s+alias:\s') { continue }
+        }
+        $dropped = $false
+        foreach ($pattern in $patterns) {
+            $match = [regex]::Match($line, $pattern)
+            if ($match.Success) {
+                $dropAlias = $match.Groups['git'].Success
+                $dropped = $true
+                break
+            }
+        }
+        if (-not $dropped) { $line }
+    }
 }
 
 function Install-SquadPackage {
@@ -214,7 +258,10 @@ function Install-SquadPackage {
         manifest's self-references are bare paths, so APM resolves them against the
         default branch and every file the branch ADDS is reported missing. Source mode
         installs the manifest normally, then overlays the working copy's squad-src/ on
-        top, which is the tree the branch would deliver once merged.
+        top, which is the tree the branch would deliver once merged. APM 1.0 integrates
+        nothing once a direct dependency fails, so after a tolerated failure Source mode
+        installs again without exactly those self-references, then restores the branch's
+        manifest before the overlay supplies them.
     .PARAMETER Destination
         Directory to install into. Created if absent; APM expects it empty.
     .PARAMETER Ref
@@ -274,6 +321,8 @@ function Install-SquadPackage {
     $backoffs = @(30, 60, 120)
     $attempt = 0
     $installSucceeded = $false
+    # Self-references withheld from a reinstall because the overlay supplies them.
+    $withheld = [System.Collections.Generic.List[string]]::new()
     Set-Content -LiteralPath $installLog -Value '' -Encoding utf8NoBOM
     Push-Location $Destination
     try {
@@ -311,8 +360,19 @@ function Install-SquadPackage {
 
             $global:LASTEXITCODE = $exitCode
             $overlay = if ($PSCmdlet.ParameterSetName -eq 'Source') { $SourceRoot } else { '' }
-            Assert-TolerableInstallFailure -InstallLog $installLog -SourceRoot $overlay
-            $installSucceeded = $true
+            $supplied = @(Assert-TolerableInstallFailure -InstallLog $installLog -SourceRoot $overlay)
+            $fresh = @($supplied | Where-Object { -not $withheld.Contains($_) })
+            if ($fresh.Count -gt 0) {
+                # APM 1.0 rolls back every dependency when one fails; install the rest again.
+                $withheld.AddRange([string[]]$fresh)
+                $manifest = Join-Path $Destination 'apm.yml'
+                $remaining = @(Get-SquadManifestWithoutSelfReference -Path $manifest -RelativePath $withheld.ToArray())
+                Set-Content -LiteralPath $manifest -Value $remaining -Encoding utf8NoBOM
+                Write-Warning ("Reinstalling without {0} self-reference(s) the overlay supplies: {1}" -f $fresh.Count, ($fresh -join ', '))
+                continue
+            }
+            # Reached only when a reinstall without those self-references failed again.
+            throw "apm install still failed after withholding $($withheld -join ', '). See $installLog."
         }
     }
     finally {
@@ -320,6 +380,9 @@ function Install-SquadPackage {
     }
 
     if ($PSCmdlet.ParameterSetName -eq 'Source') {
+        if ($withheld.Count -gt 0) {
+            Copy-Item -LiteralPath (Join-Path $SourceRoot 'apm.yml') -Destination $Destination -Force
+        }
         Copy-SquadSource -From (Join-Path $SourceRoot 'squad-src') -To $Destination
     }
 
@@ -337,4 +400,4 @@ function Test-ApmThrottleFailure {
     $Text -match '(?is)(GitHub API throttle|HTTP\s*429|HTTP\s*403.*?(throttl|rate limit)|(throttl|rate limit).*?HTTP\s*403|\brate limit(ed)?\b|too many requests)'
 }
 
-Export-ModuleMember -Function Install-SquadPackage, Copy-SquadSource
+Export-ModuleMember -Function Install-SquadPackage, Copy-SquadSource, Assert-TolerableInstallFailure
