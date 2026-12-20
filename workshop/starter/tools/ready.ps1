@@ -118,8 +118,8 @@ else { Add-Result 'Graphviz' 'Azure track' 'MISSING' 'Install (elevated): winget
 # APM CLI - repository-local fallback or consented external pack resources (Parts 05-07)
 $apm = Get-FirstLine 'apm' @('--version')
 if ($apm) {
-    if ($apm -match '0\.29\.0') { Add-Result 'APM CLI' 'Pack skills / APM' 'OK' $apm }
-    else { Add-Result 'APM CLI' 'Pack skills / APM' 'WRONG VERSION' "$apm - the workshop needs exactly 0.29.0 for optional pack skills or APM fallback" }
+    if ($apm -match '(?<![\d.])1\.0\.0(?![\d.+-])') { Add-Result 'APM CLI' 'Pack skills / APM' 'OK' $apm }
+    else { Add-Result 'APM CLI' 'Pack skills / APM' 'WRONG VERSION' "$apm - the workshop needs exactly 1.0.0 for optional pack skills or APM fallback" }
 } else {
     Add-Result 'APM CLI' 'Pack skills / APM' 'NOT FOUND' 'Only for optional pack skills/Alternates (azure-cloud, dotnet, power-platform) or the APM fallback. The plugin and bundled roles do not need it.'
 }

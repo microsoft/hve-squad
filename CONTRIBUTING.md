@@ -273,7 +273,7 @@ copilot plugin install hve-squad@hve-squad-preview
 ```
 
 Use the rolling tag from the [Releases page](https://github.com/microsoft/hve-squad/releases)
-with APM CLI 0.29.0 only when repository-deployed customizations are the behavior
+with APM CLI 1.0.0 only when repository-deployed customizations are the behavior
 under test. Two things follow from how the preview is built:
 
 * **The tag moves.** Re-run the install to pick up the newest build. It is a channel, not a fixed point, so it is for testing rather than for anything you depend on.

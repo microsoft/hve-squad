@@ -75,7 +75,7 @@ if ($Ref -match '[\s#]') {
 }
 
 $lines = Get-Content -LiteralPath $ApmFile
-$pattern = '^(?<indent>\s*-\s+)(?<path>' + [regex]::Escape($RepoSlug) + '/\S+)$'
+$pattern = '^(?<indent>\s*-\s+(?:git:\s+)?)(?<path>' + [regex]::Escape($RepoSlug) + '/\S+)$'
 
 $pinned = 0
 $alreadyPinned = 0

@@ -63,73 +63,74 @@ Licensed under the MIT license.
       <h3>Copilot CLI répertorie les hooks du plugin mais ne les exécute pas</h3>
       <p>L'exécution des hooks de plugin est une limitation actuelle du runtime CLI ; elle ne signifie pas que les règles des agents sont absentes. Exécutez <code>squad-init-hooks</code> une fois dans le dépôt utilisateur pour écrire les mêmes contrôles multiplateformes sous <code>.github/hooks/</code>. Les sessions CLI locales peuvent utiliser immédiatement les fichiers générés ; validez-les dans Git pour l'agent cloud Copilot et Watch Mode.</p>
 
-      <h3>Exactement 11 dépendances échouent pendant <code>apm install</code></h3>
+      <h3>Collisions de noms pendant <code>apm install</code></h3>
       <p>
-        Il s'agit d'une régression connue d'APM, et non d'un problème de réseau ou d'environnement du projet. Les résultats
-        des tests de compatibilité sont les suivants :
+        Les anciens manifestes Squad attribuent le même répertoire de package virtuel à un agent et
+        à son instruction ou prompt compagnon. APM récent refuse cette ambiguïté au lieu d'écraser
+        un package. Le manifeste corrigé utilise des alias explicites sans renommer les fichiers déployés.
       </p>
       <table>
         <thead><tr><th>APM CLI</th><th>Résultat</th></tr></thead>
         <tbody>
-          <tr><td>0.28.0</td><td>Fonctionne</td></tr>
-          <tr><td><strong>0.29.0</strong></td><td><strong>Fonctionne — dernière version fonctionnelle connue</strong></td></tr>
-          <tr><td>0.29.1</td><td>Échec avec 11 erreurs de dépendances</td></tr>
-          <tr><td>0.30.0</td><td>Échec avec 11 erreurs de dépendances</td></tr>
+          <tr><td>0.29.0</td><td>Contournement historique pour les anciens manifestes Squad ; inutile avec le package corrigé</td></tr>
+          <tr><td>0.29.1 / 0.30.0</td><td>Échecs historiques avec l'ancien manifeste ; non pris en charge par ce nouveau guide</td></tr>
+          <tr data-release-change="20261220-apm-installation-compatibility"><td><strong>1.0.0</strong></td><td><strong>Version testée requise pour le manifeste corrigé ; les contrôles natifs Windows, macOS et Linux conditionnent Tier 0</strong></td></tr>
         </tbody>
       </table>
       <p>
-        Épinglez APM CLI 0.29.0, supprimez l'état partiel des dépendances et réinstallez le package
-        HVE Squad. La version épinglée du CLI est distincte de celle du package dans
+        Installez APM CLI 1.0.0 et choisissez une version Squad contenant la correction des alias.
+        Jusqu'à sa publication stable, utilisez la préversion corrigée de la page Releases.
+        Mettre à jour le CLI seul ne corrige pas un ancien manifeste publié. La version du CLI est distincte de celle du package dans
         <code>microsoft/hve-squad#vX.Y.z</code>.
       </p>
 
       <p><strong>Windows (PowerShell)</strong></p>
       <pre><code># 1. Install the required APM CLI version.
-$env:VERSION = 'v0.29.0'; irm https://aka.ms/apm-windows | iex
+$env:VERSION = 'v1.0.0'; irm https://aka.ms/apm-windows | iex
 
 # 2. Verify it. Open a new terminal first if this still reports another version.
 apm --version
 
-# 3. From the affected project root, remove the partial APM state.
+# 3. From the affected project root, preserve project configuration.
 Set-Location C:\Temp\myapp
-Remove-Item -Recurse -Force apm_modules, apm.lock.yaml, apm.yml -ErrorAction SilentlyContinue
+Copy-Item apm.yml apm.yml.backup
 
-# 4. Reinstall the HVE Squad release you need.
+# 4. Install a Squad release containing the alias fix.
 apm install "microsoft/hve-squad#vX.Y.z" --target copilot</code></pre>
 
-      <p><strong>macOS (Apple Silicon ou Intel)</strong></p>
+      <p><strong>macOS et Linux</strong></p>
       <pre><code># 1. Remove the Homebrew copy if it is installed; the pinned installer cannot overwrite it.
 brew uninstall apm
 
 # 2. Install the required APM CLI version.
-curl -sSL https://aka.ms/apm-unix | sh -s -- @v0.29.0
+curl -sSL https://aka.ms/apm-unix | sh -s -- @v1.0.0
 
 # 3. Make the install visible to this shell and verify it.
 export PATH="$HOME/.local/bin:$PATH"
 hash -r
 apm --version
 
-# 4. From the affected project root, remove the partial APM state and reinstall.
+# 4. Preserve project configuration and install a release containing the alias fix.
 cd /path/to/myapp
-rm -rf apm_modules apm.lock.yaml apm.yml
+cp apm.yml apm.yml.backup
 apm install "microsoft/hve-squad#vX.Y.z" --target copilot</code></pre>
       <p>
         Ajoutez <code>export PATH="$HOME/.local/bin:$PATH"</code> à <code>~/.zshrc</code> pour conserver le
         chemin après la réouverture du terminal. Pour une installation isolée, utilisez
-        <code>uv tool install apm-cli@0.29.0</code>.
+        <code>uv tool install apm-cli@1.0.0</code>.
       </p>
       <div class="callout warn">
         <p>
-          <strong>Protégez la configuration propre au projet.</strong> Les commandes de nettoyage ci-dessus suppriment
-          <code>apm.yml</code>. Si vous avez créé ce fichier ou s'il contient d'autres paramètres que ceux de
-          l'installation d'atelier en échec, sauvegardez-le d'abord et restaurez ensuite les paramètres nécessaires, ou
-          retirez uniquement l'entrée HVE Squad en échec au lieu de supprimer le fichier.
+          <strong>Protégez la configuration propre au projet.</strong> Conservez <code>apm.yml</code>,
+          les autres dépendances, agents et instructions du projet. Ne supprimez pas le manifeste
+          et ne forcez pas l'installation pour contourner une collision. Les contrôles natifs vérifient
+          qu'une réinstallation préserve la configuration et les personnalisations.
         </p>
       </div>
       <p>
-        Pour la version d'atelier qui a révélé ce problème (<code>v0.16.2</code>), une installation saine
-        affichait <code>Installed 302 APM dependencies</code> après environ une à deux minutes. Les versions
-        HVE Squad ultérieures peuvent afficher un nombre de dépendances différent.
+        Un manifeste non corrigé avec APM 1.0.0 indique que des packages différents utiliseraient le
+        même répertoire. L'installation corrigée déploie les deux fichiers compagnons. Le nombre de
+        dépendances varie selon la version Squad ; consultez les résultats plutôt qu'un nombre historique.
       </p>
 
       <h3>La première exécution d'<code>apm install</code> prend plus de 30 minutes (sans jamais signaler d'erreur)</h3>

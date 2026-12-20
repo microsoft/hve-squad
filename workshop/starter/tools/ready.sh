@@ -72,8 +72,8 @@ else row "Graphviz" "Azure track" "MISSING" "Install: brew install graphviz"; fi
 
 if command -v apm >/dev/null 2>&1; then
   v="$(first apm --version)"
-  if echo "$v" | grep -q '0\.29\.0'; then row "APM CLI" "Pack skills / APM" "OK" "$v"
-  else row "APM CLI" "Pack skills / APM" "WRONG VERSION" "$v - the workshop needs exactly 0.29.0 for optional pack skills or APM fallback"; fi
+  if echo "$v" | grep -Eq '(^|[^0-9.])1\.0\.0($|[^0-9.+-])'; then row "APM CLI" "Pack skills / APM" "OK" "$v"
+  else row "APM CLI" "Pack skills / APM" "WRONG VERSION" "$v - the workshop needs exactly 1.0.0 for optional pack skills or APM fallback"; fi
 else
   row "APM CLI" "Pack skills / APM" "NOT FOUND" "Only for optional pack skills/Alternates (azure-cloud, dotnet, power-platform) or the APM fallback. The plugin and bundled roles do not need it."
 fi

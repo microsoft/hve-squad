@@ -47,7 +47,7 @@ Each track's team builds from its own releases and never waits for another track
    `Peter-N91/hve-squad#plugin` or the retired two-plugin `hve-squad-plugin` marketplace, remove
    that old marketplace entry first so updates come from `microsoft/hve-squad#plugin` (see Part 00,
    step 3 of the guide). App and VS Code plugin versions must be checked inside their own client;
-   the CLI cannot verify them. APM (`v0.29.0`) is only needed for the repository-local fallback or
+   the CLI cannot verify them. APM (`v1.0.0`) is only needed for the repository-local fallback or
    when you consent to installing optional external skills/Alternates from the `azure-cloud`,
    `dotnet` or `power-platform` packs; bundled local agents do not need it.
 5. Open this folder in your Copilot client and continue with Part 01 of the guide. The default

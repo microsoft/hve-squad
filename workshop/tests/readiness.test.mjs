@@ -47,7 +47,7 @@ function az {
 function py { $global:LASTEXITCODE = 0; if ($args -contains 'pip') { 'pip test' } else { 'Python 3.12 test' } }
 function python { $global:LASTEXITCODE = 0; if ($args -contains 'pip') { 'pip test' } else { 'Python 3.12 test' } }
 function dot { $global:LASTEXITCODE = 0; 'Graphviz test' }
-function apm { $global:LASTEXITCODE = 0; 'apm 0.29.0' }
+function apm { $global:LASTEXITCODE = 0; $env:TEST_APM_VERSION }
 & (Join-Path $env:TEST_STARTER 'tools\\ready.ps1') | Out-String -Width 80
 `
 
@@ -80,7 +80,7 @@ for (const runtime of runtimes) {
           pwsh: 'echo "PowerShell 7 test"',
           python3: 'if [ "$2" = "pip" ]; then echo "pip test"; else echo "Python 3.12 test"; fi',
           dot: 'echo "Graphviz test"',
-          apm: 'echo "apm 0.29.0"',
+          apm: 'echo "$TEST_APM_VERSION"',
         }
         for (const [name, body] of Object.entries(stubs)) {
           await writeFile(join(root, 'bin', name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
@@ -102,6 +102,7 @@ for (const runtime of runtimes) {
               TEST_SCRIPT: join(root, 'tools', 'ready.sh'),
               TEST_PLUGINS: scenario.plugins,
               TEST_PLUGIN_EXIT: String(scenario.exitCode ?? 0),
+              TEST_APM_VERSION: 'Agent Package Manager (APM) CLI version 1.0.0',
               NO_COLOR: '1',
               TERM: 'dumb',
             },
@@ -111,9 +112,31 @@ for (const runtime of runtimes) {
           const row = result.stdout.split(/\r?\n/).find(line => line.startsWith('HVE Squad plugin'))
           assert.ok(row, result.stdout)
           assert.match(row, new RegExp(`CLI client only\\s+${scenario.status}(?:\\s|$)`), result.stdout)
+          assert.match(result.stdout, /APM CLI\s+Pack skills \/ APM\s+OK(?:\s|$)/, result.stdout)
           const details = result.stdout.replace(/\s+/g, '')
           if (scenario.status === 'OK') assert.ok(details.includes('HVECorebundled'), result.stdout)
           if (scenario.status === 'WRONG VERSION') assert.ok(details.includes(`theguideisbuiltfor${version}`), result.stdout)
+        })
+      }
+      for (const apmVersion of ['0.29.0', '1.0.01', '11.0.0', '1.0.0-pre.1']) {
+        await t.test(`rejects APM ${apmVersion}`, () => {
+          const result = spawnSync(runtime.command, runtime.powershell
+            ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', powershellHarness]
+            : ['-c', 'export PATH="$(cd "$TEST_BIN" && pwd):$PATH"; source "$TEST_SCRIPT"', join(root, 'tools', 'ready.sh')], {
+            cwd: root,
+            encoding: 'utf8',
+            timeout: 20000,
+            env: {
+              ...process.env,
+              TEST_STARTER: root, TEST_BIN: join(root, 'bin'),
+              TEST_SCRIPT: join(root, 'tools', 'ready.sh'),
+              TEST_PLUGINS: current, TEST_PLUGIN_EXIT: '0',
+              TEST_APM_VERSION: `apm ${apmVersion}`, NO_COLOR: '1', TERM: 'dumb',
+            },
+          })
+          assert.ifError(result.error)
+          assert.equal(result.status, 0, result.stdout + result.stderr)
+          assert.match(result.stdout, /APM CLI\s+Pack skills \/ APM\s+WRONG VERSION(?:\s|$)/, result.stdout)
         })
       }
       assert.ok(!(await readdir(root)).includes('.git'), 'stubbed Git never creates or changes a repository')

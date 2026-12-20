@@ -513,8 +513,30 @@ function Update-ApmDependencyList {
 
     $itemIndent = ' ' * ($apmIndent + 2)
     $insertion = [System.Collections.Generic.List[string]]::new()
+    # APM strips the artifact extension when naming virtual package directories.
+    # Keep agent identities unchanged; give colliding companion files their own alias.
+    $collisions = @(
+        $Dependencies | Where-Object { $_ -match '\.(agent|prompt|instructions|chatmode)\.md(?:#.*)?$' } |
+            Group-Object {
+                $parts = ($_ -split '#', 2)[0].Split('/')
+                "$($parts[0])/$($parts[1])/$($parts[-1] -replace '\.(agent|prompt|instructions|chatmode)\.md$', '')"
+            } | Where-Object Count -GT 1 | ForEach-Object { $_.Group } |
+            Where-Object { $_ -notmatch '\.agent\.md(?:#.*)?$' }
+    )
+    $aliases = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($dep in $Dependencies) {
-        $insertion.Add("$itemIndent- $dep")
+        if ($dep -in $collisions) {
+            $parts = ($dep -split '#', 2)[0].Split('/')
+            $alias = "$($parts[1])-$($parts[-1] -replace '\.md$', '')"
+            if (-not $aliases.Add($alias)) {
+                throw "Duplicate APM dependency alias '$alias'; give these artifacts distinct filenames."
+            }
+            $insertion.Add("$itemIndent- git: $dep")
+            $insertion.Add("$itemIndent  alias: $alias")
+        }
+        else {
+            $insertion.Add("$itemIndent- $dep")
+        }
     }
 
     if ($insertion.Count -eq 0) {

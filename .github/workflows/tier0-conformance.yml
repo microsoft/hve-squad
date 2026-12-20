@@ -28,6 +28,8 @@ on:
     paths:
       - 'squad-src/**'
       - 'scripts/Build-SquadPlugin.ps1'
+      - 'scripts/Update-ApmDependencies.ps1'
+      - 'scripts/Set-SquadSelfRefPin.ps1'
       - 'scripts/plugin-hooks/**'
       - 'apm.yml'
       - 'tests/tier0/**'
@@ -41,6 +43,8 @@ on:
     paths:
       - 'squad-src/**'
       - 'scripts/Build-SquadPlugin.ps1'
+      - 'scripts/Update-ApmDependencies.ps1'
+      - 'scripts/Set-SquadSelfRefPin.ps1'
       - 'scripts/plugin-hooks/**'
       - 'apm.yml'
       - 'tests/tier0/**'
@@ -68,6 +72,11 @@ on:
   workflow_dispatch:
     # checkov:skip=CKV_GHA_7:Manual trigger for testing a published ref; the input is passed via env and only ever reaches an apm install argument.
     inputs:
+      compatibility-only:
+        description: 'Run only native Windows, macOS and Linux APM installation checks.'
+        required: false
+        default: false
+        type: boolean
       ref:
         description: 'Published ref to install. Leave blank to test this checkout in source mode.'
         required: false
@@ -85,6 +94,7 @@ permissions:
 
 jobs:
   plan:
+    if: inputs.compatibility-only != true
     name: Select conformance shards
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -244,7 +254,7 @@ jobs:
         if: inputs.scope != 'Repository' || needs.plan.outputs.modern != 'true'
         with:
           setup-only: 'true'
-          apm-version: '0.18.0'
+          apm-version: '1.0.0'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Pinned to 5.x: Pester 6 changes -ForEach and configuration semantics, and this
@@ -327,10 +337,51 @@ jobs:
           if-no-files-found: warn
           overwrite: true
 
+  apm-compatibility:
+    name: APM 1.0.0 (${{ matrix.os }})
+    if: inputs.scope != 'Repository'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - name: Checkout the exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || inputs.source-ref || github.sha }}
+
+      - name: Install APM CLI 1.0.0
+        uses: microsoft/apm-action@64544310be26812256300543071bfbaa8bc93aad # v1.12.0
+        with:
+          setup-only: 'true'
+          apm-version: '1.0.0'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and reinstall without overlays
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./tests/lib/Test-ApmCompatibility.ps1 -SourceRoot . -Destination (Join-Path $env:RUNNER_TEMP 'apm-compatibility')
+
+      - name: Retain platform installation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apm-compatibility-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/apm-compatibility/*.log
+            ${{ runner.temp }}/apm-compatibility/result.json
+          retention-days: 7
+          if-no-files-found: warn
+
   required:
     name: Package conformance
     if: always()
-    needs: [plan, conformance]
+    needs: [plan, conformance, apm-compatibility]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -338,7 +389,18 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           SHARD_RESULT: ${{ needs.conformance.result }}
+          COMPATIBILITY_RESULT: ${{ needs.apm-compatibility.result }}
+          COMPATIBILITY_ONLY: ${{ inputs.compatibility-only || false }}
+          INPUT_SCOPE: ${{ inputs.scope || 'All' }}
         run: |
+          if [[ "$COMPATIBILITY_ONLY" == true ]]; then
+            [[ "$COMPATIBILITY_RESULT" == success ]] || exit 1
+            exit 0
+          fi
+          if [[ "$INPUT_SCOPE" != Repository && "$COMPATIBILITY_RESULT" != success ]]; then
+            echo "::error::Native APM installation checks did not pass ($COMPATIBILITY_RESULT)."
+            exit 1
+          fi
           if [[ "$PLAN_RESULT" != success || "$SHARD_RESULT" != success ]]; then
             echo "::error::Tier 0 did not pass every selected shard (plan=$PLAN_RESULT, shards=$SHARD_RESULT)."
             exit 1
