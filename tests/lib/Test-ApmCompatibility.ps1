@@ -62,16 +62,21 @@ function Invoke-CompatibilityInstall {
 }
 
 function Assert-InstalledSquad {
-    param([string]$Root = $Destination)
+    param(
+        [string]$Root = $Destination,
+        [switch]$SkipSourceContentCheck
+    )
     foreach ($kind in 'agents', 'prompts', 'instructions') {
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $SourceRoot "squad-src/.github/$kind") -Recurse -File -Filter '*.md') {
             $installed = Join-Path $Root ".github/$kind/$($file.Name)"
             if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
                 throw "Missing installed artifact: $installed"
             }
-            $expected = (Get-Content -LiteralPath $file.FullName -Raw).Replace("`r`n", "`n")
-            $actual = (Get-Content -LiteralPath $installed -Raw).Replace("`r`n", "`n")
-            if ($actual -cne $expected) { throw "Installed artifact content changed: $installed" }
+            if (-not $SkipSourceContentCheck) {
+                $expected = (Get-Content -LiteralPath $file.FullName -Raw).Replace("`r`n", "`n")
+                $actual = (Get-Content -LiteralPath $installed -Raw).Replace("`r`n", "`n")
+                if ($actual -cne $expected) { throw "Installed artifact content changed: $installed" }
+            }
         }
     }
     foreach ($skill in Get-ChildItem -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/skills') -Directory) {
@@ -105,7 +110,11 @@ if ((Get-Content -LiteralPath $projectAgent -Raw) -cne $projectBytes) { throw 'R
 $consumer = Join-Path $Destination 'consumer'
 New-Item -ItemType Directory -Path $consumer | Out-Null
 Invoke-CompatibilityInstall -Stage 'package' -Root $consumer -Packages @("microsoft/hve-squad#$revision")
-Assert-InstalledSquad -Root $consumer
+# APM 1.0.0 does not carry a package ref into bare self-references; it resolves
+# those from the default branch even when the root package is pinned. The clean
+# and reinstall stages pin the copied manifest, so they provide the exact-byte
+# assertion for candidate content. Here, verify package installation completeness.
+Assert-InstalledSquad -Root $consumer -SkipSourceContentCheck
 
 $result = [ordered]@{
     platform = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription

@@ -269,14 +269,17 @@ function Test-SquadCliIsolation {
             if ($ownerPid -le 0 -or $null -eq (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue)) { continue }
             $ownerStart = [string](Get-PropValue $lease 'ownerStartTimeUtc')
             if (-not [string]::IsNullOrWhiteSpace($ownerStart)) {
+                $startTimeMismatch = $false
                 try {
                     $recordedStart = [DateTimeOffset]::Parse($ownerStart, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
                     $liveStart = [DateTimeOffset](Get-Process -Id $ownerPid).StartTime.ToUniversalTime()
-                    if ([Math]::Abs(($liveStart - $recordedStart).TotalSeconds) -gt 2.0) { continue }
+                    $startTimeMismatch = [Math]::Abs(($liveStart - $recordedStart).TotalSeconds) -gt 2.0
                 }
                 catch {
-                    # A live PID with unreadable StartTime remains evidence until its bounded expiry.
+                    # The bounded live PID remains evidence when process metadata is unreadable.
+                    $startTimeMismatch = $false
                 }
+                if ($startTimeMismatch) { continue }
             }
             return $true
         }

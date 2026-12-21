@@ -21,7 +21,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $script:ScriptsRoot = Join-Path $script:SkillRoot 'scripts'
             $script:AgentSourceRoot = if ($PackageRoot) { Join-Path $PackageRoot '.github/agents' }
             else { Join-Path $(if ($SourceRoot) { $SourceRoot } else { $script:RepoRoot }) 'squad-src/.github/agents' }
-            $hookRoot = if ($PackageRoot) { Join-Path $PackageRoot 'hooks/scripts' } else { Join-Path $script:RepoRoot 'scripts/plugin-hooks' }
+            $hookRoot = Join-Path $script:RepoRoot 'scripts/plugin-hooks'
             Import-Module (Join-Path $script:ScriptsRoot 'SquadConnectionBinding.psm1') -Force
             Import-Module (Join-Path $script:ScriptsRoot 'SquadProviderAdapter.psm1') -Force
             Import-Module (Join-Path $script:ScriptsRoot 'SquadCoordinator.psm1') -Force
