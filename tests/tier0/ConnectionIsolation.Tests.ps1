@@ -5,6 +5,925 @@
 
 param([string]$SourceRoot, [string]$PackageRoot)
 
+Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' {
+        BeforeAll {
+            $script:RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+            if ($SourceRoot) {
+                $script:SkillRoot = Join-Path $SourceRoot 'squad-src/.github/skills/squad'
+            }
+            elseif ($PackageRoot) {
+                Import-Module (Join-Path $PSScriptRoot 'SquadPackage.psm1') -Force
+                $script:SkillRoot = (Get-SquadPackageModel -PackageRoot $PackageRoot).SquadSkillRoot
+            }
+            else {
+                $script:SkillRoot = Join-Path $script:RepoRoot 'squad-src/.github/skills/squad'
+            }
+            $script:ScriptsRoot = Join-Path $script:SkillRoot 'scripts'
+            $script:AgentSourceRoot = if ($PackageRoot) { Join-Path $PackageRoot '.github/agents' }
+            else { Join-Path $(if ($SourceRoot) { $SourceRoot } else { $script:RepoRoot }) 'squad-src/.github/agents' }
+            $hookRoot = if ($PackageRoot) { Join-Path $PackageRoot 'hooks/scripts' } else { Join-Path $script:RepoRoot 'scripts/plugin-hooks' }
+            Import-Module (Join-Path $script:ScriptsRoot 'SquadConnectionBinding.psm1') -Force
+            Import-Module (Join-Path $script:ScriptsRoot 'SquadProviderAdapter.psm1') -Force
+            Import-Module (Join-Path $script:ScriptsRoot 'SquadCoordinator.psm1') -Force
+            function New-ConnectionTestRepo {
+                $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+                $squad = Join-Path $repo '.copilot-tracking/squad'
+                [void][IO.Directory]::CreateDirectory($squad)
+                return [pscustomobject]@{ RepoRoot = $repo; SquadRoot = $squad }
+            }
+            function New-InitializedConnectionTestRepo {
+                param([string[]]$Roles = @('researcher', 'lead', 'developer', 'tester', 'backlog-executor', 'deployer', 'scribe'))
+                $fx = New-ConnectionTestRepo
+                [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot '.github/agents'))
+                Copy-Item -LiteralPath $script:AgentSourceRoot -Destination (Join-Path $fx.RepoRoot '.github') -Recurse -Force
+                $choicesPath = Join-Path $fx.RepoRoot 'choices.json'
+                $payloadPath = Join-Path $fx.RepoRoot 'init-payload.json'
+                [ordered]@{
+                    confirmed = $true; squadRoot = '.copilot-tracking/squad'; runId = 'connection-regression'
+                    profile = 'custom'; roles = $Roles; modelRouting = 'off'; naming = 'aliases'
+                    notify = @{ approvalChannel = 'in-chat'; enabled = $false }; sessionModel = 'claude-sonnet-5.5'
+                } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $choicesPath -Encoding utf8NoBOM
+                $prepared = & pwsh -NoProfile -File (Join-Path $script:ScriptsRoot 'Get-SquadInitContext.ps1') `
+                    -RepoRoot $fx.RepoRoot -ChoicesPath $choicesPath -PayloadPath $payloadPath 2>&1 | Out-String
+                $LASTEXITCODE | Should -Be 0 -Because $prepared
+                $initialized = & pwsh -NoProfile -File (Join-Path $script:ScriptsRoot 'Initialize-Squad.ps1') `
+                    -RepoRoot $fx.RepoRoot -PayloadPath $payloadPath -Direct 2>&1 | Out-String
+                $LASTEXITCODE | Should -Be 0 -Because $initialized
+                $fx
+            }
+            $script:DispatchHookPs1 = Join-Path $hookRoot 'dispatch-guards.ps1'
+            $script:DispatchHookSh = Join-Path $hookRoot 'dispatch-guards.sh'
+            $script:ImpactHookPs1 = Join-Path $hookRoot 'impactful-action-gate.ps1'
+            $script:ImpactHookSh = Join-Path $hookRoot 'impactful-action-gate.sh'
+            $script:AutonomousHookPs1 = Join-Path $hookRoot 'autonomous-escalation-check.ps1'
+            $script:AutonomousHookSh = Join-Path $hookRoot 'autonomous-escalation-check.sh'
+
+            function Get-HookProviderCases {
+                @(
+                    [pscustomobject]@{
+                        Provider = 'azure-devops'; ToolName = 'azure-devops-wit_work_item_write'
+                        ToolArgs = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'github'; ToolName = 'github-mcp-server-create_issue'
+                        ToolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'jira'; ToolName = 'jira-issue-create'
+                        ToolArgs = [ordered]@{ site = 'contoso.atlassian.net'; projectKey = 'PLAT' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'azure'; ToolName = 'azure-deployment-create'
+                        ToolArgs = [ordered]@{ tenantId = 'tenant-a'; subscriptionId = 'sub-a'; resourceGroup = 'rg-a' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'webhook'; ToolName = 'webhook-send'
+                        ToolArgs = [ordered]@{ endpointHost = 'hooks.contoso.example'; channelId = 'ops'; purpose = 'notify' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'custom-connector'; ToolName = 'custom-connector-update'
+                        ToolArgs = [ordered]@{ provider = 'custom-connector'; connectorId = 'external-agent'; endpointNamespace = 'drop:external'; targetId = 'external/default' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'generic-mcp'; ToolName = 'github-copilot-connector-workiqmcp-update'
+                        ToolArgs = [ordered]@{ serverName = 'workiq'; endpointNamespace = 'm365'; targetScope = 'tenant/default' }
+                    }
+                    [pscustomobject]@{
+                        Provider = 'reference-mock'; ToolName = 'reference-mock-record_create'
+                        ToolArgs = [ordered]@{ provider = 'reference-mock'; namespace = 'unit-test'; targetId = 'alpha' }
+                    }
+                )
+            }
+
+            function Invoke-HookPowerShell {
+                param([string]$Path, [Collections.IDictionary]$Payload)
+                ($Payload | ConvertTo-Json -Depth 16 -Compress | & pwsh -NoProfile -File $Path) -join "`n" | ConvertFrom-Json
+            }
+
+            function Invoke-HookBash {
+                param([string]$Path, [Collections.IDictionary]$Payload)
+                $oldNoPwsh = $env:HVE_SQUAD_HOOK_NO_PWSH
+                try {
+                    $env:HVE_SQUAD_HOOK_NO_PWSH = '1'
+                    ($Payload | ConvertTo-Json -Depth 16 -Compress | & bash $Path) -join "`n" | ConvertFrom-Json
+                }
+                finally {
+                    if ($null -eq $oldNoPwsh) { Remove-Item Env:\HVE_SQUAD_HOOK_NO_PWSH -ErrorAction SilentlyContinue }
+                    else { $env:HVE_SQUAD_HOOK_NO_PWSH = $oldNoPwsh }
+                }
+            }
+        }
+
+        It 'leaves standalone Copilot App provider calls outside Squad after initialization' {
+            $fx = New-InitializedConnectionTestRepo
+            foreach ($case in @(Get-HookProviderCases)) {
+                $payload = [ordered]@{
+                    cwd      = $fx.RepoRoot
+                    toolName = $case.ToolName
+                    toolArgs = $case.ToolArgs
+                }
+                $psResult = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload
+                $psResult.permissionDecision | Should -Be 'allow' -Because "$($case.Provider) standalone PowerShell call"
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    $shResult = Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload
+                    $shResult.permissionDecision | Should -Be 'allow' -Because "$($case.Provider) standalone Bash fallback call"
+                }
+            }
+            $aliasDocument = [ordered]@{
+                schemaVersion = '1.0'; scope = 'squad'
+                bindings = @([ordered]@{
+                    bindingId = 'salesforce-main'
+                    provider = 'generic-mcp'
+                    serverId = 'salesforce'
+                    target = [ordered]@{ serverName = 'salesforce'; endpointNamespace = 'crm'; targetScope = 'tenant/default' }
+                    authRef = 'env:SALESFORCE_TOKEN'
+                    allowedRoles = @('*')
+                    allowedOperations = @('read', 'write')
+                    isolationMode = 'strict'
+                })
+            }
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject $aliasDocument -ExpectedScope 'squad' -Force | Out-Null
+            $aliasCall = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolName = 'salesforce_update_record'
+                toolArgs = [ordered]@{ serverName = 'salesforce'; endpointNamespace = 'crm'; targetScope = 'tenant/default' }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall).permissionDecision |
+                Should -Be 'allow'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall).permissionDecision |
+                    Should -Be 'allow'
+            }
+            $aliasDocument.bindings += [ordered]@{
+                bindingId = 'salesforce-custom'
+                provider = 'custom-connector'
+                serverId = 'salesforce-custom'
+                target = [ordered]@{ connectorId = 'salesforce'; endpointNamespace = 'crm'; targetId = 'tenant/default' }
+                authRef = 'env:SALESFORCE_CONNECTOR_TOKEN'
+                allowedRoles = @('*')
+                allowedOperations = @('read', 'write')
+                isolationMode = 'strict'
+            }
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject $aliasDocument -ExpectedScope 'squad' -Force | Out-Null
+            $ambiguousAlias = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall
+            $ambiguousAlias.permissionDecision | Should -Be 'deny'
+            $ambiguousAlias.permissionDecisionReason | Should -Match 'connection-binding-ambiguous'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall).permissionDecisionReason |
+                    Should -Match 'connection-binding-ambiguous'
+            }
+        }
+
+        It 'offers provider-neutral setup for first Squad-managed writes and blocks unattended runs' {
+            $fx = New-ConnectionTestRepo
+            foreach ($case in @(Get-HookProviderCases)) {
+                $payload = [ordered]@{
+                    cwd          = $fx.RepoRoot
+                    squadManaged = $true
+                    toolName     = $case.ToolName
+                    toolArgs     = $case.ToolArgs
+                }
+                $psResult = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload
+                $psResult.permissionDecision | Should -Be 'ask'
+                $psResult.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+                $psResult.permissionDecisionReason | Should -Match "provider '$($case.Provider)'"
+                $psResult.permissionDecisionReason | Should -Match 'Do not retry'
+
+                $unattended = [ordered]@{}
+                foreach ($key in $payload.Keys) { $unattended[$key] = $payload[$key] }
+                $unattended['unattended'] = $true
+                (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $unattended).permissionDecision |
+                    Should -Be 'deny'
+
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    (Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload).permissionDecision |
+                        Should -Be 'ask'
+                }
+            }
+        }
+
+        It 'classifies action-shaped provider tools as writes' {
+            $fx = New-ConnectionTestRepo
+            $calls = @(
+                @{ Tool = 'github-mcp-server-push_files'; Provider = 'github'; Args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' } }
+                @{ Tool = 'github-mcp-server-actions_run_trigger'; Provider = 'github'; Args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; workflow_id = 'ci.yml' } }
+                @{ Tool = 'github-mcp-server-reply_to_review_thread'; Provider = 'github'; Args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' } }
+                @{ Tool = 'github-mcp-server-delete_file'; Provider = 'github'; Args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; path = 'x'; purpose = 'notify' } }
+                @{ Tool = 'update_issue_comment'; Provider = 'github'; Args = [ordered]@{ comment_id = 1; body = 'updated' } }
+                @{ Tool = 'create_repository'; Provider = 'github'; Args = [ordered]@{ organization = 'microsoft'; name = 'hve-squad' } }
+                @{ Tool = 'create_issue'; Provider = 'github'; Args = [ordered]@{ provider = 'gdrive'; owner = 'microsoft'; repo = 'hve-squad' } }
+                @{ Tool = 'github-mcp-server-pull_request_review_write'; Provider = 'github'; Args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; event = 'APPROVE' } }
+                @{ Tool = 'github-copilot-connector-workiqmcp-do_action'; Provider = 'generic-mcp'; Args = [ordered]@{ serverName = 'workiq' } }
+            )
+            foreach ($call in $calls) {
+                $payload = [ordered]@{
+                    cwd = $fx.RepoRoot
+                    squadManaged = $true
+                    toolName = $call.Tool
+                    toolArgs = $call.Args
+                }
+                $psResult = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload
+                $psResult.permissionDecision | Should -Be 'ask'
+                $psResult.permissionDecisionReason | Should -Match "provider '$($call.Provider)'"
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    (Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload).permissionDecision |
+                        Should -Be 'ask'
+                }
+                if ($call.Tool -eq 'github-mcp-server-pull_request_review_write') {
+                    $psResult.permissionDecisionReason | Should -Match 'allowedOperations=\[approve\]'
+                }
+                if ($call.Tool -eq 'github-mcp-server-delete_file') {
+                    $psResult.permissionDecisionReason | Should -Match 'allowedOperations=\[write\]'
+                }
+            }
+            $unsupportedProvider = [ordered]@{
+                cwd = $fx.RepoRoot; squadManaged = $true
+                toolName = 'add_to_library'
+                toolArgs = [ordered]@{ provider = 'gdrive'; itemId = 'fixture' }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $unsupportedProvider).permissionDecision |
+                Should -Be 'allow'
+            $relabelledProvider = [ordered]@{
+                cwd = $fx.RepoRoot; squadManaged = $true
+                toolName = 'create_issue'
+                toolArgs = [ordered]@{ provider = 'azure'; owner = 'microsoft'; repo = 'hve-squad' }
+            }
+            $mismatch = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $relabelledProvider
+            $mismatch.permissionDecision | Should -Be 'deny'
+            $mismatch.permissionDecisionReason | Should -Match 'connection-provider-mismatch'
+            $missingArguments = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolName = 'webhook-send'
+                toolArgs = $null
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $missingArguments).permissionDecision |
+                Should -Be 'ask'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $unsupportedProvider).permissionDecision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $relabelledProvider).permissionDecisionReason |
+                    Should -Match 'connection-provider-mismatch'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $missingArguments).permissionDecision |
+                    Should -Be 'ask'
+            }
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                $batch = [ordered]@{
+                    cwd = $fx.RepoRoot
+                    squadManaged = $true
+                    toolCalls = @(
+                        [ordered]@{ name = 'read_file'; args = [ordered]@{ path = 'README.md' } }
+                        [ordered]@{ name = 'create_issue'; args = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' } }
+                    )
+                }
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $batch).permissionDecision |
+                    Should -Be 'ask'
+            }
+            $powershellBatch = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolCalls = @(
+                    [ordered]@{ name = 'read_file'; arguments = [ordered]@{ path = 'README.md' } }
+                    [ordered]@{ name = 'update_issue_comment'; arguments = [ordered]@{ comment_id = 1; body = 'updated' } }
+                )
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $powershellBatch).permissionDecision |
+                Should -Be 'ask'
+            $priorityBatch = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolCalls = @(
+                    [ordered]@{ name = 'create_issue'; arguments = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' } }
+                    [ordered]@{ name = 'github-mcp-server-get_issue'; arguments = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' } }
+                )
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $priorityBatch).permissionDecision |
+                Should -Be 'deny'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $priorityBatch).permissionDecision |
+                    Should -Be 'deny'
+            }
+            $malformedBatch = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolCalls = @([ordered]@{ arguments = [ordered]@{} })
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $malformedBatch).permissionDecision |
+                Should -Be 'deny'
+            [ordered]@{
+                schemaVersion = '1.0'; scope = 'squad'
+                bindings = @([ordered]@{
+                    bindingId = 'invalid-policy'; provider = 'github'; serverId = 'github'
+                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                    authRef = 'env:GH_TOKEN'; allowedRoles = @('lead'); allowedOperations = @()
+                    isolationMode = 'none'
+                })
+            } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (
+                Join-Path $fx.SquadRoot 'connections.json'
+            ) -Encoding utf8NoBOM
+            $invalidPolicy = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolName = 'create_issue'
+                toolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad' }
+            }
+            $invalidPolicyResult = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $invalidPolicy
+            $invalidPolicyResult.permissionDecision | Should -Be 'deny'
+            $invalidPolicyResult.permissionDecisionReason | Should -Match 'connection-binding-invalid-schema'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $invalidPolicy).permissionDecisionReason |
+                    Should -Match 'connection-binding-invalid-schema'
+            }
+        }
+
+        It 'reuses valid bindings for every supported provider and reports host isolation separately' {
+            $fx = New-ConnectionTestRepo
+            $targets = [ordered]@{
+                'azure-devops' = [ordered]@{ organization = 'contoso'; project = 'Platform' }
+                'github' = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                'jira' = [ordered]@{ site = 'contoso.atlassian.net'; projectKey = 'PLAT' }
+                'azure' = [ordered]@{ tenantId = 'tenant-a'; subscriptionId = 'sub-a'; resourceGroup = 'rg-a' }
+                'webhook' = [ordered]@{ endpointHost = 'hooks.contoso.example'; channelId = 'ops'; purpose = 'notify' }
+                'custom-connector' = [ordered]@{ connectorId = 'external-agent'; endpointNamespace = 'drop:external'; targetId = 'external/default' }
+                'generic-mcp' = [ordered]@{ serverName = 'workiq'; endpointNamespace = 'm365'; targetScope = 'tenant/default' }
+                'reference-mock' = [ordered]@{ namespace = 'unit-test'; targetId = 'alpha' }
+            }
+            foreach ($case in @(Get-HookProviderCases)) {
+                $bindingId = "bound-$($case.Provider)"
+                $document = [ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    bindings = @([ordered]@{
+                        bindingId = $bindingId
+                        provider = $case.Provider
+                        serverId = "server-$bindingId"
+                        target = $targets[$case.Provider]
+                        authRef = "env:$($case.Provider.ToUpperInvariant().Replace('-', '_'))_TOKEN"
+                        allowedRoles = @('*')
+                        allowedConnectors = @('*')
+                        allowedOperations = @('read', 'write', 'approve', 'notify', 'diagnose')
+                        isolationMode = 'strict'
+                    })
+                }
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                    -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                    -ConnectionsObject $document -ExpectedScope 'squad' -Force | Out-Null
+                $payload = [ordered]@{
+                    cwd                       = $fx.RepoRoot
+                    squadManaged              = $true
+                    hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                    toolName                  = $case.ToolName
+                    toolArgs                  = $case.ToolArgs
+                }
+                (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload).permissionDecision |
+                    Should -Be 'allow' -Because "$($case.Provider) valid binding"
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    (Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload).permissionDecision |
+                        Should -Be 'allow' -Because "$($case.Provider) valid binding in Bash fallback"
+                }
+                if ($case.Provider -eq 'github') {
+                    $repositoryCreate = [ordered]@{
+                        cwd = $fx.RepoRoot
+                        squadManaged = $true
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                        toolName = 'create_repository'
+                        toolArgs = [ordered]@{ organization = 'microsoft'; name = 'hve-squad' }
+                    }
+                    (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $repositoryCreate).permissionDecision |
+                        Should -Be 'allow'
+                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                        (Invoke-HookBash -Path $script:DispatchHookSh -Payload $repositoryCreate).permissionDecision |
+                            Should -Be 'allow'
+                    }
+                    $missingTarget = [ordered]@{
+                        cwd = $fx.RepoRoot
+                        squadManaged = $true
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                        toolName = 'update_issue_comment'
+                        toolArgs = [ordered]@{ comment_id = 1; body = 'updated' }
+                    }
+                    $targetBlocked = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $missingTarget
+                    $targetBlocked.permissionDecision | Should -Be 'deny'
+                    $targetBlocked.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+                    $noodleTarget = [ordered]@{
+                        cwd = $fx.RepoRoot
+                        squadManaged = $true
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                        toolName = 'github-mcp-server-noodle_create_doc'
+                        toolArgs = [ordered]@{ owner = 'microsoft'; owner_type = 'organization'; workstream_number = 1; title = 'Doc' }
+                    }
+                    (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $noodleTarget).permissionDecisionReason |
+                        Should -Match 'connection-target-verification-failed'
+                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                        (Invoke-HookBash -Path $script:DispatchHookSh -Payload $missingTarget).permissionDecisionReason |
+                            Should -Match 'connection-target-verification-failed'
+                        (Invoke-HookBash -Path $script:DispatchHookSh -Payload $noodleTarget).permissionDecisionReason |
+                            Should -Match 'connection-target-verification-failed'
+                    }
+                }
+
+                $unisolated = [ordered]@{}
+                foreach ($key in $payload.Keys) {
+                    if ($key -ne 'hostIsolationCapabilities') { $unisolated[$key] = $payload[$key] }
+                }
+                $blocked = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $unisolated
+                $blocked.permissionDecision | Should -Be 'deny'
+                $blocked.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+                $blocked.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
+                if ($case.Provider -eq 'github') {
+                    $document.bindings[0]['allowedRoles'] = @('backlog-executor')
+                    Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                        -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                        -ConnectionsObject $document -ExpectedScope 'squad' -Force | Out-Null
+                    $wrongRole = [ordered]@{
+                        cwd = $fx.RepoRoot
+                        agent_type = 'hve-squad:squad-lead'
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                        toolName = $case.ToolName
+                        toolArgs = $case.ToolArgs
+                    }
+                    $roleBlocked = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $wrongRole
+                    $roleBlocked.permissionDecision | Should -Be 'deny'
+                    $roleBlocked.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
+                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                        (Invoke-HookBash -Path $script:DispatchHookSh -Payload $wrongRole).permissionDecisionReason |
+                            Should -Match 'connection-binding-unauthorized-role'
+                    }
+                }
+            }
+        }
+
+        It 'scopes task dispatch and autonomous escalation away from standalone subagents' {
+            $fx = New-InitializedConnectionTestRepo
+            $standaloneTask = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'general-purpose'
+                    prompt = 'Create and publish the implementation with Verdict: Stop.'
+                }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $standaloneTask).permissionDecision |
+                Should -Be 'allow'
+            $localCreateTask = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-lead'
+                    prompt = 'Create the implementation plan from the local research.'
+                }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask).permissionDecision |
+                Should -Be 'allow'
+            $trackerTask = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-lead'
+                    prompt = 'Create and sync GitHub issues.'
+                }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $trackerTask).permissionDecisionReason |
+                Should -Match 'Tracker-Write Gate'
+            $managedTask = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-deployer'
+                    prompt = 'Deploy the application.'
+                }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $managedTask).permissionDecision |
+                Should -Be 'ask'
+            $downgradedTask = [ordered]@{}
+            foreach ($key in $managedTask.Keys) { $downgradedTask[$key] = $managedTask[$key] }
+            $downgradedTask['toolArgs'] = [ordered]@{
+                agent_type = 'hve-squad:squad-deployer'
+                prompt = 'Deploy the application.'
+                operation = 'read'
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $downgradedTask).permissionDecision |
+                Should -Be 'ask'
+            $backlogSync = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-backlog-executor'
+                    prompt = 'Sync the Azure DevOps backlog.'
+                }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $backlogSync).permissionDecision |
+                Should -Be 'ask'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $downgradedTask).permissionDecision |
+                    Should -Be 'ask'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $trackerTask).permissionDecisionReason |
+                    Should -Match 'Tracker-Write Gate'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $backlogSync).permissionDecision |
+                    Should -Be 'ask'
+            }
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject ([ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    bindings = @([ordered]@{
+                        bindingId = 'github-read'; provider = 'github'; serverId = 'github-read'
+                        target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                        authRef = 'env:GH_READ_TOKEN'; allowedRoles = @('*'); allowedOperations = @('read')
+                        isolationMode = 'strict'
+                    })
+                }) -ExpectedScope 'squad' -Force | Out-Null
+            $backlogWrite = [ordered]@{
+                cwd = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-backlog-executor'
+                    prompt = 'Create and sync GitHub issues binding=github-read.'
+                    connectionBindingId = 'github-read'
+                    provider = 'github'
+                    purpose = 'notify'
+                    operation = 'read'
+                }
+            }
+            $operationBlocked = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $backlogWrite
+            $operationBlocked.permissionDecision | Should -Be 'deny'
+            $operationBlocked.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-operation'
+            $conflictingTask = [ordered]@{
+                cwd = $fx.RepoRoot
+                toolName = 'task'
+                toolArgs = [ordered]@{
+                    agent_type = 'hve-squad:squad-backlog-executor'
+                    prompt = 'Delete all GitHub issues.'
+                    provider = 'azure'
+                    role = 'deployer'
+                    connectionBindingId = 'github-read'
+                }
+            }
+            $taskConflict = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $conflictingTask
+            $taskConflict.permissionDecision | Should -Be 'deny'
+            $taskConflict.permissionDecisionReason | Should -Match 'connection-(?:provider-mismatch|binding-unauthorized-role)'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $backlogWrite).permissionDecisionReason |
+                    Should -Match 'connection-binding-unauthorized-operation'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $conflictingTask).permissionDecision |
+                    Should -Be 'deny'
+            }
+            Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -Value '{not-json' -Encoding utf8NoBOM
+            $localTool = [ordered]@{
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
+                toolName     = 'read_file'
+                toolArgs     = [ordered]@{ path = 'README.md' }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localTool).permissionDecision |
+                Should -Be 'allow'
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask).permissionDecision |
+                Should -Be 'allow'
+            $unrelatedProvider = [ordered]@{
+                cwd      = $fx.RepoRoot
+                squadManaged = $true
+                toolName = 'add_to_library'
+                toolArgs = [ordered]@{ provider = 'gdrive'; itemId = 'fixture' }
+            }
+            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $unrelatedProvider).permissionDecision |
+                Should -Be 'allow'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $localTool).permissionDecision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $localCreateTask).permissionDecision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $unrelatedProvider).permissionDecision |
+                    Should -Be 'allow'
+            }
+
+            $standaloneStop = [ordered]@{
+                cwd        = $fx.RepoRoot
+                agent_type = 'general-purpose'
+                response   = 'Verdict: Stop. Risk: High.'
+            }
+            (Invoke-HookPowerShell -Path $script:AutonomousHookPs1 -Payload $standaloneStop).decision |
+                Should -Be 'allow'
+            $managedStop = [ordered]@{
+                cwd        = $fx.RepoRoot
+                agent_type = 'hve-squad:squad-reviewer'
+                response   = 'Verdict: Stop. Risk: High.'
+            }
+            (Invoke-HookPowerShell -Path $script:AutonomousHookPs1 -Payload $managedStop).decision |
+                Should -Be 'block'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:AutonomousHookSh -Payload $standaloneStop).decision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:AutonomousHookSh -Payload $managedStop).decision |
+                    Should -Be 'block'
+            }
+        }
+
+        It 'keeps standalone CLI writes on normal host permissions and offers setup only for Squad writes' {
+            $fx = New-InitializedConnectionTestRepo
+            $standalone = [ordered]@{
+                cwd      = $fx.RepoRoot
+                toolArgs = [ordered]@{ command = 'git push origin main' }
+            }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $standalone).permissionDecision |
+                Should -Be 'allow'
+
+            $managed = [ordered]@{
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs     = [ordered]@{ command = 'az deployment group create --subscription sub-a --resource-group rg-a' }
+            }
+            $setup = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $managed
+            $setup.permissionDecision | Should -Be 'ask'
+            $setup.permissionDecisionReason | Should -Match "provider 'azure'"
+            $setup.permissionDecisionReason | Should -Match 'Do not retry'
+            $ghApi = [ordered]@{
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs     = [ordered]@{ command = 'gh api --method POST repos/microsoft/hve-squad/issues --field title=fixture' }
+            }
+            $ghSetup = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $ghApi
+            $ghSetup.permissionDecision | Should -Be 'ask'
+            $ghSetup.permissionDecisionReason | Should -Match "provider 'github'"
+            $ghDowngrade = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs = [ordered]@{
+                    command = 'gh issue delete 1 --yes --repo microsoft/hve-squad'
+                    operation = 'read'
+                }
+            }
+            $downgradeSetup = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $ghDowngrade
+            $downgradeSetup.permissionDecision | Should -Be 'ask'
+            $downgradeSetup.permissionDecisionReason | Should -Match 'allowedOperations=\[write\]'
+            foreach ($command in @(
+                'gh pr close 1 --repo microsoft/hve-squad',
+                'gh pr review 1 -a --repo microsoft/hve-squad',
+                'gh pr review 1 -a=true --repo microsoft/hve-squad',
+                'gh pr review 1 --approve=true --repo microsoft/hve-squad',
+                'gh issue close 1 --repo microsoft/hve-squad purpose=notify',
+                'gh.exe issue close 1 --repo microsoft/hve-squad',
+                'gh issue reopen 1 --repo microsoft/hve-squad',
+                'gh issue delete 1 --yes --repo microsoft/hve-squad',
+                'gh issue develop 1 --repo microsoft/hve-squad',
+                'gh api --method=POST repos/microsoft/hve-squad/issues/1/lock',
+                'gh api -XPOST repos/microsoft/hve-squad/issues/1/lock',
+                "gh api --method 'POST' repos/microsoft/hve-squad/issues/1/lock",
+                "gh api -X 'POST' repos/microsoft/hve-squad/issues/1/lock",
+                'gh api -fbody=x repos/microsoft/hve-squad/issues',
+                'gh repo transfer microsoft/hve-squad',
+                'az boards work-item relation add --id 1 --relation-type test --url https://example.invalid --org contoso --project Core',
+                'az vm deallocate --name vm-a --resource-group rg-a --subscription sub-a',
+                'az vm deallocate --name show --resource-group rg-a --subscription sub-a',
+                'az rest --method POST --url https://management.azure.com/subscriptions/sub-a?api-version=2024-01-01',
+                'az.exe vm deallocate --name vm-a --resource-group rg-a --subscription sub-a',
+                "az rest --method 'POST' --url https://management.azure.com/subscriptions/sub-a?api-version=2024-01-01",
+                'curl -X POST https://api.github.com/repos/microsoft/hve-squad/issues --data title=fixture',
+                "curl -X 'POST' https://api.github.com/repos/microsoft/hve-squad/issues",
+                'curl -Fpayload=x https://api.github.com/repos/microsoft/hve-squad/issues',
+                'curl -Tpayload.bin https://api.github.com/repos/microsoft/hve-squad/issues',
+                'curl -X POST https://api.contoso.example/v1/change --data state=updated',
+                'wget -qO- --post-data=x https://api.github.com/repos/microsoft/hve-squad/issues',
+                'curl -X POST "$TARGET" --data state=updated',
+                'curl -K request.conf',
+                'Invoke-RestMethod -Method POST -Uri $target -Body state=updated',
+                'curl -XPOST https://ghe.example/api/v3/repos/microsoft/hve-squad/issues --data title=fixture',
+                'gh auth logout --hostname github.com',
+                'jira issue move OPS-1 --project OPS --site https://contoso.atlassian.net'
+            )) {
+                $mutation = [ordered]@{
+                    cwd = $fx.RepoRoot
+                    squadManaged = $true
+                    toolArgs = [ordered]@{ command = $command }
+                }
+                $mutationDecision = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $mutation
+                if ($command -match 'curl -X POST "\$TARGET"|curl -K|Invoke-RestMethod') {
+                    $mutationDecision.permissionDecision | Should -Be 'deny'
+                }
+                else {
+                    $mutationDecision.permissionDecision | Should -Be 'ask'
+                }
+                if ($command -match '^gh issue close') {
+                    (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $mutation).permissionDecisionReason |
+                        Should -Match 'allowedOperations=\[write\]'
+                }
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    $bashMutation = Invoke-HookBash -Path $script:ImpactHookSh -Payload $mutation
+                    $bashMutation.permissionDecision | Should -Be $mutationDecision.permissionDecision
+                }
+            }
+            $tokenRead = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs = [ordered]@{ command = 'gh auth token --hostname github.com' }
+            }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $tokenRead).permissionDecisionReason |
+                Should -Match 'connection-secret-read-blocked'
+            $tokenStatus = [ordered]@{}
+            foreach ($key in $tokenRead.Keys) { $tokenStatus[$key] = $tokenRead[$key] }
+            $tokenStatus['toolArgs'] = [ordered]@{ command = 'gh auth status --show-token --hostname github.com' }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $tokenStatus).permissionDecisionReason |
+                Should -Match 'connection-secret-read-blocked'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenRead).permissionDecisionReason |
+                    Should -Match 'connection-secret-read-blocked'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenStatus).permissionDecisionReason |
+                    Should -Match 'connection-secret-read-blocked'
+            }
+            $tokenStatusTrue = [ordered]@{}
+            foreach ($key in $tokenRead.Keys) { $tokenStatusTrue[$key] = $tokenRead[$key] }
+            $tokenStatusTrue['toolArgs'] = [ordered]@{ command = 'gh auth status -t=true --hostname github.com' }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $tokenStatusTrue).permissionDecisionReason |
+                Should -Match 'connection-secret-read-blocked'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenStatusTrue).permissionDecisionReason |
+                    Should -Match 'connection-secret-read-blocked'
+            }
+            $managedRead = [ordered]@{
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs     = [ordered]@{ command = 'az account show' }
+            }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $managedRead).permissionDecision |
+                Should -Be 'allow'
+            foreach ($chainedCommand in @(
+                'gh api --method GET repos/microsoft/hve-squad && gh api --method POST repos/contoso/other/dispatches',
+                'gh api --method GET repos/microsoft/hve-squad & gh api --method POST repos/contoso/other/dispatches',
+                'curl -X POST https://api.github.com/repos/microsoft/hve-squad/issues https://api.github.com/repos/contoso/other/issues',
+                'az rest --method GET --url https://management.azure.com/a ; az rest --method POST --url https://management.azure.com/b'
+            )) {
+                $chained = [ordered]@{
+                    cwd = $fx.RepoRoot
+                    squadManaged = $true
+                    toolArgs = [ordered]@{ command = $chainedCommand }
+                }
+                (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $chained).permissionDecision |
+                    Should -Be 'deny'
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    (Invoke-HookBash -Path $script:ImpactHookSh -Payload $chained).permissionDecision |
+                        Should -Be 'deny'
+                }
+            }
+            foreach ($environmentCommand in @(
+                'GH_REPO=contoso/other gh issue close 1 --yes',
+                'GIT_DIR=/tmp/other.git git push origin main'
+            )) {
+                $environmentPayload = [ordered]@{
+                    cwd = $fx.RepoRoot
+                    squadManaged = $true
+                    toolArgs = [ordered]@{ command = $environmentCommand }
+                }
+                (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $environmentPayload).permissionDecisionReason |
+                    Should -Match 'connection-target-environment-ambiguous'
+                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    (Invoke-HookBash -Path $script:ImpactHookSh -Payload $environmentPayload).permissionDecisionReason |
+                        Should -Match 'connection-target-environment-ambiguous'
+                }
+            }
+            $shellBatch = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolCalls = @(
+                    [ordered]@{ name = 'powershell'; arguments = [ordered]@{ command = 'az account show' } }
+                    [ordered]@{ name = 'bash'; arguments = [ordered]@{ command = 'az vm deallocate --name vm-a --resource-group rg-a --subscription sub-a' } }
+                )
+            }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $shellBatch).permissionDecision |
+                Should -Be 'ask'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $shellBatch).permissionDecision |
+                    Should -Be 'ask'
+            }
+
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $standalone).permissionDecision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $managed).permissionDecision |
+                    Should -Be 'ask'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $ghApi).permissionDecision |
+                    Should -Be 'ask'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $managedRead).permissionDecision |
+                    Should -Be 'allow'
+            }
+
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject ([ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    bindings = @([ordered]@{
+                        bindingId = 'azure-app'
+                        provider = 'azure'
+                        serverId = 'azure-app'
+                        target = [ordered]@{ tenantId = 'tenant-a'; subscriptionId = 'sub-a'; resourceGroup = 'rg-a' }
+                        authRef = 'env:AZURE_APP_TOKEN'
+                        allowedRoles = @('*')
+                        allowedOperations = @('write')
+                        isolationMode = 'strict'
+                    })
+                }) -ExpectedScope 'squad' -Force | Out-Null
+            $normalApproval = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $managed
+            $normalApproval.permissionDecision | Should -Be 'ask'
+            $normalApproval.permissionDecisionReason | Should -Match 'Impactful-Action Gate'
+            $normalApproval.permissionDecisionReason | Should -Match 'bindingId=azure-app'
+            $normalApproval.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                $bashNormal = Invoke-HookBash -Path $script:ImpactHookSh -Payload $managed
+                $bashNormal.permissionDecision | Should -Be 'ask'
+                $bashNormal.permissionDecisionReason | Should -Match 'bindingId=azure-app'
+            }
+            $withoutIsolationProof = [ordered]@{}
+            foreach ($key in $managed.Keys) {
+                if ($key -ne 'hostIsolationCapabilities') { $withoutIsolationProof[$key] = $managed[$key] }
+            }
+            $isolationBlocked = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $withoutIsolationProof
+            $isolationBlocked.permissionDecision | Should -Be 'deny'
+            $isolationBlocked.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
+            $isolationBlocked.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $withoutIsolationProof).permissionDecisionReason |
+                    Should -Match 'connection-isolation-unavailable'
+            }
+
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject ([ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    bindings = @([ordered]@{
+                        bindingId = 'github-api'
+                        provider = 'github'
+                        serverId = 'github-api'
+                        target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                        authRef = 'host:github-main'
+                        allowedRoles = @('*')
+                        allowedOperations = @('read', 'write')
+                        isolationMode = 'strict'
+                    })
+                }) -ExpectedScope 'squad' -Force | Out-Null
+            $githubApiEqualsMethod = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs = [ordered]@{ command = 'gh api --method=POST repos/microsoft/hve-squad/issues --field title=fixture' }
+            }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $githubApiEqualsMethod).permissionDecision |
+                Should -Be 'allow'
+            $githubGraphql = [ordered]@{}
+            foreach ($key in $githubApiEqualsMethod.Keys) { $githubGraphql[$key] = $githubApiEqualsMethod[$key] }
+            $githubGraphql['toolArgs'] = [ordered]@{ command = 'gh api --method=POST graphql -f query=fixture' }
+            $unpinnedApi = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $githubGraphql
+            $unpinnedApi.permissionDecision | Should -Be 'deny'
+            $unpinnedApi.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            $hostMismatchApi = [ordered]@{}
+            foreach ($key in $githubApiEqualsMethod.Keys) { $hostMismatchApi[$key] = $githubApiEqualsMethod[$key] }
+            $hostMismatchApi['toolArgs'] = [ordered]@{ command = 'gh api --hostname ghe.example --method=POST repos/microsoft/hve-squad/issues --field title=fixture' }
+            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $hostMismatchApi).permissionDecision |
+                Should -Be 'deny'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubApiEqualsMethod).permissionDecision |
+                    Should -Be 'allow'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubGraphql).permissionDecision |
+                    Should -Be 'deny'
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $hostMismatchApi).permissionDecision |
+                    Should -Be 'deny'
+            }
+            $roleDocument = Get-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Raw | ConvertFrom-Json -AsHashtable
+            $roleDocument.bindings[0]['allowedRoles'] = @('backlog-executor')
+            Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
+                -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                -ConnectionsObject $roleDocument -ExpectedScope 'squad' -Force | Out-Null
+            $wrongCliRole = [ordered]@{}
+            foreach ($key in $githubApiEqualsMethod.Keys) { $wrongCliRole[$key] = $githubApiEqualsMethod[$key] }
+            $wrongCliRole['agent_type'] = 'hve-squad:squad-lead'
+            $cliRoleBlocked = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $wrongCliRole
+            $cliRoleBlocked.permissionDecision | Should -Be 'deny'
+            $cliRoleBlocked.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
+            if (Get-Command bash -ErrorAction SilentlyContinue) {
+                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $wrongCliRole).permissionDecisionReason |
+                    Should -Match 'connection-binding-unauthorized-role'
+            }
+            $oldGhRepo = $env:GH_REPO
+            try {
+                $env:GH_REPO = 'contoso/other'
+                $placeholderApi = [ordered]@{}
+                foreach ($key in $githubApiEqualsMethod.Keys) { $placeholderApi[$key] = $githubApiEqualsMethod[$key] }
+                $placeholderApi['toolArgs'] = [ordered]@{ command = 'gh api --method=POST repos/{owner}/{repo}/issues --field title=fixture' }
+                $placeholders = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $placeholderApi
+                $placeholders.permissionDecision | Should -Be 'deny'
+                $placeholders.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            }
+            finally {
+                if ($null -eq $oldGhRepo) { Remove-Item Env:\GH_REPO -ErrorAction SilentlyContinue }
+                else { $env:GH_REPO = $oldGhRepo }
+            }
+        }
+}
+
 BeforeAll {
     $script:RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
     if ($SourceRoot) {
@@ -17,31 +936,20 @@ BeforeAll {
     else {
         $script:SkillRoot = Join-Path $script:RepoRoot 'squad-src/.github/skills/squad'
     }
-
     $script:ScriptsRoot = Join-Path $script:SkillRoot 'scripts'
-    $script:AgentSourceRoot = if ($PackageRoot) {
-        Join-Path $PackageRoot '.github/agents'
-    }
-    else {
-        $source = if ($SourceRoot) { $SourceRoot } else { $script:RepoRoot }
-        Join-Path $source 'squad-src/.github/agents'
-    }
+    $script:AgentSourceRoot = if ($PackageRoot) { Join-Path $PackageRoot '.github/agents' }
+    else { Join-Path $(if ($SourceRoot) { $SourceRoot } else { $script:RepoRoot }) 'squad-src/.github/agents' }
     Import-Module (Join-Path $script:ScriptsRoot 'SquadConnectionBinding.psm1') -Force
     Import-Module (Join-Path $script:ScriptsRoot 'SquadProviderAdapter.psm1') -Force
     Import-Module (Join-Path $script:ScriptsRoot 'SquadCoordinator.psm1') -Force
-
     function New-ConnectionTestRepo {
         $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $squad = Join-Path $repo '.copilot-tracking/squad'
         [void][IO.Directory]::CreateDirectory($squad)
-        return [pscustomobject]@{
-            RepoRoot  = $repo
-            SquadRoot = $squad
-        }
+        return [pscustomobject]@{ RepoRoot = $repo; SquadRoot = $squad }
     }
-
     function New-InitializedConnectionTestRepo {
-        param([string[]]$Roles = @('researcher', 'lead', 'developer', 'backlog-executor', 'deployer', 'scribe'))
+        param([string[]]$Roles = @('researcher', 'lead', 'developer', 'tester', 'backlog-executor', 'deployer', 'scribe'))
         $fx = New-ConnectionTestRepo
         [void][IO.Directory]::CreateDirectory((Join-Path $fx.RepoRoot '.github/agents'))
         Copy-Item -LiteralPath $script:AgentSourceRoot -Destination (Join-Path $fx.RepoRoot '.github') -Recurse -Force
@@ -1432,7 +2340,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
         $psPendingOut = ($pendingPayload | & pwsh -NoProfile -File $hookPs1) -join "`n"
         $psPendingJson = $psPendingOut | ConvertFrom-Json
         $psPendingJson.permissionDecision | Should -Be 'deny'
-        $psPendingJson.permissionDecisionReason | Should -Match "non-active status 'pending-connection-binding-298'"
+        $psPendingJson.permissionDecisionReason | Should -Match 'pending-connection-binding-298'
 
         # 4. Bash hook Node fallback (HVE_SQUAD_HOOK_NO_PWSH=1) enforces same Connection-Isolation Gate
         $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
@@ -1456,7 +2364,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
                 $shPendingOut = ($pendingPayload | & bash $hookSh) -join "`n"
                 $shPendingJson = $shPendingOut | ConvertFrom-Json
                 $shPendingJson.permissionDecision | Should -Be 'deny'
-                $shPendingJson.permissionDecisionReason | Should -Match "non-active status 'pending-connection-binding-298'"
+                $shPendingJson.permissionDecisionReason | Should -Match 'pending-connection-binding-298'
             }
             finally {
                 $env:HVE_SQUAD_HOOK_NO_PWSH = $prevNoPwsh
@@ -1698,7 +2606,7 @@ Describe 'PR 355 blocking-issue regressions' {
                         })
                     }) -ExpectedScope 'squad' -Force | Out-Null
                 $payload = [ordered]@{
-                    cwd = $fx.RepoRoot; toolName = 'github-mcp-server-get_issue'
+                    cwd = $fx.RepoRoot; squadManaged = $true; toolName = 'github-mcp-server-get_issue'
                     toolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; issue_number = 355 }
                 } | ConvertTo-Json -Depth 8 -Compress
                 $result = ($payload | & pwsh -NoProfile -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.ps1')) -join "`n" | ConvertFrom-Json
@@ -1792,6 +2700,7 @@ Describe 'PR 355 blocking-issue regressions' {
                     }) -ExpectedScope 'member' -Force | Out-Null
                 $basePayload = [ordered]@{
                     cwd = $fx.RepoRoot; squadRoot = '.copilot-tracking/squad/members/alpha'
+                    hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
                     toolArgs = [ordered]@{ command = 'gh pr merge 355 --repo microsoft/hve-squad purpose=approval' }
                 }
                 $impactPowerShellCommand = Get-Command powershell.exe -ErrorAction SilentlyContinue
@@ -1908,6 +2817,7 @@ Describe 'PR 355 blocking-issue regressions' {
 
                 $providerMismatch = & $invokeNode ([ordered]@{
                     cwd = $fx.RepoRoot
+                    squadManaged = $true
                     toolName = 'azure-devops-repo_search_commits'
                     toolArgs = [ordered]@{ project = 'Platform' }
                 })
@@ -1935,8 +2845,8 @@ Describe 'PR 355 blocking-issue regressions' {
                     toolName = 'azure-devops-wit_work_item_write'
                     toolArgs = [ordered]@{ organization = 'contoso'; project = 'Platform' }
                 })
-                $legacyWrite.permissionDecision | Should -Be 'deny'
-                $legacyWrite.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+                $legacyWrite.permissionDecision | Should -Be 'ask'
+                $legacyWrite.permissionDecisionReason | Should -Match 'Squad Connection Setup'
             }
 
             It 'BR-S02/BR-S03: documents only closed-schema-valid targets and discloses phase-0 outbound root limits' {
@@ -1982,7 +2892,8 @@ Describe 'PR 355 blocking-issue regressions' {
             bindings = @()
         } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Encoding utf8NoBOM
         $payload = [ordered]@{
-            cwd = $fx.RepoRoot
+            cwd          = $fx.RepoRoot
+            squadManaged = $true
             toolArgs = [ordered]@{
                 command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify'
             }
@@ -1996,8 +2907,9 @@ Describe 'PR 355 blocking-issue regressions' {
         $impact = ($payload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
                 Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
             )) -join "`n" | ConvertFrom-Json
-        $impact.permissionDecision | Should -Be 'deny'
-        $impact.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+        $impact.permissionDecision | Should -Be 'ask'
+        $impact.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+        $impact.permissionDecisionReason | Should -Match 'Do not retry'
 
         $active = [ordered]@{
             schemaVersion = '1.0'
@@ -2023,7 +2935,8 @@ Describe 'PR 355 blocking-issue regressions' {
         $activeNotify.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
 
         $impactSnapshotPayload = [ordered]@{
-            cwd = $fx.RepoRoot
+            cwd          = $fx.RepoRoot
+            squadManaged = $true
             toolArgs = [ordered]@{
                 command = 'gh pr edit 355 --repo microsoft/hve-squad --body test'
                 connectionSnapshot = [ordered]@{ bindingId = 'gh-notify' }
@@ -2067,7 +2980,8 @@ Describe 'PR 355 blocking-issue regressions' {
         } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'connections.json') -Encoding utf8NoBOM
 
         $notifyPayload = [ordered]@{
-            cwd = $verbatimRepoRoot
+            cwd          = $verbatimRepoRoot
+            squadManaged = $true
             toolArgs = [ordered]@{
                 command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify'
             }
@@ -2075,8 +2989,8 @@ Describe 'PR 355 blocking-issue regressions' {
         $impactResult = ($notifyPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
                 Join-Path $script:RepoRoot 'scripts/plugin-hooks/impactful-action-gate.ps1'
             )) -join "`n" | ConvertFrom-Json
-        $impactResult.permissionDecision | Should -Be 'deny'
-        $impactResult.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+        $impactResult.permissionDecision | Should -Be 'ask'
+        $impactResult.permissionDecisionReason | Should -Match 'Squad Connection Setup'
 
         $notifyAudit = ($notifyPayload | & $windowsPowerShell.Source -NoProfile -ExecutionPolicy Bypass -File (
                 Join-Path $script:RepoRoot 'scripts/plugin-hooks/notification-audit.ps1'
@@ -2173,6 +3087,13 @@ Describe 'PR 355 blocking-issue regressions' {
         @'
 [remote "origin"]
     url = https://github.com/microsoft/hve-squad.git
+[remote "fork"]
+    url = https://github.com/contoso/other.git
+[remote "dual"]
+    url = https://github.com/microsoft/hve-squad.git
+    pushurl = https://github.com/contoso/other.git
+[alias]
+    ship = push
 '@ | Set-Content -LiteralPath (Join-Path $fx.RepoRoot '.git/config') -Encoding utf8NoBOM
         Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') -ConnectionsObject ([ordered]@{
                 schemaVersion = '1.0'
@@ -2205,17 +3126,30 @@ Describe 'PR 355 blocking-issue regressions' {
         $invokeGate = {
             param([string]$Command)
             $payload = [ordered]@{
-                cwd      = $fx.RepoRoot
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
                 toolArgs = [ordered]@{ command = $Command }
             } | ConvertTo-Json -Depth 8 -Compress
             ($payload | & pwsh -NoProfile -File $impactPs1) -join "`n" | ConvertFrom-Json
         }
         (& $invokeGate 'git push origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'ask'
+        (& $invokeGate "git 'push' origin HEAD:refs/heads/test-298").permissionDecision | Should -Be 'ask'
+        (& $invokeGate 'git --work-tree . push origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'git -c foo.bar=baz push origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'git -c alias.ship=push ship origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'git ship origin HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'git push fork HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'git push dual HEAD:refs/heads/test-298').permissionDecision | Should -Be 'deny'
         (& $invokeGate 'gh pr edit 355 --repo contoso/other --body test').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'gh pr edit 355 --repo=contoso/other --body test').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'gh pr edit 355 -Rcontoso/other --body test').permissionDecision | Should -Be 'deny'
+        (& $invokeGate 'gh pr edit 355 -Rmicrosoft/hve-squad -Rcontoso/other --body test').permissionDecision | Should -Be 'deny'
         (& $invokeGate 'gh pr review 355 --approve --repo contoso/other purpose=approval').permissionDecision | Should -Be 'deny'
         (& $invokeGate 'gh issue comment 298 --repo contoso/other --body test purpose=notify').permissionDecision | Should -Be 'deny'
         $notifyPayload = [ordered]@{
-            cwd      = $fx.RepoRoot
+            cwd          = $fx.RepoRoot
+            squadManaged = $true
             toolArgs = [ordered]@{ command = 'gh issue comment 298 --repo microsoft/hve-squad --body test purpose=notify' }
         } | ConvertTo-Json -Depth 8 -Compress
         $notifyExact = ($notifyPayload | & pwsh -NoProfile -File $notifyPs1) -join "`n" | ConvertFrom-Json
@@ -2224,12 +3158,73 @@ Describe 'PR 355 blocking-issue regressions' {
         $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
         if ($null -ne $bashCmd) {
             $payload = [ordered]@{
-                cwd      = $fx.RepoRoot
+                cwd          = $fx.RepoRoot
+                squadManaged = $true
                 toolArgs = [ordered]@{ command = 'gh pr edit 355 --repo contoso/other --body test' }
             } | ConvertTo-Json -Depth 8 -Compress
             $shMismatch = ($payload | & bash $impactSh) -join "`n" | ConvertFrom-Json
             $shMismatch.permissionDecision | Should -Be 'deny'
             $shMismatch.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            $remotePayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs = [ordered]@{ command = 'git push fork HEAD:refs/heads/test-298' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            ($remotePayload | & bash $impactSh) -join "`n" | ConvertFrom-Json |
+                ForEach-Object {
+                    $_.permissionDecision | Should -Be 'deny'
+                    $_.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+                }
+            $pushUrlPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs = [ordered]@{ command = 'git push dual HEAD:refs/heads/test-298' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            (($pushUrlPayload | & bash $impactSh) -join "`n" | ConvertFrom-Json).permissionDecisionReason |
+                Should -Match 'connection-target-verification-failed'
+            $aliasPushPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs = [ordered]@{ command = 'git ship origin HEAD:refs/heads/test-298' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            (($aliasPushPayload | & bash $impactSh) -join "`n" | ConvertFrom-Json).permissionDecision |
+                Should -Be 'deny'
+            $equalsRepoPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs = [ordered]@{ command = 'gh pr edit 355 --repo=contoso/other --body test' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            (($equalsRepoPayload | & bash $impactSh) -join "`n" | ConvertFrom-Json).permissionDecision |
+                Should -Be 'deny'
+            $compactRepoPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs = [ordered]@{ command = 'gh pr edit 355 -Rcontoso/other --body test' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            (($compactRepoPayload | & bash $impactSh) -join "`n" | ConvertFrom-Json).permissionDecision |
+                Should -Be 'deny'
+            $repeatedRepoPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                toolArgs = [ordered]@{ command = 'gh pr edit 355 -Rmicrosoft/hve-squad -Rcontoso/other --body test' }
+            } | ConvertTo-Json -Depth 8 -Compress
+            (($repeatedRepoPayload | & bash $impactSh) -join "`n" | ConvertFrom-Json).permissionDecision |
+                Should -Be 'deny'
+            $explicitBindingPayload = [ordered]@{
+                cwd = $fx.RepoRoot
+                squadManaged = $true
+                connectionBindingId = 'gh-approval'
+                hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                toolArgs = [ordered]@{ command = 'gh pr edit 355 --repo microsoft/hve-squad --body test' }
+            }
+            $explicitPs = ($explicitBindingPayload | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $impactPs1) -join "`n" | ConvertFrom-Json
+            $explicitPs.permissionDecision | Should -Be 'deny'
+            $explicitPs.permissionDecisionReason | Should -Match 'connection-target-verification-failed'
+            $explicitSh = (($explicitBindingPayload | ConvertTo-Json -Depth 8 -Compress | & bash $impactSh) -join "`n" | ConvertFrom-Json)
+            $explicitSh.permissionDecision | Should -Be 'deny'
             $shNotifyExact = ($notifyPayload | & bash $notifySh) -join "`n" | ConvertFrom-Json
             $shNotifyExact.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
         }

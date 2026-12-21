@@ -553,6 +553,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $entry.powershell | Should -Match '^(powershell\.exe|pwsh) -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/[a-z-]+\.ps1"$'
         }
         $manifest.hooks.preToolUse[2].powershell | Should -Match '^pwsh '
+        $manifest.hooks.preToolUse[2].matcher | Should -BeExactly '.*'
     }
 
     It 'publishes every hook script from this repository without a distribution-only source' {
@@ -780,13 +781,20 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             @{ Agent = 'hve-squad:squad-researcher' }, @{ Agent = 'hve-squad:squad-reviewer' }
             @{ Agent = 'hve-squad:squad-lead' }, @{ Agent = 'hve-squad:squad-implementor' }
             @{ Agent = 'hve-squad:squad-doctor' }, @{ Agent = 'hve-squad:squad-connector' }
-            @{ Agent = 'general-purpose' }, @{ Agent = 'unknown-worker' }
         ) {
             $result = Invoke-DispatchGuard -Agent $Agent -Mode '' -IntakeVerdict 'Not-Ready' -TaskName 'intake-remediation-sample' -Prompt 'Continue.'
             $result.ExitCode | Should -Be 0 -Because $result.Output
             $receipt = $result.Output | ConvertFrom-Json
             $receipt.permissionDecision | Should -BeExactly 'deny'
             $receipt.permissionDecisionReason | Should -Match 'Intake Gate:'
+        }
+
+        It 'does not apply Squad intake or model guards to standalone <Agent> tasks' -ForEach @(
+            @{ Agent = 'general-purpose' }, @{ Agent = 'unknown-worker' }
+        ) {
+            $result = Invoke-DispatchGuard -Agent $Agent -Mode '' -IntakeVerdict 'Not-Ready' -TaskName 'standalone' -Prompt 'Continue.'
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            ($result.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
         }
 
         It 'rejects remediation for a different topic, after the cycle cap, or when claimed only in prompt text' {
@@ -906,14 +914,16 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             Push-Location $entry.cwd.Replace('${PLUGIN_ROOT}', $installedRoot)
             $locationPushed = $true
             $payload = @{
+                squadManaged = $true
                 toolName = 'powershell'
                 toolArgs = @{ command = "Write-Output 'git push'" }
             } | ConvertTo-Json -Depth 5 -Compress
             $output = Invoke-PluginHookEntry -Entry $entry -InputText $payload
             $LASTEXITCODE | Should -Be 0 -Because $output
             $decision = $output | ConvertFrom-Json
-            $decision.permissionDecision | Should -BeExactly 'deny'
-            $decision.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+            $decision.permissionDecision | Should -BeExactly 'ask'
+            $decision.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+            $decision.permissionDecisionReason | Should -Match 'Do not retry'
         }
         finally {
             if ($locationPushed) { Pop-Location }

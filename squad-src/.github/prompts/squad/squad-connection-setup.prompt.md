@@ -23,3 +23,5 @@ Licensed under the MIT license.
 1. Pass supplied inputs to Squad Connection Setup without asking for known values again.
 2. Let the agent discover existing connection documents, gather missing target and authorization decisions, preview the deterministic script receipt, and stop for explicit confirmation before writing.
 3. Never request or place a raw credential in arguments, transport JSON, documentation, or state.
+4. Use the hook's provider, operation, and safe target hints when setup starts from a blocked Squad write, but do not retry or mutate the original tool call.
+5. Reuse an already valid exact binding. If the remaining blocker is host isolation, report that capability gap instead of requesting another connection file.

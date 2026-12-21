@@ -27,6 +27,8 @@ else
   context="No squad state detected at this cwd (neither team.md nor federation.md). Init Mode would run on the first squad dispatch."
 fi
 
+context="$context Squad state presence alone does not claim this session or an external tool call; connection and autonomous hooks require trusted Squad agent/snapshot/lease context."
+
 if command -v node >/dev/null 2>&1; then
   node -e '
     const ctx = process.argv[1];

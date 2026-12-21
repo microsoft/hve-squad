@@ -82,6 +82,9 @@ Describe 'Squad Connection Setup entrypoints' {
         $agent[0].Body | Should -Match 'proposing a lower-kebab ID'
         $agent[0].Body | Should -Match 'never ask for.*credential value'
         $agent[0].Body | Should -Match 'Do not edit a destination connection file directly'
+        $agent[0].Body | Should -Match 'Do not change or retry the original external tool call'
+        $agent[0].Body | Should -Match 'connection-isolation-unavailable'
+        $prompt[0].Body | Should -Match 'do not retry or mutate the original tool call'
     }
 
     It 'keeps Coach advisory and routes connection authoring to Connection Setup' {

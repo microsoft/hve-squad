@@ -14,13 +14,17 @@ set -uo pipefail
 
 input="$(cat)"
 if command -v node >/dev/null 2>&1; then
-  printf '%s' "$input" | node -e '
+  node_output="$(printf '%s' "$input" | node -e '
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const crypto = require("crypto");
+const childProcess = require("child_process");
 
 const raw = fs.readFileSync(0, "utf8");
-const impactfulPattern = /git\s+push|terraform\s+apply|az\s+[a-zA-Z-]+\s+(create|delete)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE/i;
+const impactfulPattern = /git\s+push|terraform\s+apply|az\s+[a-zA-Z-]+(?:\s+[a-zA-Z-]+)?\s+(create|delete|deploy|update|set|start|stop|restart|publish|up)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE/i;
+const gitGlobalOptions = String.raw`(?:\s+(?:-c(?:=|\s+)\S+|-C(?:=|\s+)\S+|--[A-Za-z0-9-]+(?:=\S+)?))*`;
+const gitPushPattern = new RegExp(String.raw`\bgit${gitGlobalOptions}\s+push\b`, "i");
 
 function emit(decision, reason) {
   if (reason) {
@@ -29,6 +33,63 @@ function emit(decision, reason) {
     process.stdout.write(JSON.stringify({ permissionDecision: decision }) + "\n");
   }
   process.exit(0);
+}
+
+function assertNoDuplicateJsonKeys(text) {
+  let index = 0;
+  const skipWhitespace = () => { while (/\s/.test(text[index] || "")) index++; };
+  const parseString = () => {
+    const start = index++;
+    while (index < text.length) {
+      if (text[index] === "\\") { index += 2; continue; }
+      if (text[index] === "\"") { index++; break; }
+      index++;
+    }
+    return JSON.parse(text.slice(start, index));
+  };
+  const parseValue = () => {
+    skipWhitespace();
+    if (text[index] === "{") return parseObject();
+    if (text[index] === "[") return parseArray();
+    if (text[index] === "\"") { parseString(); return; }
+    while (index < text.length && !/[,\]\}]/.test(text[index]) && !/\s/.test(text[index])) index++;
+  };
+  const parseArray = () => {
+    index++;
+    skipWhitespace();
+    if (text[index] === "]") { index++; return; }
+    while (index < text.length) {
+      parseValue();
+      skipWhitespace();
+      if (text[index] === "]") { index++; return; }
+      if (text[index] !== ",") throw new Error("invalid JSON array");
+      index++;
+    }
+  };
+  const parseObject = () => {
+    index++;
+    const keys = new Set();
+    skipWhitespace();
+    if (text[index] === "}") { index++; return; }
+    while (index < text.length) {
+      skipWhitespace();
+      if (text[index] !== "\"") throw new Error("invalid JSON object key");
+      const key = parseString();
+      if (keys.has(key)) throw new Error(`duplicate JSON key: ${key}`);
+      keys.add(key);
+      skipWhitespace();
+      if (text[index] !== ":") throw new Error("invalid JSON object separator");
+      index++;
+      parseValue();
+      skipWhitespace();
+      if (text[index] === "}") { index++; return; }
+      if (text[index] !== ",") throw new Error("invalid JSON object");
+      index++;
+    }
+  };
+  parseValue();
+  skipWhitespace();
+  if (index !== text.length) throw new Error("invalid JSON tail");
 }
 
 function computeTargetFp(provider, serverId, target) {
@@ -43,29 +104,277 @@ function computeTargetFp(provider, serverId, target) {
   return "sha256:" + crypto.createHash("sha256").update(json, "utf8").digest("hex");
 }
 
+function hasCliIsolation(payload, binding, targetFingerprint, authRefDigest) {
+  const caps = payload && payload.hostIsolationCapabilities;
+  if (caps && typeof caps === "object") {
+    const processProof = typeof caps.perNamespaceProcessLaunch === "boolean" ? caps.perNamespaceProcessLaunch : caps.isolatedProcess;
+    const authProof = typeof caps.isolatedAuthRefResolution === "boolean" ? caps.isolatedAuthRefResolution : caps.isolatedAuth;
+    if (processProof === true && authProof === true) return true;
+  }
+
+  const sessionId = String((payload && (payload.sessionId || payload.session_id)) || process.env.HVE_SQUAD_SESSION_ID || "").trim();
+  if (!sessionId) return false;
+  const leaseRoot = String((payload && payload.leaseRoot) || process.env.HVE_SQUAD_LEASE_ROOT || path.join(os.tmpdir(), "hve-squad-conn-leases"));
+  if (!fs.existsSync(leaseRoot)) return false;
+  for (const name of fs.readdirSync(leaseRoot)) {
+    if (!/^hve-squad-conn-.*\.lease\.json$/.test(name)) continue;
+    try {
+      const lease = JSON.parse(fs.readFileSync(path.join(leaseRoot, name), "utf8"));
+      if (
+        String(lease.sessionId || "") !== sessionId ||
+        String(lease.bindingId || "") !== String(binding.bindingId || "") ||
+        String(lease.schemaVersion || "") !== "1.0" ||
+        !/^ns-[0-9a-f]{16}$/.test(String(lease.namespaceKey || "")) ||
+        String(lease.provider || "") !== String(binding.provider || "") ||
+        String(lease.serverId || "") !== String(binding.serverId || "") ||
+        !/^sha256:[0-9a-f]{64}$/.test(String(lease.snapshotHash || "")) ||
+        String(lease.targetFingerprint || "") !== targetFingerprint ||
+        String(lease.authRefDigest || "") !== authRefDigest ||
+        !String(lease.ownerStartTimeUtc || "").trim() ||
+        lease.hostIsolationVerified !== true ||
+        name !== `hve-squad-conn-${String(lease.namespaceKey)}.lease.json` ||
+        !lease.snapshot || typeof lease.snapshot !== "object" ||
+        String(lease.snapshot.bindingId || "") !== String(binding.bindingId || "") ||
+        String(lease.snapshot.sessionId || "") !== sessionId ||
+        String(lease.snapshot.targetFingerprint || "") !== targetFingerprint ||
+        String(lease.snapshot.authRefDigest || "") !== authRefDigest
+      ) continue;
+      const expiresAt = Date.parse(String(lease.expiresAtUtc || ""));
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) continue;
+      const pid = Number(lease.ownerPid || 0);
+      if (pid <= 0) continue;
+      try { process.kill(pid, 0); } catch { continue; }
+      if (process.platform === "linux") {
+        try {
+          const procStat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+          const closeParen = procStat.lastIndexOf(")");
+          const fields = procStat.slice(closeParen + 2).trim().split(/\s+/);
+          const ticksSinceBoot = Number(fields[19] || 0);
+          const uptimeSeconds = Number(String(fs.readFileSync("/proc/uptime", "utf8")).trim().split(/\s+/)[0] || 0);
+          const actualStart = Date.now() - (uptimeSeconds * 1000) + (ticksSinceBoot * 10);
+          const expectedStart = Date.parse(String(lease.ownerStartTimeUtc));
+          if (!Number.isFinite(expectedStart) || !Number.isFinite(actualStart) || Math.abs(actualStart - expectedStart) > 2000) continue;
+        } catch { continue; }
+      } else {
+        continue;
+      }
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
+function isSquadManaged(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (Object.prototype.hasOwnProperty.call(payload, "squadManaged") || Object.prototype.hasOwnProperty.call(payload, "squad_managed")) {
+    return Boolean(payload.squadManaged ?? payload.squad_managed);
+  }
+  let agent = "";
+  for (const key of ["agent_type", "agentType", "subagent_type", "subagentType", "agent_name", "agentName"]) {
+    if (typeof payload[key] === "string" && payload[key].trim()) { agent = payload[key].trim(); break; }
+  }
+  return /^hve-squad:/i.test(agent) ||
+    /^squad(?:$|[-_: ].*)/i.test(agent) ||
+    /^(?:ADO|GitHub|Jira) Backlog Executor$/i.test(agent) ||
+    Boolean(String(payload.squadRoot || payload.squad_root || "").trim()) ||
+    Boolean(payload.connectionSnapshot && typeof payload.connectionSnapshot === "object") ||
+    Boolean(String(payload.connectionBindingId || payload.connection_binding_id || payload.bindingId || "").trim()) ||
+    Boolean(process.env.HVE_SQUAD_SESSION_ID || process.env.HVE_SQUAD_CONNECTION_BINDING || process.env.HVE_SQUAD_SQUAD_ROOT) ||
+    Boolean(getLeaseSquadRoot(String(payload.cwd || process.cwd()), payload));
+}
+
+function isUnattended(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (payload.unattended === true || payload.nonInteractive === true || payload.watchMode === true || payload.interactive === false) return true;
+  for (const key of ["mode", "executionMode", "permission_mode"]) {
+    if (["unattended", "watch", "autopilot", "autonomous", "batch", "non-interactive"].includes(String(payload[key] || "").toLowerCase())) return true;
+  }
+  return ["1", "true"].includes(String(process.env.HVE_SQUAD_UNATTENDED || "").toLowerCase());
+}
+
+function hookRole(payload) {
+  for (const key of ["role", "targetRole", "target_role", "squadRole", "squad_role"]) {
+    const value = String((payload && payload[key]) || "").trim();
+    if (value) return value;
+  }
+  let agent = "";
+  for (const key of ["agent_type", "agentType", "subagent_type", "subagentType", "agent_name", "agentName"]) {
+    const value = String((payload && payload[key]) || "").trim();
+    if (value) { agent = value; break; }
+  }
+  return agent.replace(/^hve-squad:/i, "").replace(/^squad-/i, "").trim().toLowerCase().replace(/[ _]+/g, "-");
+}
+
+function roleAuthorized(role, allowedRoles) {
+  const normalizedAllowed = Array.isArray(allowedRoles) ? allowedRoles.map((value) => String(value).trim().toLowerCase()) : [];
+  if (normalizedAllowed.includes("*")) return true;
+  const normalized = String(role || "").trim().toLowerCase().replace(/^squad-/, "").replace(/[ _]+/g, "-");
+  if (!normalized) return false;
+  return normalizedAllowed.some((value) => value.replace(/^squad-/, "").replace(/[ _]+/g, "-") === normalized);
+}
+
+function emitSetup(payload, provider, operation, targetSummary) {
+  const interactive = !isUnattended(payload);
+  emit(interactive ? "ask" : "deny", [
+    `Squad Connection Setup (connection-binding-not-found): this Squad-managed \x27${operation}\x27 for provider \x27${provider || "unresolved"}\x27 has no exact active binding.`,
+    `Preview the scope, ${targetSummary}, credential reference, and minimum allowedOperations=[${operation}] in Squad Connection Setup.`,
+    "Save only after explicit confirmation, recheck the binding, then return to the normal approval flow.",
+    "Do not retry this original command.",
+    interactive ? "Offer Squad Connection Setup now and stop this command." : "This host is unattended, so setup cannot run here and the command remains blocked.",
+  ].join(" "));
+}
+
+function getLeaseSquadRoot(cwd, payload) {
+  const sessionId = String((payload && (payload.sessionId || payload.session_id)) || process.env.HVE_SQUAD_SESSION_ID || "").trim();
+  if (!sessionId) return "";
+  const leaseRoot = String((payload && payload.leaseRoot) || process.env.HVE_SQUAD_LEASE_ROOT || path.join(os.tmpdir(), "hve-squad-conn-leases"));
+  if (!fs.existsSync(leaseRoot)) return "";
+  const roots = new Set();
+  for (const name of fs.readdirSync(leaseRoot)) {
+    if (!/^hve-squad-conn-.*\.lease\.json$/.test(name)) continue;
+    try {
+      const lease = JSON.parse(fs.readFileSync(path.join(leaseRoot, name), "utf8"));
+      if (String(lease.sessionId || "") !== sessionId) continue;
+      if (
+        String(lease.schemaVersion || "") !== "1.0" ||
+        !String(lease.bindingId || "").trim() ||
+        !/^sha256:[0-9a-f]{64}$/.test(String(lease.targetFingerprint || "")) ||
+        !/^sha256:[0-9a-f]{64}$/.test(String(lease.authRefDigest || "")) ||
+        !String(lease.ownerStartTimeUtc || "").trim() ||
+        lease.hostIsolationVerified !== true ||
+        !lease.snapshot || typeof lease.snapshot !== "object"
+      ) continue;
+      if (!Number.isFinite(Date.parse(String(lease.expiresAtUtc || ""))) || Date.parse(String(lease.expiresAtUtc || "")) <= Date.now()) continue;
+      const pid = Number(lease.ownerPid || 0);
+      if (pid <= 0) continue;
+      try { process.kill(pid, 0); } catch { continue; }
+      const root = String((lease.snapshot && lease.snapshot.squadRootRel) || "").trim();
+      if (root) roots.add(root);
+    } catch {}
+  }
+  if (roots.size > 1) emit("deny", "Impactful-Action Gate (connection-member-context-invalid): active leases identify conflicting trusted Squad roots.");
+  return Array.from(roots)[0] || "";
+}
+
 let payload = null;
 try { payload = JSON.parse(raw); } catch {}
+if (payload && Array.isArray(payload.toolCalls)) {
+  const evaluatorSource = Array.isArray(process.execArgv) && process.execArgv[0] === "-e" ? process.execArgv[1] : "";
+  if (!evaluatorSource) emit("deny", "Impactful-Action Gate (hook-runtime-failure): cannot resolve the Node evaluator for batch execution.");
+  const decisions = [];
+  for (const call of payload.toolCalls) {
+    if (!call || typeof call !== "object" || !call.name) emit("deny", "Impactful-Action Gate: invalid batched tool call.");
+    const childPayload = { ...payload };
+    delete childPayload.toolCalls;
+    delete childPayload.toolArgs;
+    delete childPayload.tool_input;
+    delete childPayload.arguments;
+    childPayload.toolName = String(call.name);
+    childPayload.toolArgs = call.args !== undefined ? call.args : call.arguments;
+    const child = childProcess.spawnSync(process.execPath, ["-e", evaluatorSource], {
+      input: JSON.stringify(childPayload),
+      encoding: "utf8",
+      env: process.env,
+    });
+    if (child.error || child.status !== 0) {
+      emit("deny", `Impactful-Action Gate (hook-runtime-failure): batched call \x27${call.name}\x27 failed evaluation.`);
+    }
+    let decision;
+    try { decision = JSON.parse(String(child.stdout || "").trim()); } catch {
+      emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned invalid JSON.`);
+    }
+    if (!["allow", "ask", "deny"].includes(String(decision.permissionDecision || ""))) {
+      emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned an invalid decision.`);
+    }
+    decisions.push(decision);
+  }
+  const blocking = decisions.find((decision) => decision.permissionDecision === "deny") ||
+    decisions.find((decision) => decision.permissionDecision === "ask") ||
+    { permissionDecision: "allow" };
+  emit(blocking.permissionDecision, blocking.permissionDecisionReason);
+}
 const cwd = (payload && payload.cwd) ? String(payload.cwd) : process.cwd();
 let toolArgs = payload && (payload.toolArgs || payload.tool_input || payload.args);
 if (typeof toolArgs === "string" && toolArgs.trim()) {
   try { toolArgs = JSON.parse(toolArgs); } catch {}
 }
-const cmdText = (toolArgs && typeof toolArgs === "object" && toolArgs.command) ? String(toolArgs.command) : raw;
+const originalCmdText = (toolArgs && typeof toolArgs === "object" && toolArgs.command) ? String(toolArgs.command) : raw;
+const cmdText = originalCmdText
+  .replace(/\x27([A-Za-z0-9._-]+)\x27/g, "$1")
+  .replace(/"([A-Za-z0-9._-]+)"/g, "$1")
+  .replace(/\bgh\.exe\b/ig, "gh")
+  .replace(/\baz\.exe\b/ig, "az")
+  .replace(/\bgit\.exe\b/ig, "git")
+  .replace(/\bjira\.exe\b/ig, "jira");
 const snapshot = (toolArgs && typeof toolArgs === "object" && toolArgs.connectionSnapshot) || (payload && payload.connectionSnapshot) || null;
-const isImpactful = impactfulPattern.test(cmdText) || impactfulPattern.test(raw);
+if (!isSquadManaged(payload)) emit("allow");
+let isGitPush = gitPushPattern.test(cmdText) || gitPushPattern.test(raw) ||
+  /\bgit\b[^\r\n;&|]*(?:^|\s)push(?:\s|$)/i.test(cmdText);
+let gitAliasPush = /\bgit\b[^\r\n]*-c(?:=|\s+)alias\.[A-Za-z0-9._-]+=[^\s]*push\b/i.test(cmdText);
+if (!isGitPush && !gitAliasPush) {
+  const subcommand = cmdText.match(/\bgit\s+([A-Za-z][A-Za-z0-9_-]*)\b/i);
+  if (subcommand && fs.existsSync(path.join(cwd, ".git", "config"))) {
+    const config = fs.readFileSync(path.join(cwd, ".git", "config"), "utf8");
+    const aliasBlock = config.match(/^\[alias\]([^\[]*)/ims);
+    if (aliasBlock) {
+      const aliasPattern = new RegExp(String.raw`^\s*${subcommand[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\s*=\s*[^\r\n]*\bpush\b`, "im");
+      gitAliasPush = aliasPattern.test(aliasBlock[1]);
+    }
+  }
+}
+isGitPush = isGitPush || gitAliasPush;
+const isImpactful = impactfulPattern.test(cmdText) || impactfulPattern.test(raw) || isGitPush;
+let isUnresolvedGitCommand = false;
+if (!isGitPush) {
+  const subcommandMatch = cmdText.match(/\bgit\s+(?:--no-pager\s+)?([A-Za-z][A-Za-z0-9_-]*)\b/i);
+  const knownSubcommands = new Set([
+    "status", "diff", "log", "show", "branch", "checkout", "switch", "add", "commit", "merge", "rebase", "reset",
+    "stash", "tag", "init", "clone", "fetch", "pull", "config", "remote", "clean", "rm", "mv", "bisect",
+    "cherry-pick", "revert", "am", "apply", "format-patch", "ls-files", "ls-tree", "cat-file", "grep",
+    "describe", "shortlog", "blame", "archive", "bundle", "worktree", "submodule", "rev-parse", "help", "version",
+  ]);
+  if (subcommandMatch && !knownSubcommands.has(subcommandMatch[1].toLowerCase())) isUnresolvedGitCommand = true;
+}
 
 let provider = "", operation = "", purpose = "work";
-let cmdOwner = "", cmdRepo = "", cmdOrg = "", cmdProject = "", cmdSiteUrl = "", cmdEndpointHost = "";
+let cmdOwner = "", cmdRepo = "", cmdHost = String(process.env.GH_HOST || "github.com").trim(), cmdApiUnpinnedTarget = false;
+let cmdRawHttpUnpinnedTarget = false;
+let cmdRawHttpHost = "";
+let cmdGitRemote = "origin";
+let cmdGitPushTargetsAmbiguous = false;
+let cmdRepositorySelectorAmbiguous = false, cmdHostSelectorAmbiguous = false;
+let cmdOrg = "", cmdProject = "", cmdSiteUrl = "", cmdEndpointHost = "";
+let cmdChannelId = "";
+let cmdTenantId = "", cmdSubscriptionId = "", cmdResourceGroup = "";
 
-if (/\bgit\s+push\b/i.test(cmdText)) {
+if (isGitPush) {
   provider = "github"; operation = "write"; purpose = "work";
-  const m = cmdText.match(/github\.com[:/]([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[\s"'\'']|$)/i);
-  if (m) { cmdOwner = m[1]; cmdRepo = m[2]; }
-} else if (/\bgh\s+pr\s+(create|edit|comment|review|merge)\b/i.test(cmdText)) {
-  const mSub = cmdText.match(/\bgh\s+pr\s+(create|edit|comment|review|merge)\b/i);
+  const remote = cmdText.match(new RegExp(String.raw`\bgit${gitGlobalOptions}\s+push(?:\s+--?[^\s]+)*\s+([^\s]+)`, "i"));
+  if (remote) cmdGitRemote = remote[1];
+  else cmdGitPushTargetsAmbiguous = true;
+  const hasGitConfigEnvironment = Boolean(
+    process.env.GIT_DIR ||
+    (process.env.GIT_CONFIG_GLOBAL && process.env.GIT_CONFIG_GLOBAL !== "/dev/null") ||
+    (process.env.GIT_CONFIG_SYSTEM && process.env.GIT_CONFIG_SYSTEM !== "/dev/null") ||
+    Object.keys(process.env).some((name) =>
+      /^GIT_CONFIG_KEY_\d+$/.test(name) &&
+      /^(?:remote\.|url\.|include(?:If)?\.|branch\..*pushRemote$)/i.test(String(process.env[name] || ""))
+    )
+  );
+  if (/\bgit\b[^\r\n]*(?:-C(?:=|\s+)|--git-dir(?:=|\s+)|--config-env(?:=|\s+)|\s-c(?:=|\s+)|\s-o(?:=|\s+)|--push-option(?:=|\s+)|--repo(?:=|\s+))/i.test(cmdText) ||
+      hasGitConfigEnvironment) {
+    cmdGitPushTargetsAmbiguous = true;
+  }
+  const m = cmdText.match(/(?:https?:\/\/(?:[^@\s]+@)?|ssh:\/\/(?:[^@\s]+@)?|git@)([A-Za-z0-9.-]+)[:/]([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[\s"'\'']|$)/i);
+  if (m) { cmdHost = m[1]; cmdOwner = m[2]; cmdRepo = m[3]; }
+} else if (isUnresolvedGitCommand) {
+  provider = "github"; operation = "write"; purpose = "work";
+  cmdGitPushTargetsAmbiguous = true;
+} else if (/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i.test(cmdText)) {
+  const mSub = cmdText.match(/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i);
   const sub = mSub[1].toLowerCase();
   provider = "github";
-  if (sub === "review" && /--approve\b/i.test(cmdText)) {
+  if (sub === "review" && /(?:--approve|-a)(?:\s*=\s*true)?(?:\s|$)/i.test(cmdText)) {
     operation = "approve"; purpose = "approval";
   } else if (sub === "merge") {
     const isApp = /\bpurpose\s*=\s*approval\b/i.test(cmdText);
@@ -76,71 +385,240 @@ if (/\bgit\s+push\b/i.test(cmdText)) {
   }
   const mRepo = cmdText.match(/(?:--repo|-R)\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mRepo) { cmdOwner = mRepo[1]; cmdRepo = mRepo[2]; }
-} else if (/\bgh\s+issue\s+(create|edit|comment|close)\b/i.test(cmdText)) {
+} else if (/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i.test(cmdText)) {
+  const issueSub = cmdText.match(/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i)[1].toLowerCase();
   provider = "github";
-  if (/\bpurpose\s*=\s*approval\b|\/approve\b|squad-approval-relay/i.test(cmdText)) {
+  if (issueSub === "comment" && /\bpurpose\s*=\s*approval\b|\/approve\b|squad-approval-relay/i.test(cmdText)) {
     operation = "approve"; purpose = "approval";
-  } else if (/\bpurpose\s*=\s*notify\b|Squad Watch Stop verdict/i.test(cmdText)) {
+  } else if (issueSub === "comment" && /\bpurpose\s*=\s*notify\b|Squad Watch Stop verdict/i.test(cmdText)) {
     operation = "notify"; purpose = "notify";
   } else {
     operation = "write"; purpose = "work";
   }
   const mRepo = cmdText.match(/(?:--repo|-R)\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mRepo) { cmdOwner = mRepo[1]; cmdRepo = mRepo[2]; }
+} else if (/\bgh\s+/i.test(cmdText)) {
+  provider = "github"; purpose = "work";
+  const mMethod = cmdText.match(/(?:--method(?:=|\s+)|-X(?:=|\s+)?)["\x27]?(GET|POST|PUT|PATCH|DELETE)\b/i);
+  const apiMethod = mMethod ? mMethod[1].toUpperCase() : "";
+  const isApiFieldMutation = /\bgh\s+api\b/i.test(cmdText) && /(?:--field(?:=|\s+)|--raw-field(?:=|\s+)|--input(?:=|\s+)|-F\S*|-f\S*)/i.test(cmdText);
+  const isCommandMutation = /\bgh\s+(?:workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\b[^\r\n]*\b(create|delete|edit|update|close|reopen|merge|fork|transfer|rerun|cancel|run|upload|archive|unarchive|rename|set|remove|add|sync|item-add|item-delete|item-edit|enable|disable|rebuild)\b/i.test(cmdText);
+  const isKnownRead = (
+    (/\bgh\s+api\b/i.test(cmdText) && ["", "GET"].includes(apiMethod) && !isApiFieldMutation) ||
+    /\bgh\s+auth\s+status\b/i.test(cmdText) ||
+    /\bgh\s+(?:config|alias|extension)\s+(?:list|get|view|browse)\b/i.test(cmdText) ||
+    /\bgh\s+completion\b/i.test(cmdText) ||
+    /\bgh\s+(?:pr|issue|workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\s+(?:list|view|status|diff|checks|checkout|watch|download|clone|show|verify|get|search|export)\b/i.test(cmdText)
+  );
+  operation = (["POST", "PUT", "PATCH", "DELETE"].includes(apiMethod) || isApiFieldMutation || isCommandMutation) ? "write" : (isKnownRead ? "read" : "write");
+  if (/\bgh\s+(?:config|alias|extension|completion)\b/i.test(cmdText)) {
+    provider = "";
+    operation = "";
+  }
+  const apiRepo = cmdText.match(/\brepos\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)(?:\/|\s|$)/i);
+  const repoCreate = cmdText.match(/\bgh\s+repo\s+create\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
+  if (apiRepo) { cmdOwner = apiRepo[1]; cmdRepo = apiRepo[2]; }
+  else if (repoCreate) { cmdOwner = repoCreate[1]; cmdRepo = repoCreate[2]; }
+  const optionRepo = cmdText.match(/(?:--repo|-R)\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
+  if (optionRepo) { cmdOwner = optionRepo[1]; cmdRepo = optionRepo[2]; }
+  const hostname = cmdText.match(/--hostname(?:=|\s+)([A-Za-z0-9.-]+)/i);
+  const endpointUrl = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
+  if (hostname) cmdHost = hostname[1];
+  else if (endpointUrl) cmdHost = endpointUrl[1];
+  if (/\bgh\s+api\b/i.test(cmdText)) {
+    cmdApiUnpinnedTarget = !/(?:\/|\s)repos\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\/|\s|$)/i.test(cmdText) &&
+      !/(?:\/|\s)repos\/\{owner\}\/\{repo\}(?:\/|\s|$)/i.test(cmdText);
+  }
 } else if (/\baz\s+(boards|repos|devops)\b/i.test(cmdText)) {
-  provider = "azure-devops"; operation = "write"; purpose = "work";
+  const azureDevOpsPrefix = cmdText.split(/\s+--?[A-Za-z]/, 1)[0];
+  provider = "azure-devops"; operation = /\b(?:list|show|view|get|query|search|status|exists)\b/i.test(azureDevOpsPrefix) ? "read" : "write"; purpose = "work";
   const mOrg = cmdText.match(/--org(?:anization)?\s+["'\'']?(?:https?:\/\/dev\.azure\.com\/)?([A-Za-z0-9._-]+?)\/?["'\'']?(?:\s|$)/i);
   if (mOrg) cmdOrg = mOrg[1];
   const mProj = cmdText.match(/(?:--project|-p)\s+["'\'']?([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mProj) cmdProject = mProj[1];
-} else if (/\bjira\s+issue\s+(create|edit|delete|comment)\b/i.test(cmdText)) {
+} else if (/\baz\s+(?!boards\b|repos\b|devops\b)[a-zA-Z-]+/i.test(cmdText)) {
+  provider = "azure";
+  const mAzMethod = cmdText.match(/--method(?:=|\s+)["\x27]?(GET|HEAD|POST|PUT|PATCH|DELETE)\b/i);
+  const azMethod = mAzMethod ? mAzMethod[1].toUpperCase() : "";
+  if (/\baz\s+rest\b/i.test(cmdText)) operation = ["", "GET", "HEAD"].includes(azMethod) ? "read" : "write";
+  else operation = /\b(?:list|show|view|get|query|search|status|exists|validate|what-if)\b/i.test(cmdText.split(/\s+--?[A-Za-z]/, 1)[0]) ? "read" : "write";
+  purpose = "work";
+  const mSub = cmdText.match(/--subscription\s+["'\'']?([A-Za-z0-9-]+?)["'\'']?(?:\s|$)/i);
+  const mTenant = cmdText.match(/--tenant\s+["'\'']?([A-Za-z0-9.-]+?)["'\'']?(?:\s|$)/i);
+  const mRg = cmdText.match(/(?:--resource-group|-g)\s+["'\'']?([A-Za-z0-9._()-]+?)["'\'']?(?:\s|$)/i);
+  if (mSub) cmdSubscriptionId = mSub[1];
+  if (mTenant) cmdTenantId = mTenant[1];
+  if (mRg) cmdResourceGroup = mRg[1];
+  const urlSub = cmdText.match(/\/subscriptions\/([A-Za-z0-9._-]+)/i);
+  const urlRg = cmdText.match(/\/resourceGroups\/([A-Za-z0-9._()-]+)/i);
+  if (urlSub) cmdSubscriptionId = urlSub[1];
+  if (urlRg) cmdResourceGroup = urlRg[1];
+} else if (/\bjira\s+issue\s+(create|edit|delete|comment|move|transition|assign|unassign)\b/i.test(cmdText)) {
   provider = "jira"; operation = "write"; purpose = "work";
   const mProj = cmdText.match(/(?:--project|-p)\s+["'\'']?([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mProj) cmdProject = mProj[1];
   const mSite = cmdText.match(/(?:--server|--site|-s)\s+["'\'']?(https?:\/\/[^\s"'\'']+)["'\'']?/i);
-  if (mSite) cmdSiteUrl = mSite[1];
-} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl)\b/i.test(cmdText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText) && /(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)/i.test(cmdText)) {
+  if (mSite) {
+    try { cmdSiteUrl = new URL(mSite[1]).host; }
+    catch { cmdSiteUrl = mSite[1]; }
+  }
+} else if (/\bjira\s+issue\s+/i.test(cmdText)) {
+  provider = "jira"; operation = /\b(?:list|view|show|get|search)\b/i.test(cmdText) ? "read" : "write"; purpose = "work";
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText) && /(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)/i.test(cmdText)) {
   provider = "webhook"; operation = "notify"; purpose = "notify";
   const mHost = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
   if (mHost) cmdEndpointHost = mHost[1];
+  const webhookUrl = cmdText.match(/https?:\/\/[^\s"'\'']+/i);
+  if (webhookUrl) {
+    try {
+      const parsed = new URL(webhookUrl[0]);
+      cmdChannelId = parsed.searchParams.get("channelId") || parsed.pathname.split("/").filter(Boolean).at(-1) || "";
+    } catch {}
+  }
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText)) {
+  const hostMatch = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
+  const httpHost = hostMatch ? hostMatch[1] : "";
+  cmdRawHttpHost = httpHost;
+  const methodMatch = cmdText.match(/(?:(?:-Method|--request)(?:=|\s+)|-X(?:=|\s+)?)["\x27]?(GET|HEAD|POST|PUT|PATCH|DELETE)\b/i);
+  const hasData = /(?:--data(?:-raw|-binary)?|--post-data(?:=|\s+)|--post-file(?:=|\s+)|--body-data(?:=|\s+)|--body-file(?:=|\s+)|--json|-d\S*|-F\S*|--form|--form-string|-T\S*|--upload-file)/i.test(cmdText);
+  const httpMethod = methodMatch ? methodMatch[1].toUpperCase() : (hasData ? "POST" : "GET");
+  const mutating = ["POST", "PUT", "PATCH", "DELETE"].includes(httpMethod);
+  const rawRepoPath = cmdText.match(/\/(?:api\/v3\/)?repos\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)/i);
+  if (httpHost === "api.github.com" || httpHost === "github.com" || rawRepoPath) {
+    provider = "github"; operation = mutating ? "write" : "read"; purpose = "work";
+    cmdHost = httpHost === "api.github.com" ? "github.com" : httpHost;
+    if (rawRepoPath) { cmdOwner = rawRepoPath[1]; cmdRepo = rawRepoPath[2]; }
+    else cmdApiUnpinnedTarget = true;
+  } else if (httpHost.toLowerCase() === "management.azure.com") {
+    provider = "azure"; operation = mutating ? "write" : "read"; purpose = "work";
+    const subscription = cmdText.match(/\/subscriptions\/([A-Za-z0-9._-]+)/i);
+    const resourceGroup = cmdText.match(/\/resourceGroups\/([A-Za-z0-9._()-]+)/i);
+    if (subscription) cmdSubscriptionId = subscription[1];
+    if (resourceGroup) cmdResourceGroup = resourceGroup[1];
+  } else if (/\.atlassian\.net$/i.test(httpHost)) {
+    provider = "jira"; operation = mutating ? "write" : "read"; purpose = "work"; cmdSiteUrl = httpHost;
+    const issue = cmdText.match(/\/issue\/([A-Z][A-Z0-9_]{1,31})-[0-9]+/i);
+    if (issue) cmdProject = issue[1];
+  } else {
+    provider = "generic-mcp"; operation = mutating ? "write" : "read"; purpose = "work";
+    cmdRawHttpUnpinnedTarget = true;
+  }
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) &&
+    /(?:--config|-K|--input-file|-i|--method|--request|-X|--data|--post-data|--post-file|--body-data|--body-file|--form|--upload-file|-d|-F|-T|-Method)/i.test(cmdText)) {
+  provider = "generic-mcp"; operation = "write"; purpose = "work"; cmdRawHttpUnpinnedTarget = true;
 }
+
+if (!provider && toolArgs && typeof toolArgs === "object") provider = String(toolArgs.provider || "").trim().toLowerCase();
+if (provider === "github" &&
+    (/\bgh\s+auth\s+token\b/i.test(cmdText) ||
+      /\bgh\s+auth\s+status\b[^\r\n]*(?:--show-token|-t)(?:\s*=\s*true)?(?:\s|$)/i.test(cmdText))) {
+  emit("deny", "Impactful-Action Gate (connection-secret-read-blocked): token-value reads are never authorized by a Squad connection binding.");
+}
+if (["github", "azure", "azure-devops", "jira", "webhook", "custom-connector", "generic-mcp"].includes(provider) &&
+    /(?:^|\s)(?:GH_REPO|GH_HOST|GIT_DIR|GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_CONFIG_PARAMETERS)=/i.test(cmdText)) {
+  emit("deny", "Impactful-Action Gate (connection-target-environment-ambiguous): command-local provider/Git environment assignments must not alter target resolution.");
+}
+if (!operation && toolArgs && typeof toolArgs === "object" && ["read", "write", "approve", "notify", "diagnose"].includes(String(toolArgs.operation || "").toLowerCase())) {
+  operation = String(toolArgs.operation).toLowerCase();
+}
+if (!cmdSubscriptionId && toolArgs && toolArgs.subscriptionId) cmdSubscriptionId = String(toolArgs.subscriptionId);
+if (!cmdTenantId && toolArgs && toolArgs.tenantId) cmdTenantId = String(toolArgs.tenantId);
+if (!cmdResourceGroup && toolArgs && toolArgs.resourceGroup) cmdResourceGroup = String(toolArgs.resourceGroup);
 
 const mPurp = cmdText.match(/\bpurpose\s*=\s*(work|approval|notify)\b/i);
 if (mPurp) {
   purpose = mPurp[1].toLowerCase();
-  if (purpose === "notify") operation = "notify";
-  else if (purpose === "approval") operation = "approve";
+}
+
+const providerInvocationCount = Array.from(cmdText.matchAll(/(?:^|[\s;&|])(?:gh|az|jira|curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?:\s|$)/ig)).length;
+if ((provider || providerInvocationCount > 1) && /&&|\|\||;|\r?\n|(?<!\|)\|(?!\|)|(?:^|\s)&(?:\s|$)/.test(cmdText)) {
+  emit("deny", "Impactful-Action Gate (connection-command-ambiguous): chained or piped provider commands are not atomically target-verifiable; split the command into one provider invocation.");
+}
+if (provider && (/\bgh\s+api\b/i.test(cmdText) || /\b(?:curl|wget|Invoke-RestMethod|Invoke-WebRequest)\b/i.test(cmdText))) {
+  const urls = Array.from(cmdText.matchAll(/https?:\/\//ig));
+  const rawHttp = /\b(?:curl|wget|Invoke-RestMethod|Invoke-WebRequest)\b/i.test(cmdText);
+  if ((rawHttp && urls.length !== 1) || (!rawHttp && urls.length > 1)) {
+    emit("deny", "Impactful-Action Gate (connection-command-ambiguous): provider commands must contain exactly one canonical URL target.");
+  }
+}
+
+if (provider === "github") {
+  const optionRepoValues = Array.from(cmdText.matchAll(/(?:--repo(?:=|\s+)|-R(?:=|\s+)?)["'\'']?([A-Za-z0-9._/-]+?)["'\'']?(?:\s|$)/ig));
+  if (optionRepoValues.length > 1) cmdRepositorySelectorAmbiguous = true;
+  if (optionRepoValues.length > 0) {
+    const parts = optionRepoValues[optionRepoValues.length - 1][1].split("/");
+    if (parts.length === 2) { [cmdOwner, cmdRepo] = parts; }
+    else if (parts.length === 3) { [cmdHost, cmdOwner, cmdRepo] = parts; }
+  }
+  const globalHostnames = Array.from(cmdText.matchAll(/--hostname(?:=|\s+)([A-Za-z0-9.-]+)/ig));
+  if (globalHostnames.length > 1) cmdHostSelectorAmbiguous = true;
+  const globalHostname = globalHostnames[globalHostnames.length - 1];
+  const globalUrlHost = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
+  if (globalHostname) cmdHost = globalHostname[1];
+  else if (/\bgh\s+api\b/i.test(cmdText) && globalUrlHost) cmdHost = globalUrlHost[1];
 }
 
 if (provider === "github" && (!cmdOwner || !cmdRepo)) {
-  const configPath = path.join(cwd, ".git", "config");
-  if (fs.existsSync(configPath)) {
-    const remoteText = fs.readFileSync(configPath, "utf8");
-    const remoteMatch = remoteText.match(/\[remote\s+"origin"\][^\[]*?url\s*=\s*(?:https?:\/\/|git@)github\.com[:/]([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\s*(?:\r?\n|$)/is);
-    if (remoteMatch) {
-      cmdOwner = remoteMatch[1];
-      cmdRepo = remoteMatch[2];
-    }
+  if (!isGitPush && process.env.GH_REPO) {
+    const parts = String(process.env.GH_REPO).split("/");
+    if (parts.length === 2) [cmdOwner, cmdRepo] = parts;
+    else if (parts.length === 3) [cmdHost, cmdOwner, cmdRepo] = parts;
   }
-  if ((!cmdOwner || !cmdRepo) && process.env.GH_REPO && /^([^/]+)\/(.+)$/.test(process.env.GH_REPO)) {
-    const ghRepo = process.env.GH_REPO.match(/^([^/]+)\/(.+)$/);
-    cmdOwner = ghRepo[1];
-    cmdRepo = ghRepo[2];
+  const configPath = path.join(cwd, ".git", "config");
+  if ((!cmdOwner || !cmdRepo) && fs.existsSync(configPath)) {
+    let effectivePushUrls = [];
+    if (isGitPush && /^[A-Za-z0-9._-]+$/.test(cmdGitRemote)) {
+      const gitResult = childProcess.spawnSync("git", ["-C", cwd, "remote", "get-url", "--push", "--all", cmdGitRemote], { encoding: "utf8" });
+      if (!gitResult.error && gitResult.status === 0) {
+        effectivePushUrls = String(gitResult.stdout || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      }
+    }
+    if (effectivePushUrls.length === 0) {
+      const remoteText = fs.readFileSync(configPath, "utf8");
+      const escapedRemote = cmdGitRemote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const remoteMatch = remoteText.match(new RegExp(`\\[remote\\s+"${escapedRemote}"\\]([^\\[]*)`, "is"));
+      if (remoteMatch) {
+        const remoteBody = remoteMatch[1];
+        effectivePushUrls = Array.from(remoteBody.matchAll(/^\s*pushurl\s*=\s*([^\r\n]+)$/gim), (match) => match[1].trim());
+        if (effectivePushUrls.length === 0) {
+          const urlMatch = remoteBody.match(/^\s*url\s*=\s*([^\r\n]+)$/im);
+          if (urlMatch) effectivePushUrls = [urlMatch[1].trim()];
+        }
+      }
+    }
+    const effectiveTargets = Array.from(new Set(effectivePushUrls.flatMap((pushUrl) => {
+      const match = pushUrl.match(/^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git@)([A-Za-z0-9.-]+)[:/]([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/i);
+      return match ? [`${match[1].toLowerCase()}/${match[2].toLowerCase()}/${match[3].toLowerCase()}`] : [];
+    })));
+    if (effectiveTargets.length === 1) {
+      [cmdHost, cmdOwner, cmdRepo] = effectiveTargets[0].split("/");
+    } else if (isGitPush) {
+      cmdGitPushTargetsAmbiguous = true;
+    }
   }
 }
 
-let requestedBindingId = "";
+let requestedBindingId = String(
+  (toolArgs && (toolArgs.connectionBindingId || toolArgs.bindingId)) ||
+  (payload && (payload.connectionBindingId || payload.bindingId)) ||
+  process.env.HVE_SQUAD_CONNECTION_BINDING ||
+  ""
+).trim();
 const mBid = cmdText.match(/\b(?:binding|connectionBindingId)\s*=\s*([A-Za-z0-9][A-Za-z0-9._-]{0,127})\b/i);
-if (mBid) requestedBindingId = mBid[1];
+if (!requestedBindingId && mBid) requestedBindingId = mBid[1];
 if (!requestedBindingId && snapshot && snapshot.bindingId) requestedBindingId = String(snapshot.bindingId);
 
 let boundTargetSummary = "";
 if (provider || requestedBindingId || snapshot) {
   const candidates = [];
-  const mSr = cmdText.match(/Squad root:\s*([^\r\n]+)/i);
-  if (mSr) {
-    const sr = mSr[1].trim().replace(/^["'\'']|["'\'']$/g, "");
-    const srFull = path.isAbsolute(sr) ? sr : path.join(cwd, sr);
+  const trustedRoot = String((payload && (payload.squadRoot || payload.squad_root)) || process.env.HVE_SQUAD_SQUAD_ROOT || getLeaseSquadRoot(cwd, payload) || "").trim();
+  if (trustedRoot) {
+    const srFull = path.isAbsolute(trustedRoot) ? trustedRoot : path.join(cwd, trustedRoot);
+    const squadBase = path.resolve(path.join(cwd, ".copilot-tracking", "squad"));
+    const resolvedRoot = path.resolve(srFull);
+    if (resolvedRoot !== squadBase && !resolvedRoot.startsWith(squadBase + path.sep)) {
+      emit("deny", `Impactful-Action Gate (connection-member-context-invalid): trusted squad root \x27${trustedRoot}\x27 escapes the active repository.`);
+    }
     candidates.push(path.join(srFull, "connections.json"));
   }
   if (cwd) {
@@ -156,13 +634,94 @@ if (provider || requestedBindingId || snapshot) {
       emit("deny", `Impactful-Action Gate (connection-secret-detected): active connections file \x27${cPath}\x27 contains an inline secret.`);
     }
     let connDoc = null;
-    try { connDoc = JSON.parse(rawConn); } catch {}
-    if (!connDoc || connDoc.schemaVersion !== "1.0" || !Array.isArray(connDoc.bindings)) {
+    try { assertNoDuplicateJsonKeys(rawConn); connDoc = JSON.parse(rawConn); } catch {}
+    const normalizedPath = String(cPath).replace(/\\/g, "/");
+    const expectedScope = /\/members\/[^/]+\/connections\.json$/.test(normalizedPath) ? "member" :
+      path.basename(cPath) === "workspace-connections.json" ? "workspace" : "squad";
+    if (!connDoc || connDoc.schemaVersion !== "1.0" || connDoc.scope !== expectedScope || !Array.isArray(connDoc.bindings)) {
       emit("deny", `Impactful-Action Gate (connection-schema-invalid): active connections file \x27${cPath}\x27 failed schema validation.`);
     }
+    if (Object.keys(connDoc).some((key) => !["schemaVersion", "scope", "defaultBindings", "bindings"].includes(key))) {
+      emit("deny", `Impactful-Action Gate (connection-schema-invalid): active connections file \x27${cPath}\x27 has unexpected top-level fields.`);
+    }
+    const bindingIds = new Set();
     for (const b of connDoc.bindings) {
-      if (!b || !b.bindingId || (b.authRef && !/^(env|secret|keyvault|var|mcp-auth|workload-identity):[A-Za-z0-9._/-]+$/.test(String(b.authRef)))) {
+      if (!b || !b.bindingId || !b.authRef || !/^[A-Za-z0-9._:-]{1,128}$/.test(String(b.authRef))) {
         emit("deny", `Impactful-Action Gate (connection-schema-invalid): active connections file \x27${cPath}\x27 contains an invalid binding or authRef.`);
+      }
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(b.bindingId)) ||
+          !/^[A-Za-z0-9._:-]{1,128}$/.test(String(b.serverId || "")) ||
+          bindingIds.has(String(b.bindingId))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding identity fields are invalid or duplicated.`);
+      }
+      bindingIds.add(String(b.bindingId));
+      if (Object.keys(b).some((key) =>
+        !["bindingId", "provider", "serverId", "target", "authRef", "allowedRoles", "allowedConnectors", "allowedOperations", "isolationMode", "status", "metadata"].includes(key))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 has unexpected fields.`);
+      }
+      const requiredTargetKeys = {
+        "azure-devops": ["organization", "project"],
+        github: ["host", "account", "repository", "purpose"],
+        jira: ["site", "projectKey"],
+        azure: ["tenantId", "subscriptionId"],
+        webhook: ["endpointHost", "channelId", "purpose"],
+        "custom-connector": ["connectorId", "endpointNamespace", "targetId"],
+        "generic-mcp": ["serverName", "endpointNamespace", "targetScope"],
+        "reference-mock": ["namespace", "targetId"],
+      };
+      const optionalTargetKeys = {
+        "azure-devops": ["tenant", "repository"],
+        github: [],
+        jira: ["account"],
+        azure: ["resourceGroup", "environment"],
+        webhook: [],
+        "custom-connector": [],
+        "generic-mcp": ["resourceId"],
+        "reference-mock": ["tenant"],
+      };
+      const providerName = String(b.provider || "");
+      if (
+        !Object.prototype.hasOwnProperty.call(requiredTargetKeys, providerName) ||
+        !String(b.serverId || "").trim() ||
+        !b.target || typeof b.target !== "object" || Array.isArray(b.target) ||
+        requiredTargetKeys[providerName].some((key) => !String(b.target[key] || "").trim())
+      ) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 is missing required identity or target fields.`);
+      }
+      const allowedTargetKeys = requiredTargetKeys[providerName].concat(optionalTargetKeys[providerName]);
+      if (Object.keys(b.target).some((key) => !allowedTargetKeys.includes(key))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 has unexpected target fields.`);
+      }
+      const targetPatterns = {
+        "azure-devops": { organization: /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/, project: /^[^/\\:\x00-\x1F]{1,64}$/ },
+        github: { host: /^[A-Za-z0-9.-]{1,128}$/, account: /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/, repository: /^[A-Za-z0-9._-]{1,100}$/, purpose: /^(?:work|approval)$/ },
+        jira: { site: /^[A-Za-z0-9.-]{1,128}$/, projectKey: /^[A-Z][A-Z0-9_]{1,31}$/ },
+        azure: { tenantId: /^[A-Za-z0-9._-]{1,128}$/, subscriptionId: /^[A-Za-z0-9._-]{1,128}$/ },
+        webhook: { endpointHost: /^[A-Za-z0-9.-]{1,128}$/, channelId: /^[A-Za-z0-9._:-]{1,128}$/, purpose: /^notify$/ },
+        "custom-connector": { connectorId: /^[a-z0-9]+(?:-[a-z0-9]+)*$/, endpointNamespace: /^[A-Za-z0-9._:-]{1,128}$/, targetId: /^[A-Za-z0-9._:/-]{1,128}$/ },
+        "generic-mcp": { serverName: /^[A-Za-z0-9._:-]{1,128}$/, endpointNamespace: /^[A-Za-z0-9._:-]{1,128}$/, targetScope: /^[A-Za-z0-9._:/-]{1,128}$/ },
+        "reference-mock": { namespace: /^[A-Za-z0-9._:-]{1,128}$/, targetId: /^[A-Za-z0-9._:/-]{1,128}$/ },
+      }[providerName];
+      if (Object.entries(targetPatterns).some(([key, pattern]) => !pattern.test(String(b.target[key] || "")))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 has invalid target values.`);
+      }
+      const operations = Array.isArray(b.allowedOperations) ? b.allowedOperations.map(String) : [];
+      const roles = Array.isArray(b.allowedRoles) ? b.allowedRoles.map(String) : [];
+      if (roles.some((role) => role !== "*" && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(role))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 has invalid allowedRoles.`);
+      }
+      const isolationMode = String(b.isolationMode || "");
+      if (
+        !operations.length ||
+        operations.some((operation) => !["read", "write", "approve", "notify", "diagnose"].includes(operation)) ||
+        !roles.length ||
+        (isolationMode && !["strict", "legacy-single-target"].includes(isolationMode))
+      ) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): binding \x27${b.bindingId}\x27 has invalid allowedRoles, allowedOperations, or isolationMode.`);
+      }
+      if (isolationMode === "legacy-single-target" &&
+          operations.some((operation) => ["write", "approve", "notify"].includes(operation))) {
+        emit("deny", `Impactful-Action Gate (connection-schema-invalid): legacy binding \x27${b.bindingId}\x27 cannot authorize mutating operations.`);
       }
     }
     let list = connDoc.bindings.slice();
@@ -193,6 +752,9 @@ if (provider || requestedBindingId || snapshot) {
   }
 
   if (!resolvedBinding && (requestedBindingId || snapshot)) {
+    if (provider && ["write", "approve", "notify"].includes(operation)) {
+      emitSetup(payload, provider, operation, "target=<confirm command target in setup>");
+    }
     emit("deny", `Impactful-Action Gate (connection-binding-not-found): binding \x27${requestedBindingId}\x27 does not exist in active connections.json.`);
   }
 
@@ -210,24 +772,27 @@ if (provider || requestedBindingId || snapshot) {
     }
     const bTarget = activeObj.target || {};
     const boundAuthRef = String(activeObj.authRef || "");
-    const effectiveAuthRef = String(toolArgs && toolArgs.authRef ? toolArgs.authRef : (provider === "github" ? "env:GH_TOKEN" : ""));
-    if (!effectiveAuthRef || effectiveAuthRef !== boundAuthRef) {
+    const effectiveAuthRef = String(toolArgs && toolArgs.authRef ? toolArgs.authRef : "");
+    if (effectiveAuthRef && effectiveAuthRef !== boundAuthRef) {
       emit("deny", `Impactful-Action Gate (connection-auth-reference-drift): command credential reference \x27${effectiveAuthRef}\x27 does not match binding \x27${bId}\x27 authRef \x27${boundAuthRef}\x27.`);
     }
     if (provider && bProvider && bProvider !== provider) {
       emit("deny", `Impactful-Action Gate (connection-target-verification-failed): binding \x27${bId}\x27 provider \x27${bProvider}\x27 does not match command provider \x27${provider}\x27.`);
     }
     if (provider === "github" || bProvider === "github") {
+      const tHost = String(bTarget.host || "");
       const tOwner = String(bTarget.account || bTarget.owner || "");
       const tRepo = String(bTarget.repository || "");
       const tPurp = String(bTarget.purpose || "work");
-      if (!cmdOwner || !cmdRepo ||
+      if (cmdGitPushTargetsAmbiguous || cmdRepositorySelectorAmbiguous || cmdHostSelectorAmbiguous ||
+          cmdApiUnpinnedTarget || !cmdOwner || !cmdRepo ||
+          tHost.toLowerCase() !== cmdHost.toLowerCase() ||
           tOwner.toLowerCase() !== cmdOwner.toLowerCase() ||
           tRepo.toLowerCase() !== cmdRepo.toLowerCase() ||
           (purpose &&
             tPurp.toLowerCase() !== purpose.toLowerCase() &&
             !(provider === "github" && purpose === "notify" && tPurp.toLowerCase() === "work"))) {
-        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): command target \x27${cmdOwner}/${cmdRepo}\x27 (${purpose}) does not match binding \x27${bId}\x27 target \x27${tOwner}/${tRepo}\x27 (${tPurp}).`);
+        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): command target \x27${cmdHost}/${cmdOwner}/${cmdRepo}\x27 (${purpose}) cannot be proven as binding \x27${bId}\x27 target \x27${tHost}/${tOwner}/${tRepo}\x27 (${tPurp}).`);
       }
     } else if (provider === "azure-devops" || bProvider === "azure-devops") {
       const tOrg = String(bTarget.organization || "");
@@ -239,28 +804,57 @@ if (provider || requestedBindingId || snapshot) {
       }
     } else if (provider === "jira" || bProvider === "jira") {
       const tProjKey = String(bTarget.projectKey || "");
-      const tSite = String(bTarget.siteUrl || "").replace(/\/+$/, "");
+      const tSite = String(bTarget.site || bTarget.siteUrl || "").replace(/\/+$/, "");
       if (!cmdProject || !cmdSiteUrl ||
           tProjKey.toLowerCase() !== cmdProject.toLowerCase() ||
           tSite.toLowerCase() !== cmdSiteUrl.replace(/\/+$/, "").toLowerCase()) {
         emit("deny", `Impactful-Action Gate (connection-target-verification-failed): command target \x27${cmdProject}\x27 does not match binding \x27${bId}\x27 target \x27${tProjKey}\x27.`);
       }
+    } else if (provider === "azure" || bProvider === "azure") {
+      const tTenant = String(bTarget.tenantId || "");
+      const tSubscription = String(bTarget.subscriptionId || "");
+      const tResourceGroup = String(bTarget.resourceGroup || "");
+      if (!cmdSubscriptionId ||
+          tSubscription.toLowerCase() !== cmdSubscriptionId.toLowerCase() ||
+          (cmdTenantId && tTenant.toLowerCase() !== cmdTenantId.toLowerCase()) ||
+          (tResourceGroup && tResourceGroup.toLowerCase() !== cmdResourceGroup.toLowerCase())) {
+        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): Azure command target \x27${cmdTenantId}/${cmdSubscriptionId}/${cmdResourceGroup}\x27 does not match binding \x27${bId}\x27 target \x27${tTenant}/${tSubscription}/${tResourceGroup}\x27.`);
+      }
     } else if (provider === "webhook" || bProvider === "webhook") {
       const tHost = String(bTarget.endpointHost || "");
+      const tChannel = String(bTarget.channelId || "");
       const tPurp = String(bTarget.purpose || "notify");
-      if (!cmdEndpointHost ||
+      if (!cmdEndpointHost || !cmdChannelId ||
           tHost.toLowerCase() !== cmdEndpointHost.toLowerCase() ||
+          tChannel !== cmdChannelId ||
           (purpose && tPurp.toLowerCase() !== purpose.toLowerCase())) {
-        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): webhook host \x27${cmdEndpointHost}\x27 (${purpose}) does not match binding \x27${bId}\x27 host \x27${tHost}\x27 (${tPurp}).`);
+        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): webhook \x27${cmdEndpointHost}/${cmdChannelId}\x27 (${purpose}) does not match binding \x27${bId}\x27 \x27${tHost}/${tChannel}\x27 (${tPurp}).`);
+      }
+    } else if (["custom-connector", "generic-mcp", "reference-mock"].includes(bProvider)) {
+      if (cmdRawHttpUnpinnedTarget) {
+        emit("deny", `Impactful-Action Gate (connection-target-verification-failed): raw HTTP endpoint \x27${cmdRawHttpHost}\x27 cannot be proven against binding \x27${bId}\x27.`);
+      }
+      for (const key of Object.keys(bTarget)) {
+        const actual = String((toolArgs && toolArgs[key]) || "");
+        if (actual && actual !== String(bTarget[key] || "")) {
+          emit("deny", `Impactful-Action Gate (connection-target-verification-failed): provider \x27${bProvider}\x27 target ${key}=\x27${actual}\x27 does not match binding \x27${bId}\x27.`);
+        }
       }
     }
     const allowedOps = Array.isArray(activeObj.allowedOperations) ? activeObj.allowedOperations.map(String) : [];
     if (operation && allowedOps.length > 0 && !allowedOps.includes(operation)) {
       emit("deny", `Impactful-Action Gate (connection-binding-unauthorized-operation): binding \x27${bId}\x27 does not allow operation \x27${operation}\x27.`);
     }
+    if (!roleAuthorized(hookRole(payload), activeObj.allowedRoles)) {
+      emit("deny", `Impactful-Action Gate (connection-binding-unauthorized-role): active Squad role is not authorized by binding \x27${bId}\x27.`);
+    }
     const computedFp = computeTargetFp(bProvider, bServerId, bTarget);
+    const liveAuthDigest = "sha256:" + crypto.createHash("sha256").update(`authRef:${String(bProvider).toLowerCase()}:${String(activeObj.authRef || "")}`, "utf8").digest("hex");
+    const isolationMode = String(activeObj.isolationMode || "strict");
+    if (isolationMode === "strict" && !hasCliIsolation(payload, activeObj, computedFp, liveAuthDigest)) {
+      emit("deny", `Impactful-Action Gate (connection-isolation-unavailable): binding \x27${bId}\x27 exists, but the CLI host did not prove isolated process/auth or provide a matching active namespace lease. Do not create another connection file; use the supported isolated provider adapter or host context, then re-run.`);
+    }
     if (snapshot) {
-      const liveAuthDigest = "sha256:" + crypto.createHash("sha256").update(`authRef:${String(bProvider).toLowerCase()}:${String(activeObj.authRef || "")}`, "utf8").digest("hex");
       if (((snapshot.bindingId || snapshot.connectionBindingId) && String(snapshot.bindingId || snapshot.connectionBindingId) !== bId) ||
           (snapshot.targetFingerprint && String(snapshot.targetFingerprint) !== computedFp) ||
           (snapshot.authRefDigest && String(snapshot.authRefDigest) !== liveAuthDigest)) {
@@ -271,19 +865,39 @@ if (provider || requestedBindingId || snapshot) {
   }
 }
 
+if (provider && ["write", "approve", "notify"].includes(operation) && !boundTargetSummary) {
+  let targetSummary = `provider=${provider}, command target must be confirmed in setup`;
+  if (provider === "github") targetSummary = `host=${cmdHost}, target=${cmdOwner}/${cmdRepo}, purpose=${purpose}`;
+  else if (provider === "azure-devops") targetSummary = `organization=${cmdOrg}, project=${cmdProject}`;
+  else if (provider === "azure") targetSummary = `tenantId=${cmdTenantId}, subscriptionId=${cmdSubscriptionId}, resourceGroup=${cmdResourceGroup}`;
+  else if (provider === "jira") targetSummary = `site=${cmdSiteUrl}, projectKey=${cmdProject}`;
+  else if (provider === "webhook") targetSummary = `endpointHost=${cmdEndpointHost}, channelId=${cmdChannelId}, purpose=${purpose}`;
+  emitSetup(payload, provider, operation, targetSummary);
+}
+
 if (isImpactful) {
   emit("ask", "Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, force-push/push, PR merge, schema migration, secret rotation, or destructive infrastructure/data operation. Confirm it is the action you intend, then approve to let it run. On a non-interactive surface this prompt is converted to a denial, which is the Watch Mode absolute variant — there, re-run the command yourself outside the session." + boundTargetSummary);
 } else {
   emit("allow");
 }
-'
+' 2>&1)"
+  node_status=$?
+  if [ "$node_status" -ne 0 ] || [ -z "$node_output" ]; then
+    printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): the Node evaluator failed or emitted no decision."}'
+    exit 0
+  fi
+  printf '%s\n' "$node_output"
   exit 0
 fi
 
-pattern='git[[:space:]]+push|terraform[[:space:]]+apply|az[[:space:]]+[a-zA-Z-]+[[:space:]]+(create|delete)|az[[:space:]]+boards[[:space:]]+work-item[[:space:]]+(create|update|delete)|az[[:space:]]+devops[[:space:]]+configure|jira[[:space:]]+issue[[:space:]]+(create|edit|delete)|az[[:space:]]+keyvault[[:space:]]+secret|gh[[:space:]]+pr[[:space:]]+merge|kubectl[[:space:]]+(apply|delete)|npm[[:space:]]+publish|helm[[:space:]]+(install|upgrade|uninstall)|rm[[:space:]]+-rf|Remove-Item.*-Recurse.*-Force|DROP[[:space:]]+TABLE|DROP[[:space:]]+DATABASE'
+managed=false
+if [ -n "${HVE_SQUAD_SESSION_ID:-}" ] || [ -n "${HVE_SQUAD_CONNECTION_BINDING:-}" ] || [ -n "${HVE_SQUAD_SQUAD_ROOT:-}" ] ||
+  printf '%s' "$input" | grep -Eiq '"squadManaged"[[:space:]]*:[[:space:]]*true|"squad_managed"[[:space:]]*:[[:space:]]*true|"(agent_type|agentType|subagent_type|subagentType|agent_name|agentName)"[[:space:]]*:[[:space:]]*"(hve-squad:|Squad[ :_-]|ADO Backlog Executor|GitHub Backlog Executor|Jira Backlog Executor)|"(squadRoot|squad_root|connectionBindingId|connection_binding_id|bindingId|leaseRoot)"[[:space:]]*:|"connectionSnapshot"[[:space:]]*:'; then
+  managed=true
+fi
 
-if printf '%s' "$input" | grep -Eiq "$pattern"; then
-  printf '%s\n' '{"permissionDecision":"ask","permissionDecisionReason":"Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, force-push/push, PR merge, schema migration, secret rotation, or destructive infrastructure/data operation. Confirm it is the action you intend, then approve to let it run. On a non-interactive surface this prompt is converted to a denial, which is the Watch Mode absolute variant — there, re-run the command yourself outside the session."}'
-else
+if [ "$managed" = false ]; then
   printf '%s\n' '{"permissionDecision":"allow"}'
+else
+  printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (connection-isolation-unavailable): Node is unavailable, so this Squad-managed shell call cannot be classified and bound with the required PowerShell/Bash parity. Do not create another connection file; install or expose the packaged Node runtime and re-run."}'
 fi
