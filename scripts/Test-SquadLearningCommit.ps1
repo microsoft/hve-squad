@@ -11,7 +11,7 @@ try {
     $paths = & git -C $RepoRoot ls-files --cached --full-name -z
     if ($LASTEXITCODE -ne 0) { throw 'git-index-unavailable' }
     foreach ($path in ($paths -split "`0")) {
-        if (($path -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
+        if (($path -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp|evidence/.+)$') {
             [Console]::Error.WriteLine('Private learning state may not be committed.')
             exit 2
         }

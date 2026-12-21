@@ -2028,7 +2028,7 @@ function New-SquadWatchHandoff {
     # be written. The index check covers clean tracked paths as well as deltas.
     $trackedPrivate = @(
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('ls-files', '--cached', '--full-name') |
-            Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$' }
+            Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp|evidence/.+)$' }
     )
     if ($trackedPrivate.Count) { throw 'Refusing Watch publication with tracked private learning state.' }
     Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('add', '-A') | Out-Null
@@ -2052,12 +2052,18 @@ function New-SquadWatchHandoff {
     if ($auditExtra.Count -gt 0) {
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments (@('reset', '-q', '--') + $auditExtra) | Out-Null
     }
+    # Runner result files kept as learning evidence never publish, even where the
+    # repository's .gitignore does not exclude them. A pathspec also catches
+    # quoted (non-ASCII) names; it is a no-op when nothing matches.
+    Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @(
+        'reset', '-q', '--', ':(glob,icase).copilot-tracking/**/evidence/**'
+    ) | Out-Null
     $stagedPaths = @(
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @(
             'diff', '--cached', '--name-only', '--diff-filter=ACDMRTUXB'
         ) | Where-Object { $_ }
     )
-    if (@($stagedPaths | Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$' }).Count) {
+    if (@($stagedPaths | Where-Object { ($_ -replace '\\', '/') -match '(?i)^\.copilot-tracking/(?:.+/)?(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp|evidence/.+)$' }).Count) {
         throw 'Refusing to publish staged local learning candidates or other private learning state.'
     }
 

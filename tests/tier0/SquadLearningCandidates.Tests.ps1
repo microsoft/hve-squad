@@ -456,5 +456,14 @@ Describe 'LRN-12 verified-fix runner result formats' {
         $unknown = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test_other'
             failureResult = 'evidence/case-1-failed.xml'; successResult = 'evidence/case-1-passed.xml' }
         Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $unknown | Should -BeFalse
+        # The same verified pair outside evidence/ (which Git ignores and Watch never publishes) never verifies.
+        [void][IO.Directory]::CreateDirectory((Join-Path $root 'research'))
+        [IO.File]::WriteAllText((Join-Path $root 'research/case-1-failed.xml'), $cases[0].Failed)
+        [IO.File]::WriteAllText((Join-Path $root 'research/case-1-passed.xml'), $cases[0].Passed)
+        (Get-Item (Join-Path $root 'research/case-1-failed.xml')).LastWriteTimeUtc = [DateTime]'2026-12-19T09:00:00Z'
+        (Get-Item (Join-Path $root 'research/case-1-passed.xml')).LastWriteTimeUtc = [DateTime]'2026-12-19T09:01:00Z'
+        $outside = [ordered]@{ schemaVersion = '1.0'; kind = 'verified-fix'; checkId = $cases[0].Id
+            failureResult = 'research/case-1-failed.xml'; successResult = 'research/case-1-passed.xml' }
+        Test-SquadLearningFixEvidence -SquadRoot $root -Evidence $outside | Should -BeFalse
     }
 }

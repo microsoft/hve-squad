@@ -223,8 +223,9 @@ AfterAll {
 Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the ledger' {
     It 'adds only a verified failure-to-fix candidate after the primary ledger commit' {
         $root = New-Root
-        $failure = Join-Path $root 'research/failure.xml'
-        $success = Join-Path $root 'research/success.xml'
+        [void][IO.Directory]::CreateDirectory((Join-Path $root 'evidence'))
+        $failure = Join-Path $root 'evidence/failure.xml'
+        $success = Join-Path $root 'evidence/success.xml'
         [IO.File]::WriteAllText($failure, '<test-run><test-case name="allowlist test" result="Failed"/></test-run>')
         [IO.File]::WriteAllText($success, '<test-run><test-case name="allowlist test" result="Passed"/></test-run>')
         (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
@@ -234,7 +235,7 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $payload['learningOriginMode'] = 'watch'
         $payload['learningEvidence'] = [ordered]@{
             schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'allowlist test'
-            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+            failureResult = 'evidence/failure.xml'; successResult = 'evidence/success.xml'
         }
         $result = Invoke-Writer -Root $root -Payload $payload -Quiet
         $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -269,8 +270,9 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
 
     It 'cold-extracts a previously committed verified-fix marker and dedupes the history byte cursor' {
         $root = New-Root
-        $failure = Join-Path $root 'research/failure.xml'
-        $success = Join-Path $root 'research/success.xml'
+        [void][IO.Directory]::CreateDirectory((Join-Path $root 'evidence'))
+        $failure = Join-Path $root 'evidence/failure.xml'
+        $success = Join-Path $root 'evidence/success.xml'
         [IO.File]::WriteAllText($failure, '<test-run><test-case name="test check" result="Failed"/></test-run>')
         [IO.File]::WriteAllText($success, '<test-run><test-case name="test check" result="Passed"/></test-run>')
         (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
@@ -279,7 +281,7 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $payload['learningExtensionVersion'] = '1.0'
         $payload['learningEvidence'] = [ordered]@{
             schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test check'
-            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+            failureResult = 'evidence/failure.xml'; successResult = 'evidence/success.xml'
         }
         $result = Invoke-Writer -Root $root -Payload $payload -Quiet
         $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -380,7 +382,7 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $payload['learningExtensionVersion'] = '1.0'
         $payload['learningEvidence'] = [ordered]@{
             schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'unverified test'
-            failureResult = 'research/unknown.xml'; successResult = 'research/unknown.xml'
+            failureResult = 'evidence/unknown.xml'; successResult = 'evidence/unknown.xml'
         }
         $result = Invoke-Writer -Root $root -Payload $payload -Quiet
         $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -392,8 +394,9 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
 
     It 'keeps the primary handoff on a failed secondary stage without retrying ledger or history' {
         $root = New-Root
-        $failure = Join-Path $root 'research/failure.xml'
-        $success = Join-Path $root 'research/success.xml'
+        [void][IO.Directory]::CreateDirectory((Join-Path $root 'evidence'))
+        $failure = Join-Path $root 'evidence/failure.xml'
+        $success = Join-Path $root 'evidence/success.xml'
         [IO.File]::WriteAllText($failure, '<test-run><test-case name="test check" result="Failed"/></test-run>')
         [IO.File]::WriteAllText($success, '<test-run><test-case name="test check" result="Passed"/></test-run>')
         (Get-Item $failure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
@@ -404,7 +407,7 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $payload['learningExtensionVersion'] = '1.0'
         $payload['learningEvidence'] = [ordered]@{
             schemaVersion = '1.0'; kind = 'verified-fix'; checkId = 'test check'
-            failureResult = 'research/failure.xml'; successResult = 'research/success.xml'
+            failureResult = 'evidence/failure.xml'; successResult = 'evidence/success.xml'
         }
         $result = Invoke-Writer -Root $root -Payload $payload -Quiet
         $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -425,16 +428,16 @@ Describe 'Write-SquadHandoff.ps1 writes an ordinary hand-off and verifies the le
         $committedHistory = [IO.File]::ReadAllText($historyPath)
         $ledgerHash = (Get-FileHash (Join-Path $root 'consumption.md')).Hash
         $stateHash = (Get-FileHash (Join-Path $root 'state.json')).Hash
-        $alternateFailure = Join-Path $root 'research/other-failure.xml'
-        $alternateSuccess = Join-Path $root 'research/other-success.xml'
+        $alternateFailure = Join-Path $root 'evidence/other-failure.xml'
+        $alternateSuccess = Join-Path $root 'evidence/other-success.xml'
         [IO.File]::WriteAllText($alternateFailure, '<test-run><test-case name="other test" result="Failed"/></test-run>')
         [IO.File]::WriteAllText($alternateSuccess, '<test-run><test-case name="other test" result="Passed"/></test-run>')
         (Get-Item $alternateFailure).LastWriteTimeUtc = [DateTime]'2026-09-27T09:00:00Z'
         (Get-Item $alternateSuccess).LastWriteTimeUtc = [DateTime]'2026-09-27T09:01:00Z'
         $altered = $payload | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
         $altered.learningEvidence.checkId = 'other test'
-        $altered.learningEvidence.failureResult = 'research/other-failure.xml'
-        $altered.learningEvidence.successResult = 'research/other-success.xml'
+        $altered.learningEvidence.failureResult = 'evidence/other-failure.xml'
+        $altered.learningEvidence.successResult = 'evidence/other-success.xml'
         [IO.File]::WriteAllText($payloadPath, ($altered | ConvertTo-Json -Depth 20))
         $attempt = & pwsh -NoProfile -File $repair -SquadRoot $root -ReceiptPath $receiptPath -PayloadPath $payloadPath 2>&1
         $LASTEXITCODE | Should -Be 2 -Because ($attempt | Out-String)

@@ -597,4 +597,65 @@ Describe 'CP-05 Git and Watch private-state egress' {
             if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
         }
     }
+
+    It 'keeps runner evidence out of commits and Watch patches, even without the ignore rule' {
+        $repo = Join-Path ([IO.Path]::GetTempPath()) ('squad-evidence-fake-' + [guid]::NewGuid().ToString('N'))
+        $patch = "$repo.patch"
+        try {
+            [void][IO.Directory]::CreateDirectory($repo)
+            Copy-Item -LiteralPath (Join-Path $script:Repo '.gitignore') -Destination (Join-Path $repo '.gitignore')
+            & git -C $repo init -q
+            $LASTEXITCODE | Should -Be 0
+            foreach ($relative in @(
+                '.copilot-tracking/squad/evidence/check-failed.xml',
+                '.copilot-tracking/squad/members/issue-12/evidence/check-failed.xml',
+                '.copilot-tracking/squad/members/pr-34/evidence/check-passed.xml'
+            )) {
+                $path = Join-Path $repo $relative
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+                [IO.File]::WriteAllText($path, '<testsuite><testcase name="synthetic"/></testsuite>')
+                & git -C $repo check-ignore -q $relative
+                $LASTEXITCODE | Should -Be 0 -Because $relative
+                & git -C $repo add -f -- $relative
+                $LASTEXITCODE | Should -Be 0
+                $guard = & pwsh -NoProfile -File (Join-Path $script:Repo 'scripts/Test-SquadLearningCommit.ps1') -RepoRoot $repo 2>&1
+                $LASTEXITCODE | Should -Be 2
+                ($guard | Out-String) | Should -Not -Match 'synthetic'
+                { New-SquadWatchHandoff -WorkspaceRoot $repo -MemberRoot (Join-Path $repo '.copilot-tracking/squad') `
+                    -PatchPath $patch -Confirm:$false } | Should -Throw '*tracked private learning state*'
+                Test-Path $patch | Should -BeFalse
+                & git -C $repo rm --cached -q -- $relative
+                $LASTEXITCODE | Should -Be 0
+            }
+
+            # A repository whose .gitignore re-includes Watch members but predates the evidence rule.
+            $legacyIgnore = @'
+.copilot-tracking/**
+!.copilot-tracking/squad/
+!.copilot-tracking/squad/members/
+!.copilot-tracking/squad/members/issue-*/
+!.copilot-tracking/squad/members/issue-*/**
+'@
+            [IO.File]::WriteAllText((Join-Path $repo '.gitignore'), $legacyIgnore)
+            & git -C $repo add -- .gitignore
+            & git -C $repo -c user.email=squad@example.test -c user.name=Squad commit -q -m base
+            $LASTEXITCODE | Should -Be 0
+            $member = Join-Path $repo '.copilot-tracking/squad/members/issue-12'
+            [IO.File]::WriteAllText((Join-Path $member 'decisions.md'), 'published decision')
+            [IO.File]::WriteAllText((Join-Path $member ('evidence/v' + [char]0x00E9 + 'rifie-failed.xml')), 'synthetic')
+            $handoff = New-SquadWatchHandoff -WorkspaceRoot $repo -MemberRoot $member -PatchPath $patch -Confirm:$false
+            $handoff.HasChanges | Should -BeTrue
+            $handoff.HasMaterialChanges | Should -BeFalse
+            (@($handoff.StagedPaths | ForEach-Object { $_ -replace '\\', '/' }) -join '|') |
+                Should -Be '.copilot-tracking/squad/members/issue-12/decisions.md'
+            @(& git -C $repo -c core.quotePath=false diff --cached --name-only | Where-Object { $_ -match '(?i)/evidence/' }).Count |
+                Should -Be 0
+            $text = Get-Content -LiteralPath $patch -Raw
+            $text | Should -Match 'published decision'
+            $text | Should -Not -Match 'synthetic'
+        } finally {
+            if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
+            if (Test-Path -LiteralPath $patch) { Remove-Item -LiteralPath $patch -Force }
+        }
+    }
 }

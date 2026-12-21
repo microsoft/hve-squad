@@ -227,8 +227,9 @@ failure-to-fix transition, or a human-accepted review correction.
 A failure-to-fix transition is the handoff `learningEvidence` object
 `{schemaVersion: "1.0", kind: "verified-fix", checkId, failureResult,
 successResult}`. The two results are root-relative files of at most 64 KB
-that the owning `developer` has its test runner write under the active squad
-or member root (for example `evidence/`), the failing run first: NUnit 3
+that the owning `developer` has its test runner write in the active squad or
+member root's `evidence/` folder (Git ignores it and Watch never publishes it;
+results elsewhere never verify), the failing run first: NUnit 3
 (`result` `Passed`/`Failed`), NUnit 2.5 such as Pester (`Success`/`Failure`/
 `Error`) or JUnit such as pytest `--junitxml`, `jest-junit` or Surefire (a
 `failure` or `error` child fails; a `skipped` child never counts). `checkId`

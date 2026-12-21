@@ -69,6 +69,9 @@ apm_modules/
 .copilot-tracking/**/pending-approval.json
 .copilot-tracking/**/pending-claim.json
 .copilot-tracking/**/.learning-review-*.tmp
+# Runner result files kept as learning evidence (stack traces, host names,
+# paths) stay local, including inside re-included Watch member roots.
+.copilot-tracking/**/evidence/
 
 # Watch trusted helper checkout. Never stage or commit the base-pinned tree.
 .squad-trusted/

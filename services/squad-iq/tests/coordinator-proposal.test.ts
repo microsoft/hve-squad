@@ -299,8 +299,9 @@ test("actual handoff receipt enters the Coordinator-only fake action, with Ignor
             }
             await utimes(join(root, "research", "2026-09-27-fixture-topic.md"),
               new Date("2026-09-27T09:30:00Z"), new Date("2026-09-27T09:30:00Z"));
-            const failure = join(root, "research", "failure.xml");
-            const success = join(root, "research", "success.xml");
+            await mkdir(join(root, "evidence"), { recursive: true });
+            const failure = join(root, "evidence", "failure.xml");
+            const success = join(root, "evidence", "success.xml");
             await writeFile(failure, '<test-run><test-case name="test check" result="Failed"/></test-run>');
             await writeFile(success, '<test-run><test-case name="test check" result="Passed"/></test-run>');
             await utimes(failure, new Date("2026-09-27T09:00:00Z"), new Date("2026-09-27T09:00:00Z"));
@@ -310,7 +311,7 @@ test("actual handoff receipt enters the Coordinator-only fake action, with Ignor
               timestamp: "2026-09-27T10:00:00Z", route: "standard",
               learningExtensionVersion: "1.0", learningOriginMode: "interactive",
               learningEvidence: { schemaVersion: "1.0", kind: "verified-fix", checkId: "test check",
-                failureResult: "research/failure.xml", successResult: "research/success.xml" },
+                failureResult: "evidence/failure.xml", successResult: "evidence/success.xml" },
               decision: { title: "Adopt the two-role fixture", rationale: "Only local evidence.", adrNoted: false },
               historyRecords: [{
                 agent: "Squad Researcher", request: "Survey fixture-topic conventions.",

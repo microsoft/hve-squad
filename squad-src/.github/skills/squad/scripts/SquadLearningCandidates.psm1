@@ -233,7 +233,9 @@ function Test-SquadLearningFixEvidence {
         $root = [IO.Path]::GetFullPath($SquadRoot).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
         $results = [Collections.Generic.List[string]]::new()
         foreach ($relative in @($Evidence.failureResult, $Evidence.successResult)) {
+            # Only the root's evidence/ folder counts: Git ignores it and Watch never publishes it.
             if ($relative -isnot [string] -or $relative -notmatch '^[a-zA-Z0-9._/-]+$' -or $relative.Contains('..') -or
+                -not $relative.StartsWith('evidence/', [StringComparison]::Ordinal) -or
                 [IO.Path]::IsPathRooted($relative)) { return $false }
             $path = [IO.Path]::GetFullPath((Join-Path $SquadRoot $relative))
             if (-not $path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or
