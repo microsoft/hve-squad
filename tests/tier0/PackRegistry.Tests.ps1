@@ -859,7 +859,7 @@ Describe 'Fabric and Power BI official pack' -Tag 'Unit' {
 }
 
 Describe '.NET official pack' -Tag 'Unit' {
-    It 'reuses existing roles, offers all eighteen pinned directory skills through shared preflight, and blocklists upstream agents (SRC-14)' {
+    It 'reuses existing roles, offers all seventeen pinned directory skills through shared preflight, and blocklists upstream agents (SRC-14)' {
         function Get-RoleSet {
             param([string]$Body, [string]$Header, [string]$Name)
             $rows = @(Get-MarkdownTableRows -Body $Body -HeaderCell $Header)
@@ -894,7 +894,7 @@ Describe '.NET official pack' -Tag 'Unit' {
                 ForEach-Object { $_[2].Trim().Trim('`') } |
                 Sort-Object
         )
-        $mapped | Should -HaveCount 18
+        $mapped | Should -HaveCount 17
         ($mapped -join ',') | Should -BeExactly (@($dotnetSkills | ForEach-Object { $_[3].Trim().Trim('`') } | Sort-Object) -join ',')
         $profileRow = @(Get-MarkdownTableRows -Body $script:ProfilesBody -HeaderCell 'Resource pack' |
                 Where-Object { $_[1].Trim().Trim('`') -eq 'dotnet' })[0]
@@ -912,7 +912,7 @@ Describe '.NET official pack' -Tag 'Unit' {
             $row[8].Trim() | Should -Match 'Do not auto-install'
             $row[10].Trim() | Should -BeExactly '2026-11-12'
         }
-        foreach ($preview in @('migrate-dotnet10-to-dotnet11', 'exp-mock-usage-analysis')) {
+        foreach ($preview in @('migrate-dotnet10-to-dotnet11')) {
             $row = @($dotnetSkills | Where-Object { $_[3].Trim().Trim('`') -eq $preview })
             $row | Should -HaveCount 1
             $row[0][8] | Should -Match 'Preview'
@@ -958,7 +958,7 @@ Describe '.NET official pack' -Tag 'Unit' {
             $charter | Should -Match 'missing support files is not ready'
             $charter | Should -Match 'Do not write squad state'
         }
-        foreach ($name in @('squad-modernization-planner', 'squad-reviewer', 'squad-implementor')) {
+        foreach ($name in @('squad-modernization-planner', 'squad-implementor')) {
             $charter = Get-Content -LiteralPath (Join-Path $SourceRoot "squad-src/.github/agents/squad/$name.agent.md") -Raw
             $charter | Should -Match 'user explicitly approved the preview'
         }
@@ -966,7 +966,7 @@ Describe '.NET official pack' -Tag 'Unit' {
             $docs | Should -Match 'id="dotnet-setup"'
             $docs | Should -Match 'migrate-dotnet9-to-dotnet10#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
             $docs | Should -Match 'migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
-            $docs | Should -Match 'exp-mock-usage-analysis#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
+            $docs | Should -Not -Match 'exp-mock-usage-analysis'
             $docs | Should -Match 'dotnet-skills-2877c71'
         }
     }
