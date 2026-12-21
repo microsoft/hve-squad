@@ -232,7 +232,9 @@ member root's `evidence/` folder (Git ignores it and Watch never publishes it;
 results elsewhere never verify), the failing run first: NUnit 3
 (`result` `Passed`/`Failed`), NUnit 2.5 such as Pester (`Success`/`Failure`/
 `Error`) or JUnit such as pytest `--junitxml`, `jest-junit` or Surefire (a
-`failure` or `error` child fails; a `skipped` child never counts). `checkId`
+`failure` or `error` child fails; a `skipped` child never counts). A path
+holds only letters, digits, `.`, `_`, `-` and `/`, never `..`, so each file
+is named after a slug of the check name while `checkId` stays exact: it
 is the check's NUnit `name` or `fullname`, or its JUnit `name` or
 `classname.name`; the first match decides, and the failing file must be
 older than the passing one. The Coordinator attaches it only when both
@@ -285,8 +287,10 @@ previews. Failed secondary staging is reported by a closed nonsecret status
 and never rolls back, falsifies or retries an already committed verdict or
 handoff.
 Future candidate writers must ensure `.copilot-tracking/**/learning-candidates.json`
-is ignored or rejected from commits in tracked workspaces; a portable
-bundle must never include it, regardless of Git configuration.
+and its `.learning-candidates.*.tmp` staging file are ignored or rejected
+from commits in tracked workspaces; Watch leaves both out of its patch and a
+portable bundle must never include the candidates file, regardless of Git
+configuration.
 
 ## 3. Local metadata index (`1.0`)
 
@@ -752,7 +756,8 @@ writes it, so saving an entry alone cannot make it eligible for selector
 injection.
 
 Private review and approval state, including atomic staging files, is
-ignored by Git, refused even if force-added or tracked by the commit
+ignored by Git, left out of a Watch patch even where an older `.gitignore`
+does not ignore it, refused even if force-added or tracked by the commit
 guard and Watch patch handoff, and excluded or rejected by portable
 planning, export and import before opening private payload bytes. These
 guards do not authorize a real host or a live destination.

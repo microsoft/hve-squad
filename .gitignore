@@ -61,6 +61,7 @@ apm_modules/
 !.copilot-tracking/squad/watch-audit/*/AUDIT.md
 # Never commit local-only, unapproved candidate state (including Watch members).
 .copilot-tracking/**/learning-candidates.json
+.copilot-tracking/**/.learning-candidates.*.tmp
 # Per-learning review claims, decisions and pending approvals stay on the
 # active local root, including issue/PR and federation member roots.
 .copilot-tracking/**/learning-review.json

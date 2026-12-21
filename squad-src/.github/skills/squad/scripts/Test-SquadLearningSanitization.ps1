@@ -27,8 +27,10 @@ function Get-SquadLearningViolation {
         $Value -match '(?<!\d)(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?){2}\d{4}(?!\d)|(?<!\d)\d{3}[-. ]\d{2}[-. ]\d{4}(?!\d)|(?<!\d)(?:\d[ -]*?){13,19}(?!\d)') {
         return 'sanitize-personal-identifier'
     }
+    # A bracketed address needs two colons, as every IPv6 literal has, so a
+    # parametrized test name such as test_square[1] is not a network locator.
     if ($Value -match '(?i)\b(?:https?://|file://|www\.)\S+|\b(?:localhost|[a-z0-9.-]+\.(?:internal|local|corp|lan))\b' -or
-        $Value -match '(?i)(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|\[(?:[0-9a-f:]+)\]|\b(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]{0,4}\b') {
+        $Value -match '(?i)(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|\[[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,}\]|\b(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]{0,4}\b') {
         return 'sanitize-network-locator'
     }
     if ($Value -match '(?i)(?:^|[\s(])(?:\\\\|//)[^\s]+|(?:^|[\s(])[a-z]:[\\/]|(?:^|[\s(])/(?:[\w.-]+/)*[\w.-]+|(?:^|[/\\])\.\.(?:[/\\]|$)') {

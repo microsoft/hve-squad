@@ -429,6 +429,9 @@ Describe 'LRN-12 verified-fix runner result formats' {
             @{ Id = 'Suite.Allowlist.BlocksUnknown'
                 Failed = '<test-run><test-case name="BlocksUnknown" fullname="Suite.Allowlist.BlocksUnknown" result="Failed"/></test-run>'
                 Passed = '<test-run><test-case name="BlocksUnknown" fullname="Suite.Allowlist.BlocksUnknown" result="Passed"/></test-run>' }
+            @{ Id = 'tests.test_math.test_square[1]'
+                Failed = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_math" name="test_square[1]"><failure message="boom">trace</failure></testcase></testsuite></testsuites>'
+                Passed = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_math" name="test_square[1]"/></testsuite></testsuites>' }
         )
         $number = 0
         foreach ($case in $cases) {

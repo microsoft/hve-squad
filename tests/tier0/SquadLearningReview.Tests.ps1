@@ -574,7 +574,9 @@ Describe 'CP-05 Git and Watch private-state egress' {
                 '.copilot-tracking/squad/members/issue-12/learning-review.json',
                 '.copilot-tracking/squad/members/pr-34/learning-review.json',
                 '.copilot-tracking/squad/members/product/pending-approval.json',
-                ('.copilot-tracking/squad/members/issue-12/.learning-review-' + ('a' * 32) + '.tmp')
+                '.copilot-tracking/squad/members/issue-12/learning-candidates.json',
+                ('.copilot-tracking/squad/members/issue-12/.learning-review-' + ('a' * 32) + '.tmp'),
+                ('.copilot-tracking/squad/members/pr-34/.learning-candidates.' + ('b' * 32) + '.tmp')
             )) {
                 $path = Join-Path $repo $relative
                 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path))
@@ -598,7 +600,7 @@ Describe 'CP-05 Git and Watch private-state egress' {
         }
     }
 
-    It 'keeps runner evidence out of commits and Watch patches, even without the ignore rule' {
+    It 'keeps runner evidence and private learning files out of commits and Watch patches, even without the ignore rules' {
         $repo = Join-Path ([IO.Path]::GetTempPath()) ('squad-evidence-fake-' + [guid]::NewGuid().ToString('N'))
         $patch = "$repo.patch"
         try {
@@ -628,7 +630,7 @@ Describe 'CP-05 Git and Watch private-state egress' {
                 $LASTEXITCODE | Should -Be 0
             }
 
-            # A repository whose .gitignore re-includes Watch members but predates the evidence rule.
+            # A repository whose .gitignore re-includes Watch members but predates the private learning rules.
             $legacyIgnore = @'
 .copilot-tracking/**
 !.copilot-tracking/squad/
@@ -643,6 +645,13 @@ Describe 'CP-05 Git and Watch private-state egress' {
             $member = Join-Path $repo '.copilot-tracking/squad/members/issue-12'
             [IO.File]::WriteAllText((Join-Path $member 'decisions.md'), 'published decision')
             [IO.File]::WriteAllText((Join-Path $member ('evidence/v' + [char]0x00E9 + 'rifie-failed.xml')), 'synthetic')
+            # A Watch verdict stages its learning candidate in the member root.
+            $privateFiles = @('learning-candidates.json', 'learning-review.json', 'learning-approval.json',
+                'learning-claim.json', 'pending-approval.json', 'pending-claim.json',
+                ('.learning-review-' + ('a' * 32) + '.tmp'), ('.learning-candidates.' + ('b' * 32) + '.tmp'))
+            foreach ($name in $privateFiles) {
+                [IO.File]::WriteAllText((Join-Path $member $name), '{"private":"synthetic"}')
+            }
             $handoff = New-SquadWatchHandoff -WorkspaceRoot $repo -MemberRoot $member -PatchPath $patch -Confirm:$false
             $handoff.HasChanges | Should -BeTrue
             $handoff.HasMaterialChanges | Should -BeFalse
@@ -653,6 +662,8 @@ Describe 'CP-05 Git and Watch private-state egress' {
             $text = Get-Content -LiteralPath $patch -Raw
             $text | Should -Match 'published decision'
             $text | Should -Not -Match 'synthetic'
+            # Unstaging keeps the local state for a later attended review.
+            foreach ($name in $privateFiles) { Test-Path -LiteralPath (Join-Path $member $name) | Should -BeTrue -Because $name }
         } finally {
             if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
             if (Test-Path -LiteralPath $patch) { Remove-Item -LiteralPath $patch -Force }

@@ -99,6 +99,7 @@ Describe 'P03-T03 reusable deterministic sanitizer' -Tag 'Unit' {
             @{ value = 'https://intranet.invalid/check'; code = 'sanitize-network-locator' }
             @{ value = '172.16.0.10'; code = 'sanitize-network-locator' }
             @{ value = '2001:db8::1'; code = 'sanitize-network-locator' }
+            @{ value = 'retry [::1]'; code = 'sanitize-network-locator' }
             @{ value = 'localhost'; code = 'sanitize-network-locator' }
             @{ value = 'C:\synthetic\private.txt'; code = 'sanitize-private-path' }
             @{ value = '\\synthetic\share\file'; code = 'sanitize-private-path' }
@@ -121,6 +122,8 @@ Describe 'P03-T03 reusable deterministic sanitizer' -Tag 'Unit' {
             Should -BeExactly 'sanitize-org-identifier'
         (Test-SquadLearningText -Text '@fictionalhandle' -Scope upstream).reasonCode |
             Should -BeExactly 'sanitize-org-identifier'
+        # A parametrized test name in brackets is not an address.
+        (Test-SquadLearningText -Text 'tests.test_math.test_square[1]').safe | Should -BeTrue
     }
 
     It 'accepts benign English and French accessibility guidance and exact multibyte bounds' {
