@@ -13,6 +13,36 @@ function Deny-Dispatch {
     exit 0
 }
 
+function Write-GuardNoDecision {
+    # No opinion: an empty object leaves the host permission flow unchanged. An explicit
+    # allow is emitted only after a Squad check actually ran and passed.
+    [Console]::Out.WriteLine('{}')
+    exit 0
+}
+
+function ConvertTo-GuardToolArguments {
+    # Hosts type toolArgs as unknown: most tools send an object or a JSON string, but
+    # apply_patch sends raw patch text. Parse leniently; the caller decides what an
+    # unparseable value means once Squad ownership and the provider are known.
+    param($Value)
+    if ($null -eq $Value) { return @{ Arguments = @{}; Error = '' } }
+    $parsed = $Value
+    if ($Value -is [string]) {
+        if ([string]::IsNullOrWhiteSpace($Value)) { return @{ Arguments = @{}; Error = '' } }
+        try {
+            $parsed = ConvertFrom-Json -InputObject $Value -AsHashtable -NoEnumerate -ErrorAction Stop
+        }
+        catch {
+            return @{ Arguments = @{}; Error = 'dispatch-guards: invalid toolArgs JSON.' }
+        }
+    }
+    if ($null -eq $parsed) { return @{ Arguments = @{}; Error = '' } }
+    if ($parsed -isnot [Collections.IDictionary]) {
+        return @{ Arguments = @{}; Error = 'dispatch-guards: invalid tool arguments; expected an object.' }
+    }
+    return @{ Arguments = $parsed; Error = '' }
+}
+
 function Get-GuardObjectValue {
     param($Object, [string]$Name)
     if ($null -eq $Object) { return $null }
@@ -128,17 +158,17 @@ function Stop-GuardForConnectionSetup {
         [Collections.IDictionary]$ToolArgs
     )
     $providerLabel = if ([string]::IsNullOrWhiteSpace($Provider)) { 'unresolved' } else { $Provider }
-    $interactiveDecision = if (Test-GuardUnattendedHost -HookObj $HookObj) { 'deny' } else { 'ask' }
+    $unattended = Test-GuardUnattendedHost -HookObj $HookObj
     $targetHint = Get-GuardTargetHint -Provider $Provider -ToolArgs $ToolArgs
     $message = @(
         "Squad Connection Setup (connection-binding-not-found): the Squad-managed '$Operation' for provider '$providerLabel' through '$ToolName' has no exact active binding."
         "Preview the scope, $targetHint, credential reference, and minimum allowedOperations=[$Operation] in Squad Connection Setup."
         "Save only after the user confirms that exact preview, recheck binding resolution, then return to the normal approval flow."
         "Do not retry or transform this original tool call."
-        $(if ($interactiveDecision -eq 'deny') { 'This host is unattended, so setup cannot run here and the operation remains blocked.' } else { 'Offer Squad Connection Setup now and stop this call.' })
+        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the operation remains blocked.' } else { 'This call was not run; offer Squad Connection Setup now.' })
     ) -join ' '
-    @{ permissionDecision = $interactiveDecision; permissionDecisionReason = $message } | ConvertTo-Json -Compress
-    exit 0
+    # Always deny: approving an ask prompt would run the write with no binding and no isolation.
+    Deny-Dispatch $message
 }
 
 function Stop-GuardForUnavailableIsolation {
@@ -842,11 +872,15 @@ function Invoke-DirectProviderToolGuard {
         [string]$RepoRoot,
         [Collections.IDictionary]$HookObj,
         [string]$ToolName,
-        [Collections.IDictionary]$ToolArgs
+        $ToolArguments
     )
+    # Ownership reads only top-level hook context, so a standalone call gets no
+    # decision before its arguments matter.
     if (-not (Test-GuardSquadManagedContext -RepoRoot $RepoRoot -HookObj $HookObj)) {
         return
     }
+    $parsedArguments = ConvertTo-GuardToolArguments -Value $ToolArguments
+    $ToolArgs = $parsedArguments.Arguments
 
     $provider = Resolve-GuardProviderFromTool -ToolName $ToolName -ToolArgs $ToolArgs
     $connFiles = @(Get-GuardConnectionFiles -RepoRoot $RepoRoot -HookObj $HookObj)
@@ -868,12 +902,18 @@ function Invoke-DirectProviderToolGuard {
         $provider = Resolve-GuardProviderFromTool -ToolName $ToolName -ToolArgs $ToolArgs -Bindings @($aliasBindings)
         if ([string]::IsNullOrWhiteSpace($provider)) { return }
     }
+    if (-not [string]::IsNullOrWhiteSpace([string]$parsedArguments.Error)) {
+        Deny-Dispatch "Connection-Isolation Gate (connection-target-verification-failed): provider '$provider' tool '$ToolName' arguments are not a JSON object, so this Squad-managed call cannot be verified."
+    }
     $allBindings = @(if ($connFiles.Count -gt 0) { Read-GuardConnectionBindings -ConnFiles $connFiles })
     if ([string]::IsNullOrWhiteSpace($provider)) { return }
     $reqOp = Get-GuardRequiredOperation -Provider $provider -ToolName $ToolName -ToolArgs $ToolArgs
 
     if ($connFiles.Count -eq 0) {
-        if (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs) { return }
+        if (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs) {
+            $script:GuardSquadCheckPassed = $true
+            return
+        }
         if ($reqOp -cin @('write', 'approve', 'notify')) {
             Stop-GuardForConnectionSetup -HookObj $HookObj -Provider $provider -Operation $reqOp -ToolName $ToolName -ToolArgs $ToolArgs
         }
@@ -882,7 +922,10 @@ function Invoke-DirectProviderToolGuard {
 
     $providerBindings = @($allBindings | Where-Object { [string]$_['provider'] -ceq $provider })
     if ($providerBindings.Count -eq 0) {
-        if ($allBindings.Count -eq 0 -and (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs)) { return }
+        if ($allBindings.Count -eq 0 -and (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs)) {
+            $script:GuardSquadCheckPassed = $true
+            return
+        }
         if ($reqOp -cin @('write', 'approve', 'notify')) {
             Stop-GuardForConnectionSetup -HookObj $HookObj -Provider $provider -Operation $reqOp -ToolName $ToolName -ToolArgs $ToolArgs
         }
@@ -1154,6 +1197,7 @@ function Invoke-DirectProviderToolGuard {
             }
         }
     }
+    $script:GuardSquadCheckPassed = $true
 }
 
 function ConvertFrom-VerbatimWindowsPath {
@@ -1169,7 +1213,9 @@ function ConvertFrom-VerbatimWindowsPath {
 }
 
 try {
+    $script:GuardSquadCheckPassed = $false
     $inputText = [Console]::In.ReadToEnd()
+    if ([string]::IsNullOrWhiteSpace($inputText)) { Write-GuardNoDecision }
     $hook = $inputText | ConvertFrom-Json -AsHashtable
     if ($hook -isnot [Collections.IDictionary]) { throw 'Expected a hook input object.' }
     $rawCwd = if ($hook['cwd']) { ConvertFrom-VerbatimWindowsPath ([string]$hook['cwd']) } else { $null }
@@ -1178,6 +1224,7 @@ try {
     $providerCalls = @()
     if ($hook.ContainsKey('toolCalls')) {
         $batchDecisions = [System.Collections.Generic.List[object]]::new()
+        $batchWithoutOpinion = $false
         $batchScript = $MyInvocation.MyCommand.Path
         if ([string]::IsNullOrWhiteSpace($batchScript)) { Deny-Dispatch 'dispatch-guards: cannot resolve the hook script for batch evaluation.' }
         foreach ($rawCall in @($hook['toolCalls'])) {
@@ -1198,8 +1245,12 @@ try {
             $childOutput = (
                 $childInput | & (Get-Process -Id $PID).Path -NoProfile -File $batchScript 2>&1 | Out-String
             ).Trim()
-            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($childOutput)) {
+            if ($LASTEXITCODE -ne 0) {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' failed hook evaluation."
+            }
+            if ([string]::IsNullOrWhiteSpace($childOutput)) {
+                $batchWithoutOpinion = $true
+                continue
             }
             try {
                 $decision = $childOutput | ConvertFrom-Json -AsHashtable
@@ -1207,23 +1258,34 @@ try {
             catch {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' returned invalid hook JSON."
             }
-            if ($decision -isnot [Collections.IDictionary] -or
-                [string]$decision['permissionDecision'] -notin @('allow', 'ask', 'deny')) {
+            if ($decision -isnot [Collections.IDictionary]) {
+                Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' returned an invalid decision."
+            }
+            if ($decision.Count -eq 0) {
+                $batchWithoutOpinion = $true
+                continue
+            }
+            if ([string]$decision['permissionDecision'] -notin @('allow', 'ask', 'deny')) {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' returned an invalid decision."
             }
             $batchDecisions.Add($decision)
         }
-        if ($batchDecisions.Count -eq 0) {
-            Write-Output '{"permissionDecision":"allow"}'
-            exit 0
-        }
         $denials = @($batchDecisions | Where-Object { [string]$_['permissionDecision'] -ceq 'deny' })
         $questions = @($batchDecisions | Where-Object { [string]$_['permissionDecision'] -ceq 'ask' })
-        $decision = if ($denials.Count -gt 0) { $denials[0] }
-        elseif ($questions.Count -gt 0) { $questions[0] }
-        else { @{ permissionDecision = 'allow' } }
-        $decision | ConvertTo-Json -Compress
-        exit 0
+        if ($denials.Count -gt 0) {
+            [Console]::Out.WriteLine(($denials[0] | ConvertTo-Json -Compress))
+            exit 0
+        }
+        if ($questions.Count -gt 0) {
+            [Console]::Out.WriteLine(($questions[0] | ConvertTo-Json -Compress))
+            exit 0
+        }
+        # Grant only when every batched call passed a Squad check; otherwise keep host defaults.
+        if ($batchDecisions.Count -gt 0 -and -not $batchWithoutOpinion) {
+            [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
+            exit 0
+        }
+        Write-GuardNoDecision
     }
     else {
         $topToolName = if ($hook.ContainsKey('toolName')) { [string]$hook['toolName'] } elseif ($hook.ContainsKey('tool_name')) { [string]$hook['tool_name'] } else { 'task' }
@@ -1237,16 +1299,15 @@ try {
     }
 
     foreach ($pCall in $providerCalls) {
-        $pArgs = $pCall.args
-        if ($pArgs -is [string] -and -not [string]::IsNullOrWhiteSpace($pArgs)) {
-            $pArgs = $pArgs | ConvertFrom-Json -AsHashtable
-        }
-        if ($pArgs -isnot [Collections.IDictionary]) { $pArgs = @{} }
-        Invoke-DirectProviderToolGuard -RepoRoot $repo -HookObj $hook -ToolName ([string]$pCall.name) -ToolArgs $pArgs
+        # Arguments are parsed inside the guard, after the ownership check.
+        Invoke-DirectProviderToolGuard -RepoRoot $repo -HookObj $hook -ToolName ([string]$pCall.name) -ToolArguments $pCall.args
     }
     if ($calls.Count -eq 0) {
-        Write-Output '{"permissionDecision":"allow"}'
-        exit 0
+        if ($script:GuardSquadCheckPassed) {
+            [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
+            exit 0
+        }
+        Write-GuardNoDecision
     }
     $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
     if (-not (Test-Path -LiteralPath $module)) {
@@ -1256,13 +1317,18 @@ try {
     Import-Module $module -Force
     $agents = Get-SquadAgentIndex $repo
 
+    $squadDispatchEvaluated = $false
     foreach ($call in $calls) {
         $dispatch = $call.args
         if ($dispatch -is [string]) { $dispatch = $dispatch | ConvertFrom-Json -AsHashtable }
+        if ($null -eq $dispatch) { $dispatch = @{} }
         if ($dispatch -isnot [Collections.IDictionary]) { throw 'Expected task arguments as an object.' }
         $agentType = if ($dispatch['agent_type']) { [string]$dispatch['agent_type'] } else { [string]$dispatch['agentName'] }
         if ([string]::IsNullOrWhiteSpace($agentType)) {
-            Deny-Dispatch 'dispatch-guards: task call is missing agent_type or agentName.'
+            if (Test-GuardSquadManagedContext -RepoRoot $repo -HookObj $hook) {
+                Deny-Dispatch 'dispatch-guards: task call is missing agent_type or agentName.'
+            }
+            continue
         }
         $agentName = $agentType
         if (-not $agents.ContainsKey($agentName) -and $agentType.Contains(':')) {
@@ -1276,6 +1342,7 @@ try {
             continue
         }
         if ($agentName -ceq 'Squad Connection Setup') { continue }
+        $squadDispatchEvaluated = $true
         $raw = $dispatch | ConvertTo-Json -Depth 20 -Compress
         $squadBase = Join-Path -Path $repo -ChildPath '.copilot-tracking' -AdditionalChildPath 'squad'
         $root = $squadBase
@@ -1607,7 +1674,11 @@ try {
             Deny-Dispatch "Routed-model guard: $teamPath routes $agentName to $($allowed -join ' or '). Copy the planned endpoint.model into the native model argument."
         }
     }
-    Write-Output '{"permissionDecision":"allow"}'
+    if ($squadDispatchEvaluated) {
+        [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
+        exit 0
+    }
+    Write-GuardNoDecision
 }
 catch {
     [Console]::Error.WriteLine("dispatch-guards: $($_.Exception.Message)")

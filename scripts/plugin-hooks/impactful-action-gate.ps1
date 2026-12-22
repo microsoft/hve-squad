@@ -76,8 +76,11 @@ function Test-SquadActiveLeaseContext {
     $sessionId = [string](Get-PropValue $HookPayload 'sessionId')
     if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string](Get-PropValue $HookPayload 'session_id') }
     if ([string]::IsNullOrWhiteSpace($sessionId)) { return $false }
+    # Hosts never send leaseRoot, so resolve it like the Node evaluator: a lease for the host
+    # sessionId is how a root-agent Squad session is recognized.
     $leaseRoot = [string](Get-PropValue $HookPayload 'leaseRoot')
-    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { return $false }
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = [string]$env:HVE_SQUAD_LEASE_ROOT }
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = Join-Path ([IO.Path]::GetTempPath()) 'hve-squad-conn-leases' }
     if (-not (Test-Path -LiteralPath $leaseRoot -PathType Container)) { return $false }
     foreach ($leaseFile in @(Get-ChildItem -LiteralPath $leaseRoot -Filter 'hve-squad-conn-*.lease.json' -File -ErrorAction SilentlyContinue)) {
         try {
@@ -156,15 +159,16 @@ function Write-ConnectionSetupDecision {
         [string]$TargetSummary
     )
     $providerLabel = if ([string]::IsNullOrWhiteSpace($Provider)) { 'unresolved' } else { $Provider }
-    $decision = if (Test-SquadUnattendedHook -HookPayload $HookPayload) { 'deny' } else { 'ask' }
+    $unattended = Test-SquadUnattendedHook -HookPayload $HookPayload
     $reason = @(
         "Squad Connection Setup (connection-binding-not-found): this Squad-managed '$Operation' for provider '$providerLabel' has no exact active binding."
         "Preview the scope, $TargetSummary, credential reference, and minimum allowedOperations=[$Operation] in Squad Connection Setup."
         "Save only after explicit confirmation, recheck the binding, then return to the normal approval flow."
         "Do not retry this original command."
-        $(if ($decision -eq 'deny') { 'This host is unattended, so setup cannot run here and the command remains blocked.' } else { 'Offer Squad Connection Setup now and stop this command.' })
+        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the command remains blocked.' } else { 'This command was not run; offer Squad Connection Setup now.' })
     ) -join ' '
-    Write-Output (@{ permissionDecision = $decision; permissionDecisionReason = $reason } | ConvertTo-Json -Compress)
+    # Always deny: approving an ask prompt would run the command with no binding and no isolation.
+    Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress)
     exit 0
 }
 
@@ -448,6 +452,7 @@ try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
 
 if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) {
     $batchDecisions = [System.Collections.Generic.List[object]]::new()
+    $batchWithoutOpinion = $false
     $batchScript = $MyInvocation.MyCommand.Path
     if ([string]::IsNullOrWhiteSpace($batchScript)) {
         Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): cannot resolve the script for batch evaluation."}'
@@ -473,9 +478,13 @@ if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) 
                 & (Get-Process -Id $PID).Path -NoProfile -File $batchScript 2>&1 |
                 Out-String
         ).Trim()
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($childOutput)) {
+        if ($LASTEXITCODE -ne 0) {
             Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): batched shell evaluation failed."}'
             exit 0
+        }
+        if ([string]::IsNullOrWhiteSpace($childOutput) -or $childOutput -ceq '{}') {
+            $batchWithoutOpinion = $true
+            continue
         }
         try { $decision = $childOutput | ConvertFrom-Json } catch { $decision = $null }
         if ($null -eq $decision -or [string](Get-PropValue $decision 'permissionDecision') -notin @('allow', 'ask', 'deny')) {
@@ -486,10 +495,14 @@ if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) 
     }
     $denials = @($batchDecisions | Where-Object { [string](Get-PropValue $_ 'permissionDecision') -ceq 'deny' })
     $questions = @($batchDecisions | Where-Object { [string](Get-PropValue $_ 'permissionDecision') -ceq 'ask' })
-    if ($denials.Count -gt 0) { $finalDecision = $denials[0] }
-    elseif ($questions.Count -gt 0) { $finalDecision = $questions[0] }
-    else { $finalDecision = [pscustomobject]@{ permissionDecision = 'allow' } }
-    $finalDecision | ConvertTo-Json -Compress
+    if ($denials.Count -gt 0) { $denials[0] | ConvertTo-Json -Compress; exit 0 }
+    if ($questions.Count -gt 0) { $questions[0] | ConvertTo-Json -Compress; exit 0 }
+    # Grant only when every batched call passed a Squad check; otherwise keep host defaults.
+    if ($batchDecisions.Count -gt 0 -and -not $batchWithoutOpinion) {
+        Write-Output '{"permissionDecision":"allow"}'
+        exit 0
+    }
+    Write-Output '{}'
     exit 0
 }
 
@@ -540,7 +553,8 @@ $snapshot = Get-PropValue $toolArgs 'connectionSnapshot'
 if ($null -eq $snapshot) { $snapshot = Get-PropValue $payload 'connectionSnapshot' }
 
 if (-not (Test-SquadManagedHookContext -HookPayload $payload)) {
-    Write-Output '{"permissionDecision":"allow"}'
+    # No opinion outside Squad: an empty object keeps the host's own permission prompts.
+    Write-Output '{}'
     exit 0
 }
 

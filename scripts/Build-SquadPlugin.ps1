@@ -816,11 +816,24 @@ function Write-PluginHookManifest {
         [switch]$DryRun
     )
 
+    # dispatch-guards must see task dispatches and every MCP or connector tool, including
+    # tools named only by a binding alias, but never the host's built-in tools: those
+    # carry no provider identity, apply_patch passes raw text arguments, and on Windows
+    # each match starts pwsh. Hosts compile a matcher as ^(?:PATTERN)$; the inner ^
+    # keeps the exclusion anchored for a host that searches instead of matching fully.
+    $hostBuiltInTools = @(
+        'view', 'create', 'edit', 'str_replace_editor', 'apply_patch',
+        'bash', 'read_bash', 'write_bash', 'stop_bash', 'list_bash',
+        'powershell', 'read_powershell', 'write_powershell', 'stop_powershell', 'list_powershell',
+        'glob', 'grep', 'rg', 'web_fetch', 'web_search', 'ask_user', 'update_todo',
+        'report_intent', 'skill', 'run_program', 'fetch_copilot_cli_documentation'
+    )
+    $dispatchGuardMatcher = '^(?!(?:' + ($hostBuiltInTools -join '|') + ')$).*'
     $hookDefinitions = @(
         [pscustomobject]@{ Event = 'sessionStart'; Script = 'session-start-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'impactful-action-gate'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'preToolUse'; Script = 'state-write-guard'; Matcher = 'create|edit' }
-        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = '.*' }
+        [pscustomobject]@{ Event = 'preToolUse'; Script = 'dispatch-guards'; Matcher = $dispatchGuardMatcher }
         [pscustomobject]@{ Event = 'postToolUse'; Script = 'notification-audit'; Matcher = 'bash|powershell' }
         [pscustomobject]@{ Event = 'subagentStop'; Script = 'autonomous-escalation-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'userPromptSubmitted'; Script = 'prompt-injection-note'; Matcher = $null }

@@ -30,8 +30,10 @@ const allow = () => {
   process.stdout.write(JSON.stringify({ permissionDecision: "allow" }) + "\n");
   process.exit(0);
 };
-const ask = (reason) => {
-  process.stdout.write(JSON.stringify({ permissionDecision: "ask", permissionDecisionReason: reason }) + "\n");
+// No opinion: an empty object leaves the host permission flow unchanged. An explicit
+// allow is emitted only after a Squad check actually ran and passed.
+const noDecision = () => {
+  process.stdout.write("{}\n");
   process.exit(0);
 };
 const sha256Hex = (txt) => "sha256:" + crypto.createHash("sha256").update(String(txt), "utf8").digest("hex");
@@ -223,9 +225,10 @@ const stopForSetup = (hook, provider, operation, toolName, toolArgs) => {
     `Preview the scope, ${getTargetHint(provider, toolArgs)}, credential reference, and minimum allowedOperations=[${operation}] in Squad Connection Setup.`,
     "Save only after the user confirms that exact preview, recheck binding resolution, then return to the normal approval flow.",
     "Do not retry or transform this original tool call.",
-    interactive ? "Offer Squad Connection Setup now and stop this call." : "This host is unattended, so setup cannot run here and the operation remains blocked.",
+    interactive ? "This call was not run; offer Squad Connection Setup now." : "This host is unattended, so setup cannot run here and the operation remains blocked.",
   ].join(" ");
-  interactive ? ask(reason) : deny(reason);
+  // Always deny: approving an ask prompt would run the write with no binding and no isolation.
+  deny(reason);
 };
 const stopForIsolation = (bindingId, toolName) => {
   deny(`Connection-Isolation Gate (connection-isolation-unavailable): binding \x27${bindingId}\x27 exists, but the host did not provide verified per-namespace process and auth isolation or an active lease for \x27${toolName}\x27. Do not create or duplicate a connection file; use the supported Squad provider adapter or a host connection that can prove isolated process/auth, then re-run the call.`);
@@ -317,7 +320,7 @@ try {
 } catch {
   deny("dispatch-guards: failed to read hook payload.");
 }
-if (!raw || !raw.trim()) allow();
+if (!raw || !raw.trim()) noDecision();
 let data;
 try {
   data = JSON.parse(raw);
@@ -325,8 +328,9 @@ try {
   deny("dispatch-guards: invalid hook JSON payload.");
 }
 if (Array.isArray(data.toolCalls)) {
-  if (data.toolCalls.length === 0) allow();
+  if (data.toolCalls.length === 0) noDecision();
   const decisions = [];
+  let childWithoutOpinion = false;
   const evaluatorSource = Array.isArray(process.execArgv) && process.execArgv[0] === "-e" ? process.execArgv[1] : "";
   if (!evaluatorSource) deny("dispatch-guards: batch hook evaluation requires the Node -e runtime.");
   for (const call of data.toolCalls) {
@@ -346,16 +350,36 @@ if (Array.isArray(data.toolCalls)) {
     if (child.error || child.status !== 0) {
       deny(`dispatch-guards: batched call evaluation failed for \x27${call.name}\x27.`);
     }
+    const childOutput = String(child.stdout || "").trim();
+    if (!childOutput) {
+      childWithoutOpinion = true;
+      continue;
+    }
     let decision;
-    try { decision = JSON.parse(String(child.stdout || "").trim()); } catch {
+    try { decision = JSON.parse(childOutput); } catch {
       deny(`dispatch-guards: batched call \x27${call.name}\x27 returned invalid hook JSON.`);
+    }
+    if (!decision || typeof decision !== "object" || Array.isArray(decision)) {
+      deny(`dispatch-guards: batched call \x27${call.name}\x27 returned an invalid decision.`);
+    }
+    if (Object.keys(decision).length === 0) {
+      childWithoutOpinion = true;
+      continue;
+    }
+    if (!["allow", "ask", "deny"].includes(String(decision.permissionDecision || ""))) {
+      deny(`dispatch-guards: batched call \x27${call.name}\x27 returned an invalid decision.`);
     }
     decisions.push(decision);
   }
-  const blocking = decisions.find((decision) => decision && decision.permissionDecision === "deny") ||
-    decisions.find((decision) => decision && decision.permissionDecision === "ask");
-  process.stdout.write(JSON.stringify(blocking || { permissionDecision: "allow" }) + "\n");
-  process.exit(0);
+  const blocking = decisions.find((decision) => decision.permissionDecision === "deny") ||
+    decisions.find((decision) => decision.permissionDecision === "ask");
+  if (blocking) {
+    process.stdout.write(JSON.stringify(blocking) + "\n");
+    process.exit(0);
+  }
+  // Grant only when every batched call passed a Squad check; otherwise keep host defaults.
+  if (decisions.length > 0 && !childWithoutOpinion) allow();
+  noDecision();
 }
 const cwd = typeof data.cwd === "string" && data.cwd.trim() ? data.cwd : process.cwd();
 const squadBase = path.join(cwd, ".copilot-tracking", "squad");
@@ -364,12 +388,26 @@ const argsRaw = data.toolArgs !== undefined ? data.toolArgs : (
     data.arguments
   )
 );
-let args = argsRaw;
-if (typeof argsRaw === "string" && argsRaw.trim()) {
-  try { args = JSON.parse(argsRaw); } catch { deny("dispatch-guards: invalid toolArgs JSON."); }
-}
-if (args === undefined || args === null) args = {};
-if (typeof args !== "object" || Array.isArray(args)) deny("dispatch-guards: invalid tool arguments; expected an object.");
+// Hosts type toolArgs as unknown: most tools send an object or a JSON string, but
+// apply_patch sends raw patch text. Parse leniently and decide what an unparseable
+// value means only once Squad ownership and the provider are known.
+const parseToolArgs = (value) => {
+  if (value === undefined || value === null) return { args: {}, error: "" };
+  let parsed = value;
+  if (typeof value === "string") {
+    if (!value.trim()) return { args: {}, error: "" };
+    try { parsed = JSON.parse(value); } catch {
+      return { args: {}, error: "dispatch-guards: invalid toolArgs JSON." };
+    }
+  }
+  if (parsed === undefined || parsed === null) return { args: {}, error: "" };
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { args: {}, error: "dispatch-guards: invalid tool arguments; expected an object." };
+  }
+  return { args: parsed, error: "" };
+};
+const parsedToolArgs = parseToolArgs(argsRaw);
+let args = parsedToolArgs.args;
 const secretKeyRe = /"(pat|token|accessToken|refreshToken|password|clientSecret|connectionString|bearer|apiKey|webhookSecret)"\s*:/i;
 const secretValRe = /(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,})/;
 const externalRe = /(backlog-executor|deployer|azure-diagnose|asbuilt-author|squad-connector|Squad Backlog Executor|ADO Backlog Executor|GitHub Backlog Executor|Jira Backlog Executor|Squad Deployer|Squad Azure Diagnose|Squad As-Built Author|Squad Connector)/i;
@@ -759,7 +797,9 @@ const resolveProvider = (toolName, toolArgs, bindings) => {
 };
 const topToolName = String(data.toolName || data.tool_name || "task");
 if (topToolName !== "task" && topToolName !== "Agent") {
-  if (!isSquadManagedContext(cwd, data)) allow();
+  // Ownership reads only top-level hook context, so a standalone call gets no
+  // decision before its arguments matter.
+  if (!isSquadManagedContext(cwd, data)) noDecision();
   let provider = resolveProvider(topToolName, args, []);
   const existingFiles = getConnectionFiles(cwd, data);
   if (!provider) {
@@ -771,10 +811,12 @@ if (topToolName !== "task" && topToolName !== "Agent") {
       } catch {}
     }
     provider = resolveProvider(topToolName, args, aliasBindings);
-    if (!provider) allow();
+    if (!provider) noDecision();
+  }
+  if (parsedToolArgs.error) {
+    deny(`Connection-Isolation Gate (connection-target-verification-failed): provider \x27${provider}\x27 tool \x27${topToolName}\x27 arguments are not a JSON object, so this Squad-managed call cannot be verified.`);
   }
   const allBindings = readAllBindings(existingFiles);
-  if (!provider) allow();
   const pBindings = allBindings.filter((b) => String(b.provider || "") === provider);
   if (pBindings.length === 0) {
     const operation = requiredOperation(provider, topToolName, args);
@@ -908,12 +950,18 @@ if (topToolName !== "task" && topToolName !== "Agent") {
   }
   allow();
 }
+if (parsedToolArgs.error) deny(parsedToolArgs.error);
 const dispatches = Array.isArray(args.tasks) ? args.tasks : (Array.isArray(args.dispatches) ? args.dispatches : [args]);
+let squadDispatchEvaluated = false;
 for (const d of dispatches) {
   if (!d || typeof d !== "object") continue;
   const agent = String(d.agent_type || d.subagent_type || d.agent || d.name || "");
-  if (!agent) deny("dispatch-guards: task call is missing agent_type or agentName.");
+  if (!agent) {
+    if (isSquadManagedContext(cwd, data)) deny("dispatch-guards: task call is missing agent_type or agentName.");
+    continue;
+  }
   if ((!isSquadAgent(agent) && !isSquadManagedContext(cwd, data)) || /Squad Connection Setup/i.test(agent)) continue;
+  squadDispatchEvaluated = true;
   if (/scribe/i.test(agent)) continue;
   const promptText = String(d.prompt || "");
   const trackerWrite = /\b(?:create|push|apply|sync)\b/i.test(promptText) &&
@@ -1056,7 +1104,8 @@ for (const d of dispatches) {
     }
   }
 }
-allow();
+if (squadDispatchEvaluated) allow();
+noDecision();
 ' 2>&1)"; then
         printf '%s\n' "$node_output"
         exit 0
@@ -1069,5 +1118,5 @@ if [ -n "${HVE_SQUAD_SESSION_ID:-}" ] || [ -n "${HVE_SQUAD_CONNECTION_BINDING:-}
     printf '%s' "$payload" | grep -Eiq '"squadManaged"[[:space:]]*:[[:space:]]*true|"squad_managed"[[:space:]]*:[[:space:]]*true|"(agent_type|agentType|subagent_type|subagentType|agent_name|agentName)"[[:space:]]*:[[:space:]]*"(hve-squad:|Squad[ :_-]|ADO Backlog Executor|GitHub Backlog Executor|Jira Backlog Executor)|"(squadRoot|squad_root|connectionBindingId|connection_binding_id|bindingId|leaseRoot)"[[:space:]]*:|"connectionSnapshot"[[:space:]]*:'; then
     printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"dispatch-guards: neither pwsh nor node is available to evaluate this Squad-managed preToolUse call. Install or expose the packaged hook runtime before re-running."}'
 else
-    printf '%s\n' '{"permissionDecision":"allow"}'
+    printf '%s\n' '{}'
 fi

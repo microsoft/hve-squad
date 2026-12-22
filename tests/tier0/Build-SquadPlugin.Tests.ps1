@@ -553,7 +553,29 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $entry.powershell | Should -Match '^(powershell\.exe|pwsh) -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/[a-z-]+\.ps1"$'
         }
         $manifest.hooks.preToolUse[2].powershell | Should -Match '^pwsh '
-        $manifest.hooks.preToolUse[2].matcher | Should -BeExactly '.*'
+    }
+
+    It 'scopes the dispatch guard matcher to task and provider tools, never host built-ins (T11)' {
+        $manifest = Get-Content -LiteralPath $script:HookManifestPath -Raw | ConvertFrom-Json
+        $dispatchEntry = @($manifest.hooks.preToolUse | Where-Object { $_.bash -match 'dispatch-guards\.sh' })
+        $dispatchEntry | Should -HaveCount 1
+        # Hosts compile a preToolUse matcher as ^(?:PATTERN)$ against toolName.
+        $hostMatcher = [regex]::new('^(?:' + $dispatchEntry[0].matcher + ')$')
+        $searchMatcher = [regex]::new($dispatchEntry[0].matcher)
+        foreach ($builtIn in @(
+                'apply_patch', 'view', 'bash', 'powershell', 'create', 'edit', 'str_replace_editor',
+                'glob', 'grep', 'rg', 'web_fetch', 'web_search', 'ask_user', 'update_todo'
+            )) {
+            $hostMatcher.IsMatch($builtIn) | Should -BeFalse -Because "host built-in '$builtIn' must not start the dispatch guard"
+            $searchMatcher.IsMatch($builtIn) | Should -BeFalse -Because "host built-in '$builtIn' must stay excluded when a host searches"
+        }
+        foreach ($guarded in @(
+                'task', 'Agent', 'azure-devops-wit_get_query_results_by_id', 'github-mcp-server-create_issue',
+                'create_issue', 'jira-issue-create', 'webhook-send', 'custom-connector-update',
+                'reference-mock-record_create', 'github-copilot-connector-workiqmcp-update', 'salesforce_update_record'
+            )) {
+            $hostMatcher.IsMatch($guarded) | Should -BeTrue -Because "'$guarded' must reach the dispatch guard"
+        }
     }
 
     It 'publishes every hook script from this repository without a distribution-only source' {
@@ -794,7 +816,8 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         ) {
             $result = Invoke-DispatchGuard -Agent $Agent -Mode '' -IntakeVerdict 'Not-Ready' -TaskName 'standalone' -Prompt 'Continue.'
             $result.ExitCode | Should -Be 0 -Because $result.Output
-            ($result.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
+            # No decision: the host keeps its own permission flow for a standalone subagent.
+            $result.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'rejects remediation for a different topic, after the cycle cap, or when claimed only in prompt text' {
@@ -921,7 +944,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $output = Invoke-PluginHookEntry -Entry $entry -InputText $payload
             $LASTEXITCODE | Should -Be 0 -Because $output
             $decision = $output | ConvertFrom-Json
-            $decision.permissionDecision | Should -BeExactly 'ask'
+            $decision.permissionDecision | Should -BeExactly 'deny'
             $decision.permissionDecisionReason | Should -Match 'Squad Connection Setup'
             $decision.permissionDecisionReason | Should -Match 'Do not retry'
         }

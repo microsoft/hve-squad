@@ -35,6 +35,12 @@ function emit(decision, reason) {
   process.exit(0);
 }
 
+// No opinion: an empty object leaves the host permission flow unchanged.
+function noDecision() {
+  process.stdout.write("{}\n");
+  process.exit(0);
+}
+
 function assertNoDuplicateJsonKeys(text) {
   let index = 0;
   const skipWhitespace = () => { while (/\s/.test(text[index] || "")) index++; };
@@ -215,12 +221,13 @@ function roleAuthorized(role, allowedRoles) {
 
 function emitSetup(payload, provider, operation, targetSummary) {
   const interactive = !isUnattended(payload);
-  emit(interactive ? "ask" : "deny", [
+  // Always deny: approving an ask prompt would run the command with no binding and no isolation.
+  emit("deny", [
     `Squad Connection Setup (connection-binding-not-found): this Squad-managed \x27${operation}\x27 for provider \x27${provider || "unresolved"}\x27 has no exact active binding.`,
     `Preview the scope, ${targetSummary}, credential reference, and minimum allowedOperations=[${operation}] in Squad Connection Setup.`,
     "Save only after explicit confirmation, recheck the binding, then return to the normal approval flow.",
     "Do not retry this original command.",
-    interactive ? "Offer Squad Connection Setup now and stop this command." : "This host is unattended, so setup cannot run here and the command remains blocked.",
+    interactive ? "This command was not run; offer Squad Connection Setup now." : "This host is unattended, so setup cannot run here and the command remains blocked.",
   ].join(" "));
 }
 
@@ -262,6 +269,7 @@ if (payload && Array.isArray(payload.toolCalls)) {
   const evaluatorSource = Array.isArray(process.execArgv) && process.execArgv[0] === "-e" ? process.execArgv[1] : "";
   if (!evaluatorSource) emit("deny", "Impactful-Action Gate (hook-runtime-failure): cannot resolve the Node evaluator for batch execution.");
   const decisions = [];
+  let childWithoutOpinion = false;
   for (const call of payload.toolCalls) {
     if (!call || typeof call !== "object" || !call.name) emit("deny", "Impactful-Action Gate: invalid batched tool call.");
     const childPayload = { ...payload };
@@ -279,9 +287,21 @@ if (payload && Array.isArray(payload.toolCalls)) {
     if (child.error || child.status !== 0) {
       emit("deny", `Impactful-Action Gate (hook-runtime-failure): batched call \x27${call.name}\x27 failed evaluation.`);
     }
+    const childOutput = String(child.stdout || "").trim();
+    if (!childOutput) {
+      childWithoutOpinion = true;
+      continue;
+    }
     let decision;
-    try { decision = JSON.parse(String(child.stdout || "").trim()); } catch {
+    try { decision = JSON.parse(childOutput); } catch {
       emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned invalid JSON.`);
+    }
+    if (!decision || typeof decision !== "object" || Array.isArray(decision)) {
+      emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned an invalid decision.`);
+    }
+    if (Object.keys(decision).length === 0) {
+      childWithoutOpinion = true;
+      continue;
     }
     if (!["allow", "ask", "deny"].includes(String(decision.permissionDecision || ""))) {
       emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned an invalid decision.`);
@@ -289,9 +309,11 @@ if (payload && Array.isArray(payload.toolCalls)) {
     decisions.push(decision);
   }
   const blocking = decisions.find((decision) => decision.permissionDecision === "deny") ||
-    decisions.find((decision) => decision.permissionDecision === "ask") ||
-    { permissionDecision: "allow" };
-  emit(blocking.permissionDecision, blocking.permissionDecisionReason);
+    decisions.find((decision) => decision.permissionDecision === "ask");
+  if (blocking) emit(blocking.permissionDecision, blocking.permissionDecisionReason);
+  // Grant only when every batched call passed a Squad check; otherwise keep host defaults.
+  if (decisions.length > 0 && !childWithoutOpinion) emit("allow");
+  noDecision();
 }
 const cwd = (payload && payload.cwd) ? String(payload.cwd) : process.cwd();
 let toolArgs = payload && (payload.toolArgs || payload.tool_input || payload.args);
@@ -307,7 +329,7 @@ const cmdText = originalCmdText
   .replace(/\bgit\.exe\b/ig, "git")
   .replace(/\bjira\.exe\b/ig, "jira");
 const snapshot = (toolArgs && typeof toolArgs === "object" && toolArgs.connectionSnapshot) || (payload && payload.connectionSnapshot) || null;
-if (!isSquadManaged(payload)) emit("allow");
+if (!isSquadManaged(payload)) noDecision();
 let isGitPush = gitPushPattern.test(cmdText) || gitPushPattern.test(raw) ||
   /\bgit\b[^\r\n;&|]*(?:^|\s)push(?:\s|$)/i.test(cmdText);
 let gitAliasPush = /\bgit\b[^\r\n]*-c(?:=|\s+)alias\.[A-Za-z0-9._-]+=[^\s]*push\b/i.test(cmdText);
@@ -897,7 +919,7 @@ if [ -n "${HVE_SQUAD_SESSION_ID:-}" ] || [ -n "${HVE_SQUAD_CONNECTION_BINDING:-}
 fi
 
 if [ "$managed" = false ]; then
-  printf '%s\n' '{"permissionDecision":"allow"}'
+  printf '%s\n' '{}'
 else
   printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (connection-isolation-unavailable): Node is unavailable, so this Squad-managed shell call cannot be classified and bound with the required PowerShell/Bash parity. Do not create another connection file; install or expose the packaged Node runtime and re-run."}'
 fi
