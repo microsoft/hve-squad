@@ -2,6 +2,8 @@
 // Licensed under the MIT license.
 // SPDX-License-Identifier: MIT
 
+import { createMissionControl } from './mission-control.mjs';
+
 const csrfToken = document.documentElement.dataset.csrfToken || '';
 
 const STAGE_LABELS = {
@@ -18,6 +20,33 @@ let selectedRefinementId = 'visual-polish';
 let selectedDeliverablePath = null;
 let draftSyncTimer = null;
 let profilePickerOpen = false;
+let mission = null;
+let workspaceMode = 'guided';
+
+/** Guided stays the default; the walkthrough preview always renders in Guided. */
+function applyWorkspaceMode(preferences) {
+    workspaceMode = preferences?.workspaceMode === 'mission' && appState?.mode !== 'preview' ? 'mission' : 'guided';
+    const isMission = workspaceMode === 'mission';
+    $('guidedModeBtn').setAttribute('aria-pressed', String(!isMission));
+    $('missionModeBtn').setAttribute('aria-pressed', String(isMission));
+    $('guidedPanels').hidden = isMission;
+    $('guidedTabs').hidden = isMission;
+    $('modeToggleBtn').hidden = isMission;
+    mission?.setActive(isMission, preferences);
+}
+
+async function selectWorkspaceMode(mode, tab) {
+    try {
+        if (appState?.mode === 'preview' && mode === 'mission') {
+            await apiPost('/api/draft', { mode: 'live' });
+        }
+        await apiPost('/api/preferences', { workspaceMode: mode });
+        const next = await apiPost('/api/draft', tab ? { activeTab: tab } : {});
+        renderAll(next);
+    } catch (err) {
+        showToast(err.message);
+    }
+}
 
 function formatBytes(bytes) {
     const n = Number(bytes) || 0;
@@ -944,6 +973,8 @@ function renderAll(state) {
     renderCreateTab(state);
     renderProgressTab(state);
     renderResultsTab(state);
+    applyWorkspaceMode(state.preferences);
+    mission?.sessionChanged(state);
 }
 
 function wireEvents() {
@@ -1210,7 +1241,16 @@ function wireEvents() {
 }
 
 async function boot() {
+    mission = createMissionControl({
+        root: $('missionRoot'),
+        apiPost,
+        announce,
+        showToast,
+        onSwitchToGuided: (tab) => selectWorkspaceMode('guided', tab),
+    });
     wireEvents();
+    $('guidedModeBtn').addEventListener('click', () => selectWorkspaceMode('guided'));
+    $('missionModeBtn').addEventListener('click', () => selectWorkspaceMode('mission'));
     const res = await fetch('/api/state');
     const initial = await res.json();
     renderAll(initial);

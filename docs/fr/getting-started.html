@@ -471,6 +471,19 @@ targets:
           <p><strong>Vos livrables terminés (Étape 3).</strong> Ouvrez directement les fichiers produits dans l'éditeur, lisez les résumés en langage simple ou demandez des ajustements en un clic (<strong>Change how it looks</strong>, <strong>Add a feature</strong> ou <strong>Fix something</strong>).</p>
         </li>
       </ol>
+      <h3 data-release-change="20261223-studio-mission-control">Mission Control pour les ingénieurs</h3>
+      <p>
+        Basculez le contrôle d'en-tête de <strong>Guided</strong> vers <strong>Mission Control</strong> pour suivre le déroulement d'une exécution de squad. Ce choix est enregistré comme préférence privée ; le mode Guided reste le mode par défaut.
+      </p>
+      <ul>
+        <li><strong>Workflow &amp; Governance :</strong> une frise d'étapes de la découverte au résultat, des cartes d'Intake, de Council et de Cost Preflight, les livrables, les membres de fédération et les racines Watch Mode, le tout lu dans <code>.copilot-tracking/squad/</code>. Toute preuve absente est signalée comme non enregistrée.</li>
+        <li><strong>Implementation Review :</strong> <code>review-record.json</code> alimente la couverture, la traçabilité au plan, les constats groupés par gravité, les diffs capturés et l'alerte de tête obsolète. Vos marques <strong>Seen</strong> et <strong>Bookmark</strong> restent locales.</li>
+        <li><strong>Execution &amp; Telemetry :</strong> jetons, modèles et progression du plafond de coût par rôle issus du registre de la squad, une chronologie par tour et les rapports de gouvernance existants.</li>
+        <li><strong>Capabilities :</strong> prévisualisez la demande exacte de n'importe quel workflow de squad, puis envoyez-la à l'agent responsable. Les contrôles et les approbations restent dans la conversation.</li>
+      </ul>
+      <p>
+        Appuyez sur <code>n</code> pour passer au prochain élément qui vous attend et sur <code>Esc</code> pour fermer un panneau ou une boîte de dialogue. Studio ne modifie jamais les fichiers sources, ne publie aucun commentaire, n'approuve ni ne fusionne rien.
+      </p>
       <div class="callout">
         <p>
           <strong>Les utilisateurs techniques de la conversation ne changent rien à leurs habitudes.</strong> <strong>HVE Squad Studio</strong> est 100 % facultatif, inclut un réglage <strong>Keep HVE Squad Studio manual-only</strong> dans ses préférences et laisse inchangés les workflows de conversation et de CLI dans VS Code, Copilot CLI et l'application GitHub Copilot.

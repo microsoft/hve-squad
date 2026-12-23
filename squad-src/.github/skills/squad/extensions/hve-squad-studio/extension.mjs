@@ -45,20 +45,21 @@ function resolveSessionKey(ctx) {
     );
 }
 
-async function ensureInstance(instanceId, sessionKey) {
+async function ensureInstance(instanceId, sessionKey, repoRoot) {
     let entry = instances.get(instanceId);
     if (!entry) {
         const server = await createStudioServer({
             instanceId,
             getSessionKey: () => entry?.sessionKey ?? sessionKey,
-            getRepoRoot: () => process.cwd(),
+            getRepoRoot: () => entry?.repoRoot ?? repoRoot,
             store,
             bridge,
         });
-        entry = { server, sessionKey, url: server.url };
+        entry = { server, sessionKey, repoRoot, url: server.url };
         instances.set(instanceId, entry);
     } else {
         entry.sessionKey = sessionKey;
+        entry.repoRoot = repoRoot;
     }
     return entry;
 }
@@ -239,7 +240,7 @@ const canvas = createCanvas({
             await store.saveSessionState(sessionKey, patch);
         }
 
-        const entry = await ensureInstance(ctx.instanceId, sessionKey);
+        const entry = await ensureInstance(ctx.instanceId, sessionKey, ctx.session?.workingDirectory || process.cwd());
         const view = await entry.server.assembleFullViewModel();
         const statusLabel = view.mode === 'preview'
             ? `HVE Squad Studio · Interactive preview (${view.previewStage})`

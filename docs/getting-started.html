@@ -466,6 +466,19 @@ targets:
           <p><strong>Your Finished Work (Step 3).</strong> Open completed deliverables directly in the editor, read plain-language summaries, or request one-click adjustments (<strong>Change how it looks</strong>, <strong>Add a feature</strong>, or <strong>Fix something</strong>).</p>
         </li>
       </ol>
+      <h3 data-release-change="20261223-studio-mission-control">Mission Control for engineers</h3>
+      <p>
+        Switch the header control from <strong>Guided</strong> to <strong>Mission Control</strong> to see how a squad run is going. The choice is saved as a private preference; Guided stays the default.
+      </p>
+      <ul>
+        <li><strong>Workflow &amp; Governance:</strong> a stage rail from discovery to outcome, Intake, Council and Cost Preflight cards, deliverables, federation members and Watch Mode roots, all read from <code>.copilot-tracking/squad/</code>. Missing evidence shows as not recorded.</li>
+        <li><strong>Implementation Review:</strong> <code>review-record.json</code> drives coverage, plan traceability, severity-grouped findings, captured diffs and a stale-head warning. Your <strong>Seen</strong> and <strong>Bookmark</strong> marks stay local.</li>
+        <li><strong>Execution &amp; Telemetry:</strong> per-role tokens, models and cost-ceiling progress from the squad ledger, a turn timeline, and existing governance reports.</li>
+        <li><strong>Capabilities:</strong> preview the exact request for any squad workflow, then send it to the owning agent. Gates and approvals stay in chat.</li>
+      </ul>
+      <p>
+        Press <code>n</code> to jump to the next item that needs you and <code>Esc</code> to close a drawer or dialog. Studio never edits source files, posts comments, approves or merges.
+      </p>
       <div class="callout">
         <p>
           <strong>Technical chat users stay completely unaffected.</strong> <strong>HVE Squad Studio</strong> is 100% opt-in, includes a <strong>Keep HVE Squad Studio manual-only</strong> preference in its settings, and leaves chat and CLI workflows in VS Code, Copilot CLI, and the GitHub Copilot app unchanged.

@@ -846,6 +846,23 @@ Describe 'Write-SquadHandoff.ps1 derives priced_as and checks the closing review
         $ok = Invoke-Writer -Root $older -Payload (New-ReviewPayload)
         $ok.ExitCode | Should -Be 0 -Because $ok.Output
     }
+
+    It 'writes a local Studio review record for Squad Reviewer without changing the quiet receipt' {
+        $root = New-ReviewRoot
+        $review = Join-Path $root 'reviews/review.md'
+        Set-Content -LiteralPath $review -Value "# Review`n`nVerdict: Pass-With-Findings"
+        (Get-Item -LiteralPath $review).LastWriteTimeUtc = [DateTime]::Parse('2026-09-27T09:40:00Z').ToUniversalTime()
+        $result = Invoke-Writer -Root $root -Payload (New-ReviewPayload) -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        @($result.Stdout.Trim() -split '\r?\n').Count | Should -Be 1
+        @(($result.Stdout | ConvertFrom-Json).PSObject.Properties.Name) | Should -Be @('status', 'turn', 'dispatchEntries', 'historyCounts', 'ledgerCheck')
+        $records = @(Get-ChildItem -LiteralPath (Join-Path $root 'reviews') -Recurse -Filter 'review-record.json')
+        $records.Count | Should -Be 1
+        $record = Get-Content -LiteralPath $records[0].FullName -Raw | ConvertFrom-Json
+        $record.verdict | Should -Be 'Pass-With-Findings'
+        $record.runId | Should -Be 'rp-fixture-01'
+        $record.status | Should -Be 'unavailable' -Because 'the review references no code-review capture'
+    }
 }
 
 Describe 'Write-SquadHandoff.ps1 quiet direct execution (WRT-02, WRT-03)' -Tag 'Unit' {
