@@ -289,6 +289,48 @@ function Test-SquadHookRoleAuthorization {
     return $false
 }
 
+function Get-SquadRosterRole {
+    # Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
+    param([string]$Agent, [string]$SquadBase)
+    $toSlug = { param($Name) (([string]$Name).Trim().ToLowerInvariant() -replace '[ _]+', '-') -replace '^squad-', '' }
+    $slug = & $toSlug $Agent
+    $members = Join-Path $SquadBase 'members'
+    $rosters = @(Join-Path $SquadBase 'team.md')
+    if (Test-Path -LiteralPath $members -PathType Container) {
+        $rosters += @(Get-ChildItem -LiteralPath $members -Directory | ForEach-Object { Join-Path $_.FullName 'team.md' })
+    }
+    foreach ($roster in $rosters) {
+        if (-not $slug -or -not (Test-Path -LiteralPath $roster -PathType Leaf)) { continue }
+        $header = $null
+        foreach ($line in [IO.File]::ReadAllLines($roster)) {
+            if (-not $line.StartsWith('|')) { $header = $null; continue }
+            $cells = [string[]]@($line.Trim().Trim('|').Split('|') | ForEach-Object Trim)
+            if ($null -eq $header) { $header = $cells; continue }
+            $role = [Array]::IndexOf($header, 'Role')
+            $primary = [Array]::IndexOf($header, 'Agent Name (Primary)')
+            $alternate = [Array]::IndexOf($header, 'Alternate Agents')
+            if ($role -lt 0 -or $primary -lt 0 -or $cells.Count -le [Math]::Max($role, $primary)) { continue }
+            $names = @($cells[$primary])
+            if ($alternate -ge 0 -and $cells.Count -gt $alternate) { $names += $cells[$alternate] -split ',' }
+            if (@($names | ForEach-Object { & $toSlug $_ }) -ccontains $slug) { $cells[$role] }
+        }
+    }
+}
+
+function Test-SquadHookCallRole {
+    # Role lists restrict Squad subagents. The root conversation, including the coordinator
+    # running as it, carries no role, so it keeps the approval flow.
+    param($HookPayload, $AllowedRoles, [string]$SquadBase)
+    if (@($AllowedRoles | ForEach-Object { [string]$_ }) -contains '*') { return $true }
+    $role = Get-SquadHookRole -HookPayload $HookPayload
+    $subagentId = [string](Get-PropValue $HookPayload 'agentId') + [string](Get-PropValue $HookPayload 'agent_id')
+    if ([string]::IsNullOrWhiteSpace($subagentId) -and $role -in @('', 'coordinator', 'federation-coordinator')) { return $true }
+    foreach ($candidate in @($role) + @(Get-SquadRosterRole -Agent $role -SquadBase $SquadBase)) {
+        if (Test-SquadHookRoleAuthorization -Role $candidate -AllowedRoles $AllowedRoles) { return $true }
+    }
+    return $false
+}
+
 function Write-ConnectionSetupDecision {
     param(
         $HookPayload,
@@ -1420,7 +1462,7 @@ if (-not $unpinnedRead -and
             exit 0
         }
         $allowedRoles = @(Get-PropValue $activeObj 'allowedRoles')
-        if (-not (Test-SquadHookRoleAuthorization -Role (Get-SquadHookRole -HookPayload $payload) -AllowedRoles $allowedRoles)) {
+        if (-not (Test-SquadHookCallRole -HookPayload $payload -AllowedRoles $allowedRoles -SquadBase (Join-Path $cwd '.copilot-tracking/squad'))) {
             Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = "Impactful-Action Gate (connection-binding-unauthorized-role): active Squad role is not authorized by binding '$bId'." } | ConvertTo-Json -Compress)
             exit 0
         }

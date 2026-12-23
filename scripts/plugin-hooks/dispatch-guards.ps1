@@ -638,6 +638,50 @@ function Get-GuardHostRole {
     return (($identity -replace '^(?i)hve-squad:', '' -replace '^(?i)squad-', '').Trim().ToLowerInvariant() -replace '[ _]+', '-')
 }
 
+function Get-GuardRosterRole {
+    # Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
+    param([string]$Agent, [string]$RepoRoot)
+    $toSlug = { param($Name) (([string]$Name).Trim().ToLowerInvariant() -replace '[ _]+', '-') -replace '^squad-', '' }
+    $slug = & $toSlug $Agent
+    $squadBase = Join-Path $RepoRoot '.copilot-tracking/squad'
+    $members = Join-Path $squadBase 'members'
+    $rosters = @(Join-Path $squadBase 'team.md')
+    if (Test-Path -LiteralPath $members -PathType Container) {
+        $rosters += @(Get-ChildItem -LiteralPath $members -Directory | ForEach-Object { Join-Path $_.FullName 'team.md' })
+    }
+    foreach ($roster in $rosters) {
+        if (-not $slug -or -not (Test-Path -LiteralPath $roster -PathType Leaf)) { continue }
+        $header = $null
+        foreach ($line in [IO.File]::ReadAllLines($roster)) {
+            if (-not $line.StartsWith('|')) { $header = $null; continue }
+            $cells = [string[]]@($line.Trim().Trim('|').Split('|') | ForEach-Object Trim)
+            if ($null -eq $header) { $header = $cells; continue }
+            $role = [Array]::IndexOf($header, 'Role')
+            $primary = [Array]::IndexOf($header, 'Agent Name (Primary)')
+            $alternate = [Array]::IndexOf($header, 'Alternate Agents')
+            if ($role -lt 0 -or $primary -lt 0 -or $cells.Count -le [Math]::Max($role, $primary)) { continue }
+            $names = @($cells[$primary])
+            if ($alternate -ge 0 -and $cells.Count -gt $alternate) { $names += $cells[$alternate] -split ',' }
+            if (@($names | ForEach-Object { & $toSlug $_ }) -ccontains $slug) { $cells[$role] }
+        }
+    }
+}
+
+function Test-GuardCallRole {
+    # Role lists restrict Squad subagents. The root conversation, including the coordinator
+    # running as it, carries no role, so it keeps the isolation and operation checks only.
+    param([Collections.IDictionary]$HookObj, $AllowedRoles, [string]$RepoRoot)
+    if (@($AllowedRoles) -contains '*') { return $true }
+    $role = Get-GuardHostRole -HookObj $HookObj
+    $subagentId = [string](Get-GuardObjectValue -Object $HookObj -Name 'agentId') +
+        [string](Get-GuardObjectValue -Object $HookObj -Name 'agent_id')
+    if ([string]::IsNullOrWhiteSpace($subagentId) -and $role -in @('', 'coordinator', 'federation-coordinator')) { return $true }
+    foreach ($candidate in @($role) + @(Get-GuardRosterRole -Agent $role -RepoRoot $RepoRoot)) {
+        if (Test-GuardRoleAuthorization -Role $candidate -AllowedRoles $AllowedRoles) { return $true }
+    }
+    return $false
+}
+
 function Test-GuardSquadDispatchAgent {
     param(
         [string]$AgentType,
@@ -1205,8 +1249,7 @@ function Invoke-DirectProviderToolGuard {
         Deny-Dispatch "Connection-Isolation Gate: tool '$ToolName' requires operation '$reqOp', which is not allowed by binding '$bindId' (connection-binding-unauthorized-operation)."
     }
     $allowedRoles = @($selectedBinding['allowedRoles'] | ForEach-Object { [string]$_ })
-    if ($allowedRoles -notcontains '*' -and
-        -not (Test-GuardRoleAuthorization -Role (Get-GuardHostRole -HookObj $HookObj) -AllowedRoles $allowedRoles)) {
+    if (-not (Test-GuardCallRole -HookObj $HookObj -AllowedRoles $allowedRoles -RepoRoot $RepoRoot)) {
         Deny-Dispatch "Connection-Isolation Gate: active Squad role could not be authorized by binding '$bindId' allowedRoles (connection-binding-unauthorized-role)."
     }
     if ($isoMode -ceq 'legacy-single-target' -and $reqOp -cin @('write', 'approve', 'notify')) {

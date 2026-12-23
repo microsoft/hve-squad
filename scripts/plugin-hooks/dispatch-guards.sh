@@ -478,6 +478,45 @@ const hostRole = (hook) => {
     .toLowerCase()
     .replace(/[ _]+/g, "-");
 };
+// Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
+const rosterRoles = (agent, repoRoot) => {
+  const slug = (name) => String(name || "").trim().toLowerCase().replace(/[ _]+/g, "-").replace(/^squad-/, "");
+  const wanted = slug(agent);
+  const base = path.join(repoRoot, ".copilot-tracking", "squad");
+  const rosters = [path.join(base, "team.md")];
+  try {
+    for (const entry of fs.readdirSync(path.join(base, "members"), { withFileTypes: true })) {
+      if (entry.isDirectory()) rosters.push(path.join(base, "members", entry.name, "team.md"));
+    }
+  } catch {}
+  const roles = [];
+  for (const roster of rosters) {
+    let text = "";
+    try { text = fs.readFileSync(roster, "utf8"); } catch {}
+    let header = null;
+    for (const line of wanted ? text.split(/\r?\n/) : []) {
+      if (!line.startsWith("|")) { header = null; continue; }
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+      if (!header) { header = cells; continue; }
+      const role = header.indexOf("Role");
+      const primary = header.indexOf("Agent Name (Primary)");
+      if (role < 0 || primary < 0) continue;
+      const alternate = header.indexOf("Alternate Agents");
+      const names = [cells[primary], ...(alternate < 0 ? [] : String(cells[alternate] || "").split(","))];
+      if (names.some((name) => slug(name) === wanted)) roles.push(cells[role]);
+    }
+  }
+  return roles;
+};
+// Role lists restrict Squad subagents. The root conversation, including the coordinator
+// running as it, carries no role, so it keeps the isolation and operation checks only.
+const callRoleAuthorized = (hook, allowedRoles, repoRoot) => {
+  if (allowedRoles.includes("*")) return true;
+  const role = hostRole(hook);
+  const subagent = Boolean(hook && (hook.agentId || hook.agent_id));
+  if (!subagent && ["", "coordinator", "federation-coordinator"].includes(role.toLowerCase())) return true;
+  return [role, ...rosterRoles(role, repoRoot)].some((candidate) => roleAuthorized(candidate, allowedRoles));
+};
 const inferDispatchRole = (agent) => {
   const name = String(agent || "").toLowerCase().replace(/\s+/g, "-");
   if (name.includes("backlog-executor")) return "backlog-executor";
@@ -1109,8 +1148,7 @@ if (topToolName !== "task" && topToolName !== "Agent") {
   if (Array.isArray(selB.allowedOperations) && selB.allowedOperations.length > 0 && !selB.allowedOperations.includes(reqOp)) {
     deny(`Connection-Isolation Gate: operation '\''${reqOp}'\'' is not allowed by binding '\''${bId}'\'' (connection-binding-unauthorized-operation).`);
   }
-  if (Array.isArray(selB.allowedRoles) && !selB.allowedRoles.includes("*") &&
-      !roleAuthorized(hostRole(data), selB.allowedRoles)) {
+  if (Array.isArray(selB.allowedRoles) && !callRoleAuthorized(data, selB.allowedRoles, cwd)) {
     deny(`Connection-Isolation Gate: active Squad role could not be authorized by binding \x27${bId}\x27 allowedRoles (connection-binding-unauthorized-role).`);
   }
   const t = selB.target || {};

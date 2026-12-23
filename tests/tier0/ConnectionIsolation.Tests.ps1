@@ -1714,6 +1714,48 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 }
             }
 
+            It 'role-checks Squad subagents through the team roster, and never the root conversation' {
+                $fx = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $fx.RepoRoot
+                $path = Join-Path $fx.SquadRoot 'connections.json'
+                $document = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+                foreach ($binding in $document.bindings) { $binding.allowedRoles = @('developer') }
+                $document.bindings[1].allowedOperations = @('read')
+                $document.bindings[1].isolationMode = 'legacy-single-target'
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath $path -ExpectedScope 'squad' -Force `
+                    -ConnectionsObject $document | Out-Null
+                @(
+                    '| Role | Member Name | Agent Name (Primary) | Alternate Agents |'
+                    '|---|---|---|---|'
+                    '| developer | Gamma | Squad Implementor | — |'
+                    '| tester | Delta | Squad Reviewer | — |'
+                ) | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'team.md') -Encoding utf8NoBOM
+
+                $blocked = 'connection-binding-unauthorized-role'
+                foreach ($case in @(
+                        @{ Agent = ''; Push = 'ask'; Read = 'allow'; Reason = '' }
+                        @{ Agent = 'hve-squad:squad-implementor'; Push = 'ask'; Read = 'allow'; Reason = '' }
+                        @{ Agent = 'hve-squad:squad-reviewer'; Push = 'deny'; Read = 'deny'; Reason = $blocked }
+                    )) {
+                    $push = [ordered]@{
+                        cwd = $fx.RepoRoot; squadManaged = $true
+                        toolName = 'bash'; toolArgs = [ordered]@{ command = 'git push origin HEAD:refs/heads/test' }
+                    }
+                    $read = [ordered]@{
+                        cwd = $fx.RepoRoot; squadManaged = $true
+                        toolName = 'azure-devops-wit_get_query_results_by_id'
+                        toolArgs = [ordered]@{ project = 'Platform Board'; id = 'query-1' }
+                    }
+                    if ($case.Agent) {
+                        foreach ($payload in $push, $read) { $payload.agentId = 'agent-1'; $payload.agentType = $case.Agent }
+                    }
+                    Assert-SessionDecision -Hook impact -Payload $push -Decision $case.Push -Reason $case.Reason `
+                        -Because "push by '$($case.Agent)'"
+                    Assert-SessionDecision -Hook dispatch -Payload $read -Decision $case.Read -Reason $case.Reason `
+                        -Because "ADO read by '$($case.Agent)'"
+                }
+            }
+
             It 'validates connections.json in pwsh from Windows PowerShell, and still decides without pwsh' {
                 if (-not $IsWindows) {
                     Set-ItResult -Skipped -Because 'Only Windows hosts run the gate under Windows PowerShell.'

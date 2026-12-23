@@ -234,6 +234,47 @@ function roleAuthorized(role, allowedRoles) {
   return normalizedAllowed.some((value) => value.replace(/^squad-/, "").replace(/[ _]+/g, "-") === normalized);
 }
 
+// Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
+function rosterRoles(agent, cwd) {
+  const slug = (name) => String(name || "").trim().toLowerCase().replace(/[ _]+/g, "-").replace(/^squad-/, "");
+  const wanted = slug(agent);
+  const base = path.join(cwd, ".copilot-tracking", "squad");
+  const rosters = [path.join(base, "team.md")];
+  try {
+    for (const entry of fs.readdirSync(path.join(base, "members"), { withFileTypes: true })) {
+      if (entry.isDirectory()) rosters.push(path.join(base, "members", entry.name, "team.md"));
+    }
+  } catch {}
+  const roles = [];
+  for (const roster of rosters) {
+    let text = "";
+    try { text = fs.readFileSync(roster, "utf8"); } catch {}
+    let header = null;
+    for (const line of wanted ? text.split(/\r?\n/) : []) {
+      if (!line.startsWith("|")) { header = null; continue; }
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+      if (!header) { header = cells; continue; }
+      const role = header.indexOf("Role");
+      const primary = header.indexOf("Agent Name (Primary)");
+      if (role < 0 || primary < 0) continue;
+      const alternate = header.indexOf("Alternate Agents");
+      const names = [cells[primary], ...(alternate < 0 ? [] : String(cells[alternate] || "").split(","))];
+      if (names.some((name) => slug(name) === wanted)) roles.push(cells[role]);
+    }
+  }
+  return roles;
+}
+
+// Role lists restrict Squad subagents. The root conversation, including the coordinator
+// running as it, carries no role, so it keeps the approval flow.
+function callRoleAuthorized(payload, allowedRoles, cwd) {
+  if (Array.isArray(allowedRoles) && allowedRoles.includes("*")) return true;
+  const role = hookRole(payload);
+  const subagent = Boolean(payload && (payload.agentId || payload.agent_id));
+  if (!subagent && ["", "coordinator", "federation-coordinator"].includes(role.toLowerCase())) return true;
+  return [role, ...rosterRoles(role, cwd)].some((candidate) => roleAuthorized(candidate, allowedRoles));
+}
+
 function emitSetup(payload, provider, operation, targetSummary) {
   const interactive = !isUnattended(payload);
   // Always deny: approving an ask prompt would run the command with no binding and no isolation.
@@ -919,7 +960,7 @@ if (!unpinnedRead && (provider || requestedBindingId || snapshot)) {
     if (operation && allowedOps.length > 0 && !allowedOps.includes(operation)) {
       emit("deny", `Impactful-Action Gate (connection-binding-unauthorized-operation): binding \x27${bId}\x27 does not allow operation \x27${operation}\x27.`);
     }
-    if (!roleAuthorized(hookRole(payload), activeObj.allowedRoles)) {
+    if (!callRoleAuthorized(payload, activeObj.allowedRoles, cwd)) {
       emit("deny", `Impactful-Action Gate (connection-binding-unauthorized-role): active Squad role is not authorized by binding \x27${bId}\x27.`);
     }
     const computedFp = computeTargetFp(bProvider, bServerId, bTarget);
