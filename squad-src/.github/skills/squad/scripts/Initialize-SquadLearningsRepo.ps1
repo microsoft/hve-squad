@@ -29,20 +29,21 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Explicit allowlist: no traversal, wildcard expansion, source enumeration or
-# user-controlled template path. The source ships inside the standalone Squad
-# skill in both the plugin and APM distribution.
-$files = @(
-    'README.md'
-    'LICENSE.TXT'
-    'plugin.json'
-    '.github/plugin/plugin.json'
-    '.github/plugin/marketplace.json'
-    'apm.yml'
-    'squad-src/.github/skills/squad-learnings-tenant/SKILL.md'
-    'squad-src/.github/skills/squad-learnings-tenant/tenant-learnings.md'
-    'squad-src/.github/skills/squad-learnings-tenant/learnings/entries/.gitkeep'
-)
+# Explicit allowlist (destination = packaged template, '' = empty file): no
+# traversal, wildcard expansion, source enumeration or user-controlled template
+# path. Templates are flat so installed paths stay short on Windows.
+$skill = 'squad-src/.github/skills/squad-learnings-tenant'
+$files = [ordered]@{
+    'README.md'                         = 'README.md'
+    'LICENSE.TXT'                       = 'LICENSE.TXT'
+    'plugin.json'                       = 'plugin.json'
+    '.github/plugin/plugin.json'        = 'plugin.json'
+    '.github/plugin/marketplace.json'   = 'marketplace.json'
+    'apm.yml'                           = 'apm.yml'
+    "$skill/SKILL.md"                   = 'SKILL.template.md'
+    "$skill/tenant-learnings.md"        = 'tenant-learnings.md'
+    "$skill/learnings/entries/.gitkeep" = ''
+}
 
 function Assert-UnlinkedPath {
     param([Parameter(Mandatory)][string]$Path)
@@ -117,13 +118,16 @@ if (Test-IsInsideRoot -Root $destination -Path $templateRoot) {
 # package cannot change halfway through the copy.
 $pending = [Collections.Generic.List[object]]::new()
 $unchanged = [Collections.Generic.List[string]]::new()
-foreach ($relative in $files) {
-    $source = Join-ConfinedPath -Root $templateRoot -Relative $relative
+foreach ($relative in $files.Keys) {
     $target = Join-ConfinedPath -Root $destination -Relative $relative
-    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-        throw "Packaged scaffold is missing: $relative"
+    $bytes = [byte[]]@()
+    if ($files[$relative]) {
+        $source = Join-ConfinedPath -Root $templateRoot -Relative $files[$relative]
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Packaged scaffold is missing: $($files[$relative])"
+        }
+        $bytes = [IO.File]::ReadAllBytes($source)
     }
-    $bytes = [IO.File]::ReadAllBytes($source)
     $parent = [IO.Path]::GetDirectoryName($target)
     while ($parent -ne $destination) {
         if (Test-Path -LiteralPath $parent -PathType Leaf) {

@@ -230,7 +230,8 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
         try {
             $result = & pwsh -NoProfile -File (Join-Path $script:Scripts 'Initialize-SquadLearningsRepo.ps1') -DestinationRoot $pack | ConvertFrom-Json
             $result.status | Should -Be 'completed'
-            foreach ($file in $result.created) { Join-Path $script:DocsScaffold $file | Should -Exist }
+            foreach ($file in $result.created | Where-Object { $_ -notlike '*.gitkeep' }) { Join-Path $script:DocsScaffold $file | Should -Exist }
+            Join-Path $pack 'squad-src/.github/skills/squad-learnings-tenant/learnings/entries/.gitkeep' | Should -Exist
             foreach ($manifest in 'plugin.json', '.github/plugin/plugin.json') {
                 (Get-Content -LiteralPath (Join-Path $pack $manifest) -Raw | ConvertFrom-Json).name | Should -Be 'squad-learnings-tenant'
             }
@@ -238,6 +239,13 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
             @((Get-SquadLessons -Context $squad.Context).Lessons | Where-Object Source -EQ 'organization').Id | Should -Contain 'network'
         }
         finally { Remove-Item -LiteralPath (Join-Path $env:COPILOT_HOME 'installed-plugins') -Recurse -Force }
+    }
+
+    It 'keeps the packaged scaffold short enough to install on Windows' {
+        $template = Join-Path $script:Repository 'squad-src/.github/skills/squad/templates/tenant-squad-learnings'
+        $long = @(Get-ChildItem -LiteralPath $template -Recurse -File -Force |
+                ForEach-Object { $_.FullName.Substring($script:Repository.Length + 1) } | Where-Object { $_.Length -gt 100 })
+        $long -join ', ' | Should -BeNullOrEmpty
     }
 
     It 'reports an unreachable store and never fails' {
