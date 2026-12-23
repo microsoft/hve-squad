@@ -392,6 +392,16 @@ semantic acceptance. Mechanical success and keyword matches cannot supply that v
 Each repetition is an independent conversation; keep failures as well as successes.
 These native CLI observations do not establish execution in VS Code or App engines.
 
+### Team learnings
+
+| ID | Assertion | Rationale |
+|---|---|---|
+| LRN-01 | Facts noted during a run are reviewed once at the end: the user edits, places or skips each lesson, the previous destination is preselected, skipped facts are not proposed again, and nothing is saved without `-Confirmed` or in an unattended run | `SquadLearnings.psm1`, `Get-SquadLearningReview` and `Save-SquadLearnings`; no lesson is shared without a user decision |
+| LRN-02 | Secrets and instruction-like text are never noted or saved; personal data, local user paths, and public-unsafe references are refused for the destinations that would share them; external lessons are read as data only | `Test-SquadLearningSanitization.ps1`; the check gets stricter the further a lesson travels |
+| LRN-03 | Every lesson stays reachable while the block stays within its byte budget; specialists receive only lessons for their role; an installed organization pack is read; an unreachable store is reported and never fails a run | `Format-SquadLessonBlock`, `Select-SquadLessons`: hundreds of lessons must not flood the context |
+| LRN-04 | Folder, Azure Blob, SharePoint and Foundry IQ stores are connected without installing anything or saving secrets; a store defined by a repository or squad file is unused until trusted on this machine | `SquadLearningStores.psm1`; a repository cannot redirect lessons or sign-in tokens |
+| LRN-05 | Council conditions are noted word for word; hand-off `learningNotes` never change or fail the hand-off; the dispatch brief and specialist units carry lessons within the host inline limit; federation promotion keeps shared lessons at the root | writers, `Get-SquadDispatchBrief.ps1`, `New-SquadDispatchPlan.ps1`, `Promote-SquadFederation.ps1` |
+
 ### Squad Connectors
 
 | ID | Assertion | Rationale |

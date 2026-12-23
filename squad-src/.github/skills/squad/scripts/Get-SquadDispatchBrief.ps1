@@ -142,14 +142,29 @@ function Get-BriefLearnings {
         if ($Room -lt 900) { return "Team learnings: read with $scripts/Get-SquadLearnings.ps1; at run end run Get-SquadLearningReview.ps1." }
         Import-Module (Join-Path $scripts 'SquadLearnings.psm1') -Force
         $context = Get-SquadLearningContext -SquadRoot $SquadRoot -RepoRoot $RepoRoot
+        $ask = 'before your final answer, run Get-SquadLearningReview.ps1 and follow it'
+        $endOfRun = if (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')) { "End of run: $ask (it collects every sub-squad's facts)." }
+        elseif ($SquadRoot -match '[\\/]members[\\/]') { "End of run: if a federation coordinator dispatched you, do not ask; it asks at the end. Otherwise $ask when facts are pending or the user corrected you." }
+        else { "End of run: if a receipt showed learningsPending or the user corrected you, $ask." }
         $footer = @(
             "Open: pwsh -File '$(Join-Path $scripts 'Get-SquadLearnings.ps1')' -SquadRoot '$SquadRoot' -Id <id> (or -Search <words>)."
-            'End of run: before your final answer, if a receipt showed learningsPending or the user corrected you, run Get-SquadLearningReview.ps1 and follow it. When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload.'
+            "$endOfRun When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload."
         )
         (Get-SquadLearningBlock -Context $context -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -ProfileName $ProfileName `
                 -MaxBytes ([int][Math]::Min(3072, $Room)) -Footer $footer).block
     }
     catch { "Team learnings unavailable this turn: $($_.Exception.Message)" }
+}
+function ConvertTo-BriefJson {
+    param($Brief, [string]$ProfileName = '')
+    $json = $Brief | ConvertTo-Json -Depth 12 -Compress
+    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount($json)
+    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100) -ProfileName $ProfileName
+    if (-not $learnings) { return $json }
+    $Brief['learnings'] = $learnings
+    $withLearnings = $Brief | ConvertTo-Json -Depth 12 -Compress
+    if ([Text.Encoding]::UTF8.GetByteCount($withLearnings) + 2 -lt 20480) { return $withLearnings }
+    $json
 }
 if (-not (Test-Path -LiteralPath $SquadRoot -PathType Container)) {
     if ($AsJson) {
@@ -207,10 +222,7 @@ if ($AsJson -and (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md') 
         overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($fedUnattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
     }
     $federationBrief['connectionSummary'] = $fedConnSummary
-    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount(($federationBrief | ConvertTo-Json -Depth 12 -Compress))
-    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100)
-    if ($learnings) { $federationBrief['learnings'] = $learnings }
-    $federationBrief | ConvertTo-Json -Depth 12 -Compress
+    ConvertTo-BriefJson -Brief $federationBrief
     exit 0
 }
 
@@ -709,10 +721,7 @@ if ($AsJson) {
             $squadBrief['modeRule'] = $autopilotRule
         }
     }
-    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount(($squadBrief | ConvertTo-Json -Depth 12 -Compress))
-    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100) -ProfileName (($provenance -split '\s+\+')[0].Trim('`').ToLowerInvariant())
-    if ($learnings) { $squadBrief['learnings'] = $learnings }
-    $squadBrief | ConvertTo-Json -Depth 12 -Compress
+    ConvertTo-BriefJson -Brief $squadBrief -ProfileName (($provenance -split '\s+\+')[0].Trim('`').ToLowerInvariant())
     exit 0
 }
 $out.Add('')
@@ -806,8 +815,11 @@ $limit = 20480
 if ($env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES -match '^\d+$') { $limit = [int]$env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES }
 $profileRows = [regex]::Matches($decisionsText, '(?m)^\* (?:Provenance|Profile):[ \t]*(?<value>[^\r\n]+)')
 $activeProfile = if ($profileRows.Count) { ($profileRows[-1].Groups['value'].Value.Trim() -split '\s+\+')[0].Trim('`').ToLowerInvariant() } else { '' }
-$learnings = Get-BriefLearnings -Room ($limit - [Text.Encoding]::UTF8.GetByteCount($text) - 100) -ProfileName $activeProfile
-if ($learnings) { $text = "$text`n`n$learnings" }
+# Windows hosts capture CRLF line endings, so count two bytes per line break.
+$measure = { param($value) [Text.Encoding]::UTF8.GetByteCount(($value -replace "`r?`n", "`r`n")) + 2 }
+$learnings = Get-BriefLearnings -Room ($limit - (& $measure $text) - 200) -ProfileName $activeProfile
+if ($learnings -and (& $measure "$text`n`n$learnings") -ge $limit) { $learnings = Get-BriefLearnings -Room 500 }
+if ($learnings -and (& $measure "$text`n`n$learnings") -lt $limit) { $text = "$text`n`n$learnings" }
 if ([Text.Encoding]::UTF8.GetByteCount($text) -gt $limit) {
     [Console]::Error.WriteLine("WARN brief exceeds the $limit-byte inline output limit; the host will save it to a file")
 }

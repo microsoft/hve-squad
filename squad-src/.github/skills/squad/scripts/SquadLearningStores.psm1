@@ -124,6 +124,7 @@ function Test-SquadStoreDefinition {
             }
             if ([string](Get-SquadStoreValue $Store 'knowledgeBase' '') -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{1,127}$') { $problems.Add('knowledgeBase is required.') }
             if ($auth -and $auth -cne 'az-login' -and $auth -cnotmatch '^api-key-env:[A-Z][A-Z0-9_]{1,63}$') { $problems.Add("auth must be 'az-login' or 'api-key-env:NAME'.") }
+            if ([string](Get-SquadStoreValue $Store 'apiVersion' $script:FoundryApiVersion) -cnotmatch '^\d{4}-\d{2}-\d{2}(?:-preview)?$') { $problems.Add('apiVersion must look like 2026-04-01.') }
             if ('write' -cin $use) { $problems.Add('A foundry-iq store is read-only.') }
         }
     }

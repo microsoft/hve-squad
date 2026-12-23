@@ -219,7 +219,8 @@ function Get-SquadLessons {
         foreach ($lesson in Read-SquadLessonDirectory -Directory $directory -Source 'private') { $lessons.Add($lesson) }
     }
     $config = Get-SquadLearningStores -RepoRoot $Context.RepoRoot -HomeRoot $Context.HomeRoot -SquadRoot $Context.SquadRoot
-    foreach ($problem in $config.Problems) { $notes.Add("store configuration ignored: $problem") }
+    # Never echo file content here: a rejected definition could carry instructions.
+    if ($config.Problems.Count) { $notes.Add("$($config.Problems.Count) store definition(s) ignored; see Set-SquadLearningStore.ps1 -Action list") }
     foreach ($store in $config.Stores) {
         if ('read' -cnotin $store.Use -or $store.Type -eq 'foundry-iq') { continue }
         if (-not $store.Trusted) {
@@ -303,7 +304,10 @@ function Format-SquadLessonBlock {
     $shown = 0
     while ($shown -lt $Lessons.Count -and $shown -lt 12) {
         $lesson = $Lessons[$shown]
-        $line = Limit-SquadLine "- [$($lesson.Source)] $($lesson.Title.TrimEnd('.')). When: $($lesson.When) Do: $($lesson.Do) ($($lesson.Id))" 420
+        $title = $lesson.Title.TrimEnd('.')
+        $situation = $lesson.When.TrimEnd('.', ';')
+        $when = if ($situation -and $situation -cne $title) { " When: $situation." } else { '' }
+        $line = Limit-SquadLine "- [$($lesson.Source)] $title.$when Do: $($lesson.Do.TrimEnd('.')). ($($lesson.Id))" 420
         if ((& $size) + $script:Utf8.GetByteCount($line) + 1 + $reserve -gt $MaxBytes * 0.7) { break }
         $lines.Add($line); $shown++
     }

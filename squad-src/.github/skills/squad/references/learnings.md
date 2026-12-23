@@ -35,7 +35,8 @@ All scripts are in the installed `squad` skill's `scripts/` folder. Run them wit
 
 2. **At the end of the run, one question.** This is the same in interactive,
    autopilot and autonomous runs. Autopilot and loops ask at their final stop,
-   not after each stage.
+   not after each stage. In a federation, the federation coordinator asks once for
+   every sub-squad; a sub-squad run it dispatched never asks.
 3. **The user decides each lesson**: edit it, choose where it goes, or skip it.
    The previous answer for the same kind of fact is preselected.
 4. **The next runs read the lessons** automatically, within a size budget.

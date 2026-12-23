@@ -280,6 +280,7 @@ Describe 'Get-SquadDispatchBrief.ps1' {
 
     It 'carries team learnings in both renderings without exceeding the inline limit (LRN-05)' {
         $repo = New-BriefRepo
+        Write-Text (Join-Path $repo '.copilot-tracking/squad/routing.md') "# Squad Routing`n`n| Role(s) | Parallel-Eligible |`n| ------- | ----------------- |`n| developer, tester | yes |`n"
         foreach ($index in 1..80) { Write-Text (Join-Path $repo ".github/squad-learnings/lesson-$index.md") "---`ntitle: `"Lesson $index`"`n---`n`n**When:** always`n`n**Do:** follow lesson number $index" }
         $saved = $env:COPILOT_HOME
         $env:COPILOT_HOME = Join-Path $TestDrive 'learning-home'
