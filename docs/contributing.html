@@ -221,32 +221,6 @@ git push -u origin hotfix/v0.14.1</code></pre>
         pull request, and that review is the defense against memory poisoning, data leakage, and context
         drift.
       </p>
-      <p data-release-change="squad-learn-offline-foundation">Verified local verdicts and accepted corrections may stage sanitized candidates
-        automatically; <code>/squad-learn</code> offers optional manual review. A candidate,
-        a storage choice or an IQ fake moderation status is not publication. Tenant saves and
-        public Global proposals require separate exact-destination and exact-content human
-        confirmation, then the organization's or maintainer's moderation. <strong>Ignore</strong>
-        and Stop mean no outbound action. The optional
-        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">tenant template</a>
-        copies a local empty package, not a remote connection or deployment. Review a sanitized
-        plain-text preview by keyboard or screen reader where the host exposes an action; do
-        not rely on a color-only approval indicator.</p>
-      <p data-release-change="squad-learning-connection-plane">For each new learning,
-        let an eligible attended review offer <strong>Keep private</strong>,
-        <strong>Save to this project</strong>, <strong>Propose to organization</strong>,
-        <strong>Propose publicly to Global</strong> and <strong>Ignore</strong> with equal
-        prominence; cancel or dismiss saves nothing. A private entry stays in the
-        git-ignored squad folder; a project entry is a tracked
-        <code>.github/squad-learnings/entries/</code> file reviewed in your pull request.
-        A standing route is consent only for its own destination, and Autopilot asks
-        at its next human stop but never auto-publishes. Organization and Global
-        proposals wait in a private outbox until an explicit export or batch
-        confirmation; nothing is pushed automatically. Human confirmation checks
-        exact sanitized content and destination; moderation and inclusion
-        are later, separate acts. A project history record stays project-scoped
-        and must not enter an organization/global learning source. Source
-        owners prepare identity, ACL, moderation and any semantic index
-        outside this local/fake package.</p>
       <p>Sanitize every entry before you propose it:</p>
       <ul>
         <li>Remove all secrets, tokens, credentials, and connection strings.</li>
@@ -256,16 +230,10 @@ git push -u origin hotfix/v0.14.1</code></pre>
         <li>Confirm the learning is broadly applicable across consumers and scenarios.</li>
       </ul>
       <p>
-        New approved learnings use one closed-frontmatter
-        <code>learnings/entries/&lt;slug&gt;.md</code> file and a reviewed, cold index generation.
-        The existing <code>squad-src/.github/skills/squad/learnings/shared-learnings.md</code>
-        remains readable for compatibility; do not append new sequential rows or rewrite it
-        during an upgrade. Stage candidates locally from verified events, then review the
-        generator's sanitized exact-byte preview and check residual names and indirect identifiers.
-        Local confirmation does not authorize an outbound write. For organization content, bootstrap
-        the separate tenant template only when requested. A tenant push/PR, public fork/push/PR or
-        public issue needs its own exact destination/payload approval and subsequent human moderation.
-        The formats, guards and <code>squad-learnings-tenant</code> scaffold are described in
+        Curated shared learnings travel as package content in
+        <code>squad-src/.github/skills/squad/learnings/shared-learnings.md</code>. When a learning is
+        specific to one organization's projects, promote it to a tenant-internal repository instead. The
+        two paths, and the <code>squad-learnings-tenant</code> scaffold, are described in
         <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/shared-learnings.md">Shared learnings</a>.
       </p>
 

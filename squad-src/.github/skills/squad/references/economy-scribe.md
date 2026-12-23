@@ -32,7 +32,6 @@ consumption derive. `route` requires `decision`.
 * routingIdentity: requestedModel, effectiveModel, observedModel, routeRationale.
 * orchestration optional: request/outcome/passedModel/consumption; actual coordinator usage only, never fictional Scribe tokens; add Scribe's actual overhead if it ran.
 * stateAdvance: required activeRoles: string[]; optional openEscalationsRaised/openEscalationsResolved:string[], sessionModel:string, modelOverrides:object.
-* `learningEvidence` needs `learningExtensionVersion: "1.0"`: verified-fix {schemaVersion "1.0", kind, checkId, failureResult, successResult} (root-relative JUnit or NUnit XML: failed, then passed) or the acceptance helper's object.
 
 Never discard stderr, suffix success, or use
 `2>&1 | tail -1`. Stale evidence stops; never touch/copy/backdate it to retry.

@@ -55,8 +55,6 @@ function Get-Tier0TestPlan {
                 'SquadConnectionSetup.Tests.ps1'
                 'ConnectorDispatch.Tests.ps1'
                 'ConnectionIsolation.Tests.ps1'
-                'SquadArtifactConnections.Tests.ps1'
-                'SquadArtifactConnectionSetup.Tests.ps1'
                 'GovernanceReport.Tests.ps1'
             )
         }
@@ -88,13 +86,6 @@ function Get-Tier0TestPlan {
             Files = @(
                 'PackRegistry.Tests.ps1'
                 'Manifest.Tests.ps1'
-                'SquadLearningsScaffold.Tests.ps1'
-                'SquadLearningCandidates.Tests.ps1'
-                'SquadLearningReview.Tests.ps1'
-                'SquadLearningAcceptance.Tests.ps1'
-                'SquadLearningPromotion.Tests.ps1'
-                'SquadLearningContracts.Tests.ps1'
-                'SquadLearningWorkflow.Tests.ps1'
                 'PrValidation.Tests.ps1'
                 'Tier0Runner.Tests.ps1'
                 'Build-SquadPlugin.Tests.ps1'
@@ -107,6 +98,7 @@ function Get-Tier0TestPlan {
                 'SquadBuilder.Tests.ps1'
                 'SquadStudioCanvas.Tests.ps1'
                 'PortableSquadBundle.Tests.ps1'
+                'SquadLearnings.Tests.ps1'
             )
         }
         @{
@@ -115,7 +107,7 @@ function Get-Tier0TestPlan {
         }
         @{
             Scope = 'Repository'; Shard = 'Coordinator'; Directory = 'tier0'
-            Files = @('CoordinatorRuntime.Tests.ps1', 'QuickDepth.Tests.ps1', 'AgentDiscovery.Tests.ps1', 'SquadLearningResolver.Tests.ps1')
+            Files = @('CoordinatorRuntime.Tests.ps1', 'QuickDepth.Tests.ps1', 'AgentDiscovery.Tests.ps1')
         }
     )
 

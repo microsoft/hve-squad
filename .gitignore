@@ -14,9 +14,6 @@ apm_modules/
 !.github/pull_request_template.md
 !.github/dependabot.yml
 !.github/CODEOWNERS
-# Reviewed project learnings ride in the feature PR (squad-learning-contract.md).
-!.github/squad-learnings/
-!.github/squad-learnings/**
 .agents/
 
 # Agent tracking artifacts.
@@ -62,29 +59,6 @@ apm_modules/
 !.copilot-tracking/squad/watch-audit/*/
 !.copilot-tracking/squad/watch-audit/*/watch-publication.json
 !.copilot-tracking/squad/watch-audit/*/AUDIT.md
-# Private learning paths. Keep in step with
-# squad-src/.github/skills/squad/contracts/private-learning-paths.v1.json; a
-# Tier 0 test checks every listed path is ignored, including Watch members.
-# Never commit local-only, unapproved candidate state (including Watch members).
-.copilot-tracking/**/learning-candidates.json
-.copilot-tracking/**/.learning-candidates.*.tmp
-# Per-learning review claims, decisions and pending approvals stay on the
-# active local root, including issue/PR and federation member roots.
-.copilot-tracking/**/learning-review.json
-.copilot-tracking/**/learning-approval.json
-.copilot-tracking/**/learning-claim.json
-.copilot-tracking/**/pending-approval.json
-.copilot-tracking/**/pending-claim.json
-.copilot-tracking/**/.learning-review-*.tmp
-# Runner result files kept as learning evidence (stack traces, host names,
-# paths) stay local, including inside re-included Watch member roots.
-.copilot-tracking/**/evidence/
-# Learning settings staging, private stats, the private corpus with its derived
-# indexes, and the outbox of queued organization and Global proposals.
-.copilot-tracking/**/.learning-settings.*.tmp
-.copilot-tracking/**/learning-stats.json
-.copilot-tracking/**/learnings/
-.copilot-tracking/**/learning-outbox/
 
 # Watch trusted helper checkout. Never stage or commit the base-pinned tree.
 .squad-trusted/

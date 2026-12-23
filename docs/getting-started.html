@@ -96,13 +96,6 @@ Licensed under the MIT license.
           agent or Watch Mode must enforce the same gates.
         </p>
       </div>
-      <p data-release-change="squad-learn-offline-foundation">In builds that include the pending Squad Learn foundation, reviewed local rules and
-        automatic candidate staging are included with the plugin; the APM fallback copies the same
-        offline capability. The stable installation instructions below do not promise these pending
-        learning additions. No separate learning repository, service deployment, Microsoft account,
-        storage choice or setup prompt is needed for local learning. Optional organization-wide sharing
-        is a later, deliberate choice; see <a href="usage.html#squad-learn-offline">Local Squad Learn</a>.</p>
-      <p>Copilot sign-in remains a prerequisite of the host, not of learning storage.</p>
       <div class="host-guide installation-guide">
       <section data-host="cli">
         <h2>Copilot CLI</h2>
@@ -531,25 +524,6 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
       <div data-release-install="stable"></div>
 
       <h2 id="initialize-the-squad">3. Initialize the squad</h2>
-      <p data-release-change="squad-learn-offline-foundation">Ordinary installation and local work
-        need no deployment, Azure account, endpoint, service connection or storage choice. The
-        existing Squad runs immediately. In the pending local-learning foundation, approved
-        local rules are selected automatically and verified outcomes may stage sanitized local
-        candidates when that build is available; <code>/squad-learn</code> is an
-        optional manual review path, not the trigger. Nothing is published automatically.
-        <a href="usage.html#squad-learn-offline">Local learning and optional storage</a> explains
-        the choices. No <code>azd up</code> step is needed for local learning.</p>
-      <p data-release-change="squad-learning-connection-plane">After you confirm your team,
-        ask <strong>Squad Coordinator</strong> to work on one task, or use
-        <strong>Squad Federation</strong> to coordinate several named squads. Local
-        history belongs to that project. An eligible verified outcome is staged
-        privately without a Learn command. The first attended learning asks where it
-        goes and whether to <strong>Ask for each new learning</strong>; later candidates
-        follow that answer, one at a time with a separate destination choice;
-        unattended work only stages. An optional
-        <strong>Configure sources</strong> choice prepares local configuration later,
-        not during ordinary installation. The <a href="usage.html#learning-connection-plane">per-learning
-        guide</a> explains choices and current fake/host limits.</p>
       <p>
         The squad is a user-invocable Squad Coordinator that routes your request to a cast of HVE
         Core agents and persists its state under <code>.copilot-tracking/squad/</code>.

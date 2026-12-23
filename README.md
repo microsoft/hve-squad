@@ -160,38 +160,6 @@ must be copied into a repository, and use the MCP or MAF repository for those ho
 
 ## Quick start
 
-**Ordinary installation and local work need no deployment, Azure account, endpoint,
-service connection or storage decision.** Install the plugin as below and use the
-existing Squad immediately. In the pending local-learning foundation, approved
-local learnings are selected automatically within a small brief budget; verified
-verdicts and corrections can stage sanitized local candidates when that build is
-available. `/squad-learn` is an optional manual review path, not the
-trigger for learning. Nothing is published by local capture. See
-[local learning and optional storage](https://microsoft.github.io/hve-squad/usage.html#squad-learn-offline)
-and [optional IQ availability](https://microsoft.github.io/hve-squad/usage.html#squad-iq-availability).
-No `azd up` step is part of this installation.
-
-In the pending learning connection plane, a normal user asks the Squad
-Coordinator to handle one task or uses Squad Federation for multiple named
-squads. Eligible outcomes stage privately; an attended review offers one
-candidate at a time with **Keep private** (a private entry used only in your
-clone), **Save to this project** (a tracked `.github/squad-learnings/entries/`
-file that rides in your pull request), **Propose to organization**, **Propose
-publicly to Global** and **Ignore** as separate choices. Answering No to "Ask
-me where each new learning goes?" keeps your choice as a standing route, which
-you can change by asking the squad. Autopilot and autonomous runs ask at their
-next human stop, while Watch and Cloud only stage. Organization and Global
-proposals wait in a private outbox for an explicit export or batch
-confirmation; nothing is pushed automatically. The cold source-setup skill can
-prepare local configuration for existing organization-owned SharePoint, Blob, GitHub or Foundry resources,
-but cannot connect or publish; raw storage is not IQ. Projects may configure
-several approved read sources, while ordinary optional advice uses one source
-and explicit browse remains bounded/display-only. Project history stays
-project-scoped, separate from organization/public learnings. This is
-**local package evidence**, not native host, provider, ACL or accessibility
-validation. The per-learning review runs on the real project root. See the
-[per-learning guide](https://microsoft.github.io/hve-squad/usage.html#learning-connection-plane).
-
 **Prerequisite on every platform: PowerShell 7+ (`pwsh`).** The Squad Scribe's cost ledger
 (`Measure-SquadLedger.ps1`) and the `routing=` helper (`Resolve-SquadModelRoute.ps1`) require it;
 Windows PowerShell 5.1 is not enough. Without it the squad falls back to slower, less reliable

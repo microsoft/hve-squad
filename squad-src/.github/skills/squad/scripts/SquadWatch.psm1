@@ -13,7 +13,6 @@ if (-not (Test-Path -LiteralPath $script:SquadWatchConnectionModule -PathType Le
     throw 'Squad Watch requires the shipped SquadConnectionBinding.psm1 dependency.'
 }
 Import-Module $script:SquadWatchConnectionModule -Scope Local -ErrorAction Stop
-Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -Scope Local -ErrorAction Stop
 if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
     throw 'Squad Watch requires Test-SquadConnectionBindingSchema from SquadConnectionBinding.psm1.'
 }
@@ -2025,13 +2024,6 @@ function New-SquadWatchHandoff {
     }
 
     Add-SquadWatchTrustedExclude -Repository $workspace
-    # Refuse even a force-added/tracked private record before any patch can
-    # be written. The index check covers clean tracked paths as well as deltas.
-    $trackedPrivate = @(
-        Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('ls-files', '--cached', '--full-name') |
-            Where-Object { Test-SquadPrivateLearningPath -Path $_ -Anchor Tracking }
-    )
-    if ($trackedPrivate.Count) { throw 'Refusing Watch publication with tracked private learning state.' }
     Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('add', '-A') | Out-Null
     $trustedStaged = @(
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @('diff', '--cached', '--name-only') |
@@ -2053,22 +2045,11 @@ function New-SquadWatchHandoff {
     if ($auditExtra.Count -gt 0) {
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments (@('reset', '-q', '--') + $auditExtra) | Out-Null
     }
-    # Private learning files (contracts/private-learning-paths.v1.json: candidates,
-    # review and approval state, staging files, the private corpus, the outbox,
-    # stats and runner evidence) never publish, even where the repository's
-    # .gitignore predates these rules: a Watch verdict can stage a candidate in
-    # its member root. A pathspec also catches quoted (non-ASCII) names; it is a
-    # no-op when nothing matches.
-    $privateLearning = @(Get-SquadPrivateLearningPathspec)
-    Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments (@('reset', '-q', '--') + $privateLearning) | Out-Null
     $stagedPaths = @(
         Invoke-SquadWatchGit -WorkspaceRoot $workspace -Arguments @(
             'diff', '--cached', '--name-only', '--diff-filter=ACDMRTUXB'
         ) | Where-Object { $_ }
     )
-    if (@($stagedPaths | Where-Object { Test-SquadPrivateLearningPath -Path $_ -Anchor Tracking }).Count) {
-        throw 'Refusing to publish staged local learning candidates or other private learning state.'
-    }
 
     if ($stagedPaths.Count -eq 0) {
         if (Test-Path -LiteralPath $patch) {

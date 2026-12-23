@@ -29,7 +29,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -673,10 +672,6 @@ $stageRoot = $null
 $createdFiles = [Collections.Generic.List[string]]::new()
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    $privatePathPattern = Get-SquadPrivateLearningPattern -Anchor Bundle
-    if (($PlanPath -replace '\\', '/') -match $privatePathPattern) {
-        throw 'Portable import excludes private learning state.'
-    }
     $PlanPath = [IO.Path]::GetFullPath($PlanPath)
     Assert-SquadPortableNoReparseChain -Path $PlanPath
     $expected = $ExpectedPlanSha256.Trim().ToLowerInvariant()
@@ -690,32 +685,6 @@ try {
         'conflicts', 'unresolvedTargetInputs', 'dependencyDisclosures', 'migrations', 'receiptPath'
     ) -Optional @('connectionBindingMap')
     if ([int]$plan.schemaVersion -ne 1) { throw 'Import plan schema is unsupported.' }
-    foreach ($path in @([string]$plan.receiptPath, [string]$plan.bundlePath)) {
-        if (($path -replace '\\', '/') -match $privatePathPattern) {
-            throw 'Portable import excludes private learning state.'
-        }
-    }
-    foreach ($file in @($plan.files) + @($plan.manifest.inventory)) {
-        foreach ($field in @('sourcePath', 'targetPath', 'path')) {
-            if ($file.Contains($field) -and
-                ([string]$file[$field] -replace '\\', '/') -match $privatePathPattern) {
-                throw 'Portable import excludes private learning state.'
-            }
-        }
-    }
-    # Preflight names before entry bytes and verify ZIP hash even for no-op.
-    Assert-SquadPortableNoReparseChain -Path ([string]$plan.bundlePath)
-    Add-Type -AssemblyName System.IO.Compression
-    $archive = [IO.Compression.ZipFile]::OpenRead([string]$plan.bundlePath)
-    try {
-        foreach ($entry in $archive.Entries) {
-            if (($entry.FullName -replace '\\', '/') -match $privatePathPattern) {
-                throw 'Portable bundle contains private learning state.'
-            }
-        }
-    } finally { $archive.Dispose() }
-    $bundleHash = (Get-FileHash -LiteralPath ([string]$plan.bundlePath) -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($bundleHash -cne [string]$plan.bundleSha256) { throw 'Portable bundle changed after review.' }
     $bindingIdMemberCounts = @{}
     foreach ($proj in @($plan.manifest.roster)) {
         if (-not $proj.Contains('connectionBindingRefs')) { continue }

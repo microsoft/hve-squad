@@ -9,9 +9,7 @@ on:
       - '.github/workflows/publish-plugin.yml'
       - 'apm.yml'
       - 'scripts/Build-SquadPlugin.ps1'
-      - 'scripts/Assert-SquadIqMcpTemplate.ps1'
       - 'scripts/Test-SquadPluginHostContract.ps1'
-      - 'scripts/plugin-config/squad-iq.mcp.json'
       - 'scripts/plugin-hooks/**'
       - 'squad-src/.github/**'
       - 'tests/tier0/AgentDiscovery.Tests.ps1'
@@ -24,9 +22,7 @@ on:
       - '.github/workflows/publish-plugin.yml'
       - 'apm.yml'
       - 'scripts/Build-SquadPlugin.ps1'
-      - 'scripts/Assert-SquadIqMcpTemplate.ps1'
       - 'scripts/Test-SquadPluginHostContract.ps1'
-      - 'scripts/plugin-config/squad-iq.mcp.json'
       - 'scripts/plugin-hooks/**'
       - 'squad-src/.github/**'
       - 'tests/tier0/AgentDiscovery.Tests.ps1'
@@ -94,31 +90,6 @@ jobs:
             ./scripts/Test-SquadPluginHostContract.ps1 `
               -PluginRoot $env:PLUGIN_ROOT `
               -HostName $hostName
-          }
-
-      # Static local fixture only: never publish, install, connect or run an IQ server.
-      - name: Validate inert opt-in IQ template
-        shell: pwsh
-        env:
-          PLUGIN_ROOT: ${{ steps.build.outputs.root }}
-        run: |
-          $output = Join-Path $env:RUNNER_TEMP 'hve-squad-iq-inert-fixture'
-          ./scripts/Build-SquadPlugin.ps1 `
-            -SourceRoot . `
-            -HveCoreRoot ./hve-core-source `
-            -OutputRoot $output `
-            -IncludeSquadIqTemplate
-          if (Test-Path -LiteralPath (Join-Path $env:PLUGIN_ROOT '.mcp.json')) {
-            throw 'Default plugin unexpectedly bundled the opt-in IQ template.'
-          }
-          $expected = (Get-FileHash -LiteralPath scripts/plugin-config/squad-iq.mcp.json -Algorithm SHA256).Hash
-          $actual = (Get-FileHash -LiteralPath (Join-Path $output '.mcp.json') -Algorithm SHA256).Hash
-          if ($actual -cne $expected) { throw 'Opt-in IQ template bytes changed.' }
-          foreach ($hostName in @('vscode', 'cli', 'app')) {
-            ./scripts/Test-SquadPluginHostContract.ps1 `
-              -PluginRoot $output `
-              -HostName $hostName `
-              -AllowSquadIqTemplate
           }
 
       - name: Verify connection identity vectors

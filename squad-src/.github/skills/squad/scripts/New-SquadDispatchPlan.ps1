@@ -2330,6 +2330,21 @@ try {
             }
         }
     }
+    # Each specialist unit carries the lessons for its role and task (references/learnings.md).
+    if (-not $federation) {
+        try {
+            Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1')
+            $lessonData = Get-SquadLessons -Context (Get-SquadLearningContext -SquadRoot $root -RepoRoot $RepoRoot)
+            foreach ($outUnit in $result.units) {
+                $source = @($inputData.units | Where-Object { $_.id -ceq $outUnit.id })
+                if (-not $source.Count) { continue }
+                $task = "$($outUnit.id) $(@($outUnit.writePaths | ForEach-Object { Split-Path -Leaf $_ }) -join ' ')"
+                $lessons = @(Select-SquadLessons -Lessons $lessonData.Lessons -Role ([string]$source[0].role) -Task $task)
+                if ($lessons.Count) { $outUnit['learnings'] = Format-SquadLessonBlock -Lessons $lessons -All $lessons -MaxBytes 2048 }
+            }
+        }
+        catch { [Console]::Error.WriteLine("WARN learnings: not attached to units ($($_.Exception.Message)).") }
+    }
     $result | ConvertTo-Json -Depth 30 -Compress
 }
 catch {

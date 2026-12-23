@@ -28,7 +28,7 @@ param(
     [string]$BundlePath,
     [ValidateSet('all', 'security', 'rai', 'privacy', 'accessibility', 'project-planning', 'design-thinking')]
     [string]$Scope = 'all',
-    [ValidateSet('rates', 'template-migration', 'stale-connection-leases', 'project-learning-index')]
+    [ValidateSet('rates', 'template-migration', 'stale-connection-leases')]
     [string[]]$Repair = @(),
     [switch]$PreviewMigration,
     [Alias('ConnectionDiagnostics')]
@@ -124,37 +124,6 @@ function Invoke-DoctorRateRepair {
         Add-DoctorFinding 'rates' 'pass' $target $verify.stdout
     }
     finally { if ($lock) { $lock.Dispose() } }
-}
-
-function Invoke-DoctorProjectLearningIndex {
-    # The tracked .github/squad-learnings folder is reviewed in pull requests;
-    # its index is a derived, git-ignored copy under each squad root.
-    param([string]$Root)
-    $corpus = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.github/squad-learnings' -AllowMissing
-    if (-not (Test-Path -LiteralPath $corpus -PathType Container)) { return }
-    $target = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'learnings/project-index') -AllowMissing
-    $arguments = @('-SquadRoot', $Root)
-    $check = Invoke-SquadLocalScript -Name 'Update-SquadProjectLearningIndex.ps1' -Arguments ($arguments + '-Check')
-    $status = try { [string](ConvertFrom-Json -InputObject $check.stdout).status } catch { '' }
-    if ($check.exitCode -eq 0 -and $status -cin @('current', 'absent')) {
-        Add-DoctorFinding 'project-learning-index' 'pass' $target 'Derived project learning index matches the tracked folder.'
-        return
-    }
-    if ('project-learning-index' -notin $Repair) {
-        Add-DoctorFinding 'project-learning-index' 'fail' $target 'Derived project learning index is stale or invalid; rebuild it from the tracked folder.' 'project-learning-index'
-        return
-    }
-    $result = Invoke-SquadLocalScript -Name 'Update-SquadProjectLearningIndex.ps1' -Arguments $arguments
-    $status = try { [string](ConvertFrom-Json -InputObject $result.stdout).status } catch { '' }
-    $repairs.Add([ordered]@{ id = 'project-learning-index'; path = $target
-            status = $(if ($result.exitCode -eq 0 -and $status -cin @('rebuilt', 'current')) { 'repaired' } else { 'failed' })
-            detail = "Update-SquadProjectLearningIndex.ps1 status: $(if ($status) { $status } else { 'unavailable' })." })
-    if ($result.exitCode -eq 0 -and $status -cin @('rebuilt', 'current')) {
-        Add-DoctorFinding 'project-learning-index' 'pass' $target 'Rebuilt the derived project learning index from the tracked folder.'
-    }
-    else {
-        Add-DoctorFinding 'project-learning-index' 'fail' $target 'Project learning index rebuild refused; inspect .github/squad-learnings entries offline.' 'project-learning-index'
-    }
 }
 
 function ConvertTo-DoctorNormalizedSquadRootRel {
@@ -783,28 +752,6 @@ function Test-DoctorConnections {
         Add-DoctorFinding 'connections' 'pass' $connPath "Valid connections.json ($expectedScope scope, $(@($schemaCheck.bindings).Count) binding(s))."
     }
 
-    # Artifact bindings, routes and read sets live in separate registries beside
-    # connections.json. Doctor validates them read-only; it never migrates,
-    # enables or rewrites them and never folds them into connections.json.
-    $artifactRegistryPaths = @(
-        (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-artifact-connections.json' -AllowMissing),
-        (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'artifact-connections.json') -AllowMissing)
-    ) | Select-Object -Unique
-    foreach ($artifactRegistryPath in $artifactRegistryPaths) {
-        if (-not (Test-Path -LiteralPath $artifactRegistryPath -PathType Leaf)) { continue }
-        $artifactRel = ([IO.Path]::GetRelativePath($RepoRoot, $artifactRegistryPath) -replace '\\', '/')
-        $artifactScope = if ($artifactRel -eq '.copilot-tracking/squad/workspace-artifact-connections.json') { 'workspace' }
-        elseif ($artifactRel -match '/members/[^/]+/artifact-connections\.json$') { 'member' }
-        else { 'squad' }
-        $artifactCheck = Test-SquadArtifactRegistry -Path $artifactRegistryPath -RepoRoot $RepoRoot -ExpectedScope $artifactScope
-        if ($artifactCheck.valid) {
-            Add-DoctorFinding 'connections' 'pass' $artifactRegistryPath "Valid artifact registry ($artifactScope scope, $(@($artifactCheck.artifactBindings).Count) disabled artifact binding(s)); no migration, activation or rewrite."
-        }
-        else {
-            Add-DoctorFinding 'connections' 'fail' $artifactRegistryPath "Invalid artifact registry ($($artifactCheck.reasonCode)); original bytes preserved."
-        }
-    }
-
     if ($seenBindingIds.Count -gt 1) { $hasMultipleBindings = $true }
 
     $callerRootRel = ([IO.Path]::GetRelativePath($RepoRoot, $Root) -replace '\\', '/').Trim('/')
@@ -1002,19 +949,10 @@ function Test-DoctorRoot {
     $team = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'team.md') -AllowMissing
     $federation = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'federation.md') -AllowMissing
     $isFederation = Test-Path -LiteralPath $federation -PathType Leaf
-    $candidatePath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'learning-candidates.json') -AllowMissing
-    if (Test-Path -LiteralPath $candidatePath) {
-        Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
-        $candidateCheck = Test-SquadLearningCandidateState -SquadRoot $Root
-        Add-DoctorFinding 'learning-candidates' $(if ($candidateCheck.status -eq 'valid') { 'pass' } else { 'fail' }) `
-            $candidatePath $(if ($candidateCheck.status -eq 'valid') { 'Local candidate schema and bounds valid; candidates are not approved.' } else { 'Malformed or restricted candidate state; inspect offline and repair explicitly. No source was rewritten.' })
-    }
     if (-not $isFederation -and -not (Test-Path -LiteralPath $team -PathType Leaf)) {
         $hasConnFiles = (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'connections.json') -AllowMissing) -PathType Leaf) -or
             (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-connections.json' -AllowMissing) -PathType Leaf) -or
-            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/connections.json' -AllowMissing) -PathType Leaf) -or
-            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'artifact-connections.json') -AllowMissing) -PathType Leaf) -or
-            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/squad/workspace-artifact-connections.json' -AllowMissing) -PathType Leaf)
+            (Test-Path -LiteralPath (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.copilot-tracking/connections.json' -AllowMissing) -PathType Leaf)
         if ($hasConnFiles -or $CheckConnectionIsolation -or (-not [string]::IsNullOrWhiteSpace($LeaseRoot))) {
             Invoke-DoctorTemplateMigration -Root $Root -IsFederation $false
             Test-DoctorConnections -Root $Root
@@ -1038,7 +976,6 @@ function Test-DoctorRoot {
     }
     Invoke-DoctorTemplateMigration -Root $Root -IsFederation $isFederation
     Invoke-DoctorRateRepair $Root
-    Invoke-DoctorProjectLearningIndex $Root
     Test-DoctorConnections -Root $Root
     if ($complete) {
         $brief = Invoke-SquadLocalScript -Name 'Get-SquadDispatchBrief.ps1' -Arguments @(

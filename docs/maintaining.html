@@ -89,14 +89,6 @@ npm run docs:dev</code></pre>
       <p>The build refreshes the ignored <code>.docs-releases.json</code> snapshot from GitHub once, then shares it between rendering and validation. Set <code>GH_TOKEN</code> or <code>GITHUB_TOKEN</code> if unauthenticated API rate limits apply; a failed lookup fails the build instead of guessing release availability. Source prose and examples are preserved, and translations, links, assets and search are checked. Tests also cover keyboard tabs, saved preferences, no-script content, explicit feature badges and release promotion.</p>
       <p>The Pages workflow rebuilds on documentation and pending-fragment changes and release publication, edits or deletion. Release, Release Prep and Rolling Preview explicitly dispatch a refresh after publishing or retiring releases, including partial publisher failures; a Release Prep dry run does not dispatch. Release events build the default branch rather than an old release tag, so the notices and installation commands update automatically. Check desktop and mobile layouts after visual changes.</p>
       <h3>Package scripts</h3>
-      <p>Offline Squad Learn maintenance is separate from optional provider operations. Preserve
-        the legacy shared/tenant tables on upgrade; review new per-file entries and refresh their
-        indexed generation outside the dispatch path. Do not commit the local candidate store or
-        carry it in a portable export. The Git guard, export omission and Doctor checks detect
-        invalid or sensitive candidate state without treating it as approved content. A failed
-        secondary stage is repaired only with its original verified receipt, never by replaying
-        the primary verdict or rewriting memory. Local selection has a fixed four-rule/2 KiB
-        ceiling even when the corpus grows; no IQ registration or account is required.</p>
       <p>Defined in <code>apm.yml</code>:</p>
       <ul>
         <li><code>sync-deps</code> — regenerates <code>dependencies.apm</code> from HVE Core content.</li>
@@ -693,45 +685,6 @@ git diff --check</code></pre>
         <li><code>SquadRef</code>: optional release tag/commit that pins the squad self-references</li>
       </ul>
 
-      <h2 id="learning-maintenance" data-release-change="squad-learn-offline-foundation">Learning maintenance and rollback</h2>
-      <p>Ordinary installation does not depend on IQ registration.</p>
-      <p data-release-change="squad-learn-offline-foundation">Keep the pending local #274 path independent of IQ registration.
-        Review sanitized entries and their source identity before a cold index refresh;
-        <code>New-SquadLearningIndex.ps1</code> previews the complete index and reviewed
-        provenance together. Publish only after independent exact-digest and byte-count
-        confirmation, using the <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/shared-learnings.md">shared-learning authoring guide</a>.
-        Neither a staged candidate nor a repository copy grants approval. The optional
-        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">tenant template</a>
-        starts empty; it is not installed or connected for ordinary use.</p>
-      <p data-release-change="squad-learn-offline-foundation">A missing or mismatched index needs offline review and a new cold generation;
-        never repair it during dispatch, copy another member's index or treat an unpinned
-        Tenant table as approved. Keep the last independently verified generation when
-        valid, otherwise suppress affected rules and show a nonsecret repair hint. Removing
-        a superseding rule is a reviewed cold rollback, not automatic resurrection of an
-        old rule. If candidate staging fails after a committed verdict, preserve its receipt
-        and use the explicit local repair path; do not replay the primary writer.</p>
-      <p data-release-change="squad-iq-optional-semantic-layer">To roll back optional IQ,
-        disable its independently admitted query, proposal and feedback switches or omit
-        optional host registration; leave local learning installed. Feedback off means no
-        replay or backfill. Do not silently rewrite the saved storage choice or route a denied
-        Tenant to Global. A provider rollback restores the last good authorized rank/corpus
-        generation where independently verified, suppresses stale or unauthorized hits and
-        requires human review for any publication; a fake <code>confirmed</code> operation
-        is not a corpus release. Actual host/provider, ACL, moderation, strict intake,
-        measurement and human release gates remain open before enablement. Managed Foundry
-        and tenant hosting are separate opt-in organization decisions, not an
-        <code>azd up</code> prerequisite for local installation.</p>
-      <p data-release-change="squad-learning-connection-plane">Disable query,
-        proposal and feedback independently; remove or deny the exact
-        selected route/binding and keep the local approved corpus and
-        project history untouched. Do not select an alternate source,
-        replay pending approvals, backfill feedback or resurrect removed
-        learnings. A saved per-learning destination remains only a
-        suggestion. The cold setup skill can preview local configuration
-        but ends at <code>configured-not-verified</code>. Native host approval,
-        provider/ACL and real accessibility checks still require their
-        own owner and separately authorized evidence.</p>
-
       <h2>Change fragments</h2>
       <p>
         Version and changelog are <strong>release outputs</strong>, not things a pull request edits.
@@ -779,8 +732,8 @@ git diff --check</code></pre>
         who adds a squad role to federation is extending an idea that already ships.
       </p>
       <p>
-        A fragment's <code>bump</code> is a <em>suggestion</em>. Merging only adds it to
-        the pending preview; <strong>the pull request is where you can overrule it</strong>. Two things make that
+        A fragment's <code>bump</code> is a <em>suggestion</em>, and because merging releases
+        immediately, <strong>the pull request is where you overrule it</strong>. Two things make that
         easy:
       </p>
       <ul>

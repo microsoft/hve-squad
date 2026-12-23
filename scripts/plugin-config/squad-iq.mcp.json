@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "hve-squad-iq": {
-      "type": "http",
-      "url": "https://squad-iq.invalid/mcp",
-      "tools": []
-    }
-  }
-}

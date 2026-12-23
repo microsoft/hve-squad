@@ -64,29 +64,6 @@ Every unsupported operation cold-loads the full Scribe charter/procedure/schema/
 
 Append-only files are never edited or removed. Coordinators must not edit state themselves outside Cost Preflight; invoking a validated handoff, routing, or promotion writer grants no permission to hand-edit history or state. Nonzero exits, invalid status, stale promotion plans, history-integrity, and restore failures fail closed, never trigger a hand-written fallback. Quiet success is one JSON status/count/check object; warnings stay visible on stderr and tolerated `ledger-only` is not `PASS`.
 
-The optional `learningExtensionVersion: "1.0"` writer receipt adds
-`pendingCandidates` only for a newly staged safe local preview. It carries
-only the local ID and preview; the original status, count and ledger
-fields remain authoritative. No receipt, candidate, status or preview
-grants write authority or changes `state.json`/history/ledger proof.
-The Coordinator alone may offer a separate, one-time explicit proposal
-action under [squad-learning-contract.md](squad-learning-contract.md).
-
-Optional `iqProof` requires `Write-SquadHandoff.ps1 -IqInsertionPath` to name
-a **separately produced Coordinator insertion artifact** with closed
-`schemaVersion`, `runId`, `turn`, `agent`, `destination`, `scope`,
-`insertion`, `evidence`. The writer checks it against the exact payload and
-commits `iq-receipts/turn-N.json` transactionally with history/state/ledger:
-run/turn/agent/destination/scope, canonical proof digest, artifact digest and
-exact projected IDs/outcomes. The `-Quiet` receipt mirrors only validated
-`iqRefs`/`iqFeedback` and the proof digest. Missing or mismatched independent
-evidence fails before any write, with no in-turn repair. Completion rechecks
-the committed receipt, the unchanged insertion artifact and proof read-only;
-a self-consistent substitute or altered artifact cannot pass. Missing IQ
-proof retains legacy behavior only where no receipt exists for the turn.
-Local receipt checks do not prove an unconnected live host or authorize a
-remote feedback call; see [squad-learning-contract.md](squad-learning-contract.md).
-
 **Line numbers are never file content.** A read tool renders a `1.`, `2.`, `12:` gutter down the left margin so you can cite a line; it belongs to the viewer, not to the file. Copying a template out of a numbered view and writing it back with the gutter intact produces a file nothing downstream can parse — including this contract's own checks. Strip the numbering before writing, every time.
 
 ## Dispatch Discipline

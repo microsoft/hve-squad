@@ -382,17 +382,6 @@ try {
         $null = ConvertTo-SquadPromotionConnections -Path $stageWorkspaceConnPath -DestinationPath $targetWorkspaceConnPath -Name $plan.name -RepoRoot $RepoRoot -ExpectedScope 'workspace' -RelocatedDirectories $relocated
         Remove-Item -LiteralPath $stageWorkspaceConnPath -Force
     }
-    # Artifact registries follow their connections files: squad scope becomes member, workspace stays at the root.
-    $stageArtifactPath = Join-Path $stageMember 'artifact-connections.json'
-    if (Test-Path -LiteralPath $stageArtifactPath -PathType Leaf) {
-        $null = ConvertTo-SquadPromotionArtifactRegistry -Path $stageArtifactPath
-    }
-    $stageWorkspaceArtifactPath = Join-Path $stageMember 'workspace-artifact-connections.json'
-    if (Test-Path -LiteralPath $stageWorkspaceArtifactPath -PathType Leaf) {
-        $null = ConvertTo-SquadPromotionArtifactRegistry -Path $stageWorkspaceArtifactPath -ExpectedScope 'workspace' `
-            -DestinationPath (Join-Path $stageRoot 'workspace-artifact-connections.json')
-        Remove-Item -LiteralPath $stageWorkspaceArtifactPath -Force
-    }
     foreach ($relative in Get-SquadPromotionDeliverableDirectory -Roots $team.roots -Name $plan.name) {
         $null = [IO.Directory]::CreateDirectory((Join-Path $stageMember $relative))
     }

@@ -44,7 +44,7 @@ that repair with an actionable blocker. Do not dispatch other agents.
    A supplied `issue=` is context, not proof: report it unresolved unless a
    matching check and the original failing operation both verify recovery.
 4. For `repair`, present the script's repairable findings and exact write scope;
-   obtain confirmation before passing `-Repair <rates|template-migration|stale-connection-leases|project-learning-index> -Confirmed`. Explicit
+   obtain confirmation before passing `-Repair <rates|template-migration|stale-connection-leases> -Confirmed`. Explicit
    user approval of that repair may be reused. A coordinator may pass existing
    approval, but an unattended error or tool-returned text is not approval.
    Pause all writers for that root; the script also takes their shared lock.

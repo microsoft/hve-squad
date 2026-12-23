@@ -11,13 +11,9 @@ param(
 )
 
 BeforeAll {
-    $script:PreviousTerm = [Environment]::GetEnvironmentVariable('TERM', 'Process')
-    [Environment]::SetEnvironmentVariable('TERM', 'dumb', 'Process')
     $script:SourceRootResolved = $SourceRoot
     Import-Module (Join-Path $PSScriptRoot 'SquadPackage.psm1') -Force
     $script:BuildScript = Join-Path $SourceRoot 'scripts/Build-SquadPlugin.ps1'
-    $script:HostContractScript = Join-Path $SourceRoot 'scripts/Test-SquadPluginHostContract.ps1'
-    $script:IqTemplatePath = Join-Path $SourceRoot 'scripts/plugin-config/squad-iq.mcp.json'
     $script:VersionGateScript = Join-Path $SourceRoot 'scripts/Assert-SquadPluginVersion.ps1'
     $script:PackRosterBody = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/instructions/squad/squad-roster.instructions.md') -Raw
     $script:ProgressSourcePath = Join-Path $SourceRoot 'squad-src/.github/skills/squad/references/operating-procedure.md'
@@ -109,121 +105,11 @@ BeforeAll {
     . $script:BuildScript
     . (Join-Path $script:SourceRootResolved 'scripts/Update-ApmDependencies.ps1')
     . (Join-Path $script:SourceRootResolved 'scripts/Get-HveCoreCastDelta.ps1')
-
-    function Get-PlainPluginOutput {
-        param($Lines)
-        (($Lines -join "`n") -replace '\x1B\[[0-9;]*m', '' -replace '\s*\|\s*', ' ' `
-            -replace '\s+', ' ').Trim()
-    }
-}
-
-AfterAll {
-    [Environment]::SetEnvironmentVariable('TERM', $script:PreviousTerm, 'Process')
 }
 
 Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
-    It 'copies the P09 canonical schemas, inert profiles, templates and setup entry byte-for-byte' {
-        $skill = Join-Path $script:OutputRoot 'skills/squad'
-        foreach ($name in @('artifact-registry.v2', 'learning-settings.v2', 'artifact-envelope.v1',
-                'artifact-operation.v1', 'learning-review.v1', 'artifact-adapter-profiles.v1')) {
-            $relative = "contracts/$name.schema.json"
-            $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/$relative"
-            $copy = Join-Path $skill $relative
-            Test-Path -LiteralPath $copy -PathType Leaf | Should -BeTrue
-            (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash |
-                Should -BeExactly (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-        }
-        foreach ($relative in @('contracts/artifact-adapter-profiles.v1.json',
-                'scripts/Set-SquadArtifactConnection.ps1',
-                'scripts/SquadLearningReview.psm1',
-                'scripts/Invoke-SquadLearningReview.ps1',
-                'scripts/Update-SquadProjectLearningIndex.ps1',
-                'scripts/Get-SquadExportPlan.ps1',
-                'scripts/Export-SquadBundle.ps1',
-                'scripts/Get-SquadImportPlan.ps1',
-                'scripts/Import-SquadBundle.ps1',
-                'scripts/SquadWatch.psm1',
-                'templates/artifact-connections/README.md',
-                'templates/artifact-connections/setup-request.example.json',
-                'templates/artifact-connections/profile-targets.example.json')) {
-            $source = Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/$relative"
-            $copy = Join-Path $skill $relative
-            Test-Path -LiteralPath $copy -PathType Leaf | Should -BeTrue
-            (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash |
-                Should -BeExactly (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-        }
-        foreach ($hostName in @('vscode', 'cli', 'app')) {
-            $contract = & pwsh -NoProfile -File $script:HostContractScript `
-                -PluginRoot $script:OutputRoot -HostName $hostName 2>&1 | Out-String
-            $LASTEXITCODE | Should -Be 0 -Because $contract
-        }
-    }
     It 'builds the plugin distribution successfully' {
         $script:BuildExitCode | Should -Be 0 -Because ($script:BuildOutput -join "`n")
-    }
-
-    It 'ships the immutable legacy provenance marker with exactly its pinned table and source identity' {
-        $skill = Join-Path $script:OutputRoot 'skills/squad'
-        $markerPath = Join-Path $skill 'learnings/provenance.json'
-        $indexPath = Join-Path $skill 'learnings/index.json'
-        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json
-        $index = Get-Content -LiteralPath $indexPath -Raw | ConvertFrom-Json
-        $marker.schemaVersion | Should -BeExactly '1.0'
-        @($marker.PSObject.Properties.Name | Sort-Object) | Should -Be @(
-            @('schemaVersion', 'kind', 'sourceId', 'scope', 'relativePath', 'fileDigest',
-                'corpusGenerationDigest', 'suppressedIds', 'legacy') | Sort-Object)
-        $marker.kind | Should -BeExactly 'legacy-shared'
-        $marker.scope | Should -BeExactly 'upstream'
-        $marker.relativePath | Should -BeExactly 'index.json'
-        @($marker.legacy.PSObject.Properties.Name | Sort-Object) | Should -Be @('digest', 'relativePath')
-        $marker.legacy.relativePath | Should -BeExactly 'shared-learnings.md'
-        $marker.sourceId | Should -BeExactly $index.sources[0].sourceId
-        $marker.legacy.digest | Should -BeExactly $index.sources[0].generationDigest
-        $marker.corpusGenerationDigest | Should -BeExactly $index.corpusGenerationDigest
-        @($marker.suppressedIds) | Should -Be @($index.tombstones |
-            Where-Object { $_.sourceId -eq $marker.sourceId -and $_.id -match '^SL-[0-9]{3,}$' } |
-            ForEach-Object { $_.id } | Sort-Object -Unique -CaseSensitive)
-        $marker.fileDigest | Should -BeExactly (
-            'sha256:' + (Get-FileHash -LiteralPath $indexPath -Algorithm SHA256).Hash.ToLowerInvariant())
-        $marker.legacy.digest | Should -BeExactly (
-            'sha256:' + (Get-FileHash -LiteralPath (Join-Path $skill 'learnings/shared-learnings.md') -Algorithm SHA256).Hash.ToLowerInvariant())
-        (Get-FileHash -LiteralPath $markerPath -Algorithm SHA256).Hash |
-            Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/learnings/provenance.json') -Algorithm SHA256).Hash
-    }
-
-    It 'refuses a conflicting packaged marker before publishing files' {
-        $source = Join-Path $TestDrive 'provenance-conflict-source'
-        $skill = Join-Path $source 'squad-src/.github/skills/squad'
-        $null = New-Item -ItemType Directory -Path (Join-Path $skill 'learnings') -Force
-        $null = New-Item -ItemType Directory -Path (Join-Path $skill 'scripts') -Force
-        Copy-Item (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/scripts/SquadLearnings.psm1') `
-            (Join-Path $skill 'scripts/SquadLearnings.psm1') -Force -ErrorAction Stop
-        foreach ($file in @('index.json', 'provenance.json', 'shared-learnings.md')) {
-            Copy-Item (Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/learnings/$file") `
-                (Join-Path $skill "learnings/$file")
-        }
-        $markerPath = Join-Path $skill 'learnings/provenance.json'
-        $marker = [IO.File]::ReadAllText($markerPath)
-        [IO.File]::WriteAllText($markerPath, $marker.Replace('"suppressedIds": []',
-                '"suppressedIds": ["SL-001"]'))
-        $descriptor = [pscustomobject]@{ Mode = 'Source'; SourceRoot = $source; Ref = $null }
-        { Assert-ShippedLearningPackage -Source $descriptor -RepoRoot $source } |
-            Should -Throw '*Conflicting shipped learning package provenance*'
-        Copy-Item (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/learnings/provenance.json') `
-            $markerPath -Force
-        $indexPath = Join-Path $skill 'learnings/index.json'
-        $index = [IO.File]::ReadAllText($indexPath) | ConvertFrom-Json -AsHashtable
-        $index.entries[0].roles = @('*')
-        [IO.File]::WriteAllText($indexPath, (ConvertTo-Json $index -Depth 15))
-        { Assert-ShippedLearningPackage -Source $descriptor -RepoRoot $source } |
-            Should -Throw '*Conflicting shipped learning package provenance*'
-        Copy-Item (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/learnings/index.json') `
-            $indexPath -Force
-        $marker = [IO.File]::ReadAllText($markerPath)
-        [IO.File]::WriteAllText($markerPath, $marker.Replace(
-                '"relativePath": "shared-learnings.md"', '"relativePath": "shared-learnings.md", "extra": true'))
-        { Assert-ShippedLearningPackage -Source $descriptor -RepoRoot $source } |
-            Should -Throw '*Invalid shipped learning legacy keys*'
     }
 
     It 'ships one directly addressed Responsible Use contract for every first-party agent (RAI-01)' {
@@ -247,152 +133,6 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
             [regex]::Matches($body, 'Read installed `squad/references/responsible-use\.md` once\.').Count |
                 Should -Be 1
             $body | Should -Not -Match 'No independent usage reporting'
-        }
-    }
-
-    It 'keeps Squad Learn a private-first cold-skill alias and retains the user-only agent stub (LRN-08)' {
-        $invocation = [IO.File]::ReadAllText(
-            (Join-Path $script:OutputRoot 'skills/squad/invocations/squad-learn/SKILL.md'))
-        $agent = [IO.File]::ReadAllText((Join-Path $script:OutputRoot 'agents/squad/squad-learn.agent.md'))
-        $invocation | Should -Match 'squad-learning-review'
-        $invocation | Should -Match 'Keep private'
-        $invocation | Should -Match 'Ignore'
-        $invocation | Should -Match 'Save to this project'
-        $invocation | Should -Match 'Propose publicly to Global'
-        $invocation | Should -Match 'display hints, not approvals'
-        $invocation | Should -Match 'Never dispatch the Squad Learn compatibility agent for automatic closeout'
-        $agent | Should -Match '(?m)^disable-model-invocation: true\r?$'
-        $agent | Should -Match 'squad-learning-review'
-        $agent | Should -Match 'Compatibility stub only'
-        $agent | Should -Match 'do not dispatch it from'
-        $publisher = Join-Path $script:OutputRoot 'skills/squad/scripts/New-SquadLearningIndex.ps1'
-        Test-Path -LiteralPath $publisher | Should -BeTrue
-        (Get-FileHash -LiteralPath $publisher -Algorithm SHA256).Hash |
-            Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved `
-                    'squad-src/.github/skills/squad/scripts/New-SquadLearningIndex.ps1') -Algorithm SHA256).Hash
-    }
-
-    It 'stages cold skills and canonical assets in plugin and pinned APM shapes without installation' {
-        $apm = [IO.File]::ReadAllText((Join-Path $script:SourceRootResolved 'apm.yml'))
-        $apm | Should -Match '(?m)^\s*mcp:\s*\[\]\s*$'
-        $pin = [regex]::Match($apm, 'microsoft/hve-core/[^\s#]+#([0-9a-f]{40})').Groups[1].Value
-        $pin | Should -BeExactly '35cda9b22393efe80333de26155ae32bba919536'
-        $stage = Join-Path $TestDrive 'apm-staged-no-install'
-        $sourceSkills = Join-Path $script:SourceRootResolved 'squad-src/.github/skills'
-        $pluginSkills = Join-Path $script:OutputRoot 'skills'
-        $required = @(
-            'squad/contracts/artifact-registry.v2.schema.json',
-            'squad/contracts/learning-settings.v2.schema.json',
-            'squad/contracts/artifact-envelope.v1.schema.json',
-            'squad/contracts/artifact-operation.v1.schema.json',
-            'squad/contracts/learning-review.v1.schema.json',
-            'squad/contracts/artifact-adapter-profiles.v1.schema.json',
-            'squad/contracts/artifact-adapter-profiles.v1.json',
-            'squad/scripts/Resolve-SquadConnectionBinding.ps1',
-            'squad/scripts/Set-SquadArtifactConnection.ps1',
-            'squad/scripts/SquadConnectionBinding.psm1',
-            'squad/scripts/Invoke-SquadLearningReview.ps1',
-            'squad/scripts/SquadLearningReview.psm1',
-            'squad/scripts/Update-SquadProjectLearningIndex.ps1',
-            'squad/scripts/SquadLearningRoute.psm1',
-            'squad/scripts/Export-SquadLearningOutbox.ps1',
-            'squad/scripts/Repair-SquadLearningStage.ps1',
-            'squad/scripts/Write-SquadLearningAcceptance.ps1',
-            'squad/scripts/SquadWatch.psm1'
-        )
-        foreach ($name in @('squad-learning-review', 'squad-artifact-connection-setup',
-                'squad-learning-read-sources')) {
-            $apm | Should -Match "microsoft/hve-squad/squad-src/\.github/skills/$name(?:\r?\n|$)"
-            $required += "$name/SKILL.md"
-            $manifest = Get-Content -LiteralPath $script:RootManifestPath -Raw | ConvertFrom-Json
-            @($manifest.skills) | Should -Contain "skills/$name/"
-        }
-        foreach ($relative in $required) {
-            $source = Join-Path $sourceSkills $relative
-            $plugin = Join-Path $pluginSkills $relative
-            $staged = Join-Path $stage ".agents/skills/$relative"
-            [IO.Directory]::CreateDirectory((Split-Path -Parent $staged)) | Out-Null
-            Copy-Item -LiteralPath $source -Destination $staged
-            foreach ($target in @($plugin, $staged)) {
-                Test-Path -LiteralPath $target -PathType Leaf | Should -BeTrue
-                (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash |
-                    Should -BeExactly (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-            }
-        }
-        $runtime = [IO.File]::ReadAllText((Join-Path $script:SourceRootResolved `
-                'squad-src/.github/skills/squad/references/coordinator-runtime.md'))
-        $policyForward = [regex]::Match($runtime,
-            '(?m)^Forward brief `responsibleUsePath`/`sourceDataRule` verbatim to isolated workers;\r?\nread policy there\.').Value
-        $policyForward | Should -Not -BeNullOrEmpty
-        foreach ($alias in @('squad-learn', 'squad-connection-setup')) {
-            $invocation = [IO.File]::ReadAllText((Join-Path $script:OutputRoot "skills/squad/invocations/$alias/SKILL.md"))
-            $prompt = [IO.File]::ReadAllText((Join-Path $script:SourceRootResolved "squad-src/.github/prompts/squad/$alias.prompt.md"))
-            $agent = [IO.File]::ReadAllText((Join-Path $script:OutputRoot "agents/squad/$alias.agent.md"))
-            $invocation.Contains($policyForward) | Should -BeTrue -Because "$alias must forward the exact source policy pointer"
-            [regex]::Matches($invocation, 'Read installed `squad/references/responsible-use\.md` once\.').Count |
-                Should -Be 1
-            foreach ($text in @($prompt, $agent, $invocation)) {
-                $text | Should -Match $(if ($alias -eq 'squad-learn') { 'squad-learning-review' }
-                    else { 'squad-artifact-connection-setup' })
-            }
-        }
-        foreach ($hostName in @('vscode', 'cli', 'app')) {
-            $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                    -PluginRoot $script:OutputRoot -SourceRoot $script:SourceRootResolved -HostName $hostName 2>&1)
-            $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
-        }
-        @(Get-ChildItem -LiteralPath $script:OutputRoot -Recurse -Force -File |
-            Where-Object { $_.Name -in @('.mcp.json', 'mcp.json', 'tools.v1.json') }) |
-            Should -BeNullOrEmpty
-        Test-Path (Join-Path $script:OutputRoot 'services/squad-iq') | Should -BeFalse
-    }
-
-    It 'rejects either compatibility alias when its worker policy handoff is removed' {
-        $runtime = [IO.File]::ReadAllText((Join-Path $script:OutputRoot `
-                'skills/squad/references/coordinator-runtime.md'))
-        $policyForward = [regex]::Match($runtime,
-            '(?m)^Forward brief `responsibleUsePath`/`sourceDataRule` verbatim to isolated workers;\r?\nread policy there\.').Value
-        $policyForward | Should -Not -BeNullOrEmpty
-        $brokenRoot = Join-Path $TestDrive 'broken-policy-alias'
-        Copy-Item -LiteralPath $script:OutputRoot -Destination $brokenRoot -Recurse
-        foreach ($alias in @('squad-learn', 'squad-connection-setup')) {
-            $path = Join-Path $brokenRoot "skills/squad/invocations/$alias/SKILL.md"
-            $original = [IO.File]::ReadAllText($path)
-            [IO.File]::WriteAllText($path, $original.Replace($policyForward, ''),
-                [Text.UTF8Encoding]::new($false))
-            $output = @(& pwsh -NoProfile -File $script:HostContractScript `
-                    -PluginRoot $brokenRoot -HostName cli 2>&1)
-            $LASTEXITCODE | Should -Not -Be 0
-            (Get-PlainPluginOutput -Lines $output) |
-                Should -Match "alias '$alias' does not forward the Coordinator policy pointer"
-            [IO.File]::WriteAllText($path, $original, [Text.UTF8Encoding]::new($false))
-        }
-    }
-
-    It 'keeps normalized packaged Coordinator, floor, runtime and three cold skills within context caps' {
-        $paths = [ordered]@{
-            'agents/squad/squad-coordinator.agent.md' = 6144
-            'agents/squad/squad-federation-coordinator.agent.md' = 6144
-            'skills/squad/references/rules/squad-floor.md' = 6144
-            # Raised deliberately from 8 KiB for the learning pointers; see HotFileBudget COORD-09.
-            'skills/squad/references/coordinator-runtime.md' = 8704
-            'skills/squad/references/coordinator-init.md' = 8704
-            'skills/squad/references/federation-init.md' = 8192
-        }
-        $actual = @{}
-        foreach ($path in $paths.Keys) {
-            $actual[$path] = Get-SquadContractByteCount -Text ([IO.File]::ReadAllText(
-                    (Join-Path $script:OutputRoot $path)))
-            $actual[$path] | Should -BeLessOrEqual $paths[$path] -Because $path
-        }
-        ($actual['agents/squad/squad-coordinator.agent.md'] +
-            $actual['skills/squad/references/rules/squad-floor.md'] +
-            $actual['skills/squad/references/coordinator-runtime.md']) |
-            Should -BeLessOrEqual 20480
-        foreach ($name in @('squad-learning-review', 'squad-artifact-connection-setup',
-                'squad-learning-read-sources')) {
-            (Get-Item (Join-Path $script:OutputRoot "skills/$name/SKILL.md")).Length |
-                Should -BeLessOrEqual 8192
         }
     }
 
@@ -587,8 +327,6 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         foreach ($path in $coachPaths) { Remove-Item -LiteralPath (Join-Path $historicalRoot $path) }
         & git -C $historicalRoot init --quiet
         if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize historical-source fixture.' }
-        # Preserve the already pinned index/provenance bytes in this local Git ref.
-        & git -C $historicalRoot config core.autocrlf false
         & git -C $historicalRoot add -- apm.yml LICENSE NOTICE squad-src
         if ($LASTEXITCODE -ne 0) { throw 'Cannot stage historical-source fixture.' }
         & git -C $historicalRoot -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m 'Before Coach'
@@ -614,35 +352,6 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         Test-Path -LiteralPath $script:NestedManifestPath -PathType Leaf | Should -BeTrue
         Get-Content -LiteralPath $script:RootManifestPath -Raw |
             Should -BeExactly (Get-Content -LiteralPath $script:NestedManifestPath -Raw)
-    }
-
-    It 'ships the optional tenant scaffold script and its exact offline template' {
-        $relative = @(
-            'README.md', 'LICENSE.TXT', 'plugin.json',
-            '.github/plugin/plugin.json', '.github/plugin/marketplace.json', 'apm.yml',
-            'squad-src/.github/skills/squad-learnings-tenant/SKILL.md',
-            'squad-src/.github/skills/squad-learnings-tenant/tenant-learnings.md',
-            'squad-src/.github/skills/squad-learnings-tenant/learnings/entries/.gitkeep'
-        )
-        $packaged = Join-Path $script:OutputRoot 'skills/squad'
-        $source = Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad'
-        $initializer = 'scripts/Initialize-SquadLearningsRepo.ps1'
-        Test-Path -LiteralPath (Join-Path $packaged $initializer) -PathType Leaf | Should -BeTrue
-        foreach ($file in $relative) {
-            $built = Join-Path $packaged "templates/tenant-squad-learnings/$file"
-            $authored = Join-Path $source "templates/tenant-squad-learnings/$file"
-            Test-Path -LiteralPath $built -PathType Leaf | Should -BeTrue
-            (Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash |
-                Should -BeExactly (Get-FileHash -LiteralPath $authored -Algorithm SHA256).Hash
-        }
-        $destination = Join-Path $TestDrive 'tenant-from-built-plugin'
-        [void][IO.Directory]::CreateDirectory($destination)
-        $receiptText = & pwsh -NoProfile -File (Join-Path $packaged $initializer) -DestinationRoot $destination 2>&1 |
-            Out-String
-        $LASTEXITCODE | Should -Be 0 -Because $receiptText
-        $receipt = $receiptText | ConvertFrom-Json
-        @($receipt.created).Count | Should -Be $relative.Count
-        Test-Path -LiteralPath (Join-Path $destination 'learning-settings.json') | Should -BeFalse
     }
 
     It 'publishes one self-contained plugin with the bundled HVE Core components' {
@@ -731,7 +440,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $output = @(& pwsh -NoProfile -File $script:VersionGateScript `
                 -Channel stable -NewVersion '0.19.3-pre' -OldVersion '0.19.3' 2>&1)
         $LASTEXITCODE | Should -Be 1
-        (Get-PlainPluginOutput -Lines $output) | Should -Match 'Stable plugin publication requires'
+        $output -join "`n" | Should -Match 'Stable plugin publication requires'
     }
 
     It 'uses SemVer ordering to reject a stable rollback' {
@@ -1316,206 +1025,5 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $hostOut = @(& pwsh -NoProfile -File $hostContractScript -PluginRoot $mutatedPlugin -HostName 'cli' 2>&1)
         $LASTEXITCODE | Should -Not -Be 0
         ($hostOut -join "`n") | Should -Match 'forbids bundled icon, image, or bytecode payloads'
-    }
-}
-
-Describe 'P04-T02 inert Squad IQ registration fixture' -Tag 'Unit' {
-    BeforeAll {
-        $script:IqOptInRoot = Join-Path $TestDrive 'iq-opt-in-plugin'
-        $out = @(& pwsh -NoProfile -File $script:BuildScript `
-                -SourceRoot $script:SourceRootResolved `
-                -OutputRoot $script:IqOptInRoot `
-                -HveCoreRoot $script:HveCoreRoot `
-                -AllowUnverifiedHveCoreSource `
-                -IncludeSquadIqTemplate 2>&1)
-        if ($LASTEXITCODE -ne 0) { throw "Opt-in fixture build failed: $($out -join "`n")" }
-
-        function Invoke-FakeIqHost {
-            param([Parameter(Mandatory)][string]$PluginRoot)
-            # A fail-on-attempt transport: no real SDK client, DNS or network is created.
-            $calls = [Collections.Generic.List[string]]::new()
-            $connect = { param($Operation) $calls.Add($Operation); throw 'Unexpected fake host network attempt.' }
-            $manifest = Get-Content -LiteralPath (Join-Path $PluginRoot 'plugin.json') -Raw |
-                ConvertFrom-Json -AsHashtable
-            $registration = Join-Path $PluginRoot '.mcp.json'
-            if ($manifest.ContainsKey('mcpServers') -or (Test-Path -LiteralPath $registration)) {
-                & $connect 'initialize'
-                & $connect 'tools/list'
-            }
-            [pscustomobject]@{
-                Calls = @($calls)
-                ToolSchemaBytes = 0 # no registered IQ server; no tool definitions loaded
-            }
-        }
-    }
-
-    It 'omits IQ registration and schema on an ordinary install and fake host startup' {
-        $script:BuildExitCode | Should -Be 0
-        foreach ($hostName in @('vscode', 'cli', 'app')) {
-            $result = Invoke-FakeIqHost -PluginRoot $script:OutputRoot
-            @($result.Calls) | Should -BeNullOrEmpty -Because "$hostName never initializes IQ"
-            $result.ToolSchemaBytes | Should -Be 0 -Because "$hostName never loads IQ schemas"
-        }
-        @(Get-ChildItem -LiteralPath $script:OutputRoot -Recurse -File -Force |
-            Where-Object { $_.Name -in @('.mcp.json', 'mcp.json', 'tools.v1.json') }) |
-            Should -BeNullOrEmpty
-        foreach ($hostName in @('vscode', 'cli', 'app')) {
-            $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                    -PluginRoot $script:OutputRoot -HostName $hostName 2>&1)
-            $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
-        }
-    }
-
-    It 'copies only the inert template byte-for-byte, with identical root and nested manifests' {
-        $template = Join-Path $script:IqOptInRoot '.mcp.json'
-        (Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash |
-            Should -BeExactly (Get-FileHash -LiteralPath $script:IqTemplatePath -Algorithm SHA256).Hash
-        $config = Get-Content -LiteralPath $template -Raw | ConvertFrom-Json -AsHashtable
-        @($config.Keys) | Should -Be @('mcpServers')
-        @($config.mcpServers.Keys) | Should -Be @('hve-squad-iq')
-        @($config.mcpServers['hve-squad-iq'].Keys | Sort-Object) |
-            Should -Be @('tools', 'type', 'url')
-        $config.mcpServers['hve-squad-iq'].type | Should -BeExactly 'http'
-        $config.mcpServers['hve-squad-iq'].url | Should -BeExactly 'https://squad-iq.invalid/mcp'
-        @($config.mcpServers['hve-squad-iq'].tools) | Should -BeNullOrEmpty
-        [Linq.Enumerable]::SequenceEqual(
-            [IO.File]::ReadAllBytes((Join-Path $script:IqOptInRoot 'plugin.json')),
-            [IO.File]::ReadAllBytes((Join-Path $script:IqOptInRoot '.github/plugin/plugin.json'))) |
-            Should -BeTrue
-        [Linq.Enumerable]::SequenceEqual(
-            [IO.File]::ReadAllBytes((Join-Path $script:OutputRoot 'plugin.json')),
-            [IO.File]::ReadAllBytes((Join-Path $script:IqOptInRoot 'plugin.json'))) |
-            Should -BeTrue
-        foreach ($hostName in @('vscode', 'cli', 'app')) {
-            $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                    -PluginRoot $script:IqOptInRoot -HostName $hostName -AllowSquadIqTemplate 2>&1)
-            $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
-        }
-        { Invoke-FakeIqHost -PluginRoot $script:IqOptInRoot } |
-            Should -Throw '*Unexpected fake host network attempt*' -Because 'the fail-on-attempt fake detects an actual registration file'
-        $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                -PluginRoot $script:IqOptInRoot -HostName cli 2>&1)
-        $LASTEXITCODE | Should -Not -Be 0
-        (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids bundled MCP'
-    }
-
-    It 'rejects malformed, secret-bearing, HTTP/local, endpoint and format substitutions' {
-        $template = Join-Path $script:IqOptInRoot '.mcp.json'
-        [byte[]]$original = [IO.File]::ReadAllBytes($template)
-        $text = [Text.Encoding]::UTF8.GetString($original)
-        $variants = @(
-            @{ name = 'HTTP'; content = $text.Replace('https://', 'http://') },
-            @{ name = 'local'; content = $text.Replace('squad-iq.invalid', 'localhost') },
-            @{ name = 'endpoint'; content = $text.Replace('squad-iq.invalid', 'iq.example.com') },
-            @{ name = 'secret'; content = $text.Replace('"tools": []', '"headers": {"Authorization": "Bearer test-secret"}, "tools": []') },
-            @{ name = 'tools'; content = $text.Replace('"tools": []', '"tools": ["*"]') },
-            @{ name = 'format'; content = $text.Replace('"mcpServers":', '"servers":') },
-            @{ name = 'duplicate'; content = $text.Replace('"type": "http",', '"type": "http", "type": "sse",') },
-            @{ name = 'schema'; content = $text.Replace('"mcpServers":', '"$schema": "https://example.invalid", "mcpServers":') }
-        )
-        try {
-            foreach ($variant in $variants) {
-                [byte[]]$tampered = [Text.Encoding]::UTF8.GetBytes($variant.content)
-                { Assert-SquadIqMcpTemplate -Content $tampered } |
-                    Should -Throw '*inert, secret-free Copilot-format*' -Because $variant.name
-                [IO.File]::WriteAllBytes($template, $tampered)
-                $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                        -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
-                $LASTEXITCODE | Should -Not -Be 0 -Because $variant.name
-                (Get-PlainPluginOutput -Lines $out) | Should -Match 'inert, secret-free Copilot-format'
-            }
-        }
-        finally { [IO.File]::WriteAllBytes($template, $original) }
-    }
-
-    It 'rejects unrelated MCP sidecars and manifest registration fields' {
-        foreach ($name in @('.mcp.json', 'mcp.json')) {
-            $stray = Join-Path $script:IqOptInRoot "skills/squad/$name"
-            try {
-                [IO.File]::WriteAllText($stray, '{}')
-                $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                        -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
-                $LASTEXITCODE | Should -Not -Be 0
-                (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids bundled MCP'
-            }
-            finally {
-                if (Test-Path -LiteralPath $stray -PathType Leaf) {
-                    [IO.File]::Delete($stray)
-                }
-            }
-        }
-
-        foreach ($field in @('mcpServers', '$schema')) {
-            $rootManifest = Join-Path $script:IqOptInRoot 'plugin.json'
-            $nestedManifest = Join-Path $script:IqOptInRoot '.github/plugin/plugin.json'
-            [byte[]]$original = [IO.File]::ReadAllBytes($rootManifest)
-            try {
-                $manifest = [Text.Encoding]::UTF8.GetString($original) |
-                    ConvertFrom-Json -AsHashtable
-                $manifest[$field] = 'unexpected'
-                $mutation = [Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 20) + "`n")
-                [IO.File]::WriteAllBytes($rootManifest, $mutation)
-                [IO.File]::WriteAllBytes($nestedManifest, $mutation)
-                $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                        -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
-                $LASTEXITCODE | Should -Not -Be 0 -Because $field
-                (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids legacy field'
-            }
-            finally {
-                [IO.File]::WriteAllBytes($rootManifest, $original)
-                [IO.File]::WriteAllBytes($nestedManifest, $original)
-            }
-        }
-
-        $marketplacePath = Join-Path $script:IqOptInRoot '.github/plugin/marketplace.json'
-        [byte[]]$marketplaceBytes = [IO.File]::ReadAllBytes($marketplacePath)
-        try {
-            $marketplace = [Text.Encoding]::UTF8.GetString($marketplaceBytes) | ConvertFrom-Json -AsHashtable
-            $marketplace.plugins[0].mcpServers = @{ other = @{ type = 'http'; url = 'http://localhost/mcp' } }
-            [IO.File]::WriteAllText($marketplacePath, ($marketplace | ConvertTo-Json -Depth 20))
-            $out = @(& pwsh -NoProfile -File $script:HostContractScript `
-                    -PluginRoot $script:IqOptInRoot -HostName cli -AllowSquadIqTemplate 2>&1)
-            $LASTEXITCODE | Should -Not -Be 0
-            (Get-PlainPluginOutput -Lines $out) | Should -Match 'forbids marketplace plugin field'
-        }
-        finally { [IO.File]::WriteAllBytes($marketplacePath, $marketplaceBytes) }
-    }
-
-    It 'refuses a changed or extra source template before creating output' {
-        $source = Join-Path $TestDrive 'iq-invalid-source'
-        $configDir = Join-Path $source 'scripts/plugin-config'
-        New-Item -ItemType Directory -Path (Join-Path $source 'squad-src/.github') -Force | Out-Null
-        New-Item -ItemType Directory -Path $configDir -Force | Out-Null
-        [IO.File]::WriteAllText((Join-Path $source 'apm.yml'), "version: 0.0.1`n")
-        $template = Join-Path $configDir 'squad-iq.mcp.json'
-        $outputRoot = Join-Path $TestDrive 'iq-rejected-output'
-        Copy-Item -LiteralPath $script:IqTemplatePath -Destination $template
-        try {
-            [IO.File]::WriteAllText($template, '{"mcpServers":{"hve-squad-iq":{"type":"http","url":"http://localhost/mcp","tools":["*"]}}}')
-            $out = @(& pwsh -NoProfile -File $script:BuildScript -SourceRoot $source `
-                    -HveCoreRoot $script:HveCoreRoot -OutputRoot $outputRoot `
-                    -AllowUnverifiedHveCoreSource -IncludeSquadIqTemplate 2>&1)
-            $LASTEXITCODE | Should -Not -Be 0
-            (Get-PlainPluginOutput -Lines $out) | Should -Match 'inert, secret-free Copilot-format'
-            Test-Path -LiteralPath $outputRoot | Should -BeFalse
-
-            Copy-Item -LiteralPath $script:IqTemplatePath -Destination $template -Force
-            [IO.File]::WriteAllText((Join-Path $configDir 'unrelated.mcp.json'), '{}')
-            $out = @(& pwsh -NoProfile -File $script:BuildScript -SourceRoot $source `
-                    -HveCoreRoot $script:HveCoreRoot -OutputRoot $outputRoot `
-                    -AllowUnverifiedHveCoreSource -IncludeSquadIqTemplate 2>&1)
-            $LASTEXITCODE | Should -Not -Be 0
-            (Get-PlainPluginOutput -Lines $out) |
-                Should -Match 'permits only scripts/plugin-config/squad-iq.mcp.json'
-            Test-Path -LiteralPath $outputRoot | Should -BeFalse
-        }
-        finally { Remove-Item -LiteralPath (Join-Path $configDir 'unrelated.mcp.json') -ErrorAction SilentlyContinue }
-    }
-
-    It 'keeps the release workflow and APM metadata free of IQ activation' {
-        $release = Get-Content -LiteralPath (Join-Path $script:SourceRootResolved '.github/workflows/publish-plugin.yml') -Raw
-        $apm = Get-Content -LiteralPath (Join-Path $script:SourceRootResolved 'apm.yml') -Raw
-        $release | Should -Not -Match 'IncludeSquadIqTemplate|AllowSquadIqTemplate'
-        $apm | Should -Not -Match 'squad-iq|mcpServers'
     }
 }

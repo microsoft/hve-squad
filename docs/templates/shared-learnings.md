@@ -1,123 +1,77 @@
 ---
 title: Shared learnings
-description: Pending local-learning foundation and optional, human-reviewed promotion to a separate tenant package or public upstream corpus.
+description: Two governed options for sharing durable squad learnings: the cross-consumer package path and the tenant-internal private dependency path.
 ---
 <!--
 Copyright (c) Microsoft Corporation.
 Licensed under the MIT license.
 -->
 
-## Automatic locally; sharing only by choice
+## Overview
 
-**Preview status:** The automatic candidate staging and reviewed per-file
-selection below are pending local-foundation behavior, not a promise of the
-current stable installation. Existing offline learning remains available
-without IQ or a service.
+A shared learning is a durable, broadly applicable rule discovered while using the squad that helps other projects facing the same scenario. Live agent memory always stays local to each consumer. Sharing happens only through a curated, human-reviewed channel. Two options exist, and the right one depends on how far the learning should travel.
 
-Verified verdict, handoff and accepted-review signals can stage a compact
-sanitized candidate automatically in the selected Squad/member root. The
-offline selector uses only **approved** entries; a candidate is not an active
-rule. Ordinary plugin/APM installation and local learning need no account,
-storage setting, service or `/squad-learn` invocation. Live memory stays local,
-is not exported, and cannot authorize publication. `/squad-learn` is an
-optional manual review surface with **Ignore** as the default equal choice.
+## Option 1: Cross-consumer package learnings (Scenario B)
 
-The cold `squad/references/squad-learning-contract.md` `1.0` format is one
-entry per `learnings/entries/<slug>.md`, with closed YAML frontmatter:
-`schemaVersion`, opaque `id` (`SL-`, `TL-` or `LL-`), `scope`, `profiles`,
-`packs`, `roles`, `trigger`, `rule`, `source_context`, `date_added`,
-`last_verified` and `supersedes`. Stable slug and ID do not use a sequential
-counter or a title. Approved old `shared-learnings.md`/`tenant-learnings.md`
-rows remain readable for compatibility; new work does not append to them.
-The installed selector reads a bounded validated index, not all entries or
-staged candidates on every turn. After review and a local write, publish a
-separately cold-validated index generation before the rule is selectable. The
-index is a disposable derivative of an already approved corpus, not an
-approval. Neither entry writing nor ordinary dispatch auto-runs the publisher.
+Use this option when a learning is generally useful to every consumer of hve-squad.
 
-## Prepare one exact-byte preview
+Curated learnings ship as package content in `squad-src/.github/skills/squad/learnings/shared-learnings.md`. To promote a learning, sanitize it and open a fork and pull request as described in [Contributing](../../CONTRIBUTING.md). The maintainer review on that pull request is the gate against memory poisoning, data leakage, and context drift. A merged learning reaches every consumer on their next `apm run sync-deps`.
 
-Use the installed `Test-SquadLearningSanitization.ps1` and
-`New-SquadLearningEntry.ps1` before any local write or remote proposal.
-Supply a closed local JSON payload (or an explicit staged candidate ID and
-human-supplied applicability, context, slug and dates) and the existing
-scope-bound authoring root. Preview returns canonical UTF-8 bytes, their
-digest and byte count, and a **non-executing** promotion plan. If a human
-chooses the local write, rerun with `-Write -Confirmed -ExpectedDigest
-<preview-digest> -ExpectedBytes <preview-utf8Bytes>`. Changed bytes, unsafe
-fields, collisions and unknown supersession are refused without overwrite.
-The local confirmation is not permission to publish.
+## Option 2: Tenant-internal shared learnings (Scenario C1)
 
-## Independently publish one cold local generation
+Use this option when learnings should stay inside one organization and flow between that organization's own projects, never reaching the public package.
 
-After confirming the entry write, review **all** entries under the selected
-root, any legacy row, the source registry binding and the publisher preview.
-The installed helper `New-SquadLearningIndex.ps1` never contacts a network or
-model and does not infer a tenant or trust from entry text. Supply an explicit
-stable, externally reviewed 32-lowercase-hex source ID, `-SourceKind workspace`
-and `-Scope local`; use generation `1` for the first index, otherwise exactly
-the previous generation plus one. Supply an explicit UTC seconds timestamp
-and reuse it on confirmation:
+The mechanism reuses the APM pull model the squad already uses to reference itself. One private internal repository holds a curated learnings skill folder named `squad-learnings-tenant`. Every project in the tenant declares that folder as an APM dependency and pulls it with `apm run sync-deps`. Data never leaves the tenant.
 
-```powershell
-$publisher = './squad-src/.github/skills/squad/scripts/New-SquadLearningIndex.ps1' # Source checkout; replace with the installed skill path elsewhere.
-$corpusRoot = '<absolute-selected-squad-root>/learnings'
-$sourceId = '<reviewed-32-lowercase-hex-source-id>'
-$generation = 1 # Or the next generation after the existing index.
-$generatedAt = '2026-12-16T12:00:00Z' # Replace with the reviewed UTC seconds.
-$preview = & $publisher -CorpusRoot $corpusRoot -SourceId $sourceId `
-    -SourceKind workspace -Scope local -Generation $generation `
-    -GeneratedAt $generatedAt | ConvertFrom-Json
-# A separate human reviews the entire approved corpus, identity,
-# and $preview.indexContent before confirming the exact index bytes.
-& $publisher -CorpusRoot $corpusRoot -SourceId $sourceId `
-    -SourceKind workspace -Scope local -Generation $generation `
-    -GeneratedAt $generatedAt -Write -Confirmed `
-    -ExpectedDigest $preview.digest -ExpectedBytes $preview.utf8Bytes
+A copyable scaffold for the private repository lives at [docs/templates/tenant-squad-learnings/](tenant-squad-learnings/README.md). Copy its `squad-src/` tree into your private repository, curate the playbook, and tag a release. The scaffold's README is the step-by-step runbook.
+
+### Requirements
+
+* A private git repository in the organization (private GitHub repository or Azure DevOps repository).
+* Git credential authentication on each consumer. APM delegates authentication to the git CLI and has no separate auth layer.
+* A tagged release on the shared repository so consumers pin to an immutable version.
+
+### Worked apm.yml example
+
+The squad already references its own content through an APM dependency entry. The tenant-internal learnings folder follows the same shape, with one addition: an immutable tag pin.
+
+The existing squad self-reference in apm.yml looks like this:
+
+```yaml
+dependencies:
+  apm:
+    - microsoft/hve-squad/squad-src/.github/skills/squad
 ```
 
-In the shipped upstream source use `-SourceKind shipped -Scope upstream`;
-the private tenant source uses `-SourceKind workspace -Scope tenant`. When
-a reviewed `SL-001` or `TL-001` table row is included, supply a **distinct**
-`-LegacySourceId`, matching `-LegacyKind legacy-shared|legacy-tenant`, and
-human-verified `-LegacyLastVerified YYYY-MM-DD` in both calls. Empty legacy
-tables are not indexed. A linked path, unsafe or oversized entry, ambiguous
-supersession, changed identity or stale confirmation refuses without replacing
-the previous index. Never run this during an ordinary turn or as a substitute
-for source review, tenant moderation, or an external action gate.
+Add the `squad-learnings-tenant` folder as another dependency, pinned to a tag:
 
-Deterministic checks reject secrets, credentials, email, network locators,
-absolute/UNC paths, GUIDs, upstream organization/repository slugs,
-delimiter/control and instruction-like text, including split cross-field
-identifiers. The reviewer must additionally check customer/individual names,
-unique incident details and indirect identifiers, and generalize them.
-Never paste memory, raw history or a rejected value into a PR or issue.
+```yaml
+dependencies:
+  apm:
+    - microsoft/hve-squad/squad-src/.github/skills/squad
+    - your-org/tenant-squad-learnings/squad-src/.github/skills/squad-learnings-tenant#v1.0.0
+```
 
-## Choose a separately gated destination
+Replace `your-org/tenant-squad-learnings` with your private repository and `v1.0.0` with the tag you want to consume. The reference points at the `squad-learnings-tenant` folder with no file extension, so APM deploys the whole skill folder to `.agents/skills/squad-learnings-tenant/`.
 
-* **Local organization bootstrap:** An optional `-Bootstrap` preview names
-  `Initialize-SquadLearningsRepo.ps1`. On explicit local request, this helper
-  copies an empty [dual plugin/APM tenant package](tenant-squad-learnings/README.md)
-  into an existing local directory. It does not create a remote repository,
-  install, connect or choose storage. Any later remote step has its own gate.
-* **Private tenant PR:** Prepare `scope: tenant`, `TL-` entry files in the
-  separate `squad-learnings-tenant` source. Verify the existing organization
-  repository binding. Request distinct exact-target/byte approvals before a
-  push and a PR; an organization's reviewers control the merge. **No direct
-  tenant push** or automatic fallback when the selected target is unavailable.
-* **Public upstream fork/PR:** Prepare `scope: upstream`, `SL-` entry files
-  under `squad-src/.github/skills/squad/learnings/entries/`, with the Microsoft
-  MIT header and a `.changes/unreleased/` fragment. Fork, push and PR each
-  require their own Impactful-Action Gate. A maintainer reviews and merges;
-  no direct write to the public corpus or automatic publication.
-* **Public `[learning]` issue:** If no fork is preferred, preview a sanitized
-  issue body using the [issue template](../../.github/ISSUE_TEMPLATE/propose-shared-learning.md).
-  Issue creation is separately gated; maintainer triage is not approval.
+### Why a separate skill folder
 
-Neither a plan, local `-Confirmed`, storage preference nor candidate status is
-a remote approval. Silence, `Ignore`, denial or `Stop` means no external call.
-Approved and pinned plugin/APM copies retain the same entry bytes and ID;
-consumers opt into a new reviewed version rather than following a mutable
-branch. See [Contributing](../../CONTRIBUTING.md) for upstream change
-fragments and [tenant scaffold](tenant-squad-learnings/README.md) for local
-bootstrap and immutable APM pinning.
+APM deploys a folder skill reference to `.agents/skills/<name>/`. The shipped squad skill deploys to `.agents/skills/squad/`, with its curated playbook at `.agents/skills/squad/learnings/shared-learnings.md`. A tenant file named `shared-learnings.md` placed under the squad skill would deploy to that same path and overwrite the shipped one, because APM resolves colliding paths last-one-wins. The `squad-learnings-tenant` folder avoids the collision: it deploys to `.agents/skills/squad-learnings-tenant/tenant-learnings.md`, a distinct path that never overwrites shipped content.
+
+### How the coordinator reads it
+
+The Squad Coordinator reads the shipped playbook first, then consults the tenant playbook at `.agents/skills/squad-learnings-tenant/tenant-learnings.md` when that skill folder is present. The tenant surface is read-only: the coordinator applies any rule whose scenario matches the work at hand and never writes back. The folder exists in a consumer only when the organization has configured the tenant dependency, so a project without it simply skips the extra read.
+
+### Why pin to an immutable tag
+
+The `#v1.0.0` tag pin is the poisoning defense. A consumer moves to a new set of learnings only when it deliberately bumps the tag and re-runs `apm run sync-deps`. An unreviewed or incorrect change to the shared repository cannot silently reach consumers, because nothing follows a moving branch.
+
+### Tradeoffs
+
+* Updates are not live. A consumer receives new learnings only when it bumps the tag and re-runs sync.
+* Write-back is a pull request or push to the internal repository, governed by the organization's review rules.
+* There is no semantic search. The file is a flat, curated list.
+
+## Choosing between the options
+
+Start with the option that matches the learning's reach. A learning that helps everyone belongs in the cross-consumer package. A learning specific to one organization's projects belongs in a tenant-internal repository. Both keep per-project local memory as the substrate and require a sanitization step before anything is shared.

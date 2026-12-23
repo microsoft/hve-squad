@@ -264,12 +264,7 @@ function Get-RecordActiveSet {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot
-    $proofBytes = [IO.File]::ReadAllBytes($ProofPath)
-    $strictUtf8 = [Text.UTF8Encoding]::new($false, $true)
-    $proofJson = $strictUtf8.GetString($proofBytes)
-    if ($proofJson.StartsWith([string][char]0xFEFF, [StringComparison]::Ordinal)) { throw 'Proof cannot carry a UTF-8 BOM.' }
-    $proofNode = [Text.Json.Nodes.JsonNode]::Parse($proofJson)
-    $proof = $proofJson | ConvertFrom-Json -AsHashtable
+    $proof = Get-Content -LiteralPath $ProofPath -Raw | ConvertFrom-Json -AsHashtable
     if ($proof -isnot [Collections.IDictionary]) { throw 'Proof must be a JSON object.' }
     if ([string]::IsNullOrWhiteSpace($ConnectionAdmissionPath)) {
         foreach ($pathKey in @('connectionAdmissionPath', 'admissionPlanPath', 'dispatchPlanPath', 'admissionReceiptPath')) {
@@ -301,54 +296,6 @@ try {
     if ($proof.Contains('squadRoot') -and
         (Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $proof.squadRoot) -ne $SquadRoot) { throw 'Proof belongs to a different squad root.' }
     if ($proof.Contains('turn') -and $proof.turn -ne $ExpectedTurn) { throw 'Proof turn does not match the expected writer turn.' }
-    if ($proof.Contains('iqRefs') -or $proof.Contains('iqFeedback')) {
-        throw 'IQ references must be bound to the final advisory in iqProof, not supplied as unverified top-level fields.'
-    }
-    $iqResult = $null
-    $iqReceiptPath = Join-Path $SquadRoot "iq-receipts/turn-$ExpectedTurn.json"
-    if ($proof.Contains('iqProof') -ne (Test-Path -LiteralPath $iqReceiptPath -PathType Leaf)) {
-        throw 'IQ proof and committed writer receipt must both exist for the same turn.'
-    }
-    if ($proof.Contains('iqProof')) {
-        Import-Module (Join-Path $PSScriptRoot 'SquadIqProof.psm1') -Force -ErrorAction Stop
-        Assert-SquadIqJsonNode -Node $proofNode
-        $iqResult = Test-SquadIqProof -Proof $proof.iqProof -Turn $ExpectedTurn
-        $receiptText = [IO.File]::ReadAllText($iqReceiptPath)
-        $receiptNode = [Text.Json.Nodes.JsonNode]::Parse($receiptText)
-        Assert-SquadIqJsonNode -Node $receiptNode
-        $iqReceipt = $receiptText | ConvertFrom-Json -AsHashtable
-        if ($iqReceipt -isnot [Collections.IDictionary] -or
-            (@($iqReceipt.Keys | Sort-Object -CaseSensitive) -join ',') -cne 'agent,destination,insertionDigest,insertionPath,iqFeedback,iqRefs,proofDigest,runId,schemaVersion,scope,turn' -or
-            $iqReceipt.schemaVersion -cne '1.0' -or $iqReceipt.runId -cne $proof.runId -or
-            ($iqReceipt.turn -isnot [int] -and $iqReceipt.turn -isnot [long]) -or
-            $iqReceipt.turn -ne $ExpectedTurn -or $iqReceipt.destination -cne $SquadRoot -or
-            $iqReceipt.proofDigest -isnot [string] -or
-            $iqReceipt.proofDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or
-            $iqReceipt.insertionDigest -isnot [string] -or
-            $iqReceipt.insertionDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or
-            $iqReceipt.insertionPath -isnot [string] -or
-            $iqReceipt.iqRefs -isnot [array] -or $iqReceipt.iqFeedback -isnot [array] -or
-            $iqReceipt.scope -cne $proof.iqProof.scope -or
-            $proof.historyRecords -isnot [array] -or $proof.historyRecords.Count -ne 1 -or
-            $iqReceipt.agent -cne $proof.historyRecords[0].agent -or
-            $iqReceipt.proofDigest -cne (Get-SquadIqDigest $proof.iqProof) -or
-            (Get-SquadIqDigest $iqReceipt.iqRefs) -cne (Get-SquadIqDigest $iqResult.iqRefs) -or
-            (Get-SquadIqDigest $iqReceipt.iqFeedback) -cne (Get-SquadIqDigest $iqResult.iqFeedback)) {
-            throw 'IQ proof differs from the committed writer receipt.'
-        }
-        $insertionPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $iqReceipt.insertionPath
-        $insertionBytes = [IO.File]::ReadAllBytes($insertionPath)
-        $insertionDigest = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($insertionBytes)).ToLowerInvariant()
-        if ($iqReceipt.insertionDigest -cne $insertionDigest) {
-            throw 'IQ Coordinator insertion artifact changed after the writer receipt.'
-        }
-        $insertionText = [Text.UTF8Encoding]::new($false, $true).GetString($insertionBytes)
-        $insertionNode = [Text.Json.Nodes.JsonNode]::Parse($insertionText)
-        Assert-SquadIqJsonNode -Node $insertionNode
-        Test-SquadIqInsertionEvidence -Evidence ($insertionText | ConvertFrom-Json -AsHashtable) `
-            -Proof $proof.iqProof -RunId $proof.runId -Turn $ExpectedTurn `
-            -Agent $iqReceipt.agent -Destination $SquadRoot
-    }
     $stateText = [IO.File]::ReadAllText((Join-Path $SquadRoot 'state.json'))
     $state = $stateText | ConvertFrom-Json -AsHashtable
     $updated = [Text.Json.Nodes.JsonNode]::Parse($stateText)['updated'].ToString()
@@ -359,7 +306,6 @@ try {
     $warnings = [Collections.Generic.List[string]]::new()
 
     if (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')) {
-        if ($null -ne $iqResult) { throw 'Federation proof cannot claim a single-squad IQ advisory.' }
         if (-not $proof.Contains('subSquads') -or $proof.subSquads -isnot [array] -or -not $proof.subSquads.Count) {
             throw 'Federation completion requires inner proof for every selected sub-squad.'
         }
@@ -564,12 +510,7 @@ try {
     elseif ($ledgerText -notmatch 'Measure-SquadLedger -Check: PASS') { throw 'Ledger returned no PASS status.' }
     $consumption = [IO.File]::ReadAllText((Join-Path $SquadRoot 'consumption.md'))
     if ($consumption -notmatch ('(?m)^# Squad Consumption Ledger \(Run: ' + [regex]::Escape($proof.runId) + '\)')) { throw 'Ledger belongs to a different run.' }
-    $result = [ordered]@{ status = 'ok'; verified = $true; kind = 'squad'; squadRoot = $SquadRoot; turn = $ExpectedTurn; updated = $state.updated; dispatchEntries = $verified.Count; records = $verified.ToArray(); ledgerCheck = $ledgerStatus; warnings = $warnings.ToArray() }
-    if ($null -ne $iqResult) {
-        $result['iqRefs'] = $iqResult.iqRefs
-        if ($iqResult.iqFeedback.Count -gt 0) { $result['iqFeedback'] = $iqResult.iqFeedback }
-    }
-    $result | ConvertTo-Json -Depth 8 -Compress
+    [ordered]@{ status = 'ok'; verified = $true; kind = 'squad'; squadRoot = $SquadRoot; turn = $ExpectedTurn; updated = $state.updated; dispatchEntries = $verified.Count; records = $verified.ToArray(); ledgerCheck = $ledgerStatus; warnings = $warnings.ToArray() } | ConvertTo-Json -Depth 8 -Compress
 }
 catch {
     [Console]::Error.WriteLine("Test-SquadTurnCompletion: $($_.Exception.Message)")

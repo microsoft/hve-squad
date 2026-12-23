@@ -45,11 +45,6 @@ BeforeAll {
 
     function Get-PerFileThreshold {
         param([Parameter(Mandatory)][string]$Path)
-        # The Autopilot, autonomous and Notification procedures in gates-and-modes.md
-        # carry the pending-learnings check for each human stop, kept out of
-        # coordinator-runtime.md; this raises only this file's share, and the
-        # aggregate ceiling below is unchanged.
-        if ($Path -eq 'squad-src/.github/skills/squad/references/gates-and-modes.md') { return 1408 }
         # Redistribute existing aggregate headroom for universal contract pointers;
         # this does not increase the aggregate ceiling or exclude their bytes.
         if ($Path -in @(
@@ -58,6 +53,7 @@ BeforeAll {
                 'squad-src/.github/instructions/squad/squad-state.instructions.md'
                 'squad-src/.github/skills/squad/SKILL.md'
                 'squad-src/.github/skills/squad/references/operating-procedure.md'
+                'squad-src/.github/skills/squad/references/gates-and-modes.md'
             )) { return 1024 }
         if ($script:Budget.PSObject.Properties['perFileThresholdOverrides']) {
             $entry = $script:Budget.perFileThresholdOverrides.PSObject.Properties[$Path]
@@ -120,15 +116,8 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
         foreach ($name in @('squad-coordinator', 'squad-federation-coordinator')) {
             Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/agents/squad/$name.agent.md") | Should -BeLessOrEqual 6144
         }
-        # The single-squad runtime and Init carry two-to-three-line learning
-        # pointers (handoff evidence, attended review closeout, optional
-        # Configure sources). Their cap is raised deliberately by 512 bytes
-        # instead of rewording existing contract text; the aggregate below is
-        # unchanged and federation-runtime keeps 8 KiB.
-        $runtimeCaps = [ordered]@{ 'coordinator-runtime' = 8704; 'coordinator-init' = 8704; 'federation-runtime' = 8192 }
-        foreach ($name in $runtimeCaps.Keys) {
-            Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/skills/squad/references/$name.md") |
-                Should -BeLessOrEqual $runtimeCaps[$name] -Because "$name.md must stay within its measured runtime cap"
+        foreach ($name in @('coordinator-runtime', 'coordinator-init', 'federation-runtime')) {
+            Get-NormalizedByteCount (Join-Path $script:Root "squad-src/.github/skills/squad/references/$name.md") | Should -BeLessOrEqual 8192
         }
         $single = Get-NormalizedByteCount (Join-Path $script:Root 'squad-src/.github/agents/squad/squad-coordinator.agent.md')
         $runtime = Get-NormalizedByteCount (Join-Path $script:Root 'squad-src/.github/skills/squad/references/coordinator-runtime.md')
@@ -145,9 +134,7 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
         $agentBytes = Get-NormalizedByteCount -Path (Join-Path $script:Root $agent)
         $contractBytes = Get-NormalizedByteCount -Path (Join-Path $script:Root $reference)
         $agentBytes | Should -BeLessThan 3000
-        # The ordinary contract cap is raised deliberately from 3 KiB for the
-        # closed learningEvidence payload line; the 6 KiB envelope is unchanged.
-        $contractBytes | Should -BeLessOrEqual 3328
+        $contractBytes | Should -BeLessOrEqual 3072
         ($agentBytes + $contractBytes) | Should -BeLessOrEqual 6144
         $body = Get-Content -LiteralPath (Join-Path $script:Root $agent) -Raw
         $ordinary = [regex]::Match($body, '(?s)## Ordinary handoff.*?(?=## Cold operations)').Value

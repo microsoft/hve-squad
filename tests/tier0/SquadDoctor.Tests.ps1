@@ -170,18 +170,6 @@ Describe 'Squad Doctor deterministic checks (SDOC-02)' {
         $result.Data.repairs | Should -HaveCount 0
         Get-DoctorSnapshot $f.Repo | Should -BeExactly $before
     }
-
-    It 'reports secret-bearing candidate state without echoing or repairing it' {
-        $f = New-DoctorFixture
-        $candidate = Join-Path $f.Root 'learning-candidates.json'
-        Write-DoctorFile $candidate '{"schemaVersion":"1.0","preview":"person@example.com"}'
-        $before = (Get-FileHash $candidate).Hash
-        $result = Invoke-Doctor $f
-        $result.Code | Should -Be 2
-        @($result.Data.findings | Where-Object { $_.id -eq 'learning-candidates' -and $_.status -eq 'fail' }).Count | Should -Be 1
-        $result.Raw | Should -Not -Match 'person@example.com'
-        (Get-FileHash $candidate).Hash | Should -Be $before
-    }
 }
 
 Describe 'Squad Doctor allowlisted repairs (SDOC-03)' {
@@ -356,39 +344,6 @@ Describe 'Squad Doctor safety and federation scope (SDOC-04, SDOC-05)' {
         $whole.Code | Should -Be 2 -Because $whole.Raw
         Test-Path (Join-Path $two 'consumption-rates.md') | Should -BeTrue
         Test-Path (Join-Path $f.Root 'members/unregistered/consumption-rates.md') | Should -BeFalse
-    }
-
-    It 'reports a stale derived project learning index and rebuilds it only on confirmed repair (LRN-20)' {
-        $f = New-DoctorFixture
-        New-DoctorTeam $f.Root
-        $tracked = Join-Path $f.Repo '.github/squad-learnings'
-        $payload = Join-Path $f.Repo 'project-entry.json'
-        Write-DoctorFile $payload (ConvertTo-Json -Compress -InputObject ([ordered]@{
-                    schemaVersion = '1.0'; slug = 'run-checks'; scope = 'project'; profiles = @('*')
-                    packs = @('*'); roles = @('developer'); trigger = 'A reviewed project check'
-                    rule = 'Run the reviewed project check before advancing.'
-                    source_context = 'Synthetic project entry reviewed in a pull request'
-                    date_added = '2026-12-16'; last_verified = '2026-12-16'; supersedes = @()
-                }))
-        $generator = Join-Path $script:Skill 'scripts/New-SquadLearningEntry.ps1'
-        $preview = & pwsh -NoProfile -File $generator -PayloadPath $payload -DestinationRoot $tracked -Action project |
-            ConvertFrom-Json
-        $null = & pwsh -NoProfile -File $generator -PayloadPath $payload -DestinationRoot $tracked -Action project `
-            -Write -Confirmed -ExpectedDigest $preview.digest -ExpectedBytes $preview.utf8Bytes
-        $LASTEXITCODE | Should -Be 0
-        $index = Join-Path $f.Root 'learnings/project-index/index.json'
-        $check = Invoke-Doctor $f
-        $finding = @($check.Data.findings | Where-Object { $_.id -eq 'project-learning-index' })
-        $finding | Should -HaveCount 1
-        $finding[0].status | Should -Be 'fail'
-        $finding[0].repairId | Should -Be 'project-learning-index'
-        Test-Path -LiteralPath $index | Should -BeFalse
-        $repaired = Invoke-Doctor $f -Extra @('-Repair', 'project-learning-index', '-Confirmed')
-        @($repaired.Data.repairs | Where-Object { $_.id -eq 'project-learning-index' })[0].status | Should -Be 'repaired'
-        @($repaired.Data.findings | Where-Object { $_.id -eq 'project-learning-index' })[0].status | Should -Be 'pass'
-        Test-Path -LiteralPath $index | Should -BeTrue
-        Test-Path -LiteralPath (Join-Path $tracked 'index.json') | Should -BeFalse
-        @((Invoke-Doctor $f).Data.findings | Where-Object { $_.id -eq 'project-learning-index' })[0].status | Should -Be 'pass'
     }
 
     It 'rejects a federation registry path that escapes the member layout' {

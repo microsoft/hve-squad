@@ -37,7 +37,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -72,15 +71,6 @@ function Add-PortableFile {
         [Parameter(Mandatory)][string]$Role,
         [Parameter(Mandatory)][string]$Reason
     )
-    if (($Path -replace '\\', '/') -match '(?i)(?:^|/)learning-candidates\.json$') {
-        throw 'Portable export excludes local learning candidates.'
-    }
-    if ((Test-SquadPrivateLearningPath -Path $Path -Anchor Bundle)) {
-        throw 'Portable export excludes private learning state.'
-    }
-    if (($Path -replace '\\', '/') -match '(?i)(?:^|/)(?:workspace-)?artifact-connections\.json$') {
-        throw 'Portable export excludes local artifact connection registries.'
-    }
     if (@($Files | Where-Object { [string]$_['path'] -ceq $Path }).Count) { return }
     $null = Assert-SquadPortablePath -Path $Path
     $full = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $Path
@@ -104,9 +94,6 @@ function Add-PortableFile {
 
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    if ($PlanPath -and (Test-SquadPrivateLearningPath -Path $PlanPath -Anchor Bundle)) {
-        throw 'Portable export excludes private learning state.'
-    }
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot
     $MemberNames = @($MemberNames | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $ConnectorIds = @($ConnectorIds | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -556,12 +543,10 @@ try {
                 }
             })
         omitted = @(
-            [ordered]@{ path = 'learning-candidates.json and keyed dedupe material'; reason = 'never-export' }
             [ordered]@{ path = 'live connector request/result/snapshot state'; reason = 'excluded-by-default' }
             [ordered]@{ path = 'squad history, consumption, sessions, notifications, locks'; reason = 'mutable-operational-state' }
             [ordered]@{ path = 'credentials and host credential stores'; reason = 'never-export' }
             [ordered]@{ path = 'connections.json concrete target and authRef values'; reason = 'target-specific-stripped' }
-            [ordered]@{ path = 'artifact-connections.json artifact bindings, routes and read sets'; reason = 'never-export' }
         )
     }
     if ($PlanPath) {

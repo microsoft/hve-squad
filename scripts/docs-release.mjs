@@ -150,12 +150,8 @@ export function populateReleaseInstalls($, release, ui) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv[2] !== "--refresh") throw new Error("Usage: node scripts/docs-release.mjs --refresh");
-  // Explicit offline builds use the checked-in snapshot; never contact GitHub or pretend it was refreshed.
-  const offline = process.env.DOCS_RELEASE_OFFLINE === "1";
-  const published = offline
-    ? JSON.parse(readFileSync(resolve(root, ".docs-releases.json"), "utf8"))
-    : await fetchPublishedReleases();
+  const published = await fetchPublishedReleases();
+  writeFileSync(resolve(root, ".docs-releases.json"), `${JSON.stringify(published, null, 2)}\n`);
   const release = resolveReleaseInfo(published, []);
-  if (!offline) writeFileSync(resolve(root, ".docs-releases.json"), `${JSON.stringify(published, null, 2)}\n`);
-  console.log(`Documentation releases (${offline ? "offline snapshot, not refreshed" : "refreshed"}): stable ${release.stableTag}; pre-release ${release.previewTag ?? "none"}.`);
+  console.log(`Documentation releases: stable ${release.stableTag}; pre-release ${release.previewTag ?? "none"}.`);
 }

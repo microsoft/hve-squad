@@ -11,8 +11,6 @@
     Pins the candidate's self-references to its immutable published commit, installs
     every dependency, and checks that companion artifacts and skills survive.
     Project-owned configuration and customization bytes must survive a reinstall.
-    On a pull request, the by-slug package stage defers only the squad paths the
-    branch adds, because its bare self-references resolve on the default branch.
 .PARAMETER SourceRoot
     Checkout containing the candidate manifest and squad-src.
 .PARAMETER Destination
@@ -29,7 +27,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot 'SquadInstall.psm1') -Force
 $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
 $version = (& apm --version) -join "`n"
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '(?<![\d.])1\.0\.0(?![\d.+-])') {
@@ -107,23 +104,8 @@ if ((Get-Content -LiteralPath $projectAgent -Raw) -cne $projectBytes) { throw 'R
 
 $consumer = Join-Path $Destination 'consumer'
 New-Item -ItemType Directory -Path $consumer | Out-Null
-$packageInstall = 'passed'
-try {
-    Invoke-CompatibilityInstall -Stage 'package' -Root $consumer -Packages @("microsoft/hve-squad#$revision")
-}
-catch {
-    # Installed by slug, the package's bare self-references resolve on the default branch,
-    # so squad paths an unmerged pull request ADDS install only after merge. Defer exactly
-    # those; any other failure, or this one outside a pull request, stays fatal.
-    if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { throw }
-    $global:LASTEXITCODE = 1
-    $deferred = @(Assert-TolerableInstallFailure -InstallLog (Join-Path $Destination 'package.log') -SourceRoot $SourceRoot)
-    # The pwsh step wrapper exits with $LASTEXITCODE; the accepted deferral is not a failure.
-    $global:LASTEXITCODE = 0
-    $packageInstall = "deferred until merge: $($deferred -join ', ')"
-    Write-Warning "APM package install by slug $packageInstall."
-}
-if ($packageInstall -eq 'passed') { Assert-InstalledSquad -Root $consumer }
+Invoke-CompatibilityInstall -Stage 'package' -Root $consumer -Packages @("microsoft/hve-squad#$revision")
+Assert-InstalledSquad -Root $consumer
 
 $result = [ordered]@{
     platform = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
@@ -131,7 +113,7 @@ $result = [ordered]@{
     revision = $revision
     clean = 'passed'
     reinstall = 'passed'
-    packageInstall = $packageInstall
+    packageInstall = 'passed'
     projectConfiguration = 'preserved'
 }
 $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destination 'result.json') -Encoding utf8NoBOM

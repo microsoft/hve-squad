@@ -111,8 +111,6 @@ Human Gates are the only points where autopilot stops and hands control to the h
 
 When the approval channel is `github-issue`, the gate is approvable **remotely from a phone**: the human receives a GitHub mobile push and replies with `/approve`, `/changes: <note>`, or `/stop` from the issue. This is what lets an unattended run on a VM advance through its gates while the human is away from the machine. The squad persists the pending gate in `state.json` and proceeds only when an authorized approval returns — never on a timeout.
 
-**Pending learnings.** At each human stop, run `Invoke-SquadLearningReview.ps1 -Action pending`; if it returns anything, load cold `squad-learning-review` and ask after the gate question. A learning never stops the pipeline itself, and the gate and learning answers never decide each other.
-
 Two gate classes exist.
 
 ### Impactful-Action Gate

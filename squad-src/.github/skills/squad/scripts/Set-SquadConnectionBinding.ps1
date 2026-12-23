@@ -38,9 +38,7 @@ param(
 
     [string]$ExpectedProposalSha256 = '',
 
-    [string]$ExpectedPath = '',
-
-    [string]$ExpectedDependenciesSha256 = ''
+    [string]$ExpectedPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -167,19 +165,6 @@ try {
     }
     if ($setupInput -isnot [Collections.IDictionary]) {
         Stop-ConnectionSetup 'Connection setup input must be a JSON object.'
-    }
-    if ($setupInput.Contains('artifactBinding')) {
-        # V2 is an explicit, one-registry transaction. Keep the v1 writer and
-        # defaults untouched; the artifact branch owns its own locked CAS.
-        $arguments = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Set-SquadArtifactConnection.ps1'),
-            '-RepoRoot', $RepoRoot, '-InputPath', $inputFull)
-        if ($Confirmed) {
-            $arguments += @('-Confirmed', '-ExpectedDocumentHash', $ExpectedDocumentHash,
-                '-ExpectedProposalSha256', $ExpectedProposalSha256, '-ExpectedPath', $ExpectedPath,
-                '-ExpectedDependenciesSha256', $ExpectedDependenciesSha256)
-        }
-        & (Join-Path $PSHOME 'pwsh') @arguments
-        exit $LASTEXITCODE
     }
     Assert-ConnectionSetupFields -Object $setupInput `
         -Required @('scope', 'binding') `

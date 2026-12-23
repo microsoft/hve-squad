@@ -1,6 +1,6 @@
 ---
 name: squad-tenant-learnings
-description: "Optional legacy table compatibility document; initially no approved tenant rules."
+description: "Optional table of organization lessons kept for compatibility; new lessons are one file each under learnings/entries/."
 license: MIT
 metadata:
   authors: "Tenant operator"
@@ -11,12 +11,10 @@ Copyright (c) Microsoft Corporation.
 Licensed under the MIT license.
 -->
 
-# Legacy tenant learnings (empty)
+# Organization lessons (table format)
 
-No tenant rule is seeded or approved by this scaffold. New human-reviewed
-rules belong in `learnings/entries/<slug>.md` under the `1.0` contract.
-Existing reviewed `TL-001`-style rows can remain in this compatibility
-file when maintained manually; the scaffold never rewrites a modified copy.
-Automatic consumer-local candidates are not copied here. Preview them via
-optional `/squad-learn`; use the sanitizer and entry generator before a
-confirmed local entry write or separately gated tenant pull request.
+Add new lessons as files under `learnings/entries/`. Rows in this table are still
+read, so existing `TL-` rows keep working.
+
+| id | Scenario / Trigger | Learning / Rule | Scope / Applicability | Source Context | Date Added |
+| --- | --- | --- | --- | --- | --- |

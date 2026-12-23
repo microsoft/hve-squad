@@ -12,9 +12,8 @@
     AI cost: none; reads local state and references without dispatching a model.
     Each coordinator turn resends its whole context, so every discovery turn (reading
     agent files, the rate table, the roster, the hand-off format) is paid again on every
-    later turn. This script gathers those facts deterministically. Default
-    Markdown contains a compact operational summary and source pointers;
-    -Detailed prints the prior full procedural Markdown brief:
+    later turn. This script gathers those facts deterministically and prints one compact
+    Markdown brief:
 
       - status: current UTC time, PowerShell version, initialization, federation, cost
         ceiling, ledger shape (ok, stub, partial), the next hand-off `turn`, the model
@@ -67,18 +66,9 @@
 .PARAMETER AsJson
     Compact metadata in every mode, including federation and uninitialized roots.
     Active model routing is marked deferred and is not scored in this discovery call.
-.PARAMETER Detailed
-    Opt in to the previous verbose Markdown (full roster, rate and procedure
-    sections). JSON data and selected learning semantics do not change.
 .PARAMETER Roles
     Optional exact role IDs limiting roster and human-readable routing output, not
-    changing policy. With exactly one role, local learnings may include its scoped
-    subset; zero or multiple roles receive only the Coordinator subset.
-.PARAMETER SuppressLearningId
-    Optional local per-turn IDs to exclude from advisory selection; never persists.
-.PARAMETER LearningAudience
-    Use role for a unit-only advisory payload with exactly one -Roles value;
-    default both retains Coordinator plus the one addressed role in this brief.
+    changing policy.
 .PARAMETER CheckLedger
     Run the trusted read-only ledger check once at turn start. Writer receipts replace
     repeated post-write audits; a shape check alone is never a ledger PASS.
@@ -115,14 +105,7 @@ param(
 
     [switch]$AsJson,
 
-    [switch]$Detailed,
-
     [string[]]$Roles = @(),
-
-    [string[]]$SuppressLearningId = @(),
-
-    [ValidateSet('both', 'coordinator', 'role')]
-    [string]$LearningAudience = 'both',
 
     [switch]$CheckLedger,
 
@@ -132,14 +115,6 @@ param(
 
     [ValidateSet('interactive', 'workflow', 'unattended-data')]
     [string]$ConnectionOverrideSource = 'interactive',
-
-    # Optional trusted caller-supplied exact read hint. This is not a route,
-    # ACL, endpoint, credential, or permission to query.
-    [string]$ArtifactReadSelector,
-    [string]$ArtifactReadCollectionId,
-    [string]$ArtifactReadBoundaryId,
-    [ValidateSet('learning', 'global-learning')]
-    [string]$ArtifactReadKind = 'learning',
 
     [string]$SessionId
 )
@@ -156,8 +131,26 @@ Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
 $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot -AllowMissing
 $Roles = @($Roles | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ } | Select-Object -Unique)
-if ($LearningAudience -eq 'role' -and ($Roles.Count -ne 1 -or $Roles[0] -ceq 'coordinator')) { throw 'LearningAudience role requires exactly one specialist role.' }
 if ($SnapshotPath -and (-not $AsJson -or -not (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')))) { throw 'SnapshotPath requires federation -AsJson output.' }
+
+# Team learnings (references/learnings.md), sized to the remaining inline room; they never fail a brief.
+function Get-BriefLearnings {
+    param([long]$Room, [string]$ProfileName = '')
+    if ($Room -lt 200) { return '' }
+    $scripts = $PSScriptRoot
+    try {
+        if ($Room -lt 900) { return "Team learnings: read with $scripts/Get-SquadLearnings.ps1; at run end run Get-SquadLearningReview.ps1." }
+        Import-Module (Join-Path $scripts 'SquadLearnings.psm1') -Force
+        $context = Get-SquadLearningContext -SquadRoot $SquadRoot -RepoRoot $RepoRoot
+        $footer = @(
+            "Open: pwsh -File '$(Join-Path $scripts 'Get-SquadLearnings.ps1')' -SquadRoot '$SquadRoot' -Id <id> (or -Search <words>)."
+            'End of run: before your final answer, if a receipt showed learningsPending or the user corrected you, run Get-SquadLearningReview.ps1 and follow it. When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload.'
+        )
+        (Get-SquadLearningBlock -Context $context -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -ProfileName $ProfileName `
+                -MaxBytes ([int][Math]::Min(3072, $Room)) -Footer $footer).block
+    }
+    catch { "Team learnings unavailable this turn: $($_.Exception.Message)" }
+}
 if (-not (Test-Path -LiteralPath $SquadRoot -PathType Container)) {
     if ($AsJson) {
         [ordered]@{ status = 'ok'; kind = 'none'; squadRoot = $SquadRoot; requestedModelRouting = $RequestedModelRouting; responsibleUsePath = $responsibleUsePath; sourceDataRule = $sourceDataRule; action = 'initialize'; reference = 'references/coordinator-init.md' } | ConvertTo-Json -Compress
@@ -214,6 +207,9 @@ if ($AsJson -and (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md') 
         overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($fedUnattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
     }
     $federationBrief['connectionSummary'] = $fedConnSummary
+    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount(($federationBrief | ConvertTo-Json -Depth 12 -Compress))
+    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100)
+    if ($learnings) { $federationBrief['learnings'] = $learnings }
     $federationBrief | ConvertTo-Json -Depth 12 -Compress
     exit 0
 }
@@ -430,71 +426,6 @@ $out.Add($(if ($depth -eq 'quick') { "depth: quick (trusted input this turn only
 # economy-mode.md Consent (the same check Resolve-SquadModelRoute.ps1 and Write-SquadHandoff.ps1 make) and Route Markers.
 $decisionsPath = Join-Path $SquadRoot 'decisions.md'
 $decisionsText = if (Test-Path -LiteralPath $decisionsPath -PathType Leaf) { [string](Get-Content -LiteralPath $decisionsPath -Raw -Encoding utf8) } else { '' }
-$profileRows = [regex]::Matches($decisionsText, '(?m)^\* (?:Provenance|Profile):[ \t]*(?<value>[^\r\n]+)')
-$activeProfile = if ($profileRows.Count) { ($profileRows[-1].Groups['value'].Value.Trim() -split '\s+\+')[0].Trim('`').ToLowerInvariant() } else { '' }
-$packRows = [regex]::Matches($teamText, '(?m)^Packs:[ \t]*(?<value>[^\r\n]+)')
-$activePacks = if ($packRows.Count) { @($packRows[-1].Groups['value'].Value -split ',' | ForEach-Object { $_.Trim().Trim('`') } | Where-Object { $_ }) } else { @() }
-$persistedSuppression = [regex]::Matches($teamText, '(?m)^Learning suppression:[ \t]*(?<value>[^\r\n]+)')
-if ($persistedSuppression.Count) { $SuppressLearningId += @($persistedSuppression[-1].Groups['value'].Value -split ',' | ForEach-Object { $_.Trim().Trim('`') }) }
-# The script reads only source-bound metadata and shortlisted files. A bad pack/index
-# is not a reason to interrupt routing or rebuild the corpus during a dispatch.
-Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1') -Force
-$localLearnings = Get-SquadLearnings -RepoRoot $RepoRoot -SquadRoot $SquadRoot -SkillRoot $skillRoot `
-    -ActiveProfile $activeProfile -Packs $activePacks `
-    -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -Audience $LearningAudience -SuppressId $SuppressLearningId
-# Metadata only: no additional corpus read, schema import or endpoint probe.
-# A hint is not read admission. The current unit, not the whole roster, owns it.
-$hintRoles = @(if ($Roles.Count -eq 1) { $Roles[0] } elseif ($Roles.Count -eq 0) { 'coordinator' })
-$stackRows = [regex]::Matches($teamText, '(?m)^Stack:[ \t]*(?<value>[^\r\n]+)')
-$hintStack = @(if ($stackRows.Count) { $stackRows[-1].Groups['value'].Value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
-# A syntactically valid local codename is not public classification. Use
-# only an independently reviewed, fixed public taxonomy; never project
-# arbitrary Stack/Profile/phase text into a Global-bound hint.
-$publicStack = @('typescript', 'javascript', 'python', 'go', 'java', 'powershell', 'dotnet', 'react')
-$publicRoles = @('coordinator', 'developer', 'tester', 'reviewer', 'architect')
-$hintPhase = 'dispatch'
-$hintSafe = $hintRoles.Count -eq 1 -and $hintRoles[0] -cin $publicRoles -and
-    ($activeProfile -eq '' -or $activeProfile -cin @('dev', 'default')) -and
-    $hintStack.Count -le 8
-if ($hintSafe) {
-    foreach ($value in $hintStack) {
-        if ($value -cnotin $publicStack) { $hintSafe = $false; break }
-    }
-}
-$iqQueryHint = [ordered]@{
-    stack = @()
-    profile = $(if ($hintSafe) { $activeProfile } else { '' })
-    roles = @()
-    phase = $hintPhase
-    iqEnabled = [bool]($localLearnings.iqEnabled -and $hintSafe)
-    admittedScope = [string]$localLearnings.iqAdmittedScope
-}
-if ($PSBoundParameters.ContainsKey('ArtifactReadSelector') -or
-    $PSBoundParameters.ContainsKey('ArtifactReadCollectionId') -or
-    $PSBoundParameters.ContainsKey('ArtifactReadBoundaryId') -or
-    $PSBoundParameters.ContainsKey('ArtifactReadKind')) {
-    $validReadHint = $ArtifactReadSelector -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' -and
-        $ArtifactReadCollectionId -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' -and
-        $ArtifactReadBoundaryId -cmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' -and
-        $ArtifactReadSelector.Length -le 64 -and $ArtifactReadCollectionId.Length -le 64 -and
-        $ArtifactReadBoundaryId.Length -le 64
-    if ($validReadHint) {
-        $iqQueryHint['artifactRead'] = [ordered]@{
-            selector = $ArtifactReadSelector
-            collection = [ordered]@{
-                kind = $ArtifactReadKind
-                scopeKind = $(if ($ArtifactReadKind -ceq 'global-learning') { 'global' } else { 'organization' })
-                boundaryId = $ArtifactReadBoundaryId
-                collectionId = $ArtifactReadCollectionId
-            }
-        }
-    }
-    else { $iqQueryHint['iqEnabled'] = $false }
-}
-if ($hintSafe) {
-    $iqQueryHint['stack'] = @($hintStack)
-    $iqQueryHint['roles'] = @($hintRoles)
-}
 $consent = if ($decisionsText -match '(?m)^## Economy Mode Accepted\b') { 'recorded' } else { 'missing' }
 $economyScope = Get-SquadEconomyConsentScope -DecisionsText $decisionsText
 if ($routing -eq 'economy') { $out.Add("consent: $consent") }
@@ -513,8 +444,6 @@ if ($covered) {
 else {
     $out.Add('coverage: NONE for the bounded lane (depth is not quick, federation or active ceiling). Use metadata and read only the applicable gate/mode procedures.')
 }
-$out.Add('')
-$out.Add($localLearnings.markdown)
 
 # Read the full frontmatter block; long allowlists can put metadata beyond line 40.
 $pins = @{}
@@ -596,7 +525,6 @@ function New-Consumption {
 }
 
 $roster = Get-Roster $teamPath
-$rosterTotal = @($roster.Rows).Count
 if ($Roles.Count) {
     foreach ($role in $Roles) {
         if ($role -cnotin @($roster.Rows | ForEach-Object { $_['Role'] })) { throw "Role not on roster: $role" }
@@ -770,9 +698,6 @@ if ($AsJson) {
         reference = 'references/coordinator-runtime.md'
     }
     $squadBrief['requestedDepth'] = $(if ($RequestedDepth) { $RequestedDepth } else { 'standard' })
-    $squadBrief['learningExtensionVersion'] = $localLearnings.learningExtensionVersion
-    $squadBrief['learnings'] = $localLearnings.learnings
-    $squadBrief['iqQueryHint'] = $iqQueryHint
     $squadBrief['depthSource'] = $depthSourceUsed
     $squadBrief['depth'] = $depth
     if ($RequestedMode) {
@@ -784,6 +709,9 @@ if ($AsJson) {
             $squadBrief['modeRule'] = $autopilotRule
         }
     }
+    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount(($squadBrief | ConvertTo-Json -Depth 12 -Compress))
+    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100) -ProfileName (($provenance -split '\s+\+')[0].Trim('`').ToLowerInvariant())
+    if ($learnings) { $squadBrief['learnings'] = $learnings }
     $squadBrief | ConvertTo-Json -Depth 12 -Compress
     exit 0
 }
@@ -872,89 +800,15 @@ if ($depth -eq 'quick' -and -not $federationParent) {
 }
 $out.Add((Get-Section 'economy-mode.md' '## Scripted Writes'))
 
-$text = if ($Detailed) { $out -join "`n" }
-else {
-    # Keep one selected learning rendering. Long procedure bodies, agent/rate
-    # tables and consumption objects remain available through -Detailed and
-    # the named references; none belongs in the default inline payload.
-    $compact = [Collections.Generic.List[string]]::new()
-    $compact.Add('# Squad Dispatch Brief')
-    $compact.Add("utc: $utc | pwsh: $($PSVersionTable.PSVersion) | squadRoot: $SquadRoot")
-    $compact.Add("worker RAI: policy=$responsibleUsePath; dataRule=$sourceDataRule")
-    $compact.Add("state: schema $($state['schemaVersion']), turn $turn (next hand-off turn: $($turn + 1)), mode $($state['mode']), updated $updated")
-    $compact.Add("federation: $(if ($federated) { 'yes' } else { 'no' }) | cost ceiling: $(if ($ceiling) { 'active' } else { 'none' }) | ledger: $ledger | model routing: $routing | concurrency cap: $cap")
-    if ($RequestedMode) {
-        $compact.Add("mode: $RequestedMode requested (recorded $($state['mode'])); $(if ($autopilotRequested) { 'load autopilot,progress via Get-SquadProcedure.ps1; hand off after EACH stage before the next dispatch.' } else { 'not persisted by this brief.' })")
-    }
-    if ($RequestedModelRouting) { $compact.Add("routing intent: requested $RequestedModelRouting; recorded $recordedRouting; persist via the Scribe before dispatch.") }
-    $compact.Add("depth: $depth ($depthSourceUsed); bounded lane: $(if ($covered) { 'eligible only after the quick-depth.md criteria are checked' } else { 'not covered; load applicable procedures' }).")
-    $compact.Add("consent: $(if ($routing -eq 'economy') { "$consent ($economyScope)" } else { 'not-applicable' }); gate: not evaluated by this brief; Stop and approval decisions remain human-owned.")
-    if ($routing -eq 'economy' -and $consent -eq 'missing') { $compact.Add('WARN economy consent missing: state the trade and record the Economy Mode Accepted decision before dispatch.') }
-    $compact.Add("connections: $($connectionSummary['status']) ($($connectionSummary['bindingCount']) binding(s)); reason: $($connectionSummary['reasonCode']); requested override: $($connectionSummary['overrideDisposition']).")
-    $compact.Add("routing report: $($routeReport.scoringPolicy); availability: $($routeReport.availability); execution: host-unreported.")
-    $escalations = @($routeReport.roles | Where-Object { $_.PSObject.Properties['escalation'] -and $_.escalation -ne 'none' } | ForEach-Object role)
-    $compact.Add("escalations: $(if ($escalations.Count) { $escalations -join ', ' } else { 'none reported' }); routing warnings: $(@($routeReport.warnings).Count) (see -Detailed for evidence).")
-    $compact.Add('')
-    $compact.Add($localLearnings.markdown)
-    $displayHint = [ordered]@{}
-    foreach ($key in $iqQueryHint.Keys) {
-        if ($key -cne 'artifactRead') { $displayHint[$key] = $iqQueryHint[$key] }
-    }
-    if ($iqQueryHint.Contains('artifactRead')) { $displayHint['artifactRead'] = 'trusted selector present; exact IDs omitted' }
-    $compact.Add("iqQueryHint: $(ConvertTo-Json -InputObject $displayHint -Depth 3 -Compress) (local hint only; no read admission)")
-    $compact.Add('')
-    $compact.Add('## Roster summary')
-    $compact.Add("selected: $(@($roster.Rows).Count)/$rosterTotal roles $(if ($Roles.Count) { '(filtered by -Roles)' } else { '(all)' }); $(@($roster.Rows | ForEach-Object { Get-Cell $_ @('Role') }) -join ', ').")
-    $compact.Add($(if ($unreachable.Count) { "roster precheck (Step 1b): FAIL for $($unreachable -join ', '); escalate before dispatch." } else { 'roster precheck (Step 1b): PASS, every Primary and Alternate is installed and dispatchable.' }))
-    $compact.Add('Resolve roster Agent names to host-advertised custom-agent types; use native dispatch, never `general-purpose` or a built-in substitute.')
-    $compact.Add('')
-    $compact.Add('## Hand-off and proof')
-    $compact.Add("Next turn $($turn + 1): save minimal structured JSON per references/economy-scribe.md ## Payload Contract outside the squad root.")
-    $compact.Add("Run ``pwsh -NoProfile -File '$(Join-Path $PSScriptRoot 'Write-SquadHandoff.ps1')' -SquadRoot '$SquadRoot' -PayloadPath <payload.json> -Quiet`` synchronously.")
-    $compact.Add('Validate receipt status, turn, history counts and ledger proof; use Squad Scribe only for cold operations. In autopilot, hand off after each stage.')
-    $compact.Add('References: coordinator-runtime.md; operating-procedure.md; gates-and-modes.md; economy-scribe.md; model-routing.md; quick-depth.md (quick only); economy-mode.md (economy only); responsible-use.md.')
-    $compact -join "`n"
-}
-# The CLI spills shell output at its threshold. An environment limit can only
-# tighten the independent 20,480-byte ceiling, never enlarge it.
-$limit = 20480L
-$hostLimit = 0L
-if ($env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES -cmatch '^\d+$' -and
-    [long]::TryParse($env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES, [ref]$hostLimit)) {
-    $limit = [Math]::Min($limit, $hostLimit)
-}
-$utf8 = [Text.Encoding]::UTF8
-if (-not $Detailed -and ($utf8.GetByteCount($text) + 4) -ge $limit) {
-    # Keep one local rendering, not both a Markdown block and a JSON rendering.
-    # Reserve space for the host's line ending and PowerShell's output separator.
-    $emergency = @(
-        '# Squad Dispatch Brief (inline)',
-        "state: turn $turn, next $($turn + 1), mode $($state['mode']), ledger $ledger",
-        'gate: not evaluated; Stop and approval decisions remain human-owned.',
-        "learnings: $($localLearnings.learnings.status); selected $(@($localLearnings.learnings.selected).Count)",
-        $localLearnings.markdown,
-        "roster: $(@($roster.Rows).Count)/$rosterTotal; blockers: $(if ($unreachable.Count) { "precheck FAIL ($($unreachable.Count) roles)" } else { 'none (precheck PASS)' })",
-        'proof: references/economy-scribe.md ## Payload Contract; scripts/Write-SquadHandoff.ps1 -Quiet; validate receipt/turn/history/ledger.',
-        'policy: references/responsible-use.md; see -Detailed or -AsJson for full evidence.'
-    )
-    $text = $emergency -join "`n"
-    if (($utf8.GetByteCount($text) + 4) -ge $limit) {
-        # Reduce surrounding prose first, never the selected rule block.
-        $emergency = @(
-            "state: $turn/$($state['mode']); ledger $ledger",
-            'gate: unevaluated; Stop/approval human-owned.',
-            "learnings: $($localLearnings.learnings.status); selected $(@($localLearnings.learnings.selected).Count)",
-            $localLearnings.markdown,
-            "roster: $(@($roster.Rows).Count)/$rosterTotal; blockers: $($unreachable.Count)",
-            'proof: references/economy-scribe.md; scripts/Write-SquadHandoff.ps1; verify receipt/ledger.'
-        )
-        $text = $emergency -join "`n"
-    }
-    if (($utf8.GetByteCount($text) + 4) -ge $limit) {
-        throw 'Configured inline limit too small for state, gate, selected learning rules, roster and proof.'
-    }
-}
-elseif ($Detailed -and $utf8.GetByteCount($text) -ge $limit) {
+$text = $out -join "`n"
+# The CLI spills shell output over 20,480 bytes to a temp file, costing extra read turns.
+$limit = 20480
+if ($env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES -match '^\d+$') { $limit = [int]$env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES }
+$profileRows = [regex]::Matches($decisionsText, '(?m)^\* (?:Provenance|Profile):[ \t]*(?<value>[^\r\n]+)')
+$activeProfile = if ($profileRows.Count) { ($profileRows[-1].Groups['value'].Value.Trim() -split '\s+\+')[0].Trim('`').ToLowerInvariant() } else { '' }
+$learnings = Get-BriefLearnings -Room ($limit - [Text.Encoding]::UTF8.GetByteCount($text) - 100) -ProfileName $activeProfile
+if ($learnings) { $text = "$text`n`n$learnings" }
+if ([Text.Encoding]::UTF8.GetByteCount($text) -gt $limit) {
     [Console]::Error.WriteLine("WARN brief exceeds the $limit-byte inline output limit; the host will save it to a file")
 }
 $text

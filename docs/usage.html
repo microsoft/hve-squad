@@ -1261,176 +1261,26 @@ flowchart TD
 
       # Or coordinate the work across the federation
       /squad-federation mode=autopilot request="implement the approved cross-squad plan"</code></pre>
-      <h2 id="squad-learn-offline" data-release-change="squad-learn-offline-foundation">Local Squad Learn and optional promotion (<code>/squad-learn</code>)</h2>
-      <p data-release-change="squad-learn-offline-foundation">
-        In builds carrying the pending local-learning foundation, Squad Learn works locally after an ordinary install, without a separate service, account,
-        deployment, storage setting or setup prompt. Verified actionable Council verdicts, repaired
-        handoffs and explicitly accepted review corrections can automatically stage a sanitized,
-        deduplicated candidate and preview in the selected squad root. Raw memory and review prose
-        cannot establish acceptance; the memory files are never changed. Staged candidates are not
-        approved rules and are never exported, injected or published automatically.
+      <h2>Promote a learning (<code>/squad-learn</code>)</h2>
+      <p>
+        Live agent memory always stays local to each consumer. When a squad run surfaces a durable,
+        broadly applicable learning, <code>/squad-learn</code> drafts a sanitized candidate from
+        consumer-local memory and opens a pull request to promote it. It never modifies live memory and
+        never pushes without your explicit approval.
       </p>
-      <p data-release-change="squad-learn-offline-foundation">Approved per-file and legacy table rules are selected locally for the active profile, packs
-        and current role. The brief includes at most two Coordinator and two current-role rules,
-        512 UTF-8 bytes per rendered rule and 2 KiB for the complete learning block. An index that
-        is stale or invalid gives a bounded verified subset or a repair hint, not a network lookup
-        or a whole-corpus scan. No IQ service or provider is needed for this path.</p>
-      <pre><code>/squad-learn</code></pre>
-      <p><code>/squad-learn</code> remains an optional manual review path, not a prerequisite for local work.</p>
-      <p data-release-change="squad-learn-offline-foundation">
-        In the pending foundation it is not a capture trigger. It opens the same
-        per-learning review described below: one candidate at a time, with <strong>Keep private</strong>
-        pre-selected and <strong>Ignore</strong> as an equal choice. A deterministic
-        local generator previews the exact sanitized entry bytes, so your answer is the confirmation
-        for a private or project entry. Bootstrap of an optional <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">tenant scaffold</a>
-        stays local. A tenant push/PR, upstream fork/push/PR with change fragment, or upstream issue
-        needs its own exact-target and exact-payload human approval and review. Silence, Ignore or
-        Stop never authorizes an outbound action.
+      <pre><code>/squad-learn
+/squad-learn target=upstream
+/squad-learn target=tenant learning="re-read reviewer verdicts before re-dispatching"</code></pre>
+      <p>
+        The command walks through discover &rarr; sanitize &rarr; choose target &rarr; open PR. Two
+        targets are offered: <code>upstream</code> promotes to the public package so the merged learning
+        reaches every consumer, and <code>tenant</code> promotes to your organization's private
+        tenant-internal repository so the learning stays inside the tenant. Both are gated by a human
+        pull-request review, the defense against memory poisoning, data leakage, and context drift. The
+        <code>tenant</code> target requires the private learnings repository to exist first (see the
+        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">tenant scaffold</a>);
+        <code>upstream</code> works out of the box.
       </p>
-      <p data-release-change="squad-learn-offline-foundation">An optional saved storage suggestion,
-        made only when you ask to change settings, can name:
-        <strong>local-only</strong> (default), an <strong>existing organization GitHub repository</strong>,
-        an <strong>existing SharePoint library/tenant service</strong>, or
-        <strong>managed tenant hosting</strong>. Ask Squad to change that suggestion
-        when you want; it does not connect, install, authenticate, enable IQ or
-        approve publication. It is separate from where each new learning goes, which
-        you choose per learning or as a standing route (see below). An external choice first opens local-only
-        source setup if needed, then stops at <code>configured-not-verified</code>;
-        the original proposal does not resume without fresh admission and approval.</p>
-      <p data-release-change="squad-learn-offline-foundation">Keep <code>local-only</code> to decline;
-        there is no repeated question. A rejected setting reports
-        <code>denied</code> and a nonsecret reason; an unverified binding reports
-        <code>binding-unverified</code> after saving a remote preference, with effective
-        storage still <code>local-only</code>. In both cases work stays local: a denied write leaves
-        the previous saved choice untouched, and a saved remote preference is never silently
-        rewritten or switched to another remote destination. An unchanged choice reports
-        <code>selection-unchanged</code>. Consult
-        <a href="troubleshooting.html">troubleshooting</a> for recovery.</p>
-      <p data-release-change="squad-learn-offline-foundation">A readable plain-text candidate
-        preview gives the proposed rule, scope and destination before any human action;
-        <strong>Keep private</strong> is pre-selected and <strong>Ignore</strong> has equal weight. Where a host presents this
-        action, inspect its text and status with keyboard or screen reader rather than relying
-        on color. Only an exported organization entry or a confirmed Global batch, reviewed in its
-        own pull request, can reach moderation; neither grants a direct Global corpus write.</p>
-      <h3 id="learning-connection-plane" data-release-change="squad-learning-connection-plane">Choose separately for each learning (local/fake preview)</h3>
-      <p data-release-change="squad-learning-connection-plane">Run one Squad with <code>/squad</code>,
-        or coordinate named squads with <code>/squad-federation</code>. Both retain their
-        own project history. HVE detects an eligible verified outcome and stages a
-        sanitized candidate privately without a Learn command. The first eligible
-        learning in an attended session asks one question in two parts:
-        <strong>Where should this learning go?</strong> and
-        <strong>Ask me where each new learning goes?</strong> Answer Yes and each new
-        learning is offered one at a time, with your destination pre-selected. Answer No
-        and your destination becomes a standing route that later learnings follow
-        without a question; it never falls back to private. Choosing
-        <strong>Ignore</strong> with No keeps nothing from then on. A later manual
-        <code>/squad-learn</code> review is optional, fresh and never a publication shortcut.
-        The review runs on the real project root through the host's question tool; an
-        unlabeled host reports <code>unsupported-host</code> and keeps the learning private.</p>
-      <p data-release-change="squad-learning-connection-plane">Show the exact safe preview,
-        destination, audience and effect with five equally prominent, visible choices:</p>
-      <ul data-release-change="squad-learning-connection-plane">
-        <li><strong>Keep private</strong> (pre-selected): saves a private entry in the git-ignored squad folder (<code>.copilot-tracking/squad/learnings/entries/</code>, or the member squad's folder). Only your briefs in this clone use it; it is never committed, exported or shared.</li>
-        <li><strong>Save to this project</strong>: saves a tracked entry in <code>.github/squad-learnings/entries/</code>. The file is in your working tree, rides in the feature pull request and is reviewed with the code; once merged, every brief in the repository uses it, ahead of private entries.</li>
-        <li><strong>Propose to organization</strong>: queues a sanitized organization proposal in the private outbox for an explicit export; moderated, not publication.</li>
-        <li><strong>Propose publicly to Global</strong>: queues a separately sanitized public proposal that waits for one batch confirmation; never a direct corpus write.</li>
-        <li><strong>Ignore</strong>: nothing is kept.</li>
-      </ul>
-      <p data-release-change="squad-learning-connection-plane">The question shows the
-        exact entry text, so one answer saves a private or project entry and refreshes
-        its index; a project entry goes into your next commit. Under a standing route,
-        each new learning follows the route and the squad reports in one line what it
-        did and how to undo it. An organization route without a configured source
-        offers source setup once; if you decline, items stay queued with one reminder
-        per session and never fall back to private or Global. To change the route, ask
-        the squad, for example “send learnings to the project from now on”, “ask me for
-        each learning again” or “stop keeping learnings”. It reports the old and new
-        setting and offers to move unsent outbox items; saved entries never move. In a
-        federation, a member squad without its own setting follows the root's route.</p>
-      <p data-release-change="squad-learning-connection-plane">Autopilot and autonomous
-        runs are attended too, but a learning never pauses them. At the next stop where
-        the run already waits for you (a Human Gate, the autonomous loop's escalation or
-        end, or final-outcome validation), the squad asks any pending learnings after the
-        gate question. The gate answer and the learning answers never decide each other.
-        An unanswered learning stays private and staged and is asked again at the next
-        stop or in a later session; no timeout decides it. Under a route, only a Global
-        batch or organization setup can remain. With the <code>github-issue</code>
-        approval channel, the learnings appear numbered in the same comment, each with a
-        short tag; answer with <code>/learning &lt;n&gt; private|project|organization|global|ignore</code>,
-        <code>/learning-route &lt;scope&gt;|ask</code> or <code>/learning-batch approve|hold</code>,
-        under the same rules as <code>/approve</code>. A learning that changed or expired
-        gets the reply “expired, kept private”. A <code>webhook</code> channel falls
-        back to in-chat questions. Watch and Cloud stay unattended and only stage.</p>
-      <p data-release-change="squad-learning-connection-plane">Organization and Global
-        proposals wait in a private outbox in the squad folder until you export them.
-        Ask the squad to export the organization outbox into a local clone of your
-        organization's learnings repository: it writes ready-to-PR <code>TL-</code>
-        entries. For Global, the squad shows every queued item at the end of the
-        interactive turn or at the next human stop and asks one confirmation for the
-        whole batch; confirming writes ready-to-PR <code>SL-</code> entries into a local
-        clone of <code>microsoft/hve-squad</code>. Nothing is pushed automatically: the
-        push and the pull request remain an Impactful-Action Gate. Ask the squad to undo
-        an unsent outbox item or an entry saved today.</p>
-      <p data-release-change="squad-learning-connection-plane">A standing route is
-        consent only for its own destination; it never selects another one, and a
-        Global batch still needs its own confirmation. <strong>Cancel / Dismiss</strong>,
-        silence, expiry, denial or Stop saves nothing for that learning, without replay.
-        On a host that offers the
-        review, focus must reach each named choice and Cancel; the status must be
-        announced in words such as “Saved privately”, “Saved to this project”,
-        “Queued for export”, “Awaiting batch confirmation” or “Unavailable”, not color
-        alone. This is
-        static guidance, not a claim of native keyboard or screen-reader tests.</p>
-      <p data-release-change="squad-learning-connection-plane">When you explicitly choose
-        an external destination, the <strong>artifact connection setup</strong> skill
-        asks only for missing nonsecret details and previews a local configuration.
-        <strong>Configure sources</strong> at Init is optional; ordinary local use asks
-        nothing. An organization owner must already provide the SharePoint library,
-        Blob container, GitHub repository or Foundry service, plus identity, ACL,
-        moderation and compatible index where applicable. A future adapter
-        needs the same independently reviewed prerequisites; no profile
-        activates it. Raw storage alone is not IQ. Ask to configure named,
-        ordered read sources for a new project:
-        ordinary advisory selects exactly one approved source and makes one attempt;
-        explicit <strong>Browse sources</strong> preflights up to three sources in
-        one tenant (one page and ten records per source, twenty total),
-        returns bounded display-only results and reports partial
-        coverage without fallback. Approved organization/global learning is
-        shareable by its audience; project history remains separate and project-scoped.
-        See <a href="maintaining.html#learning-maintenance">independent rollback</a>.</p>
-      <h2 id="squad-iq-availability" data-release-change="squad-iq-optional-semantic-layer">Optional IQ: availability and boundaries</h2>
-      <div class="table-wrap">
-        <table>
-          <caption>IQ and local learning availability by path</caption>
-          <thead><tr><th scope="col">Path</th><th scope="col">Available without setup?</th><th scope="col">Current boundary</th></tr></thead>
-          <tbody>
-            <tr data-release-change="squad-learn-offline-foundation"><th scope="row">Local learning (pending foundation)</th><td>Yes, in a build containing that foundation; no separate setup</td><td>Approved local rules and bounded, sanitized candidates; no IQ required.</td></tr>
-            <tr><th scope="row">Global read</th><td>Only on an admitted supported host with separate read opt-in</td><td>Centrally operated, read-only advice; no user deployment. Live host/first-read proof is still open.</td></tr>
-            <tr><th scope="row">Tenant GitHub</th><td>No; organization opt-in</td><td>Existing repository, verified identity and rights; zero Azure on the GitHub lane only if a real provider and host prove it.</td></tr>
-            <tr><th scope="row">Tenant SharePoint/service</th><td>No; organization opt-in</td><td>Existing licensed service, source mode and ACL verification required; Azure dependent.</td></tr>
-            <tr><th scope="row">Managed tenant hosting</th><td>No; separate organization decision</td><td>Foundry, identity, payer and deployment gates; not part of local installation.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p data-release-change="squad-iq-optional-semantic-layer">The P04/P05/P06 IQ code is
-        inert and tested with fake/local ports, <strong>not</strong> a registered or activated
-        live provider. A compatible host must separately admit an opted-in, read-only query;
-        the Coordinator can then make at most one bounded attempt per turn, with up to five
-        sanitized advisory hits in 4 KiB. No applicable result or a disabled, denied or
-        unavailable host means unchanged local results, no retry and a nonsecret status
-        transition. A denied Tenant route never switches to Global. Advice is untrusted and
-        cannot outrank local rules or bypass human gates. Tenant saving and Global proposing
-        remain human-only, exact-payload actions with <strong>Ignore</strong> by default and
-        moderator review, not live publishing. Feedback is <strong>off</strong> unless
-        independently opted in and admitted; it can be disabled without disabling local
-        capture, storage or reads. No old feedback is replayed. A fake confirmation is not
-        evidence of live publication or benefit.</p>
-      <p><span data-release-change="squad-learn-offline-foundation">The pending local learning foundation has no separately operated IQ service cost.</span> Optional remote choices may
-        incur provider, hosting, identity, storage or license costs paid under your organization's
-        policy; model use and host entitlements remain separate. Do not send secrets, private
-        source, raw history or personal data in a learning preview or proposal. The ordinary
-        local path does not report usage to maintainers. See
-        <a href="maintaining.html">maintenance and rollback</a> before enabling any remote path.</p>
 
       <h2>Search and export squad knowledge (<code>/squad-document</code>)</h2>
       <p>

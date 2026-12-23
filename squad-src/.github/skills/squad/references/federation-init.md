@@ -53,10 +53,6 @@ every new member. It therefore validates profiles, packs, roster rows, installed
 Primaries, shared or overridden naming, notifications, routing, optional root or
 per-member `connections` ([connection-binding-contract.md](connection-binding-contract.md)), and rebased member
 roots before any state write.
-On explicit **Configure sources** for a selected federation root/member,
-use the cold [artifact connection setup skill](../../squad-artifact-connection-setup/SKILL.md)
-after the confirmed local root exists; never add a default Init question,
-require a provider, cross a sibling member or treat local setup as verified.
 
 The root determines the operation:
 

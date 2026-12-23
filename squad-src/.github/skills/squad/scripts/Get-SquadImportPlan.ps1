@@ -29,7 +29,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -39,28 +38,9 @@ function Get-ImportNoOpReceiptPath {
     Join-Path $Root 'imports' "$token.json"
 }
 
-function Assert-NoPrivateLearningBundleEntry {
-    param([Parameter(Mandatory)][string]$Path)
-    # Inspect central-directory names without opening any private entry stream.
-    Add-Type -AssemblyName System.IO.Compression
-    $archive = [IO.Compression.ZipFile]::OpenRead($Path)
-    try {
-        foreach ($entry in $archive.Entries) {
-            if ((Test-SquadPrivateLearningPath -Path $entry.FullName -Anchor Bundle)) {
-                throw 'Portable bundle contains private learning state.'
-            }
-        }
-    } finally { $archive.Dispose() }
-}
-
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    if ((Test-SquadPrivateLearningPath -Path $BundlePath -Anchor Bundle) -or
-        ($PlanPath -and (Test-SquadPrivateLearningPath -Path $PlanPath -Anchor Bundle))) {
-        throw 'Portable import excludes private learning state.'
-    }
     $BundlePath = [IO.Path]::GetFullPath($BundlePath)
-    Assert-NoPrivateLearningBundleEntry -Path $BundlePath
     $bundle = Read-SquadPortableBundle -BundlePath $BundlePath
     $manifest = $bundle.manifest
     $targetRootText = $SquadRoot

@@ -50,54 +50,6 @@ Licensed under the MIT license.
       <h3>L’inspection ou l’import d’un bundle portable est bloqué</h3>
       <p>Exécutez d’abord <code>Invoke-SquadDoctor.ps1 -BundlePath &lt;bundle&gt;</code>. Ne réparez jamais un bundle bloqué par extraction ou modification manuelle : recréez un plan après avoir résolu les chemins doublons ou en conflit de casse, hachages obsolètes, liens, entrées trop volumineuses, secrets probables, schémas non pris en charge ou conflits de cible. L’import exige le hachage exact du plan examiné et une confirmation explicite ; les écritures HVE en échec sont restaurées et le reçu identifie ce qui n’a pas pu l’être.</p>
 
-      <h3 data-release-change="squad-learn-offline-foundation">L'apprentissage local manque ou signale une réparation</h3>
-      <p data-release-change="squad-learn-offline-foundation">Vérifiez que l'entrée approuvée et son index de métadonnées examiné appartiennent au membre
-        sélectionné et correspondent au profil, aux packs et au rôle actifs. Un index absent,
-        ancien, corrompu ou de version mixte ne peut pas être réparé pendant la délégation :
-        d'autres règles approuvées peuvent rester visibles, ou aucune. Ne copiez pas l'index
-        d'un autre membre, ne transformez pas un candidat en règle et ne lancez pas d'invite de
-        configuration de service. Squad Doctor vérifie l'état des candidats, pas la réparation
-        de l'index ; examinez hors ligne les fichiers des entrées et de l'index et actualisez ce
-        dernier uniquement après revue indépendante, puis réessayez le bref local. Si la mise en
-        attente échoue après un verdict enregistré, conservez son reçu et employez la réparation
-        locale explicite ; ne rejouez jamais l'écriture principale. Un échec de liaison de stockage
-        ne modifie pas la préférence enregistrée ni le fonctionnement local.</p>
-      <h3 data-release-change="squad-learn-offline-foundation">Réglages refusés ou voie choisie indisponible</h3>
-      <p data-release-change="squad-learn-offline-foundation">L'action de réglage demandée par l'utilisateur retourne <code>denied</code> et un
-        <code>reasonCode</code> non secret : <code>binding-invalid</code> signifie une référence
-        de liaison mal formée ; <code>settings-invalid</code>, des réglages existants qui ne
-        peuvent être lus en sécurité ; <code>settings-busy</code> ou
-        <code>settings-unavailable</code>, une écriture locale indisponible. Ne modifiez pas le
-        fichier pour forcer son acceptation. Vérifiez le membre sélectionné et vos droits
-        locaux, puis redemandez l'action seulement si vous voulez changer le réglage. Un choix
-        distant enregistré peut donner <code>binding-unverified</code> tant que la liaison et
-        les droits approuvés ne sont pas vérifiés par l'hôte. Aucune invite répétée ni autre
-        voie distante implicite : l'apprentissage local continue et la préférence enregistrée
-        n'est pas réécrite. Ne collez jamais de données de connexion dans une demande d'aide.</p>
-      <h3 data-release-change="squad-iq-optional-semantic-layer">IQ désactivé, refusé ou indisponible</h3>
-      <p>IQ demande son propre consentement de lecture, un hôte compatible enregistré, un
-        fournisseur vérifié et une destination admise. Cet arbre ne comprend que des
-        interfaces IQ fictives/inertes ; le résultat local seul est attendu, et ne vous oblige
-        pas à déployer. Un essai distant en échec ou non pris en charge conserve les règles
-        locales approuvées et signale un état non secret lorsqu'il change. Ne réessayez pas
-        avec un autre compte ou service ; un refus Tenant ne devient jamais Global. Le retour
-        est désactivé séparément par défaut. S'il est désactivé, les résultats passés ne sont
-        ni mis en file ni rejoués ; ne changez pas la capture locale, la lecture ou les
-        propositions. Demandez à l'opérateur de votre organisation d'enquêter sur une voie
-        distante autorisée sans transmettre prompts bruts, code, identités ni secrets.</p>
-      <p data-release-change="squad-learning-connection-plane">Si une source externe choisie
-        donne <code>configured-not-verified</code>, demandez au propriétaire de
-        vérifier stockage/index existant, identité, ACL et modération avant
-        une lecture réelle approuvée séparément ; n'essayez pas une autre route.
-        SharePoint, Blob ou GitHub brut ne fournit pas IQ. Une revue
-        d'apprentissage qui renvoie <code>unsupported-host</code> (hôte sans libellé)
-        n'est pas une approbation. Gardez le candidat privé ou demandez plus tard une nouvelle
-        revue interactive. Pour un ensemble de lecture nommé, un précontrôle
-        refusé arrête tout le parcours ; les résultats partiels après admission
-        restent réservés à l'affichage et indiquent les sources non couvertes.
-        Ne transférez jamais l'historique du projet vers les apprentissages
-        pour contourner ce refus.</p>
-
       <h3>CLI ou App ne trouve pas le coordinateur ou un spécialiste</h3>
       <p data-release-change="20261106-squad-doctor">Vérifiez que le plugin unique <code>hve-squad</code> est installé et activé dans le client utilisé. Sélectionnez directement <strong>Squad Doctor</strong> et demandez <code>check</code>. Demandez <code>repair</code> pour approuver les corrections scriptées prises en charge ; les échecs inconnus restent bloquants. Si l'agent ou un domaine requis manque, actualisez le marketplace <code>hve-squad</code>, mettez à jour ou réinstallez le plugin, puis démarrez une nouvelle session. Une mise à jour depuis le terminal ne met pas à jour une application utilisant un autre <code>COPILOT_HOME</code>.</p>
 

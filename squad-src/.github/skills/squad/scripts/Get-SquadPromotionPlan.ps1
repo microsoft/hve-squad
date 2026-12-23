@@ -98,14 +98,6 @@ try {
             throw "Plain squad workspace-connections.json is invalid ($($wsConnCheck.reasonCode)): $($wsConnCheck.errors -join ' ')"
         }
     }
-    # Separate artifact registries move with their connections files; refuse an invalid one before sealing.
-    foreach ($registry in @(@{ File = 'artifact-connections.json'; Scope = 'squad' }, @{ File = 'workspace-artifact-connections.json'; Scope = 'workspace' })) {
-        $registryPath = Join-Path $root $registry.File
-        if (Test-Path -LiteralPath $registryPath -PathType Leaf) {
-            $registryCheck = Test-SquadArtifactRegistry -Path $registryPath -RepoRoot $RepoRoot -ExpectedScope $registry.Scope
-            if (-not $registryCheck.valid) { throw "Plain squad $($registry.File) is invalid ($($registryCheck.reasonCode))." }
-        }
-    }
     $roster = @(Get-SquadRoster $root)
     $inferredProfile = Get-SquadPromotionProfile -DecisionsPath (Join-Path $root 'decisions.md') -Roster $roster -InitData (Get-SquadInitData -RepoRoot $RepoRoot)
     Assert-SquadPromotionText $inferredProfile

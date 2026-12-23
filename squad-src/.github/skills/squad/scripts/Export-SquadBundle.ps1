@@ -25,7 +25,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 
 if (-not $Confirmed) { throw 'Export requires explicit -Confirmed approval after the read-only plan review.' }
 
@@ -46,9 +45,6 @@ function Write-ZipEntry {
 try {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    if ((Test-SquadPrivateLearningPath -Path $PlanPath -Anchor Bundle)) {
-        throw 'Portable export excludes private learning state.'
-    }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $PlanPath = [IO.Path]::GetFullPath($PlanPath)
     Assert-SquadPortableNoReparseChain -Path $PlanPath
@@ -86,14 +82,6 @@ try {
             'path', 'absolutePath', 'bytes', 'sha256', 'classification', 'destinationRole', 'inclusionReason'
         )
         $path = [string]$file.path
-        if (($path -replace '\\', '/') -match '(?i)(?:^|/)learning-candidates\.json$') {
-            throw 'Portable export excludes local learning candidates.'
-        }
-        if (@(@($path, [string]$file.absolutePath) | Where-Object {
-            (Test-SquadPrivateLearningPath -Path $_ -Anchor Bundle)
-        }).Count -gt 0) {
-            throw 'Portable export excludes private learning state.'
-        }
         $null = Assert-SquadPortablePath -Path $path
         $source = [IO.Path]::GetFullPath([string]$file.absolutePath)
         $relative = ([IO.Path]::GetRelativePath($RepoRoot, $source) -replace '\\', '/')

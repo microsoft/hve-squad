@@ -50,51 +50,6 @@ Licensed under the MIT license.
       <h3>Portable bundle inspection or import is blocked</h3>
       <p>Run <code>Invoke-SquadDoctor.ps1 -BundlePath &lt;bundle&gt;</code> first. A blocked bundle is never repaired by extraction or hand-editing: create a fresh plan after resolving duplicate/case-colliding paths, stale hashes, links, oversized entries, probable secrets, unsupported schemas, or target conflicts. Import requires the exact reviewed plan hash and explicit confirmation; failed HVE-owned writes are restored and the receipt identifies anything that could not be rolled back.</p>
 
-      <h3 data-release-change="squad-learn-offline-foundation">Local learning is absent or reports a repair hint</h3>
-      <p data-release-change="squad-learn-offline-foundation">Check that the approved entry and its reviewed metadata index belong to the selected squad
-        member and match the active profile, packs and role. A missing, old, corrupt or mixed-version
-        index cannot be repaired during dispatch: unrelated approved rules may still appear, or none
-        may appear. Do not copy a sibling member's index, turn a candidate into a rule, or trigger
-        a service setup prompt. Squad Doctor checks candidate-state validity, not index repair;
-        inspect entry and index files offline and refresh the index only after independent review,
-        then retry the local brief. If staging fails after a committed
-        verdict, preserve its receipt and use the explicit local repair path; never replay the
-        primary writer. Storage binding failure does not alter the saved preference or disable
-        local-only operation.</p>
-      <h3 data-release-change="squad-learn-offline-foundation">Storage settings are denied or the chosen lane is unavailable</h3>
-      <p data-release-change="squad-learn-offline-foundation">The user-initiated settings action returns <code>denied</code> with a nonsecret
-        <code>reasonCode</code>: <code>binding-invalid</code> means the supplied binding reference
-        is malformed; <code>settings-invalid</code> means the existing settings cannot be read
-        safely; <code>settings-busy</code> or <code>settings-unavailable</code> means the
-        local write was not available. Do not edit the file to force acceptance. Check the
-        selected member and your local permissions, then request the action again only if you
-        want to change the setting. A saved remote choice may report
-        <code>binding-unverified</code> until an approved host binding and rights are verified.
-        There is no repeated prompt or silent alternative remote lane: local learning continues
-        and the saved preference is not rewritten. Never paste connection data into a support
-        request.</p>
-      <h3 data-release-change="squad-iq-optional-semantic-layer">IQ is disabled, denied or unavailable</h3>
-      <p>IQ requires its own read opt-in, compatible registered host, verified provider and
-        destination. This tree only has fake/inert IQ ports; a local-only result is expected,
-        not a request to deploy. A failed or unsupported remote attempt leaves approved local
-        rules intact and surfaces a nonsecret status when it changes. Do not retry with another
-        account or service; a denied Tenant lane never turns into Global. Feedback is
-        independently off by default. If feedback is disabled, previously observed outcomes
-        are not queued or replayed; leave local capture, query and proposal settings alone.
-        Ask your organization's operator to investigate an opted-in remote lane without
-        sharing raw prompts, source, identities or credentials.</p>
-      <p data-release-change="squad-learning-connection-plane">If a selected external
-        source reports <code>configured-not-verified</code>, ask the organization
-        owner to verify its existing store/index, identity, ACL and moderation
-        before a separately approved live read; do not retry another route.
-        Raw SharePoint, Blob or GitHub does not provide IQ. A learning review that
-        reports <code>unsupported-host</code> (an unlabeled host) is not an approval.
-        Keep the candidate private, or request a fresh attended review later.
-        For a named read set, a failed preflight stops the whole browse;
-        partial results after admission are display-only and must say which
-        sources were not covered. Never move project history into learning
-        storage as a workaround.</p>
-
       <h3>CLI or App cannot find the coordinator or a specialist</h3>
       <p data-release-change="20261106-squad-doctor">Confirm that the single <code>hve-squad</code> plugin is installed and enabled in the client you are using. Select <strong>Squad Doctor</strong> directly and request <code>check</code>. Request <code>repair</code> to approve supported script fixes; unknown failures remain explicit blockers. If the agent or a required domain is missing, refresh the <code>hve-squad</code> marketplace, update or reinstall the plugin, and start a fresh session. A terminal update does not update an app using another <code>COPILOT_HOME</code>.</p>
 

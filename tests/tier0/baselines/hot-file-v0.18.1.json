@@ -9,18 +9,6 @@
     "squad-src/.github/instructions/squad/squad-roster.instructions.md": {
       "bytes": 1024,
       "reason": "Upstream cast inventory changes concentrate growth in the roster instruction. This override may consume, but does not enlarge, the 1024-byte aggregate budget."
-    },
-    "squad-src/.github/instructions/squad/squad-autopilot.instructions.md": {
-      "bytes": 512,
-      "reason": "The Human Gates section carries the pending-learnings check at each human stop, including final-outcome validation (one script call, no skill load when nothing is pending), kept out of coordinator-runtime.md. This override may consume, but does not enlarge, the 1024-byte aggregate budget."
-    },
-    "squad-src/.github/instructions/squad/squad-autonomous.instructions.md": {
-      "bytes": 512,
-      "reason": "The loop contract carries the pending-learnings check at each escalation and at the loop's end, kept out of coordinator-runtime.md. This override may consume, but does not enlarge, the 1024-byte aggregate budget."
-    },
-    "squad-src/.github/instructions/squad/squad-notifications.instructions.md": {
-      "bytes": 640,
-      "reason": "Remote approval carries the pending-learning keywords (/learning, /learning-route, /learning-batch) under the same authorization and injection-safety rules as /approve. This override may consume, but does not enlarge, the 1024-byte aggregate budget."
     }
   },
   "files": {

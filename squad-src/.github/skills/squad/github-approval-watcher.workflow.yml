@@ -6,10 +6,7 @@
 #   Closes the inbound half of the squad's `github-issue` approval channel for
 #   unattended / VM runs. When you reply to a squad approval issue from your
 #   phone (`/approve`, `/approve-all`, `/changes: <note>`, `/stop`), this
-#   workflow records the decision so the run can resume. It also relays the
-#   learning keywords (`/learning <n> <destination>`, `/learning-route
-#   <scope>|ask`, `/learning-batch approve|hold`) for pending learnings posted
-#   in the same comment; the squad host decides them, never this workflow. See
+#   workflow records the decision so the run can resume. See
 #   `.github/instructions/squad/squad-notifications.instructions.md`.
 #
 # Scope
@@ -482,30 +479,9 @@ jobs:
             // 2) Parse ONLY the recognized keyword/label. Prose is never a command.
             let decision = '';
             let note = '';
-            let learningItem = '';
-            let learningValue = '';
-            let learningTag = '';
             if (evt === 'issue_comment') {
               const c = String((context.payload.comment && context.payload.comment.body) || '').trim();
-              // Learning keywords act only as the whole first line; they never
-              // approve, block or delay the gate, and the gate keywords never
-              // decide a learning.
-              const first = c.split(/\r?\n/, 1)[0].trim();
-              const learning = first.match(/^\/learning\s+([1-9][0-9]?)\s+(private|project|organization|global|ignore)(?:\s+(ld-[0-9a-f]{12}))?$/);
-              const learningRoute = first.match(/^\/learning-route\s+(private|project|organization|global|off|ask)$/);
-              const learningBatch = first.match(/^\/learning-batch\s+(approve|hold)$/);
-              if (learning) {
-                decision = 'learning';
-                learningItem = learning[1];
-                learningValue = learning[2];
-                learningTag = learning[3] || '';
-              } else if (learningRoute) {
-                decision = 'learning-route';
-                learningValue = learningRoute[1];
-              } else if (learningBatch) {
-                decision = 'learning-batch';
-                learningValue = learningBatch[1];
-              } else if (/^\/approve-all\b/.test(c)) decision = 'approve-all';
+              if (/^\/approve-all\b/.test(c)) decision = 'approve-all';
               else if (/^\/approve\b/.test(c)) decision = 'approve';
               else if (/^\/stop\b/.test(c)) decision = 'stop';
               else if (/^\/changes:/.test(c)) {
@@ -534,27 +510,20 @@ jobs:
             // backticks, control characters, and angle brackets stripped so mentions,
             // issue cross-references, closing keywords, and HTML stay inert.
             const stamp = new Date().toISOString();
-            const isLearning = decision.startsWith('learning');
-            const relayed = [decision, learningItem, learningValue, learningTag].filter(Boolean).join(' ');
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: issue.number,
               body: [
                 '<!-- squad-approval-relay -->',
-                `Decision relayed: \`${relayed}\` by @${actor} at ${stamp}.`,
+                `Decision relayed: \`${decision}\` by @${actor} at ${stamp}.`,
                 note ? `Note: \`${note}\`` : '',
-                isLearning
-                  ? 'The squad run will decide this learning when it reads the relay; the gate is unaffected, and a changed or expired learning stays private.'
-                  : 'The squad run will pick this up at its pending gate.',
+                'The squad run will pick this up at its pending gate.',
               ].filter(Boolean).join('\n'),
             });
 
             core.setOutput('decision', decision);
             core.setOutput('note', note);
-            core.setOutput('learning_item', learningItem);
-            core.setOutput('learning_value', learningValue);
-            core.setOutput('learning_tag', learningTag);
             core.setOutput('issue', String(issue.number));
             core.setOutput('actor', actor);
 

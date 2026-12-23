@@ -73,9 +73,6 @@ Use only actual confirmed values. Optional fields: `packs` array; `roles` for
 `resourceDecisions` for every listed pack skill; host-verified `availableSkills`;
 `modelOverrides`; optional `connections` (`connections.json` per [connection-binding-contract.md](connection-binding-contract.md)); and actual coordinator `usage`. Carry trusted active `routing=`
 into `modelRouting`; do not lose it when Init interrupts the original request.
-After base Init, an explicit **Configure sources** request uses cold
-`squad-artifact-connection-setup` and `squad-learning-read-sources` (local
-files only); Init never asks it by default.
 Naming is `skip`, `aliases`,
 `custom` or `mixed`; custom supplies all names, mixed supplies selected ones.
 The helper assigns aliases in canonical order, skipping supplied names and

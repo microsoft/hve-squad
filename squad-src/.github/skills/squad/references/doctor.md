@@ -52,7 +52,6 @@ Keep stdout as one JSON receipt; do not treat exit `2` as success.
 | `rates` | Missing or invalid `consumption-rates.md` in an existing squad or federation | `Initialize-SquadConsumptionRates.ps1`, at each affected registered root |
 | `template-migration` | Allowlisted prior schema version in `state.json` (`squad` `1.0`..`1.3`, federation `1.0`..`1.2`), a connector manifest (`1.0`), or `connections.json` (`0.9`/`1.0-preview`) | Staged state/manifest/connections upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
 | `stale-connection-leases` | Expired temp-scoped connection namespace lease files (`*.lease.json`) | `Invoke-SquadDoctor.ps1`, clearing only confirmed expired leases |
-| `project-learning-index` | The derived, git-ignored index of the tracked `.github/squad-learnings/` folder is missing, invalid or stale against its listing manifest | `Update-SquadProjectLearningIndex.ps1`, rebuilding `<root>/learnings/project-index/` from the reviewed tracked entries |
 
 Use `-Repair rates -Confirmed` or `-Repair template-migration -Confirmed` only
 after user approval naming this scope.

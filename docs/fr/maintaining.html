@@ -89,16 +89,6 @@ npm run docs:dev</code></pre>
       <p>La compilation actualise une seule fois depuis GitHub l'instantané ignoré <code>.docs-releases.json</code>, puis le partage entre le rendu et la validation. Définissez <code>GH_TOKEN</code> ou <code>GITHUB_TOKEN</code> si les limites de l'API non authentifiée s'appliquent ; un échec de consultation fait échouer la compilation au lieu de deviner les versions disponibles. Le texte et les exemples sources sont préservés, et les traductions, liens, ressources et index de recherche sont vérifiés. Les tests couvrent aussi les onglets au clavier, les préférences enregistrées, le contenu sans script, les badges explicites et la promotion d'une version.</p>
       <p>Le workflow Pages reconstruit le site lors des changements documentaires et de fragments en attente, ainsi que des publications, modifications ou suppressions de versions. Release, Release Prep et Rolling Preview déclenchent explicitement une actualisation après publication ou retrait, y compris en cas d'échec partiel ; une simulation de Release Prep ne la déclenche pas. Les événements de publication construisent la branche par défaut plutôt qu'un ancien tag, afin que les encarts et commandes d'installation se mettent à jour automatiquement. Vérifiez les mises en page pour ordinateur et mobile après toute modification visuelle.</p>
       <h3>Scripts du package</h3>
-      <p>L'entretien de Squad Learn hors ligne est distinct des opérations facultatives du
-        fournisseur. Préservez les anciennes tables partagées/tenant lors d'une mise à jour ;
-        examinez les nouvelles entrées par fichier et actualisez leur génération indexée hors
-        du chemin de délégation. N'incluez pas le stockage local des candidats dans un commit ou
-        un export portable. Le contrôle Git, l'exclusion de l'export et les vérifications de Doctor
-        détectent l'état invalide ou sensible sans le considérer comme approuvé. Réparez une mise
-        en attente secondaire en échec uniquement avec son reçu initial vérifié, jamais en
-        rejouant le verdict principal ou en réécrivant la mémoire. La sélection locale reste
-        limitée à quatre règles/2 Kio même lorsque le corpus croît ; aucun enregistrement IQ ni
-        compte n'est nécessaire.</p>
       <p>Définis dans <code>apm.yml</code> :</p>
       <ul>
         <li><code>sync-deps</code> — régénère <code>dependencies.apm</code> à partir du contenu HVE Core.</li>
@@ -684,52 +674,6 @@ git diff --check</code></pre>
         <li><code>SquadRef</code> : tag de version ou commit facultatif qui épingle les autoréférences de la squad</li>
       </ul>
 
-      <h2 id="learning-maintenance" data-release-change="squad-learn-offline-foundation">Maintenance et restauration de l'apprentissage</h2>
-      <p>L'installation ordinaire ne dépend pas de l'enregistrement IQ.</p>
-      <p data-release-change="squad-learn-offline-foundation">Gardez la voie locale #274 en attente indépendante de
-        l'enregistrement IQ. Examinez les entrées expurgées et leur source avant de
-        reconstruire l'index à froid ; <code>New-SquadLearningIndex.ps1</code> présente
-        l'index complet et sa provenance vérifiée ensemble. Ne publiez qu'après une
-        confirmation indépendante du hachage et du nombre d'octets exacts, selon le
-        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/shared-learnings.md">guide de rédaction partagé</a>.
-        Ni candidat en attente ni copie d'un dépôt ne prouvent une approbation. Le
-        <a href="https://github.com/microsoft/hve-squad/blob/main/docs/templates/tenant-squad-learnings/README.md">modèle tenant facultatif</a>
-        commence vide ; il n'est ni installé ni connecté pour l'usage ordinaire.</p>
-      <p data-release-change="squad-learn-offline-foundation">Un index absent ou incompatible exige une revue hors ligne et une nouvelle
-        génération à froid ; ne le réparez jamais pendant la délégation, ne copiez pas
-        celui d'un autre membre et ne présumez pas qu'une table Tenant non épinglée est
-        approuvée. Gardez la dernière génération vérifiée indépendamment si elle reste
-        valide ; sinon supprimez les règles concernées et affichez un indice de réparation
-        non secret. Retirer une règle remplaçante demande une restauration à froid examinée,
-        sans résurrection automatique de l'ancienne. Si la mise en attente échoue après un
-        verdict enregistré, conservez son reçu et employez la réparation locale explicite,
-        sans rejouer l'écriture principale.</p>
-      <p data-release-change="squad-iq-optional-semantic-layer">Pour revenir en arrière sur IQ,
-        désactivez les commandes admises indépendamment de lecture, proposition et retour,
-        ou omettez l'enregistrement facultatif de l'hôte ; gardez l'apprentissage local
-        installé. Retour désactivé : ni rejeu ni rattrapage. Ne réécrivez pas la préférence
-        de stockage et ne redirigez pas un refus Tenant vers Global. Une restauration
-        fournisseur reprend la dernière génération de corpus/classement valide et autorisée
-        si elle est vérifiée indépendamment, supprime les résultats périmés ou non autorisés
-        et impose une revue humaine pour toute publication ; une opération fictive
-        <code>confirmed</code> n'est pas une publication du corpus. Les contrôles réels
-        hôte/fournisseur, ACL, modération, validation stricte, mesures et approbation humaine
-        restent ouverts avant activation. Foundry géré et l'hébergement Tenant sont des
-        choix facultatifs et distincts de l'organisation, pas un préalable
-        <code>azd up</code> à l'installation locale.</p>
-      <p data-release-change="squad-learning-connection-plane">Désactivez
-        indépendamment lecture, proposition et retour ; retirez ou refusez
-        la route/liaison exacte sélectionnée et conservez le corpus local
-        approuvé ainsi que l'historique du projet. Ne choisissez aucune
-        source de repli, ne rejouez ni les approbations en attente ni les
-        retours passés et ne ressuscitez pas d'anciens apprentissages.
-        La destination enregistrée par apprentissage reste une suggestion.
-        La compétence froide de configuration peut prévisualiser un fichier
-        local, mais s'arrête à <code>configured-not-verified</code>.
-        Approbation native par l'hôte, fournisseur/ACL et accessibilité
-        réelle exigent toujours leur propre responsable et des preuves
-        autorisées séparément.</p>
-
       <h2>Fragments de changement</h2>
       <p>
         La version et le changelog sont des <strong>sorties de publication</strong>, pas des éléments qu’une pull request modifie.
@@ -776,9 +720,8 @@ git diff --check</code></pre>
         qui ajoute un rôle de squad à la fédération prolonge une idée déjà distribuée.
       </p>
       <p>
-        Le <code>bump</code> d’un fragment est une <em>suggestion</em>. La fusion l'ajoute
-        seulement à la préversion en attente ; <strong>c’est dans la pull request que vous
-        pouvez le remplacer</strong>. Deux éléments
+        Le <code>bump</code> d’un fragment est une <em>suggestion</em> et, puisque la fusion publie
+        immédiatement, <strong>c’est dans la pull request que vous le remplacez</strong>. Deux éléments
         facilitent cela :
       </p>
       <ul>

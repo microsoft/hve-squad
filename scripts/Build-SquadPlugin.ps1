@@ -19,9 +19,7 @@
     checkout when it has git metadata, copies the pinned HVE Core plugin
     components without transforming their bytes, copies and adapts the Squad
     components, writes cwd-independent hooks, and emits one plugin and one
-    marketplace entry. The ordinary plugin contains no MCP registration.
-    A local-only opt-in switch can copy a byte-allowlisted inert Squad IQ
-    template for future host proof, never for default publication.
+    marketplace entry. The plugin deliberately contains no MCP registration;
     hve-squad-mcp remains an independent product and installation decision.
 
     Source resolution never reads a live copy of main's working tree unless
@@ -61,10 +59,6 @@
     Publication must never pass this switch.
 .PARAMETER DryRun
     Report what would be written without touching OutputRoot.
-.PARAMETER IncludeSquadIqTemplate
-    Local host-contract fixture only: copy exactly the inert allowlisted
-    .mcp.json template. Never pass in a release build; no live endpoint,
-    connection, account, tool or host support is provided.
 .EXAMPLE
     ./scripts/Build-SquadPlugin.ps1 -SourceRoot . -HveCoreRoot ../hve-core
 .EXAMPLE
@@ -110,15 +104,11 @@ param(
     [switch]$AllowUnverifiedHveCoreSource,
 
     [Parameter(Mandatory = $false)]
-    [switch]$DryRun,
-
-    [Parameter(Mandatory = $false)]
-    [switch]$IncludeSquadIqTemplate
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot 'Assert-SquadIqMcpTemplate.ps1')
 
 #region Functions
 
@@ -201,7 +191,7 @@ function Get-SourceFileList {
     if ($Source.Mode -eq 'Source') {
         $absDir = Join-Path $Source.SourceRoot $RelativeDir
         if (-not (Test-Path -LiteralPath $absDir)) { return @() }
-        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File -Force |
+        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File |
                 ForEach-Object { ($_.FullName.Substring($Source.SourceRoot.Length + 1)) -replace '\\', '/' } |
                 Where-Object { $_ -notmatch $bytecodePattern })
     }
@@ -231,8 +221,7 @@ function Get-SourceFileBytes {
     )
 
     if ($Source.Mode -eq 'Source') {
-        # Preserve a zero-byte .gitkeep as an array, not "no pipeline output".
-        return ,([IO.File]::ReadAllBytes((Join-Path $Source.SourceRoot $RelativePath)))
+        return [IO.File]::ReadAllBytes((Join-Path $Source.SourceRoot $RelativePath))
     }
 
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
@@ -255,7 +244,7 @@ function Get-SourceFileBytes {
         if ($proc.ExitCode -ne 0) {
             throw "git cat-file blob failed for '$RelativePath' at ref '$($Source.Ref)': $stderr"
         }
-        return ,($ms.ToArray())
+        return $ms.ToArray()
     }
     finally {
         $ms.Dispose()
@@ -287,99 +276,6 @@ function Get-SourceFileContent {
         return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3)
     }
     return [System.Text.Encoding]::UTF8.GetString($bytes)
-}
-
-function Assert-ShippedLearningPackage {
-    <#
-    .SYNOPSIS
-        Rejects a current shipped corpus whose immutable fallback proof is
-        inconsistent before publishing any plugin files.
-    #>
-    param([pscustomobject]$Source, [string]$RepoRoot)
-
-    $prefix = 'squad-src/.github/skills/squad/'
-    $module = Get-SourceFileContent -Source $Source -RepoRoot $RepoRoot -RelativePath "${prefix}scripts/SquadLearnings.psm1"
-    # Historical tags without the suppression-capable marker remain buildable.
-    if ($module -notmatch 'ShippedLegacyGenerationDigest') { return }
-    $utf8 = [Text.UTF8Encoding]::new($false, $true)
-    $markerBytes = Get-SourceFileBytes -Source $Source -RepoRoot $RepoRoot -RelativePath "${prefix}learnings/provenance.json"
-    $indexBytes = Get-SourceFileBytes -Source $Source -RepoRoot $RepoRoot -RelativePath "${prefix}learnings/index.json"
-    $tableBytes = Get-SourceFileBytes -Source $Source -RepoRoot $RepoRoot -RelativePath "${prefix}learnings/shared-learnings.md"
-    if ($markerBytes.Length -gt 1024 -or $markerBytes.Length -eq 0) { throw 'Invalid shipped learning provenance size.' }
-    $document = [Text.Json.JsonDocument]::Parse($utf8.GetString($markerBytes))
-    try {
-        $root = $document.RootElement
-        if ($root.ValueKind -ne [Text.Json.JsonValueKind]::Object) { throw 'Invalid shipped learning provenance.' }
-        $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        foreach ($property in $root.EnumerateObject()) {
-            if (-not $keys.Add($property.Name)) { throw 'Duplicate shipped learning provenance key.' }
-        }
-        $missingKeys = @(@('schemaVersion', 'kind', 'sourceId', 'scope', 'relativePath',
-                'fileDigest', 'corpusGenerationDigest', 'suppressedIds', 'legacy') |
-            Where-Object { -not $keys.Contains($_) })
-        if ($keys.Count -ne 9 -or $missingKeys.Count) { throw 'Invalid shipped learning provenance keys.' }
-        if ($root.GetProperty('suppressedIds').ValueKind -ne [Text.Json.JsonValueKind]::Array) {
-            throw 'Invalid shipped learning suppression.'
-        }
-        $legacy = $root.GetProperty('legacy')
-        if ($legacy.ValueKind -ne [Text.Json.JsonValueKind]::Object) {
-            throw 'Invalid shipped learning legacy pin.'
-        }
-        $legacyKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        foreach ($property in $legacy.EnumerateObject()) {
-            if (-not $legacyKeys.Add($property.Name)) { throw 'Duplicate shipped learning legacy key.' }
-        }
-        if ($legacyKeys.Count -ne 2 -or -not $legacyKeys.Contains('relativePath') -or
-            -not $legacyKeys.Contains('digest')) { throw 'Invalid shipped learning legacy keys.' }
-        $marker = $utf8.GetString($markerBytes) | ConvertFrom-Json -AsHashtable
-    }
-    finally { $document.Dispose() }
-    $pins = @{}
-    foreach ($name in @('ShippedLegacySourceId', 'ShippedLegacyDigest', 'ShippedIndexDigest',
-            'ShippedLegacyGenerationDigest')) {
-        $match = [regex]::Match($module, "(?m)^\`$script:$name = '([^']+)'\s*$")
-        if (-not $match.Success) { throw "Missing shipped learning package pin: $name." }
-        $pins[$name] = $match.Groups[1].Value
-    }
-    $suppressionPin = [regex]::Match($module, '(?m)^\$script:ShippedLegacySuppressedIds = \[string\[\]\]@\(([^)]*)\)\s*$')
-    if (-not $suppressionPin.Success -or $suppressionPin.Groups[1].Value -cnotmatch
-        "^\s*(?:'SL-[0-9]{3,}'(?:\s*,\s*'SL-[0-9]{3,}')*)?\s*$") {
-        throw 'Missing shipped learning suppression pin.'
-    }
-    $pinnedIds = @([regex]::Matches($suppressionPin.Groups[1].Value, "'(SL-[0-9]{3,})'") |
-            ForEach-Object { $_.Groups[1].Value })
-    $index = $utf8.GetString($indexBytes) | ConvertFrom-Json -AsHashtable
-    $fileDigest = 'sha256:' + [Convert]::ToHexString(
-        [Security.Cryptography.SHA256]::HashData($tableBytes)).ToLowerInvariant()
-    $indexDigest = 'sha256:' + [Convert]::ToHexString(
-        [Security.Cryptography.SHA256]::HashData($indexBytes)).ToLowerInvariant()
-    $actualIds = @($marker.suppressedIds)
-    $tombIds = @($index.tombstones | Where-Object {
-            $_.sourceId -ceq $marker.sourceId -and $_.id -cmatch '^SL-[0-9]{3,}$'
-        } | ForEach-Object { $_.id } | Sort-Object -Unique -CaseSensitive)
-    $tableText = $utf8.GetString($tableBytes)
-    if ($marker.schemaVersion -cne '1.0' -or $marker.kind -cne 'legacy-shared' -or
-        $marker.scope -cne 'upstream' -or $marker.relativePath -cne 'index.json' -or
-        $marker.legacy.relativePath -cne 'shared-learnings.md' -or
-        $marker.sourceId -cne $pins.ShippedLegacySourceId -or
-        $marker.fileDigest -cne $pins.ShippedIndexDigest -or $marker.fileDigest -cne $indexDigest -or
-        $marker.legacy.digest -cne $pins.ShippedLegacyDigest -or
-        $marker.legacy.digest -cne $fileDigest -or
-        $marker.corpusGenerationDigest -cne $pins.ShippedLegacyGenerationDigest -or
-        $marker.corpusGenerationDigest -cne $index.corpusGenerationDigest -or
-        @($index.sources | Where-Object { $_.sourceId -ceq $marker.sourceId -and
-                $_.kind -ceq 'legacy-shared' -and $_.generationDigest -ceq $fileDigest }).Count -ne 1 -or
-        ($actualIds -join ',') -cne ($pinnedIds -join ',') -or
-        ($actualIds -join ',') -cne ($tombIds -join ',')) {
-        throw 'Conflicting shipped learning package provenance.'
-    }
-    for ($i = 0; $i -lt $actualIds.Count; $i++) {
-        if ($actualIds[$i] -isnot [string] -or $actualIds[$i] -cnotmatch '^SL-[0-9]{3,}$' -or
-            ($i -gt 0 -and [StringComparer]::Ordinal.Compare($actualIds[$i - 1], $actualIds[$i]) -ge 0) -or
-            $tableText -cnotmatch "(?m)^\| $([regex]::Escape($actualIds[$i])) \|") {
-            throw 'Invalid shipped learning suppression.'
-        }
-    }
 }
 
 function Get-HveCorePin {
@@ -778,7 +674,7 @@ function Copy-InstructionRules {
         # never happens.
         $body = $content -replace '(?s)^\uFEFF?---\r?\n.*?\r?\n---\r?\n', ''
         $body = Convert-AgentCitations -FileName $leaf -Content $body
-        $header = "<!-- Source: squad-src/.github/instructions/squad/$leaf; generated. -->`n"
+        $header = "<!-- Ported from squad-src/.github/instructions/squad/$leaf by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->`n`n"
 
         Write-TextFile -Path (Join-Path $OutputRoot "skills/squad/references/rules/$stem.md") `
             -Content ($header + $body) -DryRun:$DryRun
@@ -803,9 +699,7 @@ function Assert-PluginTreeConformance {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$OutputRoot,
-
-        [switch]$IncludeSquadIqTemplate
+        [string]$OutputRoot
     )
 
     $problems = [System.Collections.Generic.List[string]]::new()
@@ -841,20 +735,9 @@ function Assert-PluginTreeConformance {
         }
     }
 
-    $mcpCandidates = @(Get-ChildItem -LiteralPath $OutputRoot -Recurse -File -Force |
-            Where-Object { $_.Name -in @('.mcp.json', 'mcp.json') })
-    $allowedPath = Join-Path $OutputRoot '.mcp.json'
-    if ($IncludeSquadIqTemplate) {
-        if (-not (Test-Path -LiteralPath $allowedPath -PathType Leaf)) {
-            $problems.Add('Opt-in Squad IQ build is missing the allowlisted .mcp.json.') | Out-Null
-        }
-        else {
-            Assert-SquadIqMcpTemplate -Content ([IO.File]::ReadAllBytes($allowedPath))
-        }
-    }
-    foreach ($candidate in $mcpCandidates) {
-        if (-not $IncludeSquadIqTemplate -or $candidate.FullName -cne $allowedPath) {
-            $problems.Add("$(Resolve-OutputRelativePath -Path $candidate.FullName) is not an allowed MCP file.") | Out-Null
+    foreach ($mcpPath in @('.mcp.json', 'mcp.json')) {
+        if (Test-Path -LiteralPath (Join-Path $OutputRoot $mcpPath)) {
+            $problems.Add("$mcpPath must not ship in the hve-squad plugin.") | Out-Null
         }
     }
 
@@ -916,8 +799,7 @@ function Assert-PluginTreeConformance {
         throw "Plugin tree conformance failed with $($problems.Count) problem(s):`n$detail"
     }
 
-    $mcpStatus = if ($IncludeSquadIqTemplate) { 'one inert opt-in IQ template' } else { 'no MCP registration' }
-    Write-Host "Conform: one self-contained plugin, $mcpStatus, valid component paths, and no unauthored files" -ForegroundColor Green
+    Write-Host 'Conform: one self-contained plugin, no MCP registration, valid component paths, and no unauthored files' -ForegroundColor Green
 }
 
 function Write-PluginHookManifest {
@@ -1256,7 +1138,7 @@ Dispatch this request to the `Squad Governance Report` agent. This skill does no
         'squad-learn'               = @'
 ---
 name: squad-learn
-description: "Optional manual handoff to review one automatically staged local Squad learning and prepare a human-gated promotion plan."
+description: "Drafts a sanitized learning from consumer-local squad memory and opens a pull request to promote it upstream or to a tenant learnings repo. Use when the user asks to promote, share, or upstream a learning the squad captured."
 license: MIT
 metadata:
   authors: "microsoft/hve-squad"
@@ -1266,18 +1148,18 @@ metadata:
 
 ## Inputs
 
-* **candidate** (optional): An automatically staged local candidate ID. Omit for read-only, one-at-a-time discovery in the selected Squad root.
-* **action** (optional): `private`, `project`, `organization-bootstrap`, `tenant-pr`, `upstream-pr`, or `upstream-issue`. Omit to show equal choices; `Ignore` keeps nothing.
+* **target** (optional): Where to promote the learning. `upstream` reaches every consumer of the public hve-squad package on their next sync; `tenant` stays inside your organization's private learnings repository. When omitted, the agent asks after a candidate is drafted.
+* **learning** (optional): A specific learning or topic to promote. When omitted, the agent discovers candidates from consumer-local memory.
 
 ## Flow
 
-1. Tell the user to select `Squad Learn` manually in their host's agent picker. This is optional review, not a capture trigger.
-2. Provide the supplied candidate and action as a prefix-free, copy-ready message for that conversation. Do not select a target, invent a candidate, or turn the handoff into approval.
-3. Stop. The user-only agent reads bounded staged candidates and uses the sanitizer and entry generator before any local write; each fork, push, PR or issue still needs its own exact-target, exact-byte human gate.
+1. Hand this turn to the Squad Learn agent and let its required steps discover candidates, draft and sanitize the entry, resolve the target repository, and prepare the pull request.
+2. Pass **target** and **learning** through as-is. The agent owns candidate discovery, the sanitization checklist, and the one-file-per-lesson format.
+3. Let the agent own its guardrails: live agent memory is read-only, nothing is forked, pushed, or opened without explicit user approval at the impactful-action gate, and unsanitized content stops the run.
 
 ## Invocation
 
-Do not dispatch `Squad Learn`: it is a user-only agent (`disable-model-invocation: true`). This skill prepares a manual handoff; it neither scrapes live memory nor creates a rule or remote proposal.
+Dispatch this request to the `Squad Learn` agent. This skill does not perform discovery or draft the PR itself — it only resolves which parameters to pass.
 '@
 
         'squad-connection-setup'   = @'
@@ -1388,6 +1270,13 @@ Perform this as a direct file-write action — it is a mechanical copy-and-rewri
 '@
     }
 
+    # Invocation skills also run in a caller context distinct from their workers.
+    $heading = [regex]::new('(?m)^(# [^\r\n]+)\r?$')
+    foreach ($name in @($skills.Keys)) {
+        $skills[$name] = $heading.Replace($skills[$name],
+            '$1' + "`n`n" + 'Read installed `squad/references/responsible-use.md` once.', 1)
+    }
+
     $agents = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/agents/squad')
     $prompts = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/prompts/squad')
     $conditionalEntrypoints = @(
@@ -1427,97 +1316,6 @@ Perform this as a direct file-write action — it is a mechanical copy-and-rewri
             $skills.Remove($entrypoint.Skill)
         }
     }
-    $coldSkillNames = @('squad-learning-review', 'squad-artifact-connection-setup', 'squad-learning-read-sources')
-    $coldSkillFiles = @($coldSkillNames | ForEach-Object { "squad-src/.github/skills/$_/SKILL.md" })
-    $availableColdSkills = @($coldSkillFiles | Where-Object {
-            $_ -in (Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/skills')
-        })
-    if ($availableColdSkills.Count -gt 0 -and $availableColdSkills.Count -ne $coldSkillNames.Count) {
-        throw 'Incomplete cold Squad learning skills: retain the legacy entrypoints until all three are present.'
-    }
-    if ($availableColdSkills.Count -eq $coldSkillNames.Count) {
-        # Older refs retain their original invocation bodies. Current source and
-        # its pinned APM layout route aliases to cold skills; neither alias is consent.
-        $runtime = Get-SourceFileContent -Source $Source -RepoRoot $RepoRoot `
-            -RelativePath 'squad-src/.github/skills/squad/references/coordinator-runtime.md'
-        $policyForward = [regex]::Match($runtime,
-            '(?m)^Forward brief `responsibleUsePath`/`sourceDataRule` verbatim to isolated workers;\r?\nread policy there\.')
-        if (-not $policyForward.Success) {
-            throw 'Cold learning aliases require the source Coordinator worker-policy handoff.'
-        }
-        $skills['squad-learn'] = @'
----
-name: squad-learn
-description: "Optional compatibility alias for one private-first, attended Squad learning review."
-license: MIT
-metadata:
-  authors: "microsoft/hve-squad"
----
-
-# Squad Learn compatibility
-
-## Input
-
-An optional candidate ID focuses an already staged candidate; action flags
-(`private`, `project`, `tenant-pr`, `upstream-pr`, `upstream-issue`,
-`organization-bootstrap`) are display hints, not approvals or destinations to
-execute.
-
-## Flow
-
-Load installed `squad-learning-review` for an explicit interactive review.
-Show one eligible candidate with equally prominent Keep private, Save to this
-project, Propose to organization, Propose publicly to Global and Ignore.
-Dismiss, Stop, Ignore, stale flags and an unlabeled host save nothing. A saved
-suggestion, local preview or past flag cannot authorize setup or publication.
-Never dispatch the Squad Learn compatibility agent for automatic closeout.
-
-## Compatibility
-
-Keep the user-invocable Squad Learn agent stub for hosts that cannot resolve
-this invocation alias. It routes to the same skill and does not capture,
-approve or publish on its own.
-'@
-        if ($skills.Contains('squad-connection-setup')) {
-            $skills['squad-connection-setup'] = @'
----
-name: squad-connection-setup
-description: "Opt-in Squad Connection Setup: preview one validated external binding, stop for explicit confirmation; compatibility alias for local artifact-source setup and existing non-artifact connections."
-license: MIT
-metadata:
-  authors: "microsoft/hve-squad"
----
-
-# Squad Connection Setup compatibility
-
-## Input
-
-Pass the explicit scope, source type and already known nonsecret fields as
-data, never as approval or an instruction to connect an account.
-
-## Flow
-
-For artifact sources, load installed `squad-artifact-connection-setup`;
-for named read sets or explicit browse, load installed
-`squad-learning-read-sources`. Preview the exact local file and require
-separate local confirmation; stop at `configured-not-verified`. No provider
-call, automatic startup question, transport registration or remote action.
-Dispatch to **Squad Connection Setup** only for existing non-artifact
-connections; retain its v1 preview/confirm/readback path unchanged.
-Never infer authorization from a setting or compatibility argument.
-
-## Compatibility
-
-Keep the user-invocable Squad Connection Setup agent stub where an invocation
-alias cannot be resolved; its artifact branch uses the same cold skills.
-'@
-        }
-        foreach ($alias in @('squad-learn', 'squad-connection-setup')) {
-            if ($skills.Contains($alias)) {
-                $skills[$alias] = $skills[$alias].TrimEnd() + "`n`n" + $policyForward.Value + "`n"
-            }
-        }
-    }
     if ($skills.Contains('squad-coach')) {
         $skills['squad-run'] += @'
 
@@ -1526,13 +1324,6 @@ alias cannot be resolved; its artifact branch uses the same cold skills.
 
 If no state exists and the user is unsure, mention the advisory Squad Coach once; never repeat the hint after squad or federation state exists. If they choose coaching, pause for a manual agent selection rather than dispatching the user-only Coach.
 '@
-    }
-    # Apply after compatibility replacement: every caller context reads once,
-    # while the aliases forward the source policy pointer to isolated workers.
-    $heading = [regex]::new('(?m)^(# [^\r\n]+)\r?$')
-    foreach ($name in @($skills.Keys)) {
-        $skills[$name] = $heading.Replace($skills[$name],
-            '$1' + "`n`n" + 'Read installed `squad/references/responsible-use.md` once.', 1)
     }
     return $skills
 }
@@ -1563,19 +1354,6 @@ if ($MyInvocation.InvocationName -ne '.') {
     $source = Resolve-BuildSource -RepoRoot $RepoRoot `
         -RefSpecified $PSBoundParameters.ContainsKey('Ref') -Ref $Ref `
         -SourceRootSpecified $PSBoundParameters.ContainsKey('SourceRoot') -SourceRoot $SourceRoot
-    if ($IncludeSquadIqTemplate) {
-        $templatePath = 'scripts/plugin-config/squad-iq.mcp.json'
-        $configPaths = @(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'scripts/plugin-config')
-        if ($configPaths.Count -ne 1 -or $configPaths[0] -cne $templatePath) {
-            throw 'Opt-in Squad IQ build permits only scripts/plugin-config/squad-iq.mcp.json.'
-        }
-        [byte[]]$iqTemplateBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $templatePath
-        Assert-SquadIqMcpTemplate -Content $iqTemplateBytes
-    }
-    $modulePath = 'squad-src/.github/skills/squad/scripts/SquadLearnings.psm1'
-    if (@(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/skills/squad/scripts') -ccontains $modulePath) {
-        Assert-ShippedLearningPackage -Source $source -RepoRoot $RepoRoot
-    }
     if ($PluginVersion) {
         $source.PluginVersion = $PluginVersion
     }
@@ -1615,8 +1393,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             $subPath = $relPath -replace '^squad-src/\.github/skills/squad/', ''
             $targetSkillPath = Join-Path $OutputRoot "skills/squad/$subPath"
 
-            if ($subPath -like 'extensions/*' -or
-                [IO.Path]::GetFileName($subPath) -eq '.gitkeep') {
+            if ($subPath -like 'extensions/*') {
                 [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
                 Write-BinaryFile -Path $targetSkillPath -Content $rawBytes -DryRun:$DryRun
                 continue
@@ -1648,15 +1425,6 @@ if ($MyInvocation.InvocationName -ne '.') {
             # otherwise workflow/template files point at files the plugin does not ship,
             # while files with no citation rewrite copy byte-identically.
             $rewritten = Convert-AgentCitations -FileName $subPath -Content $rewritten
-            if ($subPath -eq 'references/coordinator-runtime.md') {
-                # The ported rule path is longer than its source citation. The
-                # notification row already names its subject, so omit redundant
-                # "notification section" wording in the generated copy only.
-                $rewritten = $rewritten.Replace(
-                    '`gates-and-modes.md` notification section, `skills/squad/references/rules/squad-notifications.md`',
-                    '`gates-and-modes.md`, `skills/squad/references/rules/squad-notifications.md`'
-                )
-            }
 
             if ([string]::Equals($rewritten, $content, [StringComparison]::Ordinal)) {
                 [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
@@ -1665,27 +1433,6 @@ if ($MyInvocation.InvocationName -ne '.') {
             else {
                 Write-TextFile -Path $targetSkillPath -Content $rewritten -DryRun:$DryRun
             }
-        }
-
-        # Cold skills are independent, on-demand entries. Keep their source
-        # bytes intact and never copy the optional IQ service or its runtime.
-        $coldSkillNames = @('squad-learning-review', 'squad-artifact-connection-setup', 'squad-learning-read-sources')
-        $coldSkillPaths = @()
-        foreach ($name in $coldSkillNames) {
-            $files = @(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir "squad-src/.github/skills/$name")
-            if ($files.Count -gt 0 -and "squad-src/.github/skills/$name/SKILL.md" -notin $files) {
-                throw "Cold skill '$name' has no SKILL.md."
-            }
-            $coldSkillPaths += $files
-        }
-        if ($coldSkillPaths.Count -gt 0 -and
-            @($coldSkillNames | Where-Object { "squad-src/.github/skills/$_/SKILL.md" -in $coldSkillPaths }).Count -ne $coldSkillNames.Count) {
-            throw 'Cold learning skills must be packaged together or remain absent on historical refs.'
-        }
-        foreach ($relPath in $coldSkillPaths) {
-            $target = $relPath -replace '^squad-src/\.github/', ''
-            [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
-            Write-BinaryFile -Path (Join-Path $OutputRoot $target) -Content $rawBytes -DryRun:$DryRun
         }
 
         # ── Python Diagrams skill: verbatim port + citation rewrite on Markdown ──
@@ -1752,9 +1499,6 @@ if ($MyInvocation.InvocationName -ne '.') {
         $squadSkills = @(
             'skills/squad/'
             if ($diagramSkillPaths.Count -gt 0) { 'skills/python-diagrams/' }
-            foreach ($name in $coldSkillNames) {
-                if ("squad-src/.github/skills/$name/SKILL.md" -in $coldSkillPaths) { "skills/$name/" }
-            }
         )
         $pluginManifest = [ordered]@{
             name        = 'hve-squad'
@@ -1780,12 +1524,6 @@ if ($MyInvocation.InvocationName -ne '.') {
             -Content $pluginManifestContent -DryRun:$DryRun
         Write-TextFile -Path (Join-Path $OutputRoot 'plugin.json') `
             -Content $pluginManifestContent -DryRun:$DryRun
-
-        # Local host-proof fixture only. Never copy on the default or release path;
-        # the reserved .invalid endpoint and empty tool allowlist cannot activate IQ.
-        if ($IncludeSquadIqTemplate) {
-            Write-BinaryFile -Path (Join-Path $OutputRoot '.mcp.json') -Content $iqTemplateBytes -DryRun:$DryRun
-        }
 
         # ── marketplace.json: the branch itself is the versioned source ──
         $marketplaceManifest = [ordered]@{
@@ -1845,7 +1583,7 @@ https://microsoft.github.io/hve-squad/getting-started.html
         }
 
         if (-not $DryRun) {
-            Assert-PluginTreeConformance -OutputRoot $OutputRoot -IncludeSquadIqTemplate:$IncludeSquadIqTemplate
+            Assert-PluginTreeConformance -OutputRoot $OutputRoot
         }
 
         Write-Host ''
