@@ -403,7 +403,11 @@ function Add-SquadLearningFact {
     )
     $line = ConvertTo-SquadSingleLine $Text
     if ($line.Length -gt 600) { $line = $line.Substring(0, 600) + '...' }
-    if (-not (Test-SquadLearningText -Text $line -MaxBytes 4096).safe) { return }
+    if (-not (Test-SquadLearningText -Text $line -MaxBytes 4096).safe) {
+        # Stderr, so a writer's JSON receipt on stdout stays clean.
+        [Console]::Error.WriteLine('WARN learnings: a note was not kept; it looks like a secret or an instruction.')
+        return
+    }
     $context = Get-SquadLearningContext -SquadRoot $SquadRoot
     $fingerprint = Get-SquadTextFingerprint @($line)
     if ((Get-SquadLearningChoices -Context $context)['seen'].Contains($fingerprint)) { return }
@@ -574,6 +578,11 @@ function Save-SquadLearnings {
             $tier = switch -CaseSensitive ($destination) { 'private' { 'private' } 'project' { 'project' } 'hve-squad' { 'public' } default { 'shared' } }
             $check = Test-SquadLearningText -Text "$($lesson.title) $($lesson.when) $($lesson.do) $($lesson.why)" -Tier $tier -MaxBytes 8192
             if (-not $check.safe) { throw "Not safe for this destination ($($check.reason)). Reword it, or choose a more private destination." }
+            # The source line is generated (it can quote a Council topic): keep only the kind when it is not safe to share.
+            if ($tier -eq 'public' -or -not (Test-SquadLearningText -Text $lesson.origin -Tier $tier -MaxBytes 8192).safe) {
+                $kindsOnly = @($lesson.facts | ForEach-Object { $factById[$_].kind } | Select-Object -Unique) -join ', '
+                $lesson.origin = if ($kindsOnly) { $kindsOnly } else { 'conversation' }
+            }
             $id = "$(Get-SquadLessonSlug $lesson.title)-$((Get-SquadTextFingerprint @($lesson.when, $lesson.do)).Substring(0, 6))"
             $scope = switch -CaseSensitive ($destination) { 'private' { 'private' } 'project' { 'project' } 'hve-squad' { 'public-proposal' } default { 'organization' } }
             $content = ConvertTo-SquadLessonMarkdown -Lesson $lesson -Scope $scope
@@ -583,13 +592,20 @@ function Save-SquadLearnings {
                 'hve-squad' { Save-SquadLessonFile -Directory (Join-Path $Context.LearningRoot 'proposals') -Name "$id.md" -Content $content }
                 default {
                     $store = $stores[$destination]
-                    $published = Publish-SquadLearningDocument -Store $store -Name "$id.md" -Content $content -RepoRoot $Context.RepoRoot
-                    if ($store.Type -ne 'folder') {
-                        $cache = Join-Path $Context.LearningRoot "cache/$($store.Id)"
-                        $null = [IO.Directory]::CreateDirectory($cache)
-                        [IO.File]::WriteAllText((Join-Path $cache "$id.md"), $content, $script:Utf8)
+                    try {
+                        $published = Publish-SquadLearningDocument -Store $store -Name "$id.md" -Content $content -RepoRoot $Context.RepoRoot
+                        if ($store.Type -ne 'folder') {
+                            $cache = Join-Path $Context.LearningRoot "cache/$($store.Id)"
+                            $null = [IO.Directory]::CreateDirectory($cache)
+                            [IO.File]::WriteAllText((Join-Path $cache "$id.md"), $content, $script:Utf8)
+                        }
+                        $published
                     }
-                    $published
+                    catch {
+                        # The id hashes When and Do, so a file with this name is the same lesson.
+                        if ($_.Exception.Message -notlike '*already exists*') { throw }
+                        "$(Get-SquadStoreLocation $store) ($id.md was already there)"
+                    }
                 }
             }
             $entry = [ordered]@{ id = $id; title = $lesson.title; destination = $destination; location = [string]$location }

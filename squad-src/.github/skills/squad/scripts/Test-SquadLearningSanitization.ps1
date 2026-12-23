@@ -29,7 +29,7 @@ function Get-SquadLearningViolation {
         return 'control-characters'
     }
     if ($Value -match '(?i)-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----|ssh-rsa\s+[A-Za-z0-9+/]{16,}|(?:gh[pousr]_|github_pat_|sk-|xox[abprs]-|AKIA|AIza)[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+|\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*' -or
-        $Value -match '(?i)(?:accountkey|sharedaccesskey|client[_-]?secret|password|passwd|pwd|api[_-]?key|access[_-]?token|secret|token)\s*[:=]\s*["'']?[A-Za-z0-9+/_~.=-]{8,}' -or
+        $Value -match '(?i)(?:accountkey|sharedaccesskey|client[_-]?secret|password|passwd|pwd|api[_-]?key|access[_-]?token|secret|token)\s*[:=]\s*["'']?(?:(?=[A-Za-z0-9+/_~.=-]{0,64}[0-9])[A-Za-z0-9+/_~.=-]{8,}|[A-Za-z0-9+/_~.=-]{24,})' -or
         $Value -match '(?i)[?&]sig=[A-Za-z0-9%+/=]{16,}|DefaultEndpointsProtocol=') {
         return 'secret'
     }
