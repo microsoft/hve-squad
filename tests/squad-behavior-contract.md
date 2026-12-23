@@ -1072,6 +1072,8 @@ Source: `squad-src/.github/agents/squad/squad-doctor.agent.md`,
 Source: `squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mjs`,
 `squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/catalog.mjs`,
 `squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/squad-initializer.mjs`,
+`squad-src/.github/skills/squad/extensions/hve-squad-studio/README.md` (Mission Control),
+`squad-src/.github/skills/squad/scripts/Write-SquadStudioReviewRecord.ps1`,
 `squad-src/.github/skills/squad/scripts/Install-SquadStudioExtension.ps1`, and
 `scripts/Build-SquadPlugin.ps1`.
 
@@ -1081,4 +1083,7 @@ Source: `squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mj
 | STUDIO-02 | Product chrome uses **HVE Squad** / **HVE Squad Studio** (reserving bare *squad* for the user's chosen squad), binds its UI server strictly to loopback (`127.0.0.1`), enforces CSRF and path-traversal/symlink guards, and preserves manual-only coexistence preferences for chat users. | 0 |
 | STUDIO-03 | `Install-SquadStudioExtension.ps1` deterministically materializes repository, user, and session extension copies, rejects symlinks/reparse points, and detects drift with `-Check`. | 0 |
 | STUDIO-04 | Goal launching composes sanitized coordinator requests with predefined single-squad initialization (`layout=single`, matched `profile`, `naming=skip`, `notify={"approvalChannel":"in-chat","enabled":false}`), safe `.copilot-tracking/studio-inputs/` document upload for Intake Gate checkups, auto-detected platform packs with preview helpers off by default, and Council checkup/waiver handling. | 0 |
+| STUDIO-05 | Mission Control leaves the agent-visible canvas declaration unchanged, projects stages, gates and Needs You only from recorded evidence (missing evidence is never a pass), and sends a native request only after a single-use preview confirmation, without changing the session mode. | 0 |
+| STUDIO-06 | `Write-SquadStudioReviewRecord.ps1` records a `Squad Reviewer` hand-off as `review-record.json` without changing the hand-off receipt or verdict, binds diff and coverage only to an explicitly cited HVE Core capture, and marks an area Reviewed only when every reviewer covered every file. | 0 |
+| STUDIO-07 | Findings a review records as fixed, resolved, closed or rejected stay listed but do not count as open or appear in Needs You; hedged wording such as partially resolved stays open. | 0 |
 
