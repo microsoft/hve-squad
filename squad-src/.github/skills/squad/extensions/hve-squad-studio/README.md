@@ -66,6 +66,7 @@ Keyboard: `n` jumps to the next item that needs you, `Esc` closes a drawer or di
 - The verdict is copied from the single canonical `Verdict:` line, or left empty.
 - Without a bound capture, findings come from the review's severity tables. Rows the review records as fixed, resolved or closed (status column or severity cell) stay listed under **Resolved or rejected** and don't count as open; hedged wording such as *partially resolved* stays open.
 - A diff, coverage lanes and anchors are bound only when the review references exactly one HVE Core code-review capture (`.copilot-tracking/reviews/code-reviews/<date>/<id>/`). No replacement diff is captured after the review.
+- An area is **Reviewed** only when every reviewer completed and covered every file in it (HVE Core's rule).
 - The reader accepts only the closed `schemaVersion: 1` shape and verifies the capture's manifest digest before showing captured evidence.
 
 ## 100% Coexistence with Technical Chat Users

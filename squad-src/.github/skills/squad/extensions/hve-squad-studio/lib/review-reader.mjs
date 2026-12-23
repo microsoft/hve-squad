@@ -250,19 +250,21 @@ export async function loadCoreReview(repoRoot, directory) {
     };
 }
 
+/** HVE Core's coverage rule: Reviewed only when every reviewer completed and covered every file. */
 export function areaStatus(area, workItems = []) {
     const relevant = workItems.filter((item) => item?.required !== false
         && Array.isArray(item.areaIds) && item.areaIds.includes(area.id)
         && !['context', 'investigation'].includes(item.perspective));
     if (!relevant.length) return 'not-assessed';
-    const statuses = relevant.map((item) => item.status);
-    if (statuses.includes('blocked')) return 'blocked';
-    if (statuses.includes('unavailable')) return 'unavailable';
-    if (statuses.every((status) => status === 'completed')) return 'reviewed';
-    if (statuses.includes('stale')) return 'needs-review';
-    if (statuses.includes('in_progress')) return 'in-progress';
-    if (statuses.includes('pending')) return statuses.includes('completed') ? 'in-progress' : 'needs-review';
-    return 'not-assessed';
+    const has = (status) => relevant.some((item) => item.status === status);
+    if (has('stale')) return 'needs-review';
+    if (has('blocked')) return 'blocked';
+    if (has('unavailable')) return 'unavailable';
+    if (has('skipped')) return 'not-assessed';
+    const covered = relevant.every(({ perspective }) => (area.fileIds ?? []).every((fileId) =>
+        relevant.some((item) => item.perspective === perspective && item.fileIds?.includes(fileId))));
+    if (covered && relevant.every((item) => item.status === 'completed')) return 'reviewed';
+    return relevant.some((item) => item.status !== 'pending') ? 'in-progress' : 'needs-review';
 }
 
 const TARGET_KINDS = Object.freeze({ pr: 'pr', branch: 'branch', commit: 'commit', local: 'worktree', selected: 'selection' });

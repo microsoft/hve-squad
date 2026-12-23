@@ -200,24 +200,28 @@ function Get-CitedReference {
 }
 
 function Get-AreaStatus {
-    param([Parameter(Mandatory)][string]$AreaId, [object[]]$WorkItems)
-    $statuses = @(foreach ($item in $WorkItems) {
+    # Mirrors areaStatus in lib/review-reader.mjs (HVE Core's rule): every reviewer must cover every file.
+    param([Parameter(Mandatory)][string]$AreaId, [string[]]$FileIds, [object[]]$WorkItems)
+    $work = @(foreach ($item in $WorkItems) {
             if ($item -is [System.Collections.IDictionary] -and $item['required'] -ne $false -and
                 $item['perspective'] -notin @('context', 'investigation') -and @($item['areaIds']) -contains $AreaId) {
-                [string]$item['status']
+                $item
             }
         })
-    if ($statuses.Count -eq 0) { return 'not-assessed' }
+    if ($work.Count -eq 0) { return 'not-assessed' }
+    $statuses = @(foreach ($item in $work) { [string]$item['status'] })
+    if ($statuses -contains 'stale') { return 'needs-review' }
     if ($statuses -contains 'blocked') { return 'blocked' }
     if ($statuses -contains 'unavailable') { return 'unavailable' }
-    if (@($statuses | Where-Object { $_ -ne 'completed' }).Count -eq 0) { return 'reviewed' }
-    if ($statuses -contains 'stale') { return 'needs-review' }
-    if ($statuses -contains 'in_progress') { return 'in-progress' }
-    if ($statuses -contains 'pending') {
-        if ($statuses -contains 'completed') { return 'in-progress' }
-        return 'needs-review'
+    if ($statuses -contains 'skipped') { return 'not-assessed' }
+    $covered = $true
+    foreach ($perspective in @(foreach ($item in $work) { [string]$item['perspective'] }) | Select-Object -Unique) {
+        $seen = @(foreach ($item in $work) { if ($item['perspective'] -eq $perspective) { $item['fileIds'] } })
+        if (@($FileIds | Where-Object { $_ -and $seen -notcontains $_ }).Count -gt 0) { $covered = $false }
     }
-    'not-assessed'
+    if ($covered -and @($statuses | Where-Object { $_ -ne 'completed' }).Count -eq 0) { return 'reviewed' }
+    if (@($statuses | Where-Object { $_ -ne 'pending' }).Count -gt 0) { return 'in-progress' }
+    'needs-review'
 }
 
 $squadFull = [System.IO.Path]::GetFullPath($SquadRoot, (Get-Location).ProviderPath)
@@ -363,7 +367,7 @@ if ($capture) {
                 fileIds = $fileIds
                 paths = @($fileIds | ForEach-Object { & $pathOf $_ })
                 reason = $(if ($reason) { $reason.why } elseif ($area['summary']) { ConvertTo-Text $area['summary'] 400 } else { $null })
-                status = Get-AreaStatus -AreaId ([string]$area['id']) -WorkItems @($coreState['workItems'])
+                status = Get-AreaStatus -AreaId ([string]$area['id']) -FileIds $fileIds -WorkItems @($coreState['workItems'])
                 trace = $trace
             })
     }

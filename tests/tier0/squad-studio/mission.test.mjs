@@ -94,8 +94,8 @@ async function createFixture() {
             { id: 'assets', title: 'Assets', fileIds: ['file-2'], summary: '' },
         ],
         workItems: [
-            { id: 'w1', perspective: 'functional', areaIds: ['logic'], required: true, status: 'completed' },
-            { id: 'w2', perspective: 'functional', areaIds: ['assets'], required: true, status: 'blocked' },
+            { id: 'w1', perspective: 'functional', areaIds: ['logic'], fileIds: ['file-1'], required: true, status: 'completed' },
+            { id: 'w2', perspective: 'functional', areaIds: ['assets'], fileIds: ['file-2'], required: true, status: 'blocked' },
         ],
         findings: [{ id: 'F1', severity: 'High', claim: 'add() subtracts instead of adding.', vector: 'functional', disposition: 'accepted', anchors: [{ fileId: 'file-1', hunkId: 'h1', side: 'new', startLine: 2, endLine: 2 }] }],
         reasons: [{ id: 'R1', title: 'Arithmetic change', why: 'The operator changed.', fileIds: ['file-1'] }],
@@ -193,6 +193,32 @@ test('review records: producer binds the referenced capture and the reader verif
         const rewritten = (await listReviews(repo, SQUAD)).filter((i) => i.type !== 'core');
         assert.deepEqual(rewritten.map((i) => [i.type, i.verdict]), [['markdown', 'Pass']], 'a rewritten review never keeps the old record verdict');
         assert.equal((await getReview(repo, SQUAD, rewritten[0].key)).reasons[0].code, 'record-outdated');
+    } finally {
+        await removeFixture(repo);
+    }
+});
+
+test('an area is Reviewed only when every reviewer covered every file', { skip: !HAS_PWSH && 'pwsh is not available' }, async () => {
+    const { repo } = await createFixture();
+    try {
+        const statePath = path.join(repo, `${CAPTURE}/review-state.json`);
+        const state = JSON.parse(await fs.readFile(statePath, 'utf8'));
+        const work = (id, perspective, fileIds) => ({ id, perspective, areaIds: ['logic'], fileIds, required: true, status: 'completed' });
+        state.areas = [{ id: 'logic', title: 'Add logic', fileIds: ['file-1', 'file-2'], summary: '' }];
+        // Every reviewer finished, but "standards" never looked at file-2.
+        state.workItems = [work('w1', 'functional', ['file-1', 'file-2']), work('w2', 'standards', ['file-1'])];
+        const recordedStatus = async () => {
+            // HVE Core bumps the revision on every state change, which is what refreshes the record.
+            state.revision += 1;
+            await fs.writeFile(statePath, JSON.stringify(state));
+            const output = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', PRODUCER, '-SquadRoot', path.join(repo, SQUAD), '-ReviewPath', `${SQUAD}/reviews/review.md`], { encoding: 'utf8' }));
+            return JSON.parse(await fs.readFile(path.join(repo, output.path), 'utf8')).areas[0].status;
+        };
+        assert.equal(areaStatus(state.areas[0], state.workItems), 'in-progress');
+        assert.equal(await recordedStatus(), 'in-progress');
+        state.workItems.push(work('w3', 'standards', ['file-2']));
+        assert.equal(areaStatus(state.areas[0], state.workItems), 'reviewed');
+        assert.equal(await recordedStatus(), 'reviewed');
     } finally {
         await removeFixture(repo);
     }
