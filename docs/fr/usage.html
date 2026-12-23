@@ -1327,16 +1327,17 @@ flowchart TD
       <p data-release-change="20261223-squad-team-learnings">
         Utilisez un magasin que votre équipe a déjà préparé et auquel vous avez accès. HVE Squad n'installe,
         ne crée et ne déploie rien, et n'enregistre jamais de secret : la connexion utilise <code>az login</code> ou une
-        variable d'environnement que vous nommez. Le plus simple est de demander à Squad Coach, par exemple
-        <code>/squad-coach request="connect our blob container for team learnings"</code> ; il vous donne les
-        commandes exactes. Pour les lancer vous-même, il vous faut PowerShell 7.4 ou une version ultérieure.
+        variable d'environnement que vous nommez. Le plus simple est de demander à Squad Coach, qui vous donne
+        les commandes exactes :
       </p>
+      <pre data-release-change="20261223-squad-team-learnings"><code>/squad-coach request="connect our blob container for team learnings"</code></pre>
       <ul data-release-change="20261223-squad-team-learnings">
         <li><strong>Dossier</strong> (le plus simple pour SharePoint et Teams) : cliquez sur <strong>Synchroniser</strong> dans la bibliothèque pour qu'elle apparaisse comme un dossier sur votre ordinateur. Un partage réseau ou un dépôt de leçons cloné fonctionne de la même façon.</li>
         <li><strong>Azure Blob</strong> : il vous faut le rôle Storage Blob Data Contributor sur le conteneur, ou un jeton SAS dans une variable d'environnement.</li>
         <li><strong>SharePoint sans synchronisation</strong> (serveurs et VM) : votre équipe informatique enregistre une application avec l'accès <code>Sites.Selected</code> au site. La connexion Azure CLI ne permet normalement pas d'écrire des fichiers SharePoint.</li>
         <li><strong>Foundry IQ</strong> (lecture seule) : une base de connaissances prête ; il vous faut le rôle Search Index Data Reader ou une clé.</li>
       </ul>
+      <p data-release-change="20261223-squad-team-learnings">Pour lancer les commandes vous-même, il vous faut PowerShell 7.4 ou une version ultérieure.</p>
       <pre data-release-change="20261223-squad-team-learnings"><code># Open a terminal in your project folder. This finds the installed squad scripts (APM or plugin):
 $squad = (Resolve-Path ".agents/skills/squad/scripts", "$HOME/.copilot/installed-plugins/*/hve-squad/skills/squad/scripts" -ErrorAction SilentlyContinue)[0].Path
 
