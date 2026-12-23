@@ -2324,6 +2324,15 @@ catch {
     Stop-WithRollback 3 "write failed: $($_.Exception.Message)"
 }
 
+# Local, optional evidence for the Studio review canvas. It never changes the hand-off result or output.
+$studioReviewProducer = Join-Path $scriptsRoot 'Write-SquadStudioReviewRecord.ps1'
+if (Test-Path -LiteralPath $studioReviewProducer -PathType Leaf) {
+    foreach ($record in @($records | Where-Object { $_.Agent -eq 'Squad Reviewer' -and $_.ResolvedPath -and $_.ResolvedPath.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) })) {
+        try { $null = & $studioReviewProducer -SquadRoot $SquadRoot -ReviewPath $record.ResolvedPath -RunId $runId -Turn $turn -RepoRoot ([string]$RepoBase) *>&1 }
+        catch { Write-Verbose "Studio review record skipped: $($_.Exception.Message)" }
+    }
+}
+
 if ($Quiet) {
     foreach ($warning in $handoffWarnings) { [Console]::Error.WriteLine($warning) }
     if ($ledgerOnly) { [Console]::Error.WriteLine($ledgerOnly) }

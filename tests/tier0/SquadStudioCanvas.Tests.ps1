@@ -14,7 +14,7 @@ BeforeAll {
     $script:SourceRootResolved = (Resolve-Path -LiteralPath $SourceRoot).Path
     $script:StudioRoot = Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/extensions/hve-squad-studio'
     $script:InstallerScript = Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/scripts/Install-SquadStudioExtension.ps1'
-    $script:NodeTestPath = Join-Path $PSScriptRoot 'squad-studio/studio.test.mjs'
+    $script:NodeTestPaths = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'squad-studio') -Filter '*.test.mjs' -File | ForEach-Object FullName)
     $script:PwshExe = (Get-Process -Id $PID).Path
 }
 
@@ -25,15 +25,24 @@ Describe 'STUDIO-01 HVE Squad Studio canvas package, branding, and bootstrap' {
                 'extension.mjs'
                 'README.md'
                 'lib/catalog.mjs'
+                'lib/markdown.mjs'
+                'lib/mission-routes.mjs'
+                'lib/mission-workspace.mjs'
+                'lib/native-actions.mjs'
+                'lib/review-reader.mjs'
                 'lib/scenarios.mjs'
                 'lib/server.mjs'
                 'lib/session-bridge.mjs'
                 'lib/squad-initializer.mjs'
                 'lib/state-reader.mjs'
                 'lib/store.mjs'
+                'lib/telemetry-reader.mjs'
+                'lib/workspace-files.mjs'
                 'ui/index.html'
                 'ui/styles.css'
                 'ui/app.mjs'
+                'ui/mission-control.css'
+                'ui/mission-control.mjs'
             )) {
             Test-Path -LiteralPath (Join-Path $script:StudioRoot $rel) -PathType Leaf |
                 Should -BeTrue -Because "missing HVE Squad Studio file: $rel"
@@ -52,6 +61,13 @@ Describe 'STUDIO-01 HVE Squad Studio canvas package, branding, and bootstrap' {
         $html | Should -Match 'Your Chosen Squad'
         $entry | Should -Match "displayName:\s*'HVE Squad Studio'"
         $html | Should -Not -Match '(?<!HVE )Squad Studio'
+    }
+
+    It 'keeps the agent-visible canvas declaration free of Mission Control additions' {
+        $entry = Get-Content -LiteralPath (Join-Path $script:StudioRoot 'extension.mjs') -Raw
+        ([regex]::Matches($entry, "(?m)^\s{12}name: '([a-z_]+)',") | ForEach-Object { $_.Groups[1].Value }) |
+            Should -Be @('get_studio_state', 'set_view', 'prefill_goal', 'update_preferences')
+        $entry | Should -Not -Match 'mission|workspaceMode'
     }
 
     It 'materializes repository and user extension copies and detects drift with -Check' {
@@ -81,13 +97,13 @@ Describe 'STUDIO-01 HVE Squad Studio canvas package, branding, and bootstrap' {
             Should -BeTrue
     }
 
-    It 'passes the Node unit and loopback server test suite' {
+    It 'passes the Node unit and loopback server test suites' {
         $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
         if (-not $nodeCmd) {
             Set-ItResult -Skipped -Because 'Node.js is not installed on this runner'
             return
         }
-        $out = & $nodeCmd.Source --test $script:NodeTestPath 2>&1 | Out-String
+        $out = & $nodeCmd.Source --test @script:NodeTestPaths 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $out
     }
 }

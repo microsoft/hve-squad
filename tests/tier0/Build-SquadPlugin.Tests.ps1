@@ -550,9 +550,71 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         foreach ($entry in $entries) {
             $entry.cwd | Should -BeExactly '${PLUGIN_ROOT}'
             $entry.bash | Should -Match '^bash "hooks/scripts/[a-z-]+\.sh"$'
-            $entry.powershell | Should -Match '^(powershell\.exe|pwsh) -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/[a-z-]+\.ps1"$'
+            # Windows PowerShell 5.1 is the only PowerShell every Windows host has.
+            $entry.powershell | Should -Match '^powershell\.exe -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/[a-z-]+\.ps1"$'
         }
-        $manifest.hooks.preToolUse[2].powershell | Should -Match '^pwsh '
+        $dispatchEntry = @($manifest.hooks.preToolUse | Where-Object { $_.bash -match 'dispatch-guards\.sh' })
+        $dispatchEntry | Should -HaveCount 1
+        $dispatchEntry[0].powershell |
+            Should -BeExactly 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/dispatch-guards-entry.ps1"'
+    }
+
+    It 'scopes the dispatch guard matcher to task and provider tools, never host built-ins (T11)' {
+        $manifest = Get-Content -LiteralPath $script:HookManifestPath -Raw | ConvertFrom-Json
+        $dispatchEntry = @($manifest.hooks.preToolUse | Where-Object { $_.bash -match 'dispatch-guards\.sh' })
+        $dispatchEntry | Should -HaveCount 1
+        # Hosts compile a preToolUse matcher as ^(?:PATTERN)$ against toolName.
+        $hostMatcher = [regex]::new('^(?:' + $dispatchEntry[0].matcher + ')$')
+        $searchMatcher = [regex]::new($dispatchEntry[0].matcher)
+        foreach ($builtIn in @(
+                'apply_patch', 'view', 'bash', 'powershell', 'create', 'edit', 'str_replace_editor',
+                'glob', 'grep', 'rg', 'web_fetch', 'web_search', 'ask_user', 'update_todo'
+            )) {
+            $hostMatcher.IsMatch($builtIn) | Should -BeFalse -Because "host built-in '$builtIn' must not start the dispatch guard"
+            $searchMatcher.IsMatch($builtIn) | Should -BeFalse -Because "host built-in '$builtIn' must stay excluded when a host searches"
+        }
+        foreach ($guarded in @(
+                'task', 'Agent', 'azure-devops-wit_get_query_results_by_id', 'github-mcp-server-create_issue',
+                'create_issue', 'jira-issue-create', 'webhook-send', 'custom-connector-update',
+                'reference-mock-record_create', 'github-copilot-connector-workiqmcp-update', 'salesforce_update_record'
+            )) {
+            $hostMatcher.IsMatch($guarded) | Should -BeTrue -Because "'$guarded' must reach the dispatch guard"
+        }
+    }
+
+    It 'publishes the Windows dispatch guard entry unchanged and readable by Windows PowerShell' {
+        $source = Join-Path $script:SourceRootResolved 'scripts/plugin-hooks/dispatch-guards-entry.ps1'
+        $generated = Join-Path $script:OutputRoot 'hooks/scripts/dispatch-guards-entry.ps1'
+        Test-Path -LiteralPath $generated -PathType Leaf | Should -BeTrue
+        (Get-FileHash -LiteralPath $generated).Hash | Should -BeExactly (Get-FileHash -LiteralPath $source).Hash
+        # Windows PowerShell reads a script without a BOM in the system code page, so keep it ASCII.
+        @([IO.File]::ReadAllBytes($source) | Where-Object { $_ -gt 127 }).Count | Should -Be 0
+        [IO.File]::ReadAllText($source) | Should -Not -Match '(?m)^#Requires' -Because 'the entry must start under Windows PowerShell 5.1'
+    }
+
+    It 'keeps the shared Squad session and ownership blocks identical in every hook that carries them' {
+        $hookSource = Join-Path $script:SourceRootResolved 'scripts/plugin-hooks'
+        $shared = @(
+            @{ Begin = '# >>> squad-session-marker'; End = '# <<< squad-session-marker'
+                Files = @('dispatch-guards.ps1', 'dispatch-guards-entry.ps1', 'impactful-action-gate.ps1') }
+            @{ Begin = '// >>> squad-session-marker'; End = '// <<< squad-session-marker'
+                Files = @('dispatch-guards.sh', 'impactful-action-gate.sh') }
+            @{ Begin = '# >>> squad-hook-ownership-precheck'; End = '# <<< squad-hook-ownership-precheck'
+                Files = @('dispatch-guards.sh', 'impactful-action-gate.sh') }
+        )
+        foreach ($block in $shared) {
+            $copies = foreach ($file in $block.Files) {
+                $text = [IO.File]::ReadAllText((Join-Path $hookSource $file)) -replace "`r`n", "`n"
+                $start = $text.IndexOf($block.Begin, [StringComparison]::Ordinal)
+                $start | Should -BeGreaterOrEqual 0 -Because "$file carries '$($block.Begin)'"
+                $finish = $text.IndexOf($block.End, $start, [StringComparison]::Ordinal)
+                $finish | Should -BeGreaterThan $start -Because "$file closes '$($block.Begin)'"
+                [pscustomobject]@{ File = $file; Text = $text.Substring($start, $finish + $block.End.Length - $start) }
+            }
+            foreach ($copy in @($copies | Select-Object -Skip 1)) {
+                $copy.Text | Should -BeExactly $copies[0].Text -Because "$($copy.File) must match $($copies[0].File)"
+            }
+        }
     }
 
     It 'publishes every hook script from this repository without a distribution-only source' {
@@ -780,13 +842,21 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             @{ Agent = 'hve-squad:squad-researcher' }, @{ Agent = 'hve-squad:squad-reviewer' }
             @{ Agent = 'hve-squad:squad-lead' }, @{ Agent = 'hve-squad:squad-implementor' }
             @{ Agent = 'hve-squad:squad-doctor' }, @{ Agent = 'hve-squad:squad-connector' }
-            @{ Agent = 'general-purpose' }, @{ Agent = 'unknown-worker' }
         ) {
             $result = Invoke-DispatchGuard -Agent $Agent -Mode '' -IntakeVerdict 'Not-Ready' -TaskName 'intake-remediation-sample' -Prompt 'Continue.'
             $result.ExitCode | Should -Be 0 -Because $result.Output
             $receipt = $result.Output | ConvertFrom-Json
             $receipt.permissionDecision | Should -BeExactly 'deny'
             $receipt.permissionDecisionReason | Should -Match 'Intake Gate:'
+        }
+
+        It 'does not apply Squad intake or model guards to standalone <Agent> tasks' -ForEach @(
+            @{ Agent = 'general-purpose' }, @{ Agent = 'unknown-worker' }
+        ) {
+            $result = Invoke-DispatchGuard -Agent $Agent -Mode '' -IntakeVerdict 'Not-Ready' -TaskName 'standalone' -Prompt 'Continue.'
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            # No decision: the host keeps its own permission flow for a standalone subagent.
+            $result.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'rejects remediation for a different topic, after the cycle cap, or when claimed only in prompt text' {
@@ -880,6 +950,44 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         }
     }
 
+    It 'runs the generated dispatch guard command from the plugin root for standalone and Squad calls' {
+        if (-not $IsWindows -and -not (Get-Command bash -ErrorAction SilentlyContinue)) {
+            Set-ItResult -Skipped -Because 'Bash is unavailable on this host.'
+            return
+        }
+        $manifest = Get-Content -LiteralPath $script:HookManifestPath -Raw | ConvertFrom-Json
+        $entry = @($manifest.hooks.preToolUse | Where-Object { $_.bash -match 'dispatch-guards\.sh' })[0]
+        $consumer = Join-Path $TestDrive ('dispatch-consumer-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $consumer '.copilot-tracking/squad') -Force | Out-Null
+        $previousLeaseRoot = $env:HVE_SQUAD_LEASE_ROOT
+        $env:HVE_SQUAD_LEASE_ROOT = Join-Path $TestDrive ('dispatch-leases-' + [guid]::NewGuid().ToString('N'))
+        $locationPushed = $false
+        try {
+            Push-Location $entry.cwd.Replace('${PLUGIN_ROOT}', $script:OutputRoot)
+            $locationPushed = $true
+            # Host-shaped input: toolArgs arrives as a JSON string.
+            $standalone = [ordered]@{
+                sessionId = 'plugin-standalone'; timestamp = 1766390000000; cwd = $consumer
+                toolName = 'azure-devops-wit_get_query_results_by_id'; toolArgs = '{"project":"Platform","id":"query-1"}'
+            } | ConvertTo-Json -Compress
+            (Invoke-PluginHookEntry -Entry $entry -InputText $standalone).Trim() | Should -BeExactly '{}'
+
+            $squadWrite = [ordered]@{
+                sessionId = 'plugin-squad'; timestamp = 1766390000000; cwd = $consumer
+                agentId = 'agent-1'; agentType = 'hve-squad:squad-backlog-executor'
+                toolName = 'azure-devops-wit_create_work_item'; toolArgs = '{"project":"Platform","title":"Follow-up"}'
+            } | ConvertTo-Json -Compress
+            $decision = Invoke-PluginHookEntry -Entry $entry -InputText $squadWrite | ConvertFrom-Json
+            $decision.permissionDecision | Should -BeExactly 'deny'
+            $decision.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+        }
+        finally {
+            if ($locationPushed) { Pop-Location }
+            if ($null -eq $previousLeaseRoot) { Remove-Item Env:\HVE_SQUAD_LEASE_ROOT -ErrorAction SilentlyContinue }
+            else { $env:HVE_SQUAD_LEASE_ROOT = $previousLeaseRoot }
+        }
+    }
+
     It 'installs the plugin with Copilot CLI and validates a blocking hook command from the installed root' -Tag 'Native' -Skip:(-not (Get-Command copilot -ErrorAction SilentlyContinue)) {
         $copilotHome = Join-Path $TestDrive 'copilot-hook-smoke'
         $previousCopilotHome = $env:COPILOT_HOME
@@ -906,6 +1014,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             Push-Location $entry.cwd.Replace('${PLUGIN_ROOT}', $installedRoot)
             $locationPushed = $true
             $payload = @{
+                squadManaged = $true
                 toolName = 'powershell'
                 toolArgs = @{ command = "Write-Output 'git push'" }
             } | ConvertTo-Json -Depth 5 -Compress
@@ -913,12 +1022,23 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $LASTEXITCODE | Should -Be 0 -Because $output
             $decision = $output | ConvertFrom-Json
             $decision.permissionDecision | Should -BeExactly 'deny'
-            $decision.permissionDecisionReason | Should -Match 'connection-binding-not-found'
+            $decision.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+            $decision.permissionDecisionReason | Should -Match 'Do not retry'
         }
         finally {
             if ($locationPushed) { Pop-Location }
             $env:COPILOT_HOME = $previousCopilotHome
         }
+    }
+
+    It 'fails before publishing when the Windows dispatch guard entry is absent' {
+        $partialRoot = Join-Path $TestDrive 'missing-windows-entry'
+        New-Item -ItemType Directory -Path (Join-Path $partialRoot 'hooks/scripts') -Force | Out-Null
+        Copy-Item -Path (Join-Path $script:SourceRootResolved 'scripts/plugin-hooks/*') -Destination (Join-Path $partialRoot 'hooks/scripts')
+        Remove-Item -LiteralPath (Join-Path $partialRoot 'hooks/scripts/dispatch-guards-entry.ps1')
+
+        { Write-PluginHookManifest -OutputRoot $partialRoot } |
+            Should -Throw '*Plugin hook scripts are missing from OutputRoot*dispatch-guards-entry.ps1*'
     }
 
     It 'fails before publishing when a referenced hook script is absent' {

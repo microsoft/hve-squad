@@ -352,6 +352,7 @@ Describe 'Deterministic coordinator transactions ship with the runtime' {
 
     It 'delivers hook script <HookName> unchanged in hooks/scripts' -ForEach @(
         @{ HookName = 'dispatch-guards.ps1' }
+        @{ HookName = 'dispatch-guards-entry.ps1' }
         @{ HookName = 'dispatch-guards.sh' }
         @{ HookName = 'impactful-action-gate.ps1' }
         @{ HookName = 'impactful-action-gate.sh' }

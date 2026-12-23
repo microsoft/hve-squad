@@ -18,12 +18,15 @@
   },
   "devDependencies": {
     "@11ty/eleventy": "3.1.6",
-    "cheerio": "1.2.0",
+    "jquery": "4.1.0",
     "jsdom": "26.1.0",
     "mermaid": "12.2.0",
     "pagefind": "1.5.2"
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "overrides": {
+    "posthtml": "^0.17.0"
   }
 }

@@ -10,6 +10,7 @@ Licensed under the MIT license.
   <meta name="color-scheme" content="light dark">
   <title>HVE Squad Studio</title>
   <link rel="stylesheet" href="/ui/styles.css">
+  <link rel="stylesheet" href="/ui/mission-control.css">
   <script type="module" src="/ui/app.mjs"></script>
 </head>
 <body>
@@ -50,6 +51,10 @@ Licensed under the MIT license.
       </div>
 
       <div class="header-controls">
+        <div class="mode-switch" role="group" aria-label="Workspace mode">
+          <button type="button" id="guidedModeBtn" aria-pressed="true">Guided</button>
+          <button type="button" id="missionModeBtn" aria-pressed="false">Mission Control</button>
+        </div>
         <button type="button" class="pill-btn" id="modeToggleBtn" aria-pressed="false">
           <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>
           <span id="modeToggleLabel">See Walkthrough</span>
@@ -66,7 +71,7 @@ Licensed under the MIT license.
       <button type="button" class="link-btn" id="exitWalkthroughBtn">Return to Live Workspace</button>
     </div>
 
-    <nav class="primary-tabs" aria-label="HVE Squad Studio steps">
+    <nav class="primary-tabs" id="guidedTabs" aria-label="HVE Squad Studio steps">
       <div class="tab-list" role="tablist">
         <button type="button" role="tab" class="tab-btn" id="tab-create" data-tab="create" aria-selected="true" aria-controls="panel-create">
           <span class="step-num">1</span>
@@ -117,6 +122,7 @@ Licensed under the MIT license.
   <main class="studio-main" id="mainContent" tabindex="-1">
     <div class="toast-banner" id="toastBanner" role="status" aria-live="polite" hidden></div>
 
+    <div id="guidedPanels">
     <section id="panel-create" role="tabpanel" aria-labelledby="tab-create" class="tab-panel">
       <div class="hero-card">
         <div class="hero-copy">
@@ -340,6 +346,9 @@ Licensed under the MIT license.
         </div>
       </section>
     </section>
+    </div>
+
+    <div id="missionRoot" class="mission" hidden></div>
   </main>
 
   <dialog class="preview-dialog" id="previewDialog" aria-labelledby="previewDialogTitle">

@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { load } from "cheerio";
+import { load } from "../../scripts/docs-dom.mjs";
 import { JSDOM } from "jsdom";
 import { buildPages, enhanceContent, headingIds, readLocales } from "../../scripts/docs-content.mjs";
 import {
@@ -181,7 +181,7 @@ for (const language of ["en", "fr"]) {
     assert.equal($("code .prerelease-badge, pre .prerelease-badge, a a").length, 0);
     assert.equal($("pre code").text(), 'request="test" routing=economy');
     $(".prerelease-badge").each((index, element) => {
-      assert.equal(element.tagName, "a");
+      assert.equal(element.localName, "a");
       assert.equal($(element).attr("href"), "getting-started.html#testing-the-pre-release");
       assert.equal($(element).text(), `${ui.previewOnly} ${pending.previewTag}`);
       assert($(element).attr("title").includes(pending.stableTag));
@@ -236,7 +236,7 @@ test("a code example's badge survives host-tab enhancement and stays outside cop
   enhanceContent($, [], readLocales().en.ui, "");
   addReleaseBadges($, pending, readLocales().en.ui.release);
   const hosts = JSON.parse(readFileSync(new URL("../../site/host-locales.json", import.meta.url), "utf8"));
-  const dom = new JSDOM(`<html lang="en"><body>${$("main").toString()}<script type="application/json" id="site-ui">${JSON.stringify({ host: hosts })}</script></body></html>`, {
+  const dom = new JSDOM(`<html lang="en"><body>${$("main").prop("outerHTML")}<script type="application/json" id="site-ui">${JSON.stringify({ host: hosts })}</script></body></html>`, {
     url: "https://docs.example/hve-squad/usage.html", runScripts: "outside-only",
   });
   try {
