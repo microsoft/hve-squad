@@ -90,12 +90,26 @@ Licensed under the MIT license.
   margin: 10px 0 4px;
 }
 
-.mc-drawer-toggle {
+.mc-drawer-toggle,
+.mc-drawer-head,
+.mc-backdrop {
   display: none;
 }
 
 .mc-main {
   min-width: 0;
+}
+
+/* Hashes and paths in evidence text must wrap, or the narrow side panel scrolls sideways. */
+.mc-main,
+.mc-drawer {
+  overflow-wrap: break-word;
+}
+
+.mc-links > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .mc-list {
@@ -503,6 +517,21 @@ Licensed under the MIT license.
   .mission[data-drawer="nav"] .mc-nav,
   .mission[data-drawer="steer"] .mc-steer {
     display: block;
+  }
+
+  .mc-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mission[data-drawer="nav"] .mc-backdrop,
+  .mission[data-drawer="steer"] .mc-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 35%);
+    z-index: 29;
   }
 }
 

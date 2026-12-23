@@ -83,7 +83,8 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
     const navigator = h('aside', { class: 'mc-drawer mc-nav', id: 'mcNavigator', 'aria-label': 'Navigator' });
     const main = h('section', { class: 'mc-main', id: 'mcMain', role: 'tabpanel', tabindex: '-1' });
     const steering = h('aside', { class: 'mc-drawer mc-steer', id: 'mcSteering', 'aria-label': 'Steering' });
-    root.replaceChildren(header, tabs, h('div', { class: 'mc-body' }, navigator, main, steering), dialog);
+    const backdrop = h('div', { class: 'mc-backdrop', 'aria-hidden': 'true', onClick: () => ui.drawer && toggleDrawer(ui.drawer) });
+    root.replaceChildren(header, tabs, h('div', { class: 'mc-body' }, navigator, main, steering), backdrop, dialog);
 
     async function call(route, body = {}) {
         return apiPost(route, { rootId: ui.rootId, ...body });
@@ -338,7 +339,7 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
             chip(`Run ${run.runId ?? '—'}${run.turn !== null && run.turn !== undefined ? ` · turn ${run.turn}` : ''}`, 'mc-chip-run'),
             chip(`Mode: ${run.mode ?? '—'}`),
             chip(`Cost cap: ${ceiling ? money(ceiling) : 'none'}`),
-            button(`Needs You ${needs}`, () => nextAttention(), { class: `mc-needs${needs ? ' has-items' : ''}`, key: 'needs-you', ariaLabel: `Needs you: ${needs}. Jump to next item.` }),
+            button(`Needs You ${needs}`, () => nextAttention(), { class: `ghost-btn mc-btn mc-needs${needs ? ' has-items' : ''}`, key: 'needs-you', ariaLabel: `Needs you: ${needs}. Jump to next item.` }),
             chip('Review & Send: Phase 2 · not connected', 'mc-muted-chip'),
             button(ui.live ? 'Live: on' : 'Live: off', () => { ui.live = !ui.live; savePreference({ missionLive: ui.live }); schedule(); if (ui.live) refresh(); else render(); }, { key: 'live', pressed: ui.live }),
             button(ui.follow ? 'Follow: on' : 'Follow: off', () => { ui.follow = !ui.follow; savePreference({ missionFollow: ui.follow }); render(); }, { key: 'follow', pressed: ui.follow }),
@@ -368,37 +369,53 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
         main.setAttribute('aria-labelledby', `mcTab-${ui.tab}`);
     }
 
+    // Below 980px a drawer covers its own header toggle, so it carries its own close button.
+    function drawerHead(name, label) {
+        return h('div', { class: 'mc-drawer-head' }, h('strong', {}, label),
+            button('✕ Close', () => toggleDrawer(name), { key: `close-${name}`, ariaLabel: `Close ${label}` }));
+    }
+
+    /** Picking something from an open drawer closes it, so the result is visible. */
+    async function pickFromDrawer(select, focusSelector) {
+        const inDrawer = Boolean(ui.drawer);
+        ui.drawer = null;
+        await select();
+        if (inDrawer) (focusSelector ? root.querySelector(focusSelector) : main)?.focus();
+    }
+
     function renderNavigator() {
         const view = ui.view;
         if (!view?.root) {
-            navigator.replaceChildren(empty('No squad state yet.'));
+            navigator.replaceChildren(drawerHead('nav', 'Navigator'), empty('No squad state yet.'));
             return;
         }
         const roles = [...new Set(view.artifacts.map((item) => item.role ?? item.agent))].sort();
         const search = h('input', { type: 'search', class: 'text-input', placeholder: 'Filter artifacts, roles…', 'aria-label': 'Filter', value: ui.filter, 'data-focus-key': 'filter' });
         search.addEventListener('input', () => { ui.filter = search.value; keepPlace(main, renderMain); });
         navigator.replaceChildren(
+            drawerHead('nav', 'Navigator'),
             h('h3', {}, 'Stages'),
             h('ul', { class: 'mc-list' }, view.stages.map((stage) => h('li', {}, button(
-                `${STATUS[stage.status]?.[0] ?? '?'} ${stage.label}`, () => selectStage(stage.id),
+                `${STATUS[stage.status]?.[0] ?? '?'} ${stage.label}`, () => pickFromDrawer(() => selectStage(stage.id), `#mcStage-${stage.id}`),
                 { class: 'link-btn', key: `nav-stage:${stage.id}`, pressed: ui.stage === stage.id, ariaLabel: `${stage.label}: ${STATUS[stage.status]?.[1] ?? stage.status}` })))),
             h('h3', {}, 'Filter'),
             search,
-            h('ul', { class: 'mc-list' }, roles.slice(0, 20).map((role) => h('li', {}, button(role, () => {
+            h('ul', { class: 'mc-list' }, roles.slice(0, 20).map((role) => h('li', {}, button(role, () => pickFromDrawer(() => {
                 ui.filter = ui.filter === role ? '' : role;
-                selectTab('workflow');
-            }, { class: 'link-btn', key: `nav-role:${role}`, pressed: ui.filter === role })))),
+                return selectTab('workflow');
+            }), { class: 'link-btn', key: `nav-role:${role}`, pressed: ui.filter === role })))),
         );
     }
 
     function renderSteering() {
         const view = ui.view;
         if (!view) {
-            steering.replaceChildren();
+            steering.replaceChildren(drawerHead('steer', 'Steering'));
             return;
         }
         const gate = view.council[0];
         steering.replaceChildren(...[
+            drawerHead('steer', 'Steering'),
             h('h3', {}, `Needs You (${view.needsYou.length})`),
             view.needsYou.length
                 ? h('ol', { class: 'mc-list' }, view.needsYou.slice(0, ui.density === 'full' ? 30 : 8).map((item) => h('li', {},
@@ -1010,6 +1027,10 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
         async setActive(active, preferences = {}) {
             const changed = active !== ui.active;
             ui.active = active;
+            if (!active) {
+                ui.drawer = null;
+                root.dataset.drawer = '';
+            }
             root.hidden = !active;
             root.parentElement?.classList.toggle('is-mission', active);
             if (!changed) return;

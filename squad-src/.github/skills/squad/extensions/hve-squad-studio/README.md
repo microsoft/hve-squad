@@ -53,7 +53,7 @@ Use the **Guided | Mission Control** switch in the header. The choice is stored 
 | Execution & Telemetry | Turn timeline (Coordinator → roles), models and model source, uncached/cache-read/cache-write/output tokens, exact vs. estimated basis, cost-ceiling progress, live subagent metadata, governance report preview | `consumption.md`, `consumption-sessions.json`, history, session events, `docs/squad-governance-report-*.html` |
 | Capabilities | Every work, squad and lifecycle entry point, all 11 profiles and 13 packs, the roster, and HVE Core canvas openers | Closed catalog in `lib/native-actions.mjs` |
 
-Keyboard: `n` jumps to the next item that needs you, `Esc` closes a drawer or dialog, arrow keys move between view tabs. Side panels collapse into drawers below 980 px.
+Keyboard: `n` jumps to the next item that needs you, `Esc` closes a drawer or dialog, arrow keys move between view tabs. Side panels collapse into drawers below 980 px; close one with **✕ Close**, by clicking outside it, or with `Esc`.
 
 **Authority boundary.** Every request is shown in full before it is sent, is single-use, and goes to the owning agent. Studio never edits source, posts comments, approves, merges, answers a gate, or changes the session mode. Seen/Bookmark marks live in the Studio artifacts folder, never in the repository.
 
