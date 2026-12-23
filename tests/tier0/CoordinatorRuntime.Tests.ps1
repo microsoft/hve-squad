@@ -2271,7 +2271,7 @@ Describe 'Pack Alternate resolution uses the dispatch plan' {
     }
 }
 
-Describe 'Team learnings reach specialist units (LRN-05)' {
+Describe 'Team learnings reach specialist units (LRN-13)' {
     It 'attaches role lessons to each admitted unit and leaves other units unchanged' {
         $repo = New-FixtureRepo
         $null = Initialize-Fixture $repo

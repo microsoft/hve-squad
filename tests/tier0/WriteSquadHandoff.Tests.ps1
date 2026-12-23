@@ -607,7 +607,7 @@ Describe 'Write-SquadHandoff.ps1 derives priced_as and checks the closing review
 }
 
 Describe 'Write-SquadHandoff.ps1 quiet direct execution (WRT-02, WRT-03)' -Tag 'Unit' {
-    It 'notes learning notes after the commit without letting them change or fail the hand-off (LRN-05)' {
+    It 'notes learning notes after the commit without letting them change or fail the hand-off (LRN-13)' {
         $root = New-Root
         $notes = @(
             @{ kind = 'fix'; role = 'developer'; text = 'test_login failed because expiry used local time; compare in UTC.' }

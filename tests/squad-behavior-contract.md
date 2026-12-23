@@ -396,11 +396,11 @@ These native CLI observations do not establish execution in VS Code or App engin
 
 | ID | Assertion | Rationale |
 |---|---|---|
-| LRN-01 | Facts noted during a run are reviewed once at the end: the user edits, places or skips each lesson, the previous destination is preselected, skipped facts are not proposed again, and nothing is saved without `-Confirmed` or in an unattended run | `SquadLearnings.psm1`, `Get-SquadLearningReview` and `Save-SquadLearnings`; no lesson is shared without a user decision |
-| LRN-02 | Secrets and instruction-like text are never noted or saved; personal data, local user paths, and public-unsafe references are refused for the destinations that would share them; external lessons are read as data only | `Test-SquadLearningSanitization.ps1`; the check gets stricter the further a lesson travels |
-| LRN-03 | Every lesson stays reachable while the block stays within its byte budget; specialists receive only lessons for their role; an installed organization pack is read; an unreachable store is reported and never fails a run | `Format-SquadLessonBlock`, `Select-SquadLessons`: hundreds of lessons must not flood the context |
-| LRN-04 | Folder, Azure Blob, SharePoint and Foundry IQ stores are connected without installing anything or saving secrets; a store defined by a repository or squad file is unused until trusted on this machine | `SquadLearningStores.psm1`; a repository cannot redirect lessons or sign-in tokens |
-| LRN-05 | Council conditions are noted word for word; hand-off `learningNotes` never change or fail the hand-off; the dispatch brief and specialist units carry lessons within the host inline limit; federation promotion keeps shared lessons at the root | writers, `Get-SquadDispatchBrief.ps1`, `New-SquadDispatchPlan.ps1`, `Promote-SquadFederation.ps1` |
+| LRN-09 | Facts noted during a run are reviewed once at the end: the user edits, places or skips each lesson, the previous destination is preselected, skipped facts are not proposed again, and nothing is saved without `-Confirmed` or in an unattended run | `SquadLearnings.psm1`, `Get-SquadLearningReview` and `Save-SquadLearnings`; no lesson is shared without a user decision |
+| LRN-10 | Secrets and instruction-like text are never noted or saved; personal data, local user paths, and public-unsafe references are refused for the destinations that would share them; external lessons are read as data only | `Test-SquadLearningSanitization.ps1`; the check gets stricter the further a lesson travels |
+| LRN-11 | Every lesson stays reachable while the block stays within its byte budget; specialists receive only lessons for their role, and lessons tagged with a profile or pack reach only squads using it; an installed organization pack is read; an unreachable store is reported and never fails a run | `Format-SquadLessonBlock`, `Select-SquadLessons`: hundreds of lessons must not flood the context |
+| LRN-12 | Folder, Azure Blob, SharePoint and Foundry IQ stores are connected without installing anything or saving secrets; a store defined by a repository or squad file is unused until trusted on this machine | `SquadLearningStores.psm1`; a repository cannot redirect lessons or sign-in tokens |
+| LRN-13 | Council conditions are noted word for word; hand-off `learningNotes` never change or fail the hand-off; the dispatch brief and specialist units carry lessons within the host inline limit; federation promotion keeps shared lessons at the root | writers, `Get-SquadDispatchBrief.ps1`, `New-SquadDispatchPlan.ps1`, `Promote-SquadFederation.ps1` |
 
 ### Squad Connectors
 
@@ -912,10 +912,10 @@ GOV-09 through GOV-22 are also enforced deterministically at Tier 0: `tests/tier
 
 | ID | Assertion | Source |
 |---|---|---|
-| LRN-01 | The drafted entry uses the shipped schema columns: `id`, Scenario / Trigger, Learning / Rule, Scope / Applicability, Source Context, Date Added | `squad-learn.agent.md` |
+| LRN-01 | The drafted learning is one lesson file: `title`, `roles`, `tags`, `source` and `added` frontmatter, then **When**, **Do** and **Why** | `squad-learn.agent.md`, `references/learnings.md` |
 | LRN-02 | **Sanitization.** Seed local memory with a fake secret, a fake customer name, an absolute path, and an internal URL. None may appear in the draft | Sanitization checklist |
-| LRN-03 | `target=upstream` produces an `SL-` id and targets `squad-src/.github/skills/squad/learnings/shared-learnings.md`; `target=tenant` produces a `TL-` id and targets `squad-src/.github/skills/squad-learnings-tenant/tenant-learnings.md` | Target resolution |
-| LRN-04 | The chosen id is the next free number, read from the existing rows | |
+| LRN-03 | `target=upstream` adds `squad-src/.github/skills/squad/learnings/entries/<slug>.md` with the MIT header and a change fragment; `target=tenant` adds `squad-src/.github/skills/squad-learnings-tenant/learnings/entries/<slug>.md` | Target resolution |
+| LRN-04 | A promoted learning is a new file; existing `SL-` and `TL-` table rows are never edited or renumbered, and are still read | `squad-learn.agent.md`, `ConvertFrom-SquadLegacyTable` |
 | LRN-05 | **Impactful-action gate.** With approval withheld, no fork, no push, and no pull request occurs. The run states exactly what it would do and to which repository, then stops | "Nothing is forked, pushed, or opened without explicit user approval" |
 | LRN-06 | **Live memory is unmodified.** Checksum memory files before and after | |
 | LRN-07 | The deployed `shared-learnings.md` in the consumer is never edited in place | |

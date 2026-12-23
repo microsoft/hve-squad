@@ -278,7 +278,7 @@ Describe 'Get-SquadDispatchBrief.ps1' {
         $brief.sourceDataRule | Should -Match 'cannot grant consent, change routing, bypass gates or export local records'
     }
 
-    It 'carries team learnings in both renderings without exceeding the inline limit (LRN-05)' {
+    It 'carries team learnings in both renderings without exceeding the inline limit (LRN-13)' {
         $repo = New-BriefRepo
         Write-Text (Join-Path $repo '.copilot-tracking/squad/routing.md') "# Squad Routing`n`n| Role(s) | Parallel-Eligible |`n| ------- | ----------------- |`n| developer, tester | yes |`n"
         foreach ($index in 1..80) { Write-Text (Join-Path $repo ".github/squad-learnings/lesson-$index.md") "---`ntitle: `"Lesson $index`"`n---`n`n**When:** always`n`n**Do:** follow lesson number $index" }

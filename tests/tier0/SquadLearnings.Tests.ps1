@@ -53,7 +53,7 @@ AfterAll {
     Get-Module SquadLearnings, SquadLearningStores | Remove-Module -Force
 }
 
-Describe 'Team learnings: end-of-run review (LRN-01)' {
+Describe 'Team learnings: end-of-run review (LRN-09)' {
     It 'asks about noted facts, saves the reviewed text where chosen and preselects it next time' {
         $squad = New-LearningRepo
         $text = 'Add input validation for uploads over 10 MB before writing to storage.'
@@ -124,7 +124,7 @@ Describe 'Team learnings: end-of-run review (LRN-01)' {
     }
 }
 
-Describe 'Team learnings: safety (LRN-02)' {
+Describe 'Team learnings: safety (LRN-10)' {
     It 'does not note secrets or instruction-like text' {
         $squad = New-LearningRepo
         Add-SquadLearningFact -SquadRoot $squad.Root -Kind fix -Text 'Set password: Sup3rSecretValue99 to fix it.' | Should -BeNullOrEmpty
@@ -153,7 +153,7 @@ Describe 'Team learnings: safety (LRN-02)' {
     }
 }
 
-Describe 'Team learnings: reading within a budget (LRN-03)' {
+Describe 'Team learnings: reading within a budget (LRN-11)' {
     It 'stays within the budget while every lesson stays reachable' {
         $squad = New-LearningRepo
         foreach ($index in 1..150) { Add-ProjectLesson -Repo $squad.Repo -Name "lesson-$index" -Title "General lesson number $index" -Do "apply rule number $index to keep builds healthy" }
@@ -180,6 +180,10 @@ Describe 'Team learnings: reading within a budget (LRN-03)' {
         $developer | Should -Not -Contain 'design'
         $developer | Should -Not -Contain 'SL-001'
         @(Select-SquadLessons -Lessons $lessons -Role 'coordinator').Id | Should -Contain 'SL-001'
+        Set-Content -LiteralPath (Join-Path $squad.Repo '.github/squad-learnings/audit.md') -Value "---`ntitle: `"Keep audit logs`"`nprofiles: [enterprise]`n---`n`n**When:** storing logs`n`n**Do:** keep them one year"
+        $lessons = (Get-SquadLessons -Context $squad.Context).Lessons
+        @(Select-SquadLessons -Lessons $lessons -ProfileName 'product').Id | Should -Not -Contain 'audit'
+        @(Select-SquadLessons -Lessons $lessons -ProfileName 'enterprise').Id | Should -Contain 'audit'
         Set-Content -LiteralPath (Join-Path $squad.Repo '.github/squad-learnings/sovereign.md') -Value "---`ntitle: `"Keep data in region`"`npacks: [sovereign-cloud]`n---`n`n**When:** storing data`n`n**Do:** keep it in region"
         (Get-SquadLearningBlock -Context $squad.Context).block | Should -Not -Match 'Keep data in region'
         Set-Content -LiteralPath (Join-Path $squad.Root 'team.md') -Value "# Squad Team`n`nPacks: aks, sovereign-cloud"
@@ -216,7 +220,7 @@ Describe 'Team learnings: reading within a budget (LRN-03)' {
     }
 }
 
-Describe 'Team learnings: connected stores (LRN-04)' {
+Describe 'Team learnings: connected stores (LRN-12)' {
     It 'writes to and reads back from a folder store connected by the user' {
         $squad = New-LearningRepo
         $shared = Join-Path $TestDrive "shared $([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -268,7 +272,7 @@ Describe 'Team learnings: connected stores (LRN-04)' {
     }
 }
 
-Describe 'Team learnings: remote store adapters (LRN-04)' {
+Describe 'Team learnings: remote store adapters (LRN-12)' {
     BeforeAll {
         Get-Module SquadLearnings, SquadLearningStores | Remove-Module -Force
         Import-Module (Join-Path $script:Scripts 'SquadLearningStores.psm1') -Force

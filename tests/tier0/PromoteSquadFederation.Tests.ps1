@@ -410,7 +410,7 @@ Describe 'Deterministic federation promotion transaction' {
         Test-Path -LiteralPath (Join-Path $fixture.Root 'members/product/team.md') | Should -BeTrue
     }
 
-    It 'keeps shared lessons and store settings at the federation root (LRN-05)' {
+    It 'keeps shared lessons and store settings at the federation root (LRN-13)' {
         $fixture = New-PlainSquad
         $private = Join-Path $fixture.Root 'learnings/private'
         $null = [IO.Directory]::CreateDirectory($private)

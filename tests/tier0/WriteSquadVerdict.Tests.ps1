@@ -132,7 +132,7 @@ Describe 'Write-SquadVerdict.ps1 deterministic verdict persistence' {
         $text | Should -Match '(?m)^\* Conditions Outstanding: 1\r?$'
     }
 
-    It 'notes council conditions word for word for the end-of-run review (LRN-05)' {
+    It 'notes council conditions word for word for the end-of-run review (LRN-13)' {
         $root = New-VerdictRoot
         $result = Invoke-VerdictWriter -Root $root -Payload (New-CouncilPayload)
         $result.ExitCode | Should -Be 0 -Because $result.Output
