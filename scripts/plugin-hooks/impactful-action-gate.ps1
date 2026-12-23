@@ -36,6 +36,141 @@ function Test-PropPresent {
     return ($null -ne $Obj.PSObject.Properties[$Name])
 }
 
+# >>> squad-session-marker (keep identical in dispatch-guards.ps1, dispatch-guards-entry.ps1 and impactful-action-gate.ps1)
+# Root-agent hook input carries no agent identity, so a session is recognized as Squad from its
+# first unambiguous Squad signal: a task dispatch of a Squad agent, or a shell command that runs a
+# script from the installed squad skill. The marker lives under the lease root, is keyed by a
+# digest of the host sessionId, and expires unless a later signal refreshes it. This block must
+# stay compatible with Windows PowerShell 5.1 and Set-StrictMode -Version Latest.
+$script:SquadSessionMarkerTtlSeconds = 4 * 60 * 60
+
+function Get-SquadSessionDigest {
+    param([string]$SessionId)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($SessionId))
+    }
+    finally {
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+function Get-SquadUnixTime {
+    $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+    return [int64][Math]::Floor(([DateTime]::UtcNow - $epoch).TotalSeconds)
+}
+
+function Get-SquadSessionMarkerPath {
+    param([string]$LeaseRoot, [string]$SessionId)
+    return (Join-Path $LeaseRoot ('hve-squad-session-' + (Get-SquadSessionDigest -SessionId $SessionId) + '.json'))
+}
+
+function Test-SquadSessionMarker {
+    param([string]$LeaseRoot, [string]$SessionId)
+    if ([string]::IsNullOrWhiteSpace($LeaseRoot) -or [string]::IsNullOrWhiteSpace($SessionId)) { return $false }
+    $id = $SessionId.Trim()
+    try {
+        $path = Get-SquadSessionMarkerPath -LeaseRoot $LeaseRoot -SessionId $id
+        if (-not [System.IO.File]::Exists($path)) { return $false }
+        $marker = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+        if ($null -eq $marker -or $marker -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+        $kind = $marker.PSObject.Properties['kind']
+        $digest = $marker.PSObject.Properties['sessionDigest']
+        $expires = $marker.PSObject.Properties['expiresAtEpoch']
+        if ($null -eq $kind -or $null -eq $digest -or $null -eq $expires) { return $false }
+        if ([string]$kind.Value -cne 'hve-squad-session-marker') { return $false }
+        if ([string]$digest.Value -cne ('sha256:' + (Get-SquadSessionDigest -SessionId $id))) { return $false }
+        [int64]$expiresAtEpoch = 0
+        if (-not [int64]::TryParse([string]$expires.Value, [ref]$expiresAtEpoch)) { return $false }
+        return ($expiresAtEpoch -gt (Get-SquadUnixTime))
+    }
+    catch {
+        $null = $_
+        return $false
+    }
+}
+
+function Write-SquadSessionMarker {
+    param([string]$LeaseRoot, [string]$SessionId, [string]$Signal)
+    if ([string]::IsNullOrWhiteSpace($LeaseRoot) -or [string]::IsNullOrWhiteSpace($SessionId)) { return $false }
+    $id = $SessionId.Trim()
+    $temp = $null
+    try {
+        [void][System.IO.Directory]::CreateDirectory($LeaseRoot)
+        $digest = Get-SquadSessionDigest -SessionId $id
+        $now = Get-SquadUnixTime
+        $expiresAtEpoch = $now + $script:SquadSessionMarkerTtlSeconds
+        $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+        $format = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        $culture = [System.Globalization.CultureInfo]::InvariantCulture
+        $safeSignal = ([string]$Signal) -replace '[^A-Za-z0-9:._-]', ''
+        $json = '{"schemaVersion":"1.0","kind":"hve-squad-session-marker","sessionDigest":"sha256:' + $digest +
+            '","signal":"' + $safeSignal +
+            '","refreshedAtUtc":"' + $epoch.AddSeconds($now).ToString($format, $culture) +
+            '","expiresAtUtc":"' + $epoch.AddSeconds($expiresAtEpoch).ToString($format, $culture) +
+            '","expiresAtEpoch":' + $expiresAtEpoch.ToString($culture) + '}'
+        $target = Join-Path $LeaseRoot ('hve-squad-session-' + $digest + '.json')
+        $temp = $target + '.' + $PID + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+        [System.IO.File]::WriteAllText($temp, $json + "`n", [System.Text.UTF8Encoding]::new($false))
+        if (-not [System.IO.File]::Exists($target)) {
+            try {
+                [System.IO.File]::Move($temp, $target)
+                $temp = $null
+            }
+            catch {
+                $null = $_
+            }
+        }
+        if ($null -ne $temp) {
+            [System.IO.File]::Replace($temp, $target, [NullString]::Value)
+            $temp = $null
+        }
+        return $true
+    }
+    catch {
+        $null = $_
+        return $false
+    }
+    finally {
+        if ($null -ne $temp) {
+            try { [System.IO.File]::Delete($temp) } catch { $null = $_ }
+        }
+    }
+}
+
+function Test-SquadSkillScriptCommand {
+    param([string]$Command)
+    $scriptPath = '(?i)skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.psm?1(?![A-Za-z0-9._-])'
+    if ([string]::IsNullOrEmpty($Command) -or $Command -notmatch $scriptPath) { return $false }
+    foreach ($segment in [regex]::Split($Command, '\r?\n|;|&&|\|\||\|')) {
+        if ($segment -notmatch $scriptPath) { continue }
+        $words = $segment.Trim() -replace '^[({\s]+', ''
+        if ($words -match '(?i)(?:^|[\s=(`"''])(?:pwsh|powershell)(?:\.exe)?(?=\s|$|["''])') { return $true }
+        if ($words -match '(?i)^(?:&|\.)\s*["'']?[^\s"'']*skills[\\/]+squad[\\/]+scripts[\\/]') { return $true }
+        if ($words -match '(?i)^(?:Import-Module|ipmo)\s') { return $true }
+        if ($words -match '(?i)^["'']?[^\s"'']*skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.ps1["'']?(?:\s|$)') { return $true }
+    }
+    return $false
+}
+# <<< squad-session-marker
+
+function Get-SquadHookLeaseRoot {
+    # Hosts never send leaseRoot, so resolve it like the Node evaluator.
+    param($HookPayload)
+    $leaseRoot = [string](Get-PropValue $HookPayload 'leaseRoot')
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = [string]$env:HVE_SQUAD_LEASE_ROOT }
+    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = Join-Path ([IO.Path]::GetTempPath()) 'hve-squad-conn-leases' }
+    return $leaseRoot
+}
+
+function Get-SquadHookSessionId {
+    param($HookPayload)
+    $sessionId = [string](Get-PropValue $HookPayload 'sessionId')
+    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string](Get-PropValue $HookPayload 'session_id') }
+    return $sessionId
+}
+
 function Test-SquadManagedHookContext {
     param($HookPayload)
     if ($null -eq $HookPayload) { return $false }
@@ -67,20 +202,20 @@ function Test-SquadManagedHookContext {
         -not [string]::IsNullOrWhiteSpace($env:HVE_SQUAD_SQUAD_ROOT)) {
         return $true
     }
+    # A root-agent session is Squad once a Squad signal marked it (see squad-session-marker).
+    if (Test-SquadSessionMarker -LeaseRoot (Get-SquadHookLeaseRoot -HookPayload $HookPayload) `
+            -SessionId (Get-SquadHookSessionId -HookPayload $HookPayload)) {
+        return $true
+    }
     if (Test-SquadActiveLeaseContext -HookPayload $HookPayload) { return $true }
     return $false
 }
 
 function Test-SquadActiveLeaseContext {
     param($HookPayload)
-    $sessionId = [string](Get-PropValue $HookPayload 'sessionId')
-    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string](Get-PropValue $HookPayload 'session_id') }
+    $sessionId = Get-SquadHookSessionId -HookPayload $HookPayload
     if ([string]::IsNullOrWhiteSpace($sessionId)) { return $false }
-    # Hosts never send leaseRoot, so resolve it like the Node evaluator: a lease for the host
-    # sessionId is how a root-agent Squad session is recognized.
-    $leaseRoot = [string](Get-PropValue $HookPayload 'leaseRoot')
-    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = [string]$env:HVE_SQUAD_LEASE_ROOT }
-    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = Join-Path ([IO.Path]::GetTempPath()) 'hve-squad-conn-leases' }
+    $leaseRoot = Get-SquadHookLeaseRoot -HookPayload $HookPayload
     if (-not (Test-Path -LiteralPath $leaseRoot -PathType Container)) { return $false }
     foreach ($leaseFile in @(Get-ChildItem -LiteralPath $leaseRoot -Filter 'hve-squad-conn-*.lease.json' -File -ErrorAction SilentlyContinue)) {
         try {
@@ -552,7 +687,14 @@ if (-not $isGitPush -and $cmdText -match '(?i)\bgit\s+(?:--no-pager\s+)?(?<subco
 $snapshot = Get-PropValue $toolArgs 'connectionSnapshot'
 if ($null -eq $snapshot) { $snapshot = Get-PropValue $payload 'connectionSnapshot' }
 
-if (-not (Test-SquadManagedHookContext -HookPayload $payload)) {
+$explicitSquadFlag = (Test-PropPresent -Obj $payload -Name 'squadManaged') -or (Test-PropPresent -Obj $payload -Name 'squad_managed')
+$squadSkillScriptSignal = (-not $explicitSquadFlag) -and (Test-SquadSkillScriptCommand -Command ([string](Get-PropValue $toolArgs 'command')))
+if ($squadSkillScriptSignal) {
+    # Running a script from the installed squad skill is an unambiguous Squad signal for this session.
+    $null = Write-SquadSessionMarker -LeaseRoot (Get-SquadHookLeaseRoot -HookPayload $payload) `
+        -SessionId (Get-SquadHookSessionId -HookPayload $payload) -Signal 'squad-skill-script'
+}
+if (-not $squadSkillScriptSignal -and -not (Test-SquadManagedHookContext -HookPayload $payload)) {
     # No opinion outside Squad: an empty object keeps the host's own permission prompts.
     Write-Output '{}'
     exit 0

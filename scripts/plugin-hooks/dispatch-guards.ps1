@@ -43,6 +43,125 @@ function ConvertTo-GuardToolArguments {
     return @{ Arguments = $parsed; Error = '' }
 }
 
+# >>> squad-session-marker (keep identical in dispatch-guards.ps1, dispatch-guards-entry.ps1 and impactful-action-gate.ps1)
+# Root-agent hook input carries no agent identity, so a session is recognized as Squad from its
+# first unambiguous Squad signal: a task dispatch of a Squad agent, or a shell command that runs a
+# script from the installed squad skill. The marker lives under the lease root, is keyed by a
+# digest of the host sessionId, and expires unless a later signal refreshes it. This block must
+# stay compatible with Windows PowerShell 5.1 and Set-StrictMode -Version Latest.
+$script:SquadSessionMarkerTtlSeconds = 4 * 60 * 60
+
+function Get-SquadSessionDigest {
+    param([string]$SessionId)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($SessionId))
+    }
+    finally {
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+function Get-SquadUnixTime {
+    $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+    return [int64][Math]::Floor(([DateTime]::UtcNow - $epoch).TotalSeconds)
+}
+
+function Get-SquadSessionMarkerPath {
+    param([string]$LeaseRoot, [string]$SessionId)
+    return (Join-Path $LeaseRoot ('hve-squad-session-' + (Get-SquadSessionDigest -SessionId $SessionId) + '.json'))
+}
+
+function Test-SquadSessionMarker {
+    param([string]$LeaseRoot, [string]$SessionId)
+    if ([string]::IsNullOrWhiteSpace($LeaseRoot) -or [string]::IsNullOrWhiteSpace($SessionId)) { return $false }
+    $id = $SessionId.Trim()
+    try {
+        $path = Get-SquadSessionMarkerPath -LeaseRoot $LeaseRoot -SessionId $id
+        if (-not [System.IO.File]::Exists($path)) { return $false }
+        $marker = [System.IO.File]::ReadAllText($path) | ConvertFrom-Json
+        if ($null -eq $marker -or $marker -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+        $kind = $marker.PSObject.Properties['kind']
+        $digest = $marker.PSObject.Properties['sessionDigest']
+        $expires = $marker.PSObject.Properties['expiresAtEpoch']
+        if ($null -eq $kind -or $null -eq $digest -or $null -eq $expires) { return $false }
+        if ([string]$kind.Value -cne 'hve-squad-session-marker') { return $false }
+        if ([string]$digest.Value -cne ('sha256:' + (Get-SquadSessionDigest -SessionId $id))) { return $false }
+        [int64]$expiresAtEpoch = 0
+        if (-not [int64]::TryParse([string]$expires.Value, [ref]$expiresAtEpoch)) { return $false }
+        return ($expiresAtEpoch -gt (Get-SquadUnixTime))
+    }
+    catch {
+        $null = $_
+        return $false
+    }
+}
+
+function Write-SquadSessionMarker {
+    param([string]$LeaseRoot, [string]$SessionId, [string]$Signal)
+    if ([string]::IsNullOrWhiteSpace($LeaseRoot) -or [string]::IsNullOrWhiteSpace($SessionId)) { return $false }
+    $id = $SessionId.Trim()
+    $temp = $null
+    try {
+        [void][System.IO.Directory]::CreateDirectory($LeaseRoot)
+        $digest = Get-SquadSessionDigest -SessionId $id
+        $now = Get-SquadUnixTime
+        $expiresAtEpoch = $now + $script:SquadSessionMarkerTtlSeconds
+        $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+        $format = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        $culture = [System.Globalization.CultureInfo]::InvariantCulture
+        $safeSignal = ([string]$Signal) -replace '[^A-Za-z0-9:._-]', ''
+        $json = '{"schemaVersion":"1.0","kind":"hve-squad-session-marker","sessionDigest":"sha256:' + $digest +
+            '","signal":"' + $safeSignal +
+            '","refreshedAtUtc":"' + $epoch.AddSeconds($now).ToString($format, $culture) +
+            '","expiresAtUtc":"' + $epoch.AddSeconds($expiresAtEpoch).ToString($format, $culture) +
+            '","expiresAtEpoch":' + $expiresAtEpoch.ToString($culture) + '}'
+        $target = Join-Path $LeaseRoot ('hve-squad-session-' + $digest + '.json')
+        $temp = $target + '.' + $PID + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+        [System.IO.File]::WriteAllText($temp, $json + "`n", [System.Text.UTF8Encoding]::new($false))
+        if (-not [System.IO.File]::Exists($target)) {
+            try {
+                [System.IO.File]::Move($temp, $target)
+                $temp = $null
+            }
+            catch {
+                $null = $_
+            }
+        }
+        if ($null -ne $temp) {
+            [System.IO.File]::Replace($temp, $target, [NullString]::Value)
+            $temp = $null
+        }
+        return $true
+    }
+    catch {
+        $null = $_
+        return $false
+    }
+    finally {
+        if ($null -ne $temp) {
+            try { [System.IO.File]::Delete($temp) } catch { $null = $_ }
+        }
+    }
+}
+
+function Test-SquadSkillScriptCommand {
+    param([string]$Command)
+    $scriptPath = '(?i)skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.psm?1(?![A-Za-z0-9._-])'
+    if ([string]::IsNullOrEmpty($Command) -or $Command -notmatch $scriptPath) { return $false }
+    foreach ($segment in [regex]::Split($Command, '\r?\n|;|&&|\|\||\|')) {
+        if ($segment -notmatch $scriptPath) { continue }
+        $words = $segment.Trim() -replace '^[({\s]+', ''
+        if ($words -match '(?i)(?:^|[\s=(`"''])(?:pwsh|powershell)(?:\.exe)?(?=\s|$|["''])') { return $true }
+        if ($words -match '(?i)^(?:&|\.)\s*["'']?[^\s"'']*skills[\\/]+squad[\\/]+scripts[\\/]') { return $true }
+        if ($words -match '(?i)^(?:Import-Module|ipmo)\s') { return $true }
+        if ($words -match '(?i)^["'']?[^\s"'']*skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.ps1["'']?(?:\s|$)') { return $true }
+    }
+    return $false
+}
+# <<< squad-session-marker
+
 function Get-GuardObjectValue {
     param($Object, [string]$Name)
     if ($null -eq $Object) { return $null }
@@ -81,6 +200,16 @@ function Test-GuardSquadAgentIdentity {
         $value -match '^(?i)squad(?:$|[-_: ].*)' -or
         $value -match '^(?i)(?:ADO|GitHub|Jira) Backlog Executor$'
     )
+}
+
+function Get-GuardPayloadSessionId {
+    # The host sessionId only; markers are keyed by it, never by an adapter environment value.
+    param([Collections.IDictionary]$HookObj)
+    foreach ($key in @('sessionId', 'session_id')) {
+        $value = [string](Get-GuardObjectValue -Object $HookObj -Name $key)
+        if (-not [string]::IsNullOrWhiteSpace($value)) { return $value.Trim() }
+    }
+    return ''
 }
 
 function Get-GuardHostSessionId {
@@ -260,7 +389,10 @@ function Test-GuardSquadManagedContext {
 
     $sessionId = Get-GuardHostSessionId -HookObj $HookObj
     if (-not [string]::IsNullOrWhiteSpace($sessionId)) {
-        $leases = @(Get-ActiveGuardLeases -LeaseRoot (Get-GuardLeaseRoot -HookObj $HookObj))
+        $leaseRoot = Get-GuardLeaseRoot -HookObj $HookObj
+        # A root-agent session is Squad once a Squad signal marked it (see squad-session-marker).
+        if (Test-SquadSessionMarker -LeaseRoot $leaseRoot -SessionId $sessionId) { return $true }
+        $leases = @(Get-ActiveGuardLeases -LeaseRoot $leaseRoot)
         if (@($leases | Where-Object { [string]$_['sessionId'] -ceq $sessionId }).Count -gt 0) { return $true }
     }
     return $false
@@ -1214,7 +1346,9 @@ function ConvertFrom-VerbatimWindowsPath {
 
 try {
     $script:GuardSquadCheckPassed = $false
-    $inputText = [Console]::In.ReadToEnd()
+    # dispatch-guards-entry.ps1 forwards the payload through .NET Framework's Process.StandardInput,
+    # which writes a UTF-8 BOM first when the console code page is 65001.
+    $inputText = [Console]::In.ReadToEnd().TrimStart([char]0xFEFF)
     if ([string]::IsNullOrWhiteSpace($inputText)) { Write-GuardNoDecision }
     $hook = $inputText | ConvertFrom-Json -AsHashtable
     if ($hook -isnot [Collections.IDictionary]) { throw 'Expected a hook input object.' }
@@ -1318,6 +1452,7 @@ try {
     $agents = Get-SquadAgentIndex $repo
 
     $squadDispatchEvaluated = $false
+    $squadSessionMarked = $false
     foreach ($call in $calls) {
         $dispatch = $call.args
         if ($dispatch -is [string]) { $dispatch = $dispatch | ConvertFrom-Json -AsHashtable }
@@ -1337,7 +1472,14 @@ try {
             if ($nativeMatches.Count -gt 1) { Deny-Dispatch "Ambiguous native agent '$agentType'; resolve its installed definition before dispatch." }
             if ($nativeMatches.Count -eq 1) { $agentName = $nativeMatches[0].name }
         }
-        if (-not (Test-GuardSquadDispatchAgent -AgentType $agentType -AgentName $agentName -AgentIndex $agents) -and
+        $isSquadDispatch = Test-GuardSquadDispatchAgent -AgentType $agentType -AgentName $agentName -AgentIndex $agents
+        if ($isSquadDispatch -and -not $squadSessionMarked) {
+            # A dispatch of a Squad agent is an unambiguous Squad signal for this session.
+            $null = Write-SquadSessionMarker -LeaseRoot (Get-GuardLeaseRoot -HookObj $hook) `
+                -SessionId (Get-GuardPayloadSessionId -HookObj $hook) -Signal 'task-dispatch'
+            $squadSessionMarked = $true
+        }
+        if (-not $isSquadDispatch -and
             -not (Test-GuardSquadManagedContext -RepoRoot $repo -HookObj $hook)) {
             continue
         }

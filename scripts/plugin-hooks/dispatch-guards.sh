@@ -6,16 +6,167 @@ set -euo pipefail
 script_dir="$(dirname "${BASH_SOURCE[0]}")"
 payload="$(cat)"
 
+# >>> squad-hook-ownership-precheck (keep identical in dispatch-guards.sh and impactful-action-gate.sh)
+# A cheap ownership pre-check that runs before any runtime starts. It is deliberately broader
+# than the evaluators' ownership checks: a payload with no Squad signal gets no decision here,
+# and everything else goes to the evaluator, which makes the actual decision.
+squad_hook_trim() {
+    local value="$1"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    printf '%s' "$value"
+}
+
+squad_hook_sha256() {
+    local digest=""
+    if command -v sha256sum >/dev/null 2>&1; then
+        digest="$(printf '%s' "$1" | sha256sum)" || digest=""
+    elif command -v shasum >/dev/null 2>&1; then
+        digest="$(printf '%s' "$1" | shasum -a 256)" || digest=""
+    elif command -v openssl >/dev/null 2>&1; then
+        digest="$(printf '%s' "$1" | openssl dgst -sha256 -r)" || digest=""
+    fi
+    digest="${digest%% *}"
+    case "$digest" in
+        "" | *[!0-9a-f]*) return 1 ;;
+    esac
+    [ "${#digest}" -eq 64 ] || return 1
+    printf '%s' "$digest"
+}
+
+squad_hook_lease_roots() {
+    local temp_root
+    if [ -n "${HVE_SQUAD_LEASE_ROOT:-}" ]; then printf '%s\n' "$HVE_SQUAD_LEASE_ROOT"; fi
+    for temp_root in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp; do
+        [ -n "$temp_root" ] || continue
+        printf '%s\n' "${temp_root%/}/hve-squad-conn-leases"
+    done
+}
+
+# A session marker is active while its expiresAtEpoch is in the future.
+squad_hook_marker_active() {
+    local file="$1/hve-squad-session-$2.json" expires="" now=""
+    [ -f "$file" ] || return 1
+    expires="$(tr -d '\r\n' < "$file" | grep -oE '"expiresAtEpoch"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+$')" || expires=""
+    expires="${expires%%$'\n'*}"
+    [ -n "$expires" ] || return 1
+    [ "${#expires}" -le 12 ] || return 0
+    now="$(date +%s)" || return 0
+    [ "$expires" -gt "$now" ]
+}
+
+squad_hook_lease_claims() {
+    local lease
+    for lease in "$1"/hve-squad-conn-*.lease.json; do
+        [ -f "$lease" ] || continue
+        if grep -qF -- "\"$2\"" "$lease" 2>/dev/null; then return 0; fi
+    done
+    return 1
+}
+
+# Agents defined under an agents/squad folder count as Squad agents to the PowerShell evaluator.
+squad_hook_folder_agent() {
+    local dir pattern stem
+    stem="${2##*:}"
+    pattern="$(printf '%s' "$2" | sed -e 's/[][\.*^$(){}?+|/]/\\&/g')" || return 1
+    for dir in "$1/.github/agents/squad" "$1/.agents/agents/squad" "$1/.claude/agents/squad" "$1/squad-src/.github/agents/squad"; do
+        [ -d "$dir" ] || continue
+        if [ "$stem" != "$2" ] && [ -n "$stem" ] && [ -n "$(find "$dir" -type f -name "$stem.agent.md" 2>/dev/null)" ]; then
+            return 0
+        fi
+        if grep -rqiE --include='*.agent.md' "^name:[[:space:]]*[\"']?$pattern[\"']?[[:space:]]*\$" "$dir" 2>/dev/null; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+squad_hook_candidate() {
+    local payload="$1" trimmed scan tool_name cwd names name sessions session digest roots root
+    local identity='[[:space:]]*(hve-squad:|squad[[:space:]"_:-]|(ado|github|jira) backlog executor[[:space:]]*")'
+    if [ -n "${HVE_SQUAD_SESSION_ID:-}" ] || [ -n "${HVE_SQUAD_CONNECTION_BINDING:-}" ] || [ -n "${HVE_SQUAD_SQUAD_ROOT:-}" ]; then
+        return 0
+    fi
+    trimmed="$(squad_hook_trim "$payload")"
+    [ -n "$trimmed" ] || return 1
+    # Anything other than a JSON object goes to the evaluator, which rejects it.
+    [ "${trimmed:0:1}" = "{" ] || return 0
+    # Undo JSON string escaping so toolArgs sent as a JSON string are scanned like an object:
+    # lines are joined, escaped whitespace becomes a space and every other backslash is dropped.
+    scan="$(tr '\r\n' '  ' <<<"$payload" | sed -e 's/\\[tnrbf]/ /g' -e 's/\\//g')" || scan="${payload//\\/}"
+    if grep -Eiq '"(squadManaged|squad_managed|squadRoot|squad_root|connectionSnapshot|connectionBindingId|connection_binding_id|bindingId|leaseRoot)"[[:space:]]*:' <<<"$scan"; then
+        return 0
+    fi
+    if grep -Eiq "\"(agent_type|agentType|subagent_type|subagentType|agent_name|agentName|agentId|agent_id)\"[[:space:]]*:[[:space:]]*\"$identity" <<<"$scan"; then
+        return 0
+    fi
+    if grep -Eiq "\"agent\"[[:space:]]*:[[:space:]]*(\"|\\{[^{}]*\"(type|name|agentType|agent_type)\"[[:space:]]*:[[:space:]]*\")$identity" <<<"$scan"; then
+        return 0
+    fi
+    tool_name="$(grep -oE '"(toolName|tool_name)"[[:space:]]*:[[:space:]]*"[^"]*"' <<<"$payload" | sed -E 's/^[^:]*:[[:space:]]*"//; s/"$//')" || true
+    tool_name="${tool_name%%$'\n'*}"
+    if [ -z "$tool_name" ] || [ "$tool_name" = "task" ] || [ "$tool_name" = "Agent" ] || grep -q '"toolCalls"' <<<"$payload"; then
+        if grep -Eiq "\"(name|agent)\"[[:space:]]*:[[:space:]]*\"$identity" <<<"$scan"; then
+            return 0
+        fi
+        cwd="$(grep -oE '"cwd"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"' <<<"$payload" | sed -E 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\\\/\\/g')" || true
+        cwd="${cwd%%$'\n'*}"
+        [ -n "$cwd" ] || cwd="$PWD"
+        names="$(grep -oE '"(agent_type|agentType|subagent_type|subagentType|agent_name|agentName|agent|name)"[[:space:]]*:[[:space:]]*"[^"]{1,200}"' <<<"$scan" | sed -E 's/^[^:]*:[[:space:]]*"//; s/"$//')" || true
+        while IFS= read -r name; do
+            name="$(squad_hook_trim "$name")"
+            [ -n "$name" ] || continue
+            if squad_hook_folder_agent "$cwd" "$name"; then return 0; fi
+        done <<SQUAD_HOOK_NAMES
+$names
+SQUAD_HOOK_NAMES
+    fi
+    # A session id the scan cannot read exactly goes to the evaluator.
+    if grep -Eq '"(sessionId|session_id)"[[:space:]]*:[[:space:]]*"[^"]*\\' <<<"$payload"; then
+        return 0
+    fi
+    sessions="$(grep -oE '"(sessionId|session_id)"[[:space:]]*:[[:space:]]*("[^"]*"|[0-9]+)' <<<"$payload" | sed -E 's/^[^:]*:[[:space:]]*//; s/^"//; s/"$//')" || true
+    roots="$(squad_hook_lease_roots)"
+    while IFS= read -r session; do
+        session="$(squad_hook_trim "$session")"
+        [ -n "$session" ] || continue
+        digest="$(squad_hook_sha256 "$session")" || digest=""
+        while IFS= read -r root; do
+            [ -n "$root" ] && [ -d "$root" ] || continue
+            if [ -n "$digest" ]; then
+                if squad_hook_marker_active "$root" "$digest"; then return 0; fi
+            elif ls "$root"/hve-squad-session-*.json >/dev/null 2>&1; then
+                return 0
+            fi
+            if squad_hook_lease_claims "$root" "$session"; then return 0; fi
+        done <<SQUAD_HOOK_ROOTS
+$roots
+SQUAD_HOOK_ROOTS
+    done <<SQUAD_HOOK_SESSIONS
+$sessions
+SQUAD_HOOK_SESSIONS
+    return 1
+}
+# <<< squad-hook-ownership-precheck
+
+# Decide ownership before any runtime starts: a call with no Squad signal gets no decision, so a
+# missing or too-old pwsh (or node) never blocks it. The evaluators below decide every call that
+# may be Squad-managed.
+if ! squad_hook_candidate "$payload"; then
+    printf '%s\n' '{}'
+    exit 0
+fi
+
 if [[ "${HVE_SQUAD_HOOK_NO_PWSH:-0}" != "1" ]] && command -v pwsh >/dev/null 2>&1; then
     if pwsh_output="$(printf '%s' "$payload" | pwsh -NoProfile -File "$script_dir/dispatch-guards.ps1" 2>&1)"; then
         printf '%s\n' "$pwsh_output"
         exit 0
     fi
-    printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"dispatch-guards: PowerShell hook evaluation failed before producing a valid decision."}'
+    printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"dispatch-guards: PowerShell hook evaluation failed before producing a valid decision for this possibly Squad-managed call. The Squad dispatch guard needs PowerShell 7.4 or later; install or update it, then re-run. Calls outside Squad are not affected."}'
     exit 0
 fi
 
-if command -v node >/dev/null 2>&1; then
+if [[ "${HVE_SQUAD_HOOK_NO_NODE:-0}" != "1" ]] && command -v node >/dev/null 2>&1; then
     if node_output="$(printf '%s' "$payload" | node -e '
 const fs = require("node:fs");
 const path = require("node:path");
@@ -37,6 +188,75 @@ const noDecision = () => {
   process.exit(0);
 };
 const sha256Hex = (txt) => "sha256:" + crypto.createHash("sha256").update(String(txt), "utf8").digest("hex");
+// >>> squad-session-marker (keep identical in dispatch-guards.sh and impactful-action-gate.sh)
+// Root-agent hook input carries no agent identity, so a session is recognized as Squad from its
+// first unambiguous Squad signal: a task dispatch of a Squad agent, or a shell command that runs a
+// script from the installed squad skill. The marker lives under the lease root, is keyed by a
+// digest of the host sessionId, and expires unless a later signal refreshes it.
+const squadSessionMarkerTtlSeconds = 4 * 60 * 60;
+const squadSessionDigest = (sessionId) => crypto.createHash("sha256").update(String(sessionId), "utf8").digest("hex");
+const squadSessionMarkerPath = (leaseRoot, sessionId) =>
+  path.join(String(leaseRoot), "hve-squad-session-" + squadSessionDigest(sessionId) + ".json");
+const hasSquadSessionMarker = (leaseRoot, sessionId) => {
+  const id = String(sessionId || "").trim();
+  if (!id || !leaseRoot) return false;
+  try {
+    const marker = JSON.parse(fs.readFileSync(squadSessionMarkerPath(leaseRoot, id), "utf8"));
+    const expiresAtEpoch = Number(marker && marker.expiresAtEpoch);
+    return Boolean(marker) && typeof marker === "object" &&
+      marker.kind === "hve-squad-session-marker" &&
+      marker.sessionDigest === "sha256:" + squadSessionDigest(id) &&
+      Number.isFinite(expiresAtEpoch) && expiresAtEpoch > Math.floor(Date.now() / 1000);
+  } catch {
+    return false;
+  }
+};
+const writeSquadSessionMarker = (leaseRoot, sessionId, signal) => {
+  const id = String(sessionId || "").trim();
+  if (!id || !leaseRoot) return false;
+  let temp = "";
+  try {
+    fs.mkdirSync(String(leaseRoot), { recursive: true });
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const expiresAtEpoch = nowSeconds + squadSessionMarkerTtlSeconds;
+    const marker = {
+      schemaVersion: "1.0",
+      kind: "hve-squad-session-marker",
+      sessionDigest: "sha256:" + squadSessionDigest(id),
+      signal: String(signal || "").replace(/[^A-Za-z0-9:._-]/g, ""),
+      refreshedAtUtc: new Date(nowSeconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+      expiresAtUtc: new Date(expiresAtEpoch * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+      expiresAtEpoch,
+    };
+    const target = squadSessionMarkerPath(leaseRoot, id);
+    temp = target + "." + process.pid + "." + crypto.randomBytes(6).toString("hex") + ".tmp";
+    fs.writeFileSync(temp, JSON.stringify(marker) + "\n", { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(temp, target);
+    temp = "";
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (temp) {
+      try { fs.unlinkSync(temp); } catch {}
+    }
+  }
+};
+const squadSkillScriptPath = /skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.psm?1(?![A-Za-z0-9._-])/i;
+const runsSquadSkillScript = (command) => {
+  const text = String(command || "");
+  if (!squadSkillScriptPath.test(text)) return false;
+  for (const segment of text.split(/\r?\n|;|&&|\|\||\|/)) {
+    if (!squadSkillScriptPath.test(segment)) continue;
+    const words = segment.trim().replace(/^[({\s]+/, "");
+    if (/(?:^|[\s=(`"\x27])(?:pwsh|powershell)(?:\.exe)?(?=\s|$|["\x27])/i.test(words)) return true;
+    if (/^(?:&|\.)\s*["\x27]?[^\s"\x27]*skills[\\/]+squad[\\/]+scripts[\\/]/i.test(words)) return true;
+    if (/^(?:Import-Module|ipmo)\s/i.test(words)) return true;
+    if (/^["\x27]?[^\s"\x27]*skills[\\/]+squad[\\/]+scripts[\\/]+[A-Za-z0-9._-]+\.ps1["\x27]?(?:\s|$)/i.test(words)) return true;
+  }
+  return false;
+};
+// <<< squad-session-marker
 const canonicalNode = (value) => {
   if (Array.isArray(value)) return value.map(canonicalNode);
   if (value && typeof value === "object") {
@@ -499,6 +719,7 @@ const isSquadManagedContext = (repoRoot, hook) => {
   if (process.env.HVE_SQUAD_SESSION_ID || process.env.HVE_SQUAD_CONNECTION_BINDING || process.env.HVE_SQUAD_SQUAD_ROOT) return true;
   const sessionId = String(hook.sessionId || hook.session_id || "").trim();
   if (sessionId) {
+    if (hasSquadSessionMarker(getLeaseRoot(), sessionId)) return true;
     return getActiveLeases(getLeaseRoot()).some((lease) => String(lease.sessionId || "") === sessionId);
   }
   return false;
@@ -953,12 +1174,18 @@ if (topToolName !== "task" && topToolName !== "Agent") {
 if (parsedToolArgs.error) deny(parsedToolArgs.error);
 const dispatches = Array.isArray(args.tasks) ? args.tasks : (Array.isArray(args.dispatches) ? args.dispatches : [args]);
 let squadDispatchEvaluated = false;
+let squadSessionMarked = false;
 for (const d of dispatches) {
   if (!d || typeof d !== "object") continue;
   const agent = String(d.agent_type || d.subagent_type || d.agent || d.name || "");
   if (!agent) {
     if (isSquadManagedContext(cwd, data)) deny("dispatch-guards: task call is missing agent_type or agentName.");
     continue;
+  }
+  if (!squadSessionMarked && isSquadAgent(agent)) {
+    // A dispatch of a Squad agent is an unambiguous Squad signal for this session.
+    writeSquadSessionMarker(getLeaseRoot(), String(data.sessionId || data.session_id || "").trim(), "task-dispatch");
+    squadSessionMarked = true;
   }
   if ((!isSquadAgent(agent) && !isSquadManagedContext(cwd, data)) || /Squad Connection Setup/i.test(agent)) continue;
   squadDispatchEvaluated = true;
@@ -1114,9 +1341,6 @@ noDecision();
     exit 0
 fi
 
-if [ -n "${HVE_SQUAD_SESSION_ID:-}" ] || [ -n "${HVE_SQUAD_CONNECTION_BINDING:-}" ] || [ -n "${HVE_SQUAD_SQUAD_ROOT:-}" ] ||
-    printf '%s' "$payload" | grep -Eiq '"squadManaged"[[:space:]]*:[[:space:]]*true|"squad_managed"[[:space:]]*:[[:space:]]*true|"(agent_type|agentType|subagent_type|subagentType|agent_name|agentName)"[[:space:]]*:[[:space:]]*"(hve-squad:|Squad[ :_-]|ADO Backlog Executor|GitHub Backlog Executor|Jira Backlog Executor)|"(squadRoot|squad_root|connectionBindingId|connection_binding_id|bindingId|leaseRoot)"[[:space:]]*:|"connectionSnapshot"[[:space:]]*:'; then
-    printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"dispatch-guards: neither pwsh nor node is available to evaluate this Squad-managed preToolUse call. Install or expose the packaged hook runtime before re-running."}'
-else
-    printf '%s\n' '{}'
-fi
+# Neither runtime is available. The pre-check above already returned no decision for every call
+# without a Squad signal, so this call may be Squad-managed and cannot be evaluated: fail closed.
+printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"dispatch-guards: neither pwsh nor node is available to evaluate this possibly Squad-managed preToolUse call. Install PowerShell 7.4 or later, or expose the packaged Node runtime, then re-run. Calls outside Squad are not affected."}'

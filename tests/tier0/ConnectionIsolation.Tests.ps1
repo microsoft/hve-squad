@@ -51,6 +51,9 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $LASTEXITCODE | Should -Be 0 -Because $initialized
                 $fx
             }
+            # Hosts run the bash command on macOS and Linux and the powershell command on Windows,
+            # so the Bash/Node evaluator cases run where a host would use them.
+            $script:BashHooks = (-not $IsWindows) -and [bool](Get-Command bash -ErrorAction SilentlyContinue)
             $script:DispatchHookPs1 = Join-Path $hookRoot 'dispatch-guards.ps1'
             $script:DispatchHookSh = Join-Path $hookRoot 'dispatch-guards.sh'
             $script:ImpactHookPs1 = Join-Path $hookRoot 'impactful-action-gate.ps1'
@@ -143,7 +146,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $psResult = Invoke-HookRawOutput -Path $PowerShellPath -Payload $Payload
                 $psResult.ExitCode | Should -Be 0 -Because "$Because (PowerShell evaluator)"
                 $psResult.Output | Should -BeExactly '{}' -Because "$Because (PowerShell evaluator)"
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $shResult = Invoke-HookRawOutput -Path $BashPath -Payload $Payload -Bash
                     $shResult.ExitCode | Should -Be 0 -Because "$Because (Node evaluator)"
                     $shResult.Output | Should -BeExactly '{}' -Because "$Because (Node evaluator)"
@@ -187,7 +190,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall).permissionDecision |
                 Should -Be 'allow'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall).permissionDecision |
                     Should -Be 'allow'
             }
@@ -207,7 +210,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $ambiguousAlias = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall
             $ambiguousAlias.permissionDecision | Should -Be 'deny'
             $ambiguousAlias.permissionDecisionReason | Should -Match 'connection-binding-ambiguous'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall).permissionDecisionReason |
                     Should -Match 'connection-binding-ambiguous'
             }
@@ -237,7 +240,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $unattendedResult.permissionDecision | Should -Be 'deny'
                 $unattendedResult.permissionDecisionReason | Should -Match 'host is unattended'
 
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $shResult = Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload
                     $shResult.permissionDecision | Should -Be 'deny'
                     $shResult.permissionDecisionReason | Should -Match 'offer Squad Connection Setup now'
@@ -271,7 +274,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $psResult.permissionDecision | Should -Be 'deny'
                 $psResult.permissionDecisionReason | Should -Match 'Squad Connection Setup'
                 $psResult.permissionDecisionReason | Should -Match "provider '$($call.Provider)'"
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $shResult = Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload
                     $shResult.permissionDecision | Should -Be 'deny'
                     $shResult.permissionDecisionReason | Should -Match 'Squad Connection Setup'
@@ -306,13 +309,13 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $missingArguments).permissionDecision |
                 Should -Be 'deny'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $relabelledProvider).permissionDecisionReason |
                     Should -Match 'connection-provider-mismatch'
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $missingArguments).permissionDecisionReason |
                     Should -Match 'Squad Connection Setup'
             }
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 $batch = [ordered]@{
                     cwd = $fx.RepoRoot
                     squadManaged = $true
@@ -346,7 +349,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $priorityBatch).permissionDecision |
                 Should -Be 'deny'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $priorityBatch).permissionDecision |
                     Should -Be 'deny'
             }
@@ -377,7 +380,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $invalidPolicyResult = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $invalidPolicy
             $invalidPolicyResult.permissionDecision | Should -Be 'deny'
             $invalidPolicyResult.permissionDecisionReason | Should -Match 'connection-binding-invalid-schema'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $invalidPolicy).permissionDecisionReason |
                     Should -Match 'connection-binding-invalid-schema'
             }
@@ -423,7 +426,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 }
                 (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload).permissionDecision |
                     Should -Be 'allow' -Because "$($case.Provider) valid binding"
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     (Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload).permissionDecision |
                         Should -Be 'allow' -Because "$($case.Provider) valid binding in Bash fallback"
                 }
@@ -437,7 +440,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     }
                     (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $repositoryCreate).permissionDecision |
                         Should -Be 'allow'
-                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    if ($script:BashHooks) {
                         (Invoke-HookBash -Path $script:DispatchHookSh -Payload $repositoryCreate).permissionDecision |
                             Should -Be 'allow'
                     }
@@ -460,7 +463,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     }
                     (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $noodleTarget).permissionDecisionReason |
                         Should -Match 'connection-target-verification-failed'
-                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    if ($script:BashHooks) {
                         (Invoke-HookBash -Path $script:DispatchHookSh -Payload $missingTarget).permissionDecisionReason |
                             Should -Match 'connection-target-verification-failed'
                         (Invoke-HookBash -Path $script:DispatchHookSh -Payload $noodleTarget).permissionDecisionReason |
@@ -491,7 +494,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     $roleBlocked = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $wrongRole
                     $roleBlocked.permissionDecision | Should -Be 'deny'
                     $roleBlocked.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
-                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    if ($script:BashHooks) {
                         (Invoke-HookBash -Path $script:DispatchHookSh -Payload $wrongRole).permissionDecisionReason |
                             Should -Match 'connection-binding-unauthorized-role'
                     }
@@ -575,7 +578,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $backlogSetup = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $backlogSync
             $backlogSetup.permissionDecision | Should -Be 'deny'
             $backlogSetup.permissionDecisionReason | Should -Match 'Squad Connection Setup'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $downgradedTask).permissionDecisionReason |
                     Should -Match 'Squad Connection Setup'
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $trackerTask).permissionDecisionReason |
@@ -625,7 +628,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $taskConflict = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $conflictingTask
             $taskConflict.permissionDecision | Should -Be 'deny'
             $taskConflict.permissionDecisionReason | Should -Match 'connection-(?:provider-mismatch|binding-unauthorized-role)'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $backlogWrite).permissionDecisionReason |
                     Should -Match 'connection-binding-unauthorized-operation'
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $conflictingTask).permissionDecision |
@@ -651,7 +654,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             Assert-HookNoDecision -PowerShellPath $script:DispatchHookPs1 -BashPath $script:DispatchHookSh `
                 -Payload $unrelatedProvider -Because 'an unsupported provider has no Squad connection check'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:DispatchHookSh -Payload $localCreateTask).permissionDecision |
                     Should -Be 'allow'
             }
@@ -670,7 +673,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             (Invoke-HookPowerShell -Path $script:AutonomousHookPs1 -Payload $managedStop).decision |
                 Should -Be 'block'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:AutonomousHookSh -Payload $standaloneStop).decision |
                     Should -Be 'allow'
                 (Invoke-HookBash -Path $script:AutonomousHookSh -Payload $managedStop).decision |
@@ -769,7 +772,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $mutation).permissionDecisionReason |
                         Should -Match 'allowedOperations=\[write\]'
                 }
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $bashMutation = Invoke-HookBash -Path $script:ImpactHookSh -Payload $mutation
                     $bashMutation.permissionDecision | Should -Be $mutationDecision.permissionDecision
                     ($bashMutation.permissionDecisionReason -match 'Squad Connection Setup') |
@@ -788,7 +791,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $tokenStatus['toolArgs'] = [ordered]@{ command = 'gh auth status --show-token --hostname github.com' }
             (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $tokenStatus).permissionDecisionReason |
                 Should -Match 'connection-secret-read-blocked'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenRead).permissionDecisionReason |
                     Should -Match 'connection-secret-read-blocked'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenStatus).permissionDecisionReason |
@@ -799,7 +802,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $tokenStatusTrue['toolArgs'] = [ordered]@{ command = 'gh auth status -t=true --hostname github.com' }
             (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $tokenStatusTrue).permissionDecisionReason |
                 Should -Match 'connection-secret-read-blocked'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $tokenStatusTrue).permissionDecisionReason |
                     Should -Match 'connection-secret-read-blocked'
             }
@@ -823,7 +826,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 }
                 (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $chained).permissionDecision |
                     Should -Be 'deny'
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     (Invoke-HookBash -Path $script:ImpactHookSh -Payload $chained).permissionDecision |
                         Should -Be 'deny'
                 }
@@ -839,7 +842,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 }
                 (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $environmentPayload).permissionDecisionReason |
                     Should -Match 'connection-target-environment-ambiguous'
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     (Invoke-HookBash -Path $script:ImpactHookSh -Payload $environmentPayload).permissionDecisionReason |
                         Should -Match 'connection-target-environment-ambiguous'
                 }
@@ -854,12 +857,12 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $shellBatch).permissionDecision |
                 Should -Be 'deny'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $shellBatch).permissionDecision |
                     Should -Be 'deny'
             }
 
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $managed).permissionDecisionReason |
                     Should -Match 'Squad Connection Setup'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $ghApi).permissionDecisionReason |
@@ -888,7 +891,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $normalApproval.permissionDecisionReason | Should -Match 'Impactful-Action Gate'
             $normalApproval.permissionDecisionReason | Should -Match 'bindingId=azure-app'
             $normalApproval.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 $bashNormal = Invoke-HookBash -Path $script:ImpactHookSh -Payload $managed
                 $bashNormal.permissionDecision | Should -Be 'ask'
                 $bashNormal.permissionDecisionReason | Should -Match 'bindingId=azure-app'
@@ -901,7 +904,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $isolationBlocked.permissionDecision | Should -Be 'deny'
             $isolationBlocked.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
             $isolationBlocked.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $withoutIsolationProof).permissionDecisionReason |
                     Should -Match 'connection-isolation-unavailable'
             }
@@ -940,7 +943,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $hostMismatchApi['toolArgs'] = [ordered]@{ command = 'gh api --hostname ghe.example --method=POST repos/microsoft/hve-squad/issues --field title=fixture' }
             (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $hostMismatchApi).permissionDecision |
                 Should -Be 'deny'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubApiEqualsMethod).permissionDecision |
                     Should -Be 'allow'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubGraphql).permissionDecision |
@@ -959,7 +962,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             $cliRoleBlocked = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $wrongCliRole
             $cliRoleBlocked.permissionDecision | Should -Be 'deny'
             $cliRoleBlocked.permissionDecisionReason | Should -Match 'connection-binding-unauthorized-role'
-            if (Get-Command bash -ErrorAction SilentlyContinue) {
+            if ($script:BashHooks) {
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $wrongCliRole).permissionDecisionReason |
                     Should -Match 'connection-binding-unauthorized-role'
             }
@@ -1085,7 +1088,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $psRead = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $squadRead
                 $psRead.permissionDecision | Should -Be 'deny'
                 $psRead.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $shRead = Invoke-HookBash -Path $script:DispatchHookSh -Payload $squadRead
                     $shRead.permissionDecision | Should -Be 'deny'
                     $shRead.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
@@ -1098,7 +1101,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     $psBad = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $unparseable
                     $psBad.permissionDecision | Should -Be 'deny' -Because $badArgs
                     $psBad.permissionDecisionReason | Should -Match 'connection-target-verification-failed' -Because $badArgs
-                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    if ($script:BashHooks) {
                         $shBad = Invoke-HookBash -Path $script:DispatchHookSh -Payload $unparseable
                         $shBad.permissionDecision | Should -Be 'deny' -Because $badArgs
                         $shBad.permissionDecisionReason | Should -Match 'connection-target-verification-failed' -Because $badArgs
@@ -1112,7 +1115,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $psDelete = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $squadDelete
                 $psDelete.permissionDecision | Should -Be 'ask'
                 $psDelete.permissionDecisionReason | Should -Match 'Impactful-Action Gate'
-                if (Get-Command bash -ErrorAction SilentlyContinue) {
+                if ($script:BashHooks) {
                     $shDelete = Invoke-HookBash -Path $script:ImpactHookSh -Payload $squadDelete
                     $shDelete.permissionDecision | Should -Be 'ask'
                     $shDelete.permissionDecisionReason | Should -Match 'Impactful-Action Gate'
@@ -1136,7 +1139,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     $psManaged = Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $rootAgentRead
                     $psManaged.permissionDecision | Should -Be 'deny'
                     $psManaged.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
-                    if (Get-Command bash -ErrorAction SilentlyContinue) {
+                    if ($script:BashHooks) {
                         $shManaged = Invoke-HookBash -Path $script:DispatchHookSh -Payload $rootAgentRead
                         $shManaged.permissionDecision | Should -Be 'deny'
                         $shManaged.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
@@ -1146,6 +1149,371 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     if ($null -eq $previousSession) { Remove-Item Env:\HVE_SQUAD_SESSION_ID -ErrorAction SilentlyContinue }
                     else { $env:HVE_SQUAD_SESSION_ID = $previousSession }
                 }
+            }
+        }
+
+        Context 'root-agent Squad sessions and the ownership pre-check (re-review of c4aeb56)' {
+            BeforeAll {
+                $script:DispatchEntryPs1 = Join-Path (Split-Path -Parent $script:DispatchHookPs1) 'dispatch-guards-entry.ps1'
+                # Windows hosts run hooks under Windows PowerShell 5.1; elsewhere this pwsh stands in for it.
+                $windowsPowerShell = Get-Command powershell.exe -CommandType Application -ErrorAction SilentlyContinue |
+                    Select-Object -First 1
+                $script:WindowsHost = if ($null -ne $windowsPowerShell) { $windowsPowerShell.Source } else { (Get-Process -Id $PID).Path }
+                $script:SessionWriteArgs = [ordered]@{ project = 'Platform Board'; title = 'Follow-up' } | ConvertTo-Json -Compress
+                $script:SessionReadArgs = [ordered]@{
+                    project = 'Platform Board'; id = '00000000-0000-0000-0000-000000000410'; top = 5
+                } | ConvertTo-Json -Compress
+                $script:SessionStrictBinding = [ordered]@{
+                    schemaVersion = '1.0'; scope = 'squad'
+                    bindings = @([ordered]@{
+                        bindingId = 'ado-board-read'; provider = 'azure-devops'; serverId = 'azure-devops'
+                        target = [ordered]@{ organization = 'contoso'; project = 'Platform Board' }
+                        authRef = 'env:ADO_MCP_AUTH_TOKEN'; allowedRoles = @('*'); allowedOperations = @('read')
+                        isolationMode = 'strict'
+                    })
+                }
+
+                # Only fields a host sends: sessionId, timestamp, cwd, toolName and toolArgs as a JSON
+                # string, plus agentId/agentType inside a subagent. No squadManaged or hostIsolationCapabilities.
+                function New-SessionPayload {
+                    param([string]$SessionId, [string]$Cwd, [string]$ToolName, [string]$ToolArgs, [string]$AgentType)
+                    $payload = [ordered]@{
+                        sessionId = $SessionId; timestamp = 1766390000000; cwd = $Cwd
+                        toolName = $ToolName; toolArgs = $ToolArgs
+                    }
+                    if ($AgentType) {
+                        $payload['agentId'] = 'agent-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+                        $payload['agentType'] = $AgentType
+                    }
+                    $payload
+                }
+
+                function Invoke-WindowsHostRaw {
+                    param([string]$Path, [Collections.IDictionary]$Payload, [string]$PathOverride)
+                    $json = $Payload | ConvertTo-Json -Depth 16 -Compress
+                    $policy = if ($IsWindows) { @('-ExecutionPolicy', 'Bypass') } else { @() }
+                    $previousPath = $env:PATH
+                    try {
+                        if ($PathOverride) { $env:PATH = $PathOverride }
+                        $output = ($json | & $script:WindowsHost -NoProfile @policy -File $Path) -join "`n"
+                        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ([string]$output).Trim() }
+                    }
+                    finally {
+                        $env:PATH = $previousPath
+                    }
+                }
+
+                # Runs one payload through every evaluator a host could use for that hook.
+                function Assert-SessionDecision {
+                    param(
+                        [ValidateSet('dispatch', 'impact')][string]$Hook,
+                        [Collections.IDictionary]$Payload,
+                        [string]$Decision,
+                        [string]$Reason,
+                        [string]$Because
+                    )
+                    $results = [ordered]@{}
+                    if ($Hook -eq 'dispatch') {
+                        $results['PowerShell evaluator'] = Invoke-HookRawOutput -Path $script:DispatchHookPs1 -Payload $Payload
+                        $results['Windows entry'] = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $Payload
+                        if ($script:BashHooks) {
+                            $results['Node evaluator'] = Invoke-HookRawOutput -Path $script:DispatchHookSh -Payload $Payload -Bash
+                        }
+                    }
+                    else {
+                        $results['PowerShell evaluator'] = Invoke-HookRawOutput -Path $script:ImpactHookPs1 -Payload $Payload
+                        if ($IsWindows) {
+                            $results['Windows PowerShell'] = Invoke-WindowsHostRaw -Path $script:ImpactHookPs1 -Payload $Payload
+                        }
+                        if ($script:BashHooks) {
+                            $results['Node evaluator'] = Invoke-HookRawOutput -Path $script:ImpactHookSh -Payload $Payload -Bash
+                        }
+                    }
+                    foreach ($name in $results.Keys) {
+                        $result = $results[$name]
+                        $result.ExitCode | Should -Be 0 -Because "$Because ($name): $($result.Output)"
+                        if ($Decision -eq 'none') {
+                            $result.Output | Should -BeExactly '{}' -Because "$Because ($name)"
+                            continue
+                        }
+                        $parsed = $result.Output | ConvertFrom-Json
+                        $parsed.permissionDecision | Should -Be $Decision -Because "$Because ($name): $($result.Output)"
+                        if ($Reason) {
+                            $parsed.permissionDecisionReason | Should -Match $Reason -Because "$Because ($name)"
+                        }
+                    }
+                }
+
+                # The three calls from the re-review: the Coordinator's own write and destructive command,
+                # and a write by a general-purpose subagent it dispatched.
+                function Assert-RootAgentSession {
+                    param([string]$SessionId, [string]$Cwd, [ValidateSet('none', 'squad')][string]$Expect, [string]$Because)
+                    $write = New-SessionPayload -SessionId $SessionId -Cwd $Cwd -ToolName 'azure-devops-wit_create_work_item' `
+                        -ToolArgs $script:SessionWriteArgs
+                    $delete = New-SessionPayload -SessionId $SessionId -Cwd $Cwd -ToolName 'bash' `
+                        -ToolArgs ([ordered]@{ command = 'rm -rf build' } | ConvertTo-Json -Compress)
+                    $subagentWrite = New-SessionPayload -SessionId $SessionId -Cwd $Cwd -ToolName 'azure-devops-wit_create_work_item' `
+                        -ToolArgs $script:SessionWriteArgs -AgentType 'general-purpose'
+                    if ($Expect -eq 'none') {
+                        Assert-SessionDecision -Hook dispatch -Payload $write -Decision none -Because "$Because, root-agent ADO write"
+                        Assert-SessionDecision -Hook impact -Payload $delete -Decision none -Because "$Because, root-agent rm -rf build"
+                        Assert-SessionDecision -Hook dispatch -Payload $subagentWrite -Decision none -Because "$Because, general-purpose subagent ADO write"
+                        return
+                    }
+                    Assert-SessionDecision -Hook dispatch -Payload $write -Decision deny -Reason 'connection-binding-not-found' `
+                        -Because "$Because, root-agent ADO write"
+                    Assert-SessionDecision -Hook impact -Payload $delete -Decision ask -Reason 'Impactful-Action Gate' `
+                        -Because "$Because, root-agent rm -rf build"
+                    Assert-SessionDecision -Hook dispatch -Payload $subagentWrite -Decision deny -Reason 'connection-binding-not-found' `
+                        -Because "$Because, general-purpose subagent ADO write"
+                }
+
+                function Get-SessionMarkerPath {
+                    param([string]$SessionId)
+                    $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($SessionId))
+                    Join-Path $env:HVE_SQUAD_LEASE_ROOT ('hve-squad-session-' + [Convert]::ToHexString($hash).ToLowerInvariant() + '.json')
+                }
+
+                function Set-SessionMarkerExpired {
+                    param([string]$SessionId)
+                    $path = Get-SessionMarkerPath -SessionId $SessionId
+                    $marker = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+                    $marker.expiresAtEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 60
+                    $marker | ConvertTo-Json -Compress | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+                }
+            }
+
+            BeforeEach {
+                # Hermetic lease root: markers and leases from this machine never reach these sessions.
+                $script:PreviousLeaseRoot = $env:HVE_SQUAD_LEASE_ROOT
+                $env:HVE_SQUAD_LEASE_ROOT = Join-Path $TestDrive ('session-marker-leases-' + [guid]::NewGuid().ToString('N'))
+            }
+
+            AfterEach {
+                if ($null -eq $script:PreviousLeaseRoot) { Remove-Item Env:\HVE_SQUAD_LEASE_ROOT -ErrorAction SilentlyContinue }
+                else { $env:HVE_SQUAD_LEASE_ROOT = $script:PreviousLeaseRoot }
+            }
+
+            It 'C1: leaves a session without a Squad signal alone despite Squad state and a strict binding' {
+                $fx = New-ConnectionTestRepo
+                Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot -DestinationPath (Join-Path $fx.SquadRoot 'connections.json') `
+                    -ConnectionsObject $script:SessionStrictBinding -ExpectedScope 'squad' -Force | Out-Null
+                foreach ($call in @(
+                        @{ Tool = 'azure-devops-wit_get_query_results_by_id'; Args = $script:SessionReadArgs }
+                        @{ Tool = 'azure-devops-wit_create_work_item'; Args = $script:SessionWriteArgs }
+                    )) {
+                    Assert-SessionDecision -Hook dispatch -Decision none -Because "C1: $($call.Tool) without a Squad signal" `
+                        -Payload (New-SessionPayload -SessionId 'session-c1' -Cwd $fx.RepoRoot -ToolName $call.Tool -ToolArgs $call.Args)
+                }
+                Test-Path -LiteralPath (Get-SessionMarkerPath -SessionId 'session-c1') | Should -BeFalse -Because 'Squad state on disk never marks a session'
+            }
+
+            It 'C2-C4: a Squad dispatch marks only its own session, until the marker expires' {
+                $fx = New-ConnectionTestRepo
+                Assert-RootAgentSession -SessionId 'session-a' -Cwd $fx.RepoRoot -Expect none -Because 'before any Squad signal'
+
+                $dispatch = New-SessionPayload -SessionId 'session-a' -Cwd $fx.RepoRoot -ToolName 'task' `
+                    -ToolArgs ([ordered]@{ agent_type = 'hve-squad:squad-researcher'; prompt = 'Research the open questions.' } | ConvertTo-Json -Compress)
+                $dispatched = Invoke-HookRawOutput -Path $script:DispatchHookPs1 -Payload $dispatch
+                $dispatched.ExitCode | Should -Be 0 -Because $dispatched.Output
+                $markerPath = Get-SessionMarkerPath -SessionId 'session-a'
+                Test-Path -LiteralPath $markerPath -PathType Leaf | Should -BeTrue -Because 'a Squad dispatch marks the session'
+                $markerText = Get-Content -LiteralPath $markerPath -Raw
+                $markerText | Should -Not -Match 'session-a' -Because 'the marker stores a digest of the session id'
+                $marker = $markerText | ConvertFrom-Json
+                $marker.kind | Should -BeExactly 'hve-squad-session-marker'
+                $marker.signal | Should -BeExactly 'task-dispatch'
+                ($marker.expiresAtEpoch - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) | Should -BeGreaterThan (4 * 3600 - 300)
+
+                # C2: the Coordinator's own calls and a general-purpose subagent's calls are Squad-managed.
+                Assert-RootAgentSession -SessionId 'session-a' -Cwd $fx.RepoRoot -Expect squad -Because 'C2: after a Squad dispatch'
+                # C3: another session saw no Squad signal.
+                Assert-RootAgentSession -SessionId 'session-b' -Cwd $fx.RepoRoot -Expect none -Because 'C3: a different session'
+                # C4: an expired marker no longer claims the session.
+                Set-SessionMarkerExpired -SessionId 'session-a'
+                Assert-RootAgentSession -SessionId 'session-a' -Cwd $fx.RepoRoot -Expect none -Because 'C4: after the marker expired'
+            }
+
+            It 'shares the marker across evaluators and renews it on a later Squad signal' {
+                $fx = New-ConnectionTestRepo
+                $dispatch = New-SessionPayload -SessionId 'session-shared' -Cwd $fx.RepoRoot -ToolName 'task' `
+                    -ToolArgs ([ordered]@{ agent_type = 'Squad Lead'; prompt = 'Plan the next step.' } | ConvertTo-Json -Compress)
+                # Write the marker with one evaluator and read it with the others.
+                $writer = if ($script:BashHooks) {
+                    Invoke-HookRawOutput -Path $script:DispatchHookSh -Payload $dispatch -Bash
+                }
+                else {
+                    Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $dispatch
+                }
+                $writer.ExitCode | Should -Be 0 -Because $writer.Output
+                Test-Path -LiteralPath (Get-SessionMarkerPath -SessionId 'session-shared') -PathType Leaf | Should -BeTrue
+                Assert-RootAgentSession -SessionId 'session-shared' -Cwd $fx.RepoRoot -Expect squad -Because 'a marker written by another evaluator'
+
+                Set-SessionMarkerExpired -SessionId 'session-shared'
+                Assert-RootAgentSession -SessionId 'session-shared' -Cwd $fx.RepoRoot -Expect none -Because 'after the marker expired'
+                (Invoke-HookRawOutput -Path $script:DispatchHookPs1 -Payload $dispatch).ExitCode | Should -Be 0
+                Assert-RootAgentSession -SessionId 'session-shared' -Cwd $fx.RepoRoot -Expect squad -Because 'after a new Squad dispatch renewed the marker'
+            }
+
+            It 'marks a session when the root agent runs a script from the installed squad skill, not when it reads one' {
+                $fx = New-ConnectionTestRepo
+                $read = New-SessionPayload -SessionId 'session-read' -Cwd $fx.RepoRoot -ToolName 'bash' `
+                    -ToolArgs ([ordered]@{ command = 'cat .github/skills/squad/scripts/Write-SquadHandoff.ps1' } | ConvertTo-Json -Compress)
+                Assert-SessionDecision -Hook impact -Payload $read -Decision none -Because 'reading a squad skill script'
+                Assert-RootAgentSession -SessionId 'session-read' -Cwd $fx.RepoRoot -Expect none -Because 'after only reading a squad skill script'
+
+                $command = 'pwsh -NoProfile -File "/home/user/.copilot/installed-plugins/hve-squad/skills/squad/scripts/Write-SquadHandoff.ps1" -SquadRoot .copilot-tracking/squad -Quiet'
+                $run = New-SessionPayload -SessionId 'session-script' -Cwd $fx.RepoRoot -ToolName 'bash' `
+                    -ToolArgs ([ordered]@{ command = $command } | ConvertTo-Json -Compress)
+                Assert-SessionDecision -Hook impact -Payload $run -Decision allow -Because 'a squad skill script run is a Squad call'
+                $markerPath = Get-SessionMarkerPath -SessionId 'session-script'
+                Test-Path -LiteralPath $markerPath -PathType Leaf | Should -BeTrue
+                (Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json).signal | Should -BeExactly 'squad-skill-script'
+                Assert-RootAgentSession -SessionId 'session-script' -Cwd $fx.RepoRoot -Expect squad -Because 'after running a squad skill script'
+            }
+
+            It 'decides ownership before PowerShell 7.4 starts (Windows entry)' {
+                $fx = New-ConnectionTestRepo
+                $standalone = @(
+                    New-SessionPayload -SessionId 'session-w1' -Cwd $fx.RepoRoot -ToolName 'azure-devops-wit_get_query_results_by_id' `
+                        -ToolArgs $script:SessionReadArgs
+                    New-SessionPayload -SessionId 'session-w1' -Cwd $fx.RepoRoot -ToolName 'notion-search' -ToolArgs '{"query":"roadmap"}'
+                    New-SessionPayload -SessionId 'session-w1' -Cwd $fx.RepoRoot -ToolName 'task' `
+                        -ToolArgs '{"agent_type":"general-purpose","prompt":"Summarize the notes."}'
+                )
+                # A Squad subagent's unbound write: denied by the evaluator whatever the agent index holds.
+                $squad = New-SessionPayload -SessionId 'session-w2' -Cwd $fx.RepoRoot -ToolName 'azure-devops-wit_create_work_item' `
+                    -ToolArgs $script:SessionWriteArgs -AgentType 'hve-squad:squad-backlog-executor'
+
+                # No pwsh on PATH at all.
+                $emptyBin = Join-Path $TestDrive ('no-pwsh-' + [guid]::NewGuid().ToString('N'))
+                [void][IO.Directory]::CreateDirectory($emptyBin)
+                foreach ($payload in $standalone) {
+                    $result = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $payload -PathOverride $emptyBin
+                    $result.ExitCode | Should -Be 0 -Because $result.Output
+                    $result.Output | Should -BeExactly '{}' -Because "$($payload.toolName) outside Squad needs no PowerShell 7"
+                }
+                $missing = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $squad -PathOverride $emptyBin
+                $missing.ExitCode | Should -Be 0 -Because $missing.Output
+                $missingDecision = $missing.Output | ConvertFrom-Json
+                $missingDecision.permissionDecision | Should -Be 'deny'
+                $missingDecision.permissionDecisionReason | Should -Match 'PowerShell 7\.4 or later'
+
+                # A pwsh older than 7.4 on PATH never starts for a call outside Squad.
+                $oldBin = Join-Path $TestDrive ('old-pwsh-' + [guid]::NewGuid().ToString('N'))
+                [void][IO.Directory]::CreateDirectory($oldBin)
+                $sentinel = Join-Path $oldBin 'started.txt'
+                if ($IsWindows) {
+                    Set-Content -LiteralPath (Join-Path $oldBin 'pwsh.cmd') -Encoding ascii -Value @(
+                        '@echo off'
+                        "type nul > `"$sentinel`""
+                        'echo The script cannot be run because it contained a "#requires" statement for PowerShell 7.4. 1>&2'
+                        'exit /b 1'
+                    )
+                }
+                else {
+                    $fake = Join-Path $oldBin 'pwsh'
+                    Set-Content -LiteralPath $fake -Encoding ascii -Value @(
+                        '#!/bin/sh'
+                        ": > '$sentinel'"
+                        'echo ''The script cannot be run because it contained a "#requires" statement for PowerShell 7.4.'' >&2'
+                        'exit 1'
+                    )
+                    & chmod +x $fake
+                }
+                foreach ($payload in $standalone) {
+                    $result = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $payload -PathOverride $oldBin
+                    $result.Output | Should -BeExactly '{}' -Because "$($payload.toolName) with an old pwsh on PATH"
+                }
+                Test-Path -LiteralPath $sentinel | Should -BeFalse -Because 'calls outside Squad never start pwsh'
+                $old = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $squad -PathOverride $oldBin
+                $old.ExitCode | Should -Be 0 -Because $old.Output
+                $oldDecision = $old.Output | ConvertFrom-Json
+                $oldDecision.permissionDecision | Should -Be 'deny'
+                $oldDecision.permissionDecisionReason | Should -Match 'PowerShell 7\.4 or later'
+                Test-Path -LiteralPath $sentinel | Should -BeTrue -Because 'a call that may be Squad-managed goes to pwsh'
+
+                # With PowerShell 7.4 available, the entry returns the evaluator's decision unchanged. Compare
+                # parsed fields: each pwsh process orders the keys of a plain hashtable differently.
+                $direct = Invoke-HookRawOutput -Path $script:DispatchHookPs1 -Payload $squad
+                $viaEntry = Invoke-WindowsHostRaw -Path $script:DispatchEntryPs1 -Payload $squad
+                $viaEntry.ExitCode | Should -Be 0 -Because $viaEntry.Output
+                $directDecision = $direct.Output | ConvertFrom-Json
+                $passedThrough = $viaEntry.Output | ConvertFrom-Json
+                $passedThrough.permissionDecision | Should -BeExactly $directDecision.permissionDecision
+                $passedThrough.permissionDecisionReason | Should -BeExactly $directDecision.permissionDecisionReason
+                $passedThrough.permissionDecision | Should -Be 'deny'
+                $passedThrough.permissionDecisionReason | Should -Match 'Squad Connection Setup'
+            }
+
+            It 'decides ownership before pwsh or node start in the Bash hooks' {
+                if (-not $script:BashHooks) {
+                    Set-ItResult -Skipped -Because 'The Bash hooks run on macOS and Linux hosts.'
+                    return
+                }
+                $fx = New-ConnectionTestRepo
+                $standalone = @(
+                    New-SessionPayload -SessionId 'session-l1' -Cwd $fx.RepoRoot -ToolName 'azure-devops-wit_get_query_results_by_id' `
+                        -ToolArgs $script:SessionReadArgs
+                    New-SessionPayload -SessionId 'session-l1' -Cwd $fx.RepoRoot -ToolName 'task' `
+                        -ToolArgs '{"agent_type":"general-purpose","prompt":"Summarize the notes."}'
+                )
+                $squad = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'task' `
+                    -ToolArgs ([ordered]@{ agent_type = 'hve-squad:squad-backlog-executor'; prompt = 'Sync the backlog.' } | ConvertTo-Json -Compress)
+                $invokeBash = {
+                    param([string]$Path, [Collections.IDictionary]$Payload, [hashtable]$Environment)
+                    $saved = @{}
+                    foreach ($name in $Environment.Keys) {
+                        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+                        [Environment]::SetEnvironmentVariable($name, $Environment[$name])
+                    }
+                    try {
+                        $output = ($Payload | ConvertTo-Json -Depth 16 -Compress | & bash $Path) -join "`n"
+                        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ([string]$output).Trim() }
+                    }
+                    finally {
+                        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+                    }
+                }
+
+                # Neither runtime: no decision outside Squad, fail closed for a call that may be Squad-managed.
+                $noRuntime = @{ HVE_SQUAD_HOOK_NO_PWSH = '1'; HVE_SQUAD_HOOK_NO_NODE = '1' }
+                foreach ($payload in $standalone) {
+                    (& $invokeBash $script:DispatchHookSh $payload $noRuntime).Output | Should -BeExactly '{}' -Because "no runtime: $($payload.toolName)"
+                }
+                $noRuntimeSquad = & $invokeBash $script:DispatchHookSh $squad $noRuntime
+                ($noRuntimeSquad.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'neither pwsh nor node'
+                (& $invokeBash $script:ImpactHookSh (New-SessionPayload -SessionId 'session-l1' -Cwd $fx.RepoRoot -ToolName 'bash' `
+                        -ToolArgs '{"command":"rm -rf build"}') $noRuntime).Output | Should -BeExactly '{}'
+
+                # The fallbacks read the session marker: mark session-l2 through the Node evaluator first.
+                (& $invokeBash $script:DispatchHookSh $squad @{ HVE_SQUAD_HOOK_NO_PWSH = '1' }).ExitCode | Should -Be 0
+                Test-Path -LiteralPath (Get-SessionMarkerPath -SessionId 'session-l2') -PathType Leaf | Should -BeTrue
+                $markedRead = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'azure-devops-wit_get_query_results_by_id' `
+                    -ToolArgs $script:SessionReadArgs
+                ((& $invokeBash $script:DispatchHookSh $markedRead $noRuntime).Output | ConvertFrom-Json).permissionDecisionReason |
+                    Should -Match 'neither pwsh nor node'
+                $markedDelete = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'bash' -ToolArgs '{"command":"rm -rf build"}'
+                ((& $invokeBash $script:ImpactHookSh $markedDelete $noRuntime).Output | ConvertFrom-Json).permissionDecisionReason |
+                    Should -Match 'Node is unavailable'
+                Set-SessionMarkerExpired -SessionId 'session-l2'
+                (& $invokeBash $script:DispatchHookSh $markedRead $noRuntime).Output | Should -BeExactly '{}' -Because 'an expired marker'
+
+                # A pwsh older than 7.4 on PATH never starts for a call outside Squad.
+                $oldBin = Join-Path $TestDrive ('old-pwsh-bash-' + [guid]::NewGuid().ToString('N'))
+                [void][IO.Directory]::CreateDirectory($oldBin)
+                $sentinel = Join-Path $oldBin 'started.txt'
+                $fake = Join-Path $oldBin 'pwsh'
+                Set-Content -LiteralPath $fake -Encoding ascii -Value @('#!/bin/sh', ": > '$sentinel'", 'exit 1')
+                & chmod +x $fake
+                $oldPwsh = @{ HVE_SQUAD_HOOK_NO_PWSH = $null; HVE_SQUAD_HOOK_NO_NODE = $null; PATH = "$oldBin$([IO.Path]::PathSeparator)$env:PATH" }
+                foreach ($payload in $standalone) {
+                    (& $invokeBash $script:DispatchHookSh $payload $oldPwsh).Output | Should -BeExactly '{}' -Because "old pwsh: $($payload.toolName)"
+                }
+                Test-Path -LiteralPath $sentinel | Should -BeFalse -Because 'calls outside Squad never start pwsh'
+                $oldSquad = & $invokeBash $script:DispatchHookSh $squad $oldPwsh
+                ($oldSquad.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'PowerShell 7\.4 or later'
+                Test-Path -LiteralPath $sentinel | Should -BeTrue -Because 'a call that may be Squad-managed goes to pwsh'
             }
         }
 }
@@ -2570,7 +2938,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
 
         # 4. Bash hook Node fallback (HVE_SQUAD_HOOK_NO_PWSH=1) enforces same Connection-Isolation Gate
         $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
-        if ($null -ne $bashCmd) {
+        if ($null -ne $bashCmd -and -not $IsWindows) {
             $prevNoPwsh = $env:HVE_SQUAD_HOOK_NO_PWSH
             try {
                 $env:HVE_SQUAD_HOOK_NO_PWSH = '1'
@@ -2981,8 +3349,8 @@ Describe 'PR 355 blocking-issue regressions' {
 
             It 'BR-F06/BR-S04: enforces provider and role authorization in the Node hook fallback' {
                 $bash = Get-Command bash -ErrorAction SilentlyContinue
-                if ($null -eq $bash) {
-                    Set-ItResult -Skipped -Because 'Bash is unavailable on this host.'
+                if ($null -eq $bash -or $IsWindows) {
+                    Set-ItResult -Skipped -Because 'The Bash hook runs on macOS and Linux hosts; Windows hosts run the PowerShell command.'
                     return
                 }
                 $fx = New-ConnectionTestRepo
@@ -3383,7 +3751,7 @@ Describe 'PR 355 blocking-issue regressions' {
         $notifyExact.PSObject.Properties['permissionDecision'] | Should -BeNullOrEmpty
 
         $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
-        if ($null -ne $bashCmd) {
+        if ($null -ne $bashCmd -and -not $IsWindows) {
             $payload = [ordered]@{
                 cwd          = $fx.RepoRoot
                 squadManaged = $true

@@ -396,6 +396,74 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  # Tier 0 shards run on ubuntu-latest. Windows hosts run every hook under Windows PowerShell 5.1
+  # and start the dispatch guard through dispatch-guards-entry.ps1, so the hook suites also run here.
+  # The Bash/Node evaluator cases skip themselves: Windows hosts use the powershell command.
+  hook-tests-windows:
+    name: Hook tests (windows-latest)
+    if: inputs.compatibility-only != true && inputs.ref == ''
+    runs-on: windows-latest
+    # Both suites start hundreds of PowerShell processes, which start more slowly on Windows.
+    timeout-minutes: 90
+    steps:
+      - name: Checkout the exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || inputs.source-ref || github.sha }}
+
+      - name: Install Pester
+        shell: pwsh
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+              Install-Module Pester -RequiredVersion 5.7.1 -Force -Scope CurrentUser -SkipPublisherCheck -ErrorAction Stop
+              break
+            }
+            catch {
+              if ($attempt -eq 3) { throw }
+              Write-Warning "Pester install attempt $attempt failed; retrying."
+              Start-Sleep -Seconds (5 * $attempt)
+            }
+          }
+
+      - name: Run the hook suites with Windows PowerShell 5.1 and PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Pester -RequiredVersion 5.7.1
+          $sourceRoot = (Resolve-Path -LiteralPath .).ProviderPath
+          $config = New-PesterConfiguration
+          $config.Run.Container = @(
+            New-PesterContainer -Path ./tests/tier0/ConnectionIsolation.Tests.ps1 -Data @{ SourceRoot = $sourceRoot }
+            New-PesterContainer -Path ./tests/tier0/Build-SquadPlugin.Tests.ps1 -Data @{ SourceRoot = $sourceRoot }
+          )
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputFormat = 'NUnitXml'
+          $config.TestResult.OutputPath = 'tests/tier0/hook-tests-windows.xml'
+          $result = Invoke-Pester -Configuration $config
+          $lines = @(
+            '## Hook tests on windows-latest'
+            ''
+            "Passed **$($result.PassedCount)** &middot; failed **$($result.FailedCount)** &middot; skipped **$($result.SkippedCount)**"
+          )
+          $failed = @($result.Failed | ForEach-Object { "- ``$($_.ExpandedPath)``" })
+          if ($failed) { $lines += @('', '### Failing cases', '') + $failed }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
+          if ($result.Result -ne 'Passed') { throw "Hook tests failed on Windows ($($result.FailedCount) failed)." }
+
+      - name: Retain Windows hook results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tier0-hook-tests-windows
+          path: tests/tier0/hook-tests-windows.xml
+          retention-days: 7
+          if-no-files-found: warn
+          overwrite: true
+
   required:
     name: Package conformance
     if: always()

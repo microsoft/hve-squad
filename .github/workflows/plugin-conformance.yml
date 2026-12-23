@@ -197,3 +197,108 @@ jobs:
           finally {
             Pop-Location
           }
+
+      # The dispatch guard matches every non-built-in tool, so its per-call cost lands on every MCP
+      # call. Check its decisions through the packaged command and record that cost.
+      - name: Exercise the dispatch guard through its manifest and measure its cost
+        shell: pwsh
+        env:
+          PLUGIN_ROOT: ${{ steps.build.outputs.root }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Get-Content -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks.json') -Raw | ConvertFrom-Json
+          $entry = @($manifest.hooks.preToolUse | Where-Object { $_.bash -match 'dispatch-guards\.sh' })[0]
+          if ($IsWindows -and $entry.powershell -cne 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/dispatch-guards-entry.ps1"') {
+            throw "Unexpected dispatch-guards command: $($entry.powershell)"
+          }
+          $consumer = Join-Path $env:RUNNER_TEMP 'dispatch-consumer'
+          [void][IO.Directory]::CreateDirectory((Join-Path $consumer '.copilot-tracking/squad'))
+          $env:HVE_SQUAD_LEASE_ROOT = Join-Path $env:RUNNER_TEMP 'dispatch-leases'
+          $windowsPowerShell = if ($IsWindows) { (Get-Command powershell.exe -CommandType Application | Select-Object -First 1).Source } else { '' }
+          $pwshPath = (Get-Process -Id $PID).Path
+
+          function Invoke-ManifestHook {
+            param([string]$Payload, [string]$PathOverride)
+            $previousPath = $env:PATH
+            Push-Location $env:PLUGIN_ROOT
+            try {
+              if ($PathOverride) { $env:PATH = $PathOverride }
+              $output = if ($IsWindows) {
+                $Payload | & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File 'hooks/scripts/dispatch-guards-entry.ps1'
+              }
+              else {
+                $Payload | & bash -c $entry.bash
+              }
+              if ($LASTEXITCODE -ne 0) { throw "dispatch-guards exited with $LASTEXITCODE" }
+              ($output -join "`n").Trim()
+            }
+            finally {
+              $env:PATH = $previousPath
+              Pop-Location
+            }
+          }
+
+          $standalone = [ordered]@{
+            sessionId = 'ci-standalone'; timestamp = 1766390000000; cwd = $consumer
+            toolName = 'azure-devops-wit_get_query_results_by_id'; toolArgs = '{"project":"Platform","id":"query-1"}'
+          } | ConvertTo-Json -Compress
+          $squadWrite = [ordered]@{
+            sessionId = 'ci-subagent'; timestamp = 1766390000000; cwd = $consumer
+            agentId = 'agent-1'; agentType = 'hve-squad:squad-backlog-executor'
+            toolName = 'azure-devops-wit_create_work_item'; toolArgs = '{"project":"Platform","title":"Follow-up"}'
+          } | ConvertTo-Json -Compress
+          $dispatch = [ordered]@{
+            sessionId = 'ci-coordinator'; timestamp = 1766390000000; cwd = $consumer
+            toolName = 'task'; toolArgs = '{"agent_type":"hve-squad:squad-researcher","prompt":"Research the open questions."}'
+          } | ConvertTo-Json -Compress
+          $coordinatorWrite = [ordered]@{
+            sessionId = 'ci-coordinator'; timestamp = 1766390000000; cwd = $consumer
+            toolName = 'azure-devops-wit_create_work_item'; toolArgs = '{"project":"Platform","title":"Follow-up"}'
+          } | ConvertTo-Json -Compress
+
+          if ((Invoke-ManifestHook -Payload $standalone) -cne '{}') { throw 'A standalone provider call did not get no decision.' }
+          $decision = Invoke-ManifestHook -Payload $squadWrite | ConvertFrom-Json
+          if ($decision.permissionDecision -cne 'deny' -or $decision.permissionDecisionReason -notmatch 'Squad Connection Setup') {
+            throw "An unbound Squad subagent write was not stopped: $($decision | ConvertTo-Json -Compress)"
+          }
+          if ((Invoke-ManifestHook -Payload $coordinatorWrite) -cne '{}') { throw 'A session was claimed before any Squad signal.' }
+          $null = Invoke-ManifestHook -Payload $dispatch
+          $decision = Invoke-ManifestHook -Payload $coordinatorWrite | ConvertFrom-Json
+          if ($decision.permissionDecision -cne 'deny' -or $decision.permissionDecisionReason -notmatch 'connection-binding-not-found') {
+            throw "The root agent's unbound write after a Squad dispatch was not stopped: $($decision | ConvertTo-Json -Compress)"
+          }
+          if ($IsWindows) {
+            # Without PowerShell 7 on PATH, calls outside Squad still get no decision and Squad calls fail closed.
+            $withoutPwsh = ($env:PATH -split [IO.Path]::PathSeparator |
+              Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'pwsh.exe')) }) -join [IO.Path]::PathSeparator
+            if ((Invoke-ManifestHook -Payload $standalone -PathOverride $withoutPwsh) -cne '{}') { throw 'A standalone call needed PowerShell 7.' }
+            $decision = Invoke-ManifestHook -Payload $squadWrite -PathOverride $withoutPwsh | ConvertFrom-Json
+            if ($decision.permissionDecision -cne 'deny' -or $decision.permissionDecisionReason -notmatch 'PowerShell 7\.4 or later') {
+              throw "A Squad call without PowerShell 7 was not denied with install guidance: $($decision | ConvertTo-Json -Compress)"
+            }
+          }
+
+          function Measure-HookCall {
+            param([scriptblock]$Call)
+            $null = & $Call
+            $samples = @(foreach ($run in 1..10) {
+                $watch = [Diagnostics.Stopwatch]::StartNew()
+                $null = & $Call
+                $watch.Stop()
+                $watch.Elapsed.TotalMilliseconds
+              }) | Sort-Object
+            '{0:N0} (max {1:N0})' -f $samples[5], $samples[-1]
+          }
+          $guard = Join-Path $env:PLUGIN_ROOT 'hooks/scripts/dispatch-guards.ps1'
+          $policy = if ($IsWindows) { @('-ExecutionPolicy', 'Bypass') } else { @() }
+          $hookCommand = if ($IsWindows) { $entry.powershell } else { $entry.bash }
+          @(
+            "### dispatch-guards cost per call ($env:RUNNER_OS)"
+            ''
+            "Packaged command: ``$hookCommand``. Median of ten runs after a warm-up, in milliseconds. Before is pwsh started for every matched call, as the previous hook command did."
+            ''
+            '| Call | Before | This build |'
+            '| --- | --- | --- |'
+            "| MCP call outside Squad (no decision) | $(Measure-HookCall { $standalone | & $pwshPath -NoProfile @policy -File $guard }) | $(Measure-HookCall { Invoke-ManifestHook -Payload $standalone }) |"
+            "| Unbound Squad subagent write (deny) | $(Measure-HookCall { $squadWrite | & $pwshPath -NoProfile @policy -File $guard }) | $(Measure-HookCall { Invoke-ManifestHook -Payload $squadWrite }) |"
+          ) -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

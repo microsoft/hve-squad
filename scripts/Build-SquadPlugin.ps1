@@ -818,8 +818,8 @@ function Write-PluginHookManifest {
 
     # dispatch-guards must see task dispatches and every MCP or connector tool, including
     # tools named only by a binding alias, but never the host's built-in tools: those
-    # carry no provider identity, apply_patch passes raw text arguments, and on Windows
-    # each match starts pwsh. Hosts compile a matcher as ^(?:PATTERN)$; the inner ^
+    # carry no provider identity, apply_patch passes raw text arguments, and each match
+    # starts a hook process. Hosts compile a matcher as ^(?:PATTERN)$; the inner ^
     # keeps the exclusion anchored for a host that searches instead of matching fully.
     $hostBuiltInTools = @(
         'view', 'create', 'edit', 'str_replace_editor', 'apply_patch',
@@ -838,12 +838,21 @@ function Write-PluginHookManifest {
         [pscustomobject]@{ Event = 'subagentStop'; Script = 'autonomous-escalation-check'; Matcher = $null }
         [pscustomobject]@{ Event = 'userPromptSubmitted'; Script = 'prompt-injection-note'; Matcher = $null }
     )
+    # Windows runs every hook under powershell.exe (Windows PowerShell 5.1). dispatch-guards.ps1
+    # needs PowerShell 7.4, so Windows starts it through dispatch-guards-entry.ps1, which returns
+    # no decision for a call outside Squad without starting pwsh and denies a call that may be
+    # Squad-managed with install guidance when PowerShell 7.4 or later is missing.
+    $windowsEntryScripts = @{ 'dispatch-guards' = 'dispatch-guards-entry' }
 
     if (-not $DryRun) {
         $missingScripts = [System.Collections.Generic.List[string]]::new()
         foreach ($definition in $hookDefinitions) {
-            foreach ($extension in @('sh', 'ps1')) {
-                $relativePath = "hooks/scripts/$($definition.Script).$extension"
+            $scriptFiles = @("$($definition.Script).sh", "$($definition.Script).ps1")
+            if ($windowsEntryScripts.ContainsKey($definition.Script)) {
+                $scriptFiles += "$($windowsEntryScripts[$definition.Script]).ps1"
+            }
+            foreach ($scriptFile in $scriptFiles) {
+                $relativePath = "hooks/scripts/$scriptFile"
                 if (-not (Test-Path -LiteralPath (Join-Path $OutputRoot $relativePath) -PathType Leaf)) {
                     $missingScripts.Add($relativePath) | Out-Null
                 }
@@ -860,11 +869,12 @@ function Write-PluginHookManifest {
             $hooks[$definition.Event] = [System.Collections.Generic.List[object]]::new()
         }
 
+        $windowsScript = if ($windowsEntryScripts.ContainsKey($definition.Script)) { $windowsEntryScripts[$definition.Script] } else { $definition.Script }
         $entry = [ordered]@{
             type       = 'command'
             cwd        = '${PLUGIN_ROOT}'
             bash       = 'bash "hooks/scripts/' + $definition.Script + '.sh"'
-            powershell = $(if ($definition.Script -eq 'dispatch-guards') { 'pwsh' } else { 'powershell.exe' }) + ' -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/' + $definition.Script + '.ps1"'
+            powershell = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "hooks/scripts/' + $windowsScript + '.ps1"'
             timeoutSec = 10
         }
         if ($definition.Matcher) {
@@ -1259,9 +1269,9 @@ This is a **single-purpose action**: it drops hook files into the consuming repo
 ## Flow
 
 1. **Read the plugin's own `hooks.json`** and its referenced scripts under `hooks/scripts/`.
-2. **Keep the cross-platform command entries.** Preserve each hook's Bash and PowerShell commands. Cloud agent ignores PowerShell, while local Windows clients use it. PowerShell 7.4+ remains required for the dispatch guard; disclose this prerequisite rather than installing it or claiming a hook executed.
+2. **Keep the cross-platform command entries.** Preserve each hook's Bash and PowerShell commands. Cloud agent ignores PowerShell, while local Windows clients use it. PowerShell 7.4+ remains required for the dispatch guard's Squad-managed calls: on Windows, `dispatch-guards-entry.ps1` runs under Windows PowerShell, returns no decision for calls outside Squad, and denies a Squad-managed call with install guidance when PowerShell 7.4+ is missing. Disclose this prerequisite rather than installing it or claiming a hook executed.
 3. **Write the hook configuration** to `<targetDir>/hve-squad.json`, replacing the plugin-only `${PLUGIN_ROOT}` working directory with the repository root and rewriting command paths relative to that root.
-4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1`, `scripts/SquadAgentDiscovery.ps1`, `scripts/SquadConnectionBinding.psm1`, `scripts/Resolve-SquadConnectionBinding.ps1`, `scripts/SquadProviderAdapter.psm1`, and `scripts/Invoke-SquadProviderAdapter.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
+4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards-entry.ps1`, `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1`, `scripts/SquadAgentDiscovery.ps1`, `scripts/SquadConnectionBinding.psm1`, `scripts/Resolve-SquadConnectionBinding.ps1`, `scripts/SquadProviderAdapter.psm1`, and `scripts/Invoke-SquadProviderAdapter.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
 5. **Report exactly what was written** — the hook file path, each script path, whether local execution was tested, and a note that the drop must be committed before cloud agent can see it. An uncommitted drop can still serve a local CLI session.
 
 ## Idempotency
