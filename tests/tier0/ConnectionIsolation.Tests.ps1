@@ -900,13 +900,14 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             foreach ($key in $managed.Keys) {
                 if ($key -ne 'hostIsolationCapabilities') { $withoutIsolationProof[$key] = $managed[$key] }
             }
-            $isolationBlocked = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $withoutIsolationProof
-            $isolationBlocked.permissionDecision | Should -Be 'deny'
-            $isolationBlocked.permissionDecisionReason | Should -Match 'connection-isolation-unavailable'
-            $isolationBlocked.permissionDecisionReason | Should -Not -Match 'Squad Connection Setup'
+            # No host can prove shell isolation, so an exact binding goes to the approval prompt.
+            $unproven = Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $withoutIsolationProof
+            $unproven.permissionDecision | Should -Be 'ask'
+            $unproven.permissionDecisionReason | Should -Match 'bindingId=azure-app'
             if ($script:BashHooks) {
-                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $withoutIsolationProof).permissionDecisionReason |
-                    Should -Match 'connection-isolation-unavailable'
+                $bashUnproven = Invoke-HookBash -Path $script:ImpactHookSh -Payload $withoutIsolationProof
+                $bashUnproven.permissionDecision | Should -Be 'ask'
+                $bashUnproven.permissionDecisionReason | Should -Match 'bindingId=azure-app'
             }
 
             Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
@@ -1557,8 +1558,18 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 ((& $invokeBash $script:DispatchHookSh $markedRead $noRuntime).Output | ConvertFrom-Json).permissionDecisionReason |
                     Should -Match 'neither pwsh nor node'
                 $markedDelete = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'bash' -ToolArgs '{"command":"rm -rf build"}'
-                ((& $invokeBash $script:ImpactHookSh $markedDelete $noRuntime).Output | ConvertFrom-Json).permissionDecisionReason |
-                    Should -Match 'Node is unavailable'
+                $deleteDecision = (& $invokeBash $script:ImpactHookSh $markedDelete $noRuntime).Output | ConvertFrom-Json
+                $deleteDecision.permissionDecision | Should -Be 'ask'
+                $deleteDecision.permissionDecisionReason | Should -Match 'Node is unavailable'
+                foreach ($case in @(
+                        @{ Command = 'git -C . push origin HEAD'; Expected = 'ask' }
+                        @{ Command = 'git status'; Expected = 'allow' }
+                    )) {
+                    $payload = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'bash' `
+                        -ToolArgs ([ordered]@{ command = $case.Command } | ConvertTo-Json -Compress)
+                    ((& $invokeBash $script:ImpactHookSh $payload $noRuntime).Output | ConvertFrom-Json).permissionDecision |
+                        Should -Be $case.Expected -Because "no Node: $($case.Command)"
+                }
                 Set-SessionMarkerExpired -SessionId 'session-l2'
                 (& $invokeBash $script:DispatchHookSh $markedRead $noRuntime).Output | Should -BeExactly '{}' -Because 'an expired marker'
 
@@ -1670,6 +1681,35 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     foreach ($result in $results) {
                         ($result.Output | ConvertFrom-Json).permissionDecision |
                             Should -Be $case.Expected -Because "$($case.Command): $($result.Output)"
+                    }
+                }
+            }
+
+            It 'sends exact strict bindings to the normal approval flow for shell commands, without isolation proof' {
+                $fx = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $fx.RepoRoot
+                $cases = @(
+                    @{ Command = 'git push origin HEAD:refs/heads/test'; Expected = 'ask' }
+                    @{ Command = 'gh pr create --title x --body y'; Expected = 'allow' }
+                    @{ Command = 'gh pr view 410'; Expected = 'allow' }
+                    @{ Command = 'gh pr view 410 --repo contoso/other'; Expected = 'allow' }
+                    @{ Command = 'gh api user'; Expected = 'allow' }
+                    @{ Command = 'gh issue create --repo contoso/other --title x'; Expected = 'deny' }
+                )
+                foreach ($case in $cases) {
+                    # Hosts send no hostIsolationCapabilities.
+                    $payload = [ordered]@{
+                        cwd = $fx.RepoRoot; squadManaged = $true; toolName = 'bash'
+                        toolArgs = [ordered]@{ command = $case.Command }
+                    }
+                    $results = @(Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload)
+                    if ($script:BashHooks) { $results += Invoke-HookRawOutput -Path $script:ImpactHookSh -Payload $payload -Bash }
+                    foreach ($result in $results) {
+                        $decision = $result.Output | ConvertFrom-Json
+                        $decision.permissionDecision | Should -Be $case.Expected -Because "$($case.Command): $($result.Output)"
+                        if ($case.Expected -eq 'deny') {
+                            $decision.permissionDecisionReason | Should -Match 'connection-target-verification-failed' -Because $case.Command
+                        }
                     }
                 }
             }

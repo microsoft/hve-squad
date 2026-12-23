@@ -341,97 +341,6 @@ function Get-CanonicalTargetFingerprint {
     }
 }
 
-function Test-SquadCliIsolation {
-    param(
-        $HookPayload,
-        $Binding,
-        [string]$TargetFingerprint,
-        [string]$AuthRefDigest
-    )
-
-    $caps = Get-PropValue $HookPayload 'hostIsolationCapabilities'
-    if ($null -ne $caps) {
-        $processProof = Get-PropValue $caps 'perNamespaceProcessLaunch'
-        if ($processProof -isnot [bool]) { $processProof = Get-PropValue $caps 'isolatedProcess' }
-        $authProof = Get-PropValue $caps 'isolatedAuthRefResolution'
-        if ($authProof -isnot [bool]) { $authProof = Get-PropValue $caps 'isolatedAuth' }
-        if ($processProof -is [bool] -and $authProof -is [bool] -and [bool]$processProof -and [bool]$authProof) {
-            return $true
-        }
-    }
-
-    $sessionId = [string](Get-PropValue $HookPayload 'sessionId')
-    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string](Get-PropValue $HookPayload 'session_id') }
-    if ([string]::IsNullOrWhiteSpace($sessionId)) { $sessionId = [string]$env:HVE_SQUAD_SESSION_ID }
-    if ([string]::IsNullOrWhiteSpace($sessionId)) { return $false }
-
-    $leaseRoot = [string](Get-PropValue $HookPayload 'leaseRoot')
-    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = [string]$env:HVE_SQUAD_LEASE_ROOT }
-    if ([string]::IsNullOrWhiteSpace($leaseRoot)) { $leaseRoot = Join-Path ([IO.Path]::GetTempPath()) 'hve-squad-conn-leases' }
-    if (-not (Test-Path -LiteralPath $leaseRoot -PathType Container)) { return $false }
-
-    $expectedBindingId = [string](Get-PropValue $Binding 'bindingId')
-    $nowUtc = [DateTimeOffset]::UtcNow
-    foreach ($leaseFile in @(Get-ChildItem -LiteralPath $leaseRoot -Filter 'hve-squad-conn-*.lease.json' -File -ErrorAction SilentlyContinue)) {
-        try {
-            $lease = [IO.File]::ReadAllText($leaseFile.FullName) | ConvertFrom-Json
-            if ([string](Get-PropValue $lease 'sessionId') -cne $sessionId -or
-                [string](Get-PropValue $lease 'bindingId') -cne $expectedBindingId -or
-                [string](Get-PropValue $lease 'schemaVersion') -cne '1.0' -or
-                [string](Get-PropValue $lease 'namespaceKey') -notmatch '^ns-[0-9a-f]{16}$' -or
-                [string](Get-PropValue $lease 'provider') -cne [string](Get-PropValue $Binding 'provider') -or
-                [string](Get-PropValue $lease 'serverId') -cne [string](Get-PropValue $Binding 'serverId') -or
-                [string](Get-PropValue $lease 'snapshotHash') -notmatch '^sha256:[0-9a-f]{64}$' -or
-                [string](Get-PropValue $lease 'targetFingerprint') -cne $TargetFingerprint -or
-                [string](Get-PropValue $lease 'authRefDigest') -cne $AuthRefDigest) {
-                continue
-            }
-            if ([string]::IsNullOrWhiteSpace([string](Get-PropValue $lease 'ownerStartTimeUtc'))) { continue }
-            if ($leaseFile.Name -cne "hve-squad-conn-$((Get-PropValue $lease 'namespaceKey')).lease.json" -or
-                $null -eq (Get-PropValue $lease 'snapshot')) {
-                continue
-            }
-            $leaseSnapshot = Get-PropValue $lease 'snapshot'
-            if ([string](Get-PropValue $leaseSnapshot 'bindingId') -cne $expectedBindingId -or
-                [string](Get-PropValue $leaseSnapshot 'sessionId') -cne $sessionId -or
-                [string](Get-PropValue $leaseSnapshot 'targetFingerprint') -cne $TargetFingerprint -or
-                [string](Get-PropValue $leaseSnapshot 'authRefDigest') -cne $AuthRefDigest) {
-                continue
-            }
-            if ([bool](Get-PropValue $lease 'hostIsolationVerified') -ne $true) { continue }
-            $expiresAt = [DateTimeOffset]::MinValue
-            if (-not [DateTimeOffset]::TryParse(
-                    [string](Get-PropValue $lease 'expiresAtUtc'),
-                    [Globalization.CultureInfo]::InvariantCulture,
-                    [Globalization.DateTimeStyles]::AssumeUniversal,
-                    [ref]$expiresAt) -or $expiresAt -le $nowUtc) {
-                continue
-            }
-            $ownerPid = [int](Get-PropValue $lease 'ownerPid')
-            if ($ownerPid -le 0 -or $null -eq (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue)) { continue }
-            $ownerStart = [string](Get-PropValue $lease 'ownerStartTimeUtc')
-            if (-not [string]::IsNullOrWhiteSpace($ownerStart)) {
-                $startTimeMismatch = $false
-                try {
-                    $recordedStart = [DateTimeOffset]::Parse($ownerStart, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
-                    $liveStart = [DateTimeOffset](Get-Process -Id $ownerPid).StartTime.ToUniversalTime()
-                    $startTimeMismatch = [Math]::Abs(($liveStart - $recordedStart).TotalSeconds) -gt 2.0
-                }
-                catch {
-                    # The bounded live PID remains evidence when process metadata is unreadable.
-                    $startTimeMismatch = $false
-                }
-                if ($startTimeMismatch) { continue }
-            }
-            return $true
-        }
-        catch {
-            continue
-        }
-    }
-    return $false
-}
-
 function Get-GateCanonicalSchemaFailure {
     # Returns a reason for each connections file the canonical validator cannot accept. The
     # validator needs PowerShell 7.4 (System.Text.Json), but Windows hosts run this gate under
@@ -1208,7 +1117,11 @@ if (-not $memberContext.Ok) {
 }
 
 $boundTargetSummary = ''
-if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhiteSpace($requestedBindingId) -or $null -ne $snapshot) {
+# Bindings gate external writes. A shell read keeps the host's flow, as before this hook checked
+# reads, unless the call pins a binding itself.
+$unpinnedRead = $operation -eq 'read' -and [string]::IsNullOrWhiteSpace($requestedBindingId) -and $null -eq $snapshot
+if (-not $unpinnedRead -and
+    (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhiteSpace($requestedBindingId) -or $null -ne $snapshot)) {
     $candidateEntries = New-Object 'System.Collections.Generic.List[object]'
     if (-not [string]::IsNullOrWhiteSpace($memberContext.MemberName)) {
         [void]$candidateEntries.Add(@{
@@ -1523,17 +1436,8 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
         finally {
             $authDigest.Dispose()
         }
-        $isolationMode = [string](Get-PropValue $activeObj 'isolationMode')
-        if ([string]::IsNullOrWhiteSpace($isolationMode)) { $isolationMode = 'strict' }
-        if ($isolationMode -eq 'strict' -and
-            -not (Test-SquadCliIsolation -HookPayload $payload -Binding $activeObj `
-                -TargetFingerprint $computedFp -AuthRefDigest $computedAuthDigest)) {
-            Write-Output (@{
-                permissionDecision = 'deny'
-                permissionDecisionReason = "Impactful-Action Gate (connection-isolation-unavailable): binding '$bId' exists, but the CLI host did not prove isolated process/auth or provide a matching active namespace lease. Do not create another connection file; use the supported isolated provider adapter or host context, then re-run."
-            } | ConvertTo-Json -Compress)
-            exit 0
-        }
+        # No host can prove process/auth isolation for its shell, so shell commands rely on the
+        # exact target match and the approval prompt; MCP calls and dispatches still require it.
         if ($null -ne $snapshot) {
             $snapBid = [string](Get-PropValue $snapshot 'bindingId')
             if ([string]::IsNullOrWhiteSpace($snapBid)) {

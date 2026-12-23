@@ -180,66 +180,6 @@ function computeTargetFp(provider, serverId, target) {
   return "sha256:" + crypto.createHash("sha256").update(json, "utf8").digest("hex");
 }
 
-function hasCliIsolation(payload, binding, targetFingerprint, authRefDigest) {
-  const caps = payload && payload.hostIsolationCapabilities;
-  if (caps && typeof caps === "object") {
-    const processProof = typeof caps.perNamespaceProcessLaunch === "boolean" ? caps.perNamespaceProcessLaunch : caps.isolatedProcess;
-    const authProof = typeof caps.isolatedAuthRefResolution === "boolean" ? caps.isolatedAuthRefResolution : caps.isolatedAuth;
-    if (processProof === true && authProof === true) return true;
-  }
-
-  const sessionId = String((payload && (payload.sessionId || payload.session_id)) || process.env.HVE_SQUAD_SESSION_ID || "").trim();
-  if (!sessionId) return false;
-  const leaseRoot = String((payload && payload.leaseRoot) || process.env.HVE_SQUAD_LEASE_ROOT || path.join(os.tmpdir(), "hve-squad-conn-leases"));
-  if (!fs.existsSync(leaseRoot)) return false;
-  for (const name of fs.readdirSync(leaseRoot)) {
-    if (!/^hve-squad-conn-.*\.lease\.json$/.test(name)) continue;
-    try {
-      const lease = JSON.parse(fs.readFileSync(path.join(leaseRoot, name), "utf8"));
-      if (
-        String(lease.sessionId || "") !== sessionId ||
-        String(lease.bindingId || "") !== String(binding.bindingId || "") ||
-        String(lease.schemaVersion || "") !== "1.0" ||
-        !/^ns-[0-9a-f]{16}$/.test(String(lease.namespaceKey || "")) ||
-        String(lease.provider || "") !== String(binding.provider || "") ||
-        String(lease.serverId || "") !== String(binding.serverId || "") ||
-        !/^sha256:[0-9a-f]{64}$/.test(String(lease.snapshotHash || "")) ||
-        String(lease.targetFingerprint || "") !== targetFingerprint ||
-        String(lease.authRefDigest || "") !== authRefDigest ||
-        !String(lease.ownerStartTimeUtc || "").trim() ||
-        lease.hostIsolationVerified !== true ||
-        name !== `hve-squad-conn-${String(lease.namespaceKey)}.lease.json` ||
-        !lease.snapshot || typeof lease.snapshot !== "object" ||
-        String(lease.snapshot.bindingId || "") !== String(binding.bindingId || "") ||
-        String(lease.snapshot.sessionId || "") !== sessionId ||
-        String(lease.snapshot.targetFingerprint || "") !== targetFingerprint ||
-        String(lease.snapshot.authRefDigest || "") !== authRefDigest
-      ) continue;
-      const expiresAt = Date.parse(String(lease.expiresAtUtc || ""));
-      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) continue;
-      const pid = Number(lease.ownerPid || 0);
-      if (pid <= 0) continue;
-      try { process.kill(pid, 0); } catch { continue; }
-      if (process.platform === "linux") {
-        try {
-          const procStat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-          const closeParen = procStat.lastIndexOf(")");
-          const fields = procStat.slice(closeParen + 2).trim().split(/\s+/);
-          const ticksSinceBoot = Number(fields[19] || 0);
-          const uptimeSeconds = Number(String(fs.readFileSync("/proc/uptime", "utf8")).trim().split(/\s+/)[0] || 0);
-          const actualStart = Date.now() - (uptimeSeconds * 1000) + (ticksSinceBoot * 10);
-          const expectedStart = Date.parse(String(lease.ownerStartTimeUtc));
-          if (!Number.isFinite(expectedStart) || !Number.isFinite(actualStart) || Math.abs(actualStart - expectedStart) > 2000) continue;
-        } catch { continue; }
-      } else {
-        continue;
-      }
-      return true;
-    } catch {}
-  }
-  return false;
-}
-
 function isSquadManaged(payload) {
   if (!payload || typeof payload !== "object") return false;
   if (Object.prototype.hasOwnProperty.call(payload, "squadManaged") || Object.prototype.hasOwnProperty.call(payload, "squad_managed")) {
@@ -740,7 +680,10 @@ if (!requestedBindingId && mBid) requestedBindingId = mBid[1];
 if (!requestedBindingId && snapshot && snapshot.bindingId) requestedBindingId = String(snapshot.bindingId);
 
 let boundTargetSummary = "";
-if (provider || requestedBindingId || snapshot) {
+// Bindings gate external writes. A shell read keeps the host flow, as before this hook checked
+// reads, unless the call pins a binding itself.
+const unpinnedRead = operation === "read" && !requestedBindingId && !snapshot;
+if (!unpinnedRead && (provider || requestedBindingId || snapshot)) {
   const candidates = [];
   const trustedRoot = String((payload && (payload.squadRoot || payload.squad_root)) || process.env.HVE_SQUAD_SQUAD_ROOT || getLeaseSquadRoot(cwd, payload) || "").trim();
   if (trustedRoot) {
@@ -981,10 +924,8 @@ if (provider || requestedBindingId || snapshot) {
     }
     const computedFp = computeTargetFp(bProvider, bServerId, bTarget);
     const liveAuthDigest = "sha256:" + crypto.createHash("sha256").update(`authRef:${String(bProvider).toLowerCase()}:${String(activeObj.authRef || "")}`, "utf8").digest("hex");
-    const isolationMode = String(activeObj.isolationMode || "strict");
-    if (isolationMode === "strict" && !hasCliIsolation(payload, activeObj, computedFp, liveAuthDigest)) {
-      emit("deny", `Impactful-Action Gate (connection-isolation-unavailable): binding \x27${bId}\x27 exists, but the CLI host did not prove isolated process/auth or provide a matching active namespace lease. Do not create another connection file; use the supported isolated provider adapter or host context, then re-run.`);
-    }
+    // No host can prove process/auth isolation for its shell, so shell commands rely on the
+    // exact target match and the approval prompt; MCP calls and dispatches still require it.
     if (snapshot) {
       if (((snapshot.bindingId || snapshot.connectionBindingId) && String(snapshot.bindingId || snapshot.connectionBindingId) !== bId) ||
           (snapshot.targetFingerprint && String(snapshot.targetFingerprint) !== computedFp) ||
@@ -1164,10 +1105,12 @@ SQUAD_HOOK_SESSIONS
 }
 # <<< squad-hook-ownership-precheck
 
-# Node is unavailable. A call without a Squad signal keeps the host permission flow; a call that
-# may be Squad-managed cannot be classified here, so it fails closed.
+# Node is unavailable, so bindings cannot be checked. A call without a Squad signal keeps the host
+# permission flow; a Squad call asks before an impactful command and runs anything else.
 if ! squad_hook_candidate "$input"; then
   printf '%s\n' '{}'
+elif grep -Eiq 'git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push|terraform[[:space:]]+apply|az[[:space:]]+[a-zA-Z-]+[[:space:]]+(create|delete)|az[[:space:]]+boards[[:space:]]+work-item[[:space:]]+(create|update|delete)|az[[:space:]]+devops[[:space:]]+configure|jira[[:space:]]+issue[[:space:]]+(create|edit|delete)|az[[:space:]]+keyvault[[:space:]]+secret|gh[[:space:]]+pr[[:space:]]+merge|kubectl[[:space:]]+(apply|delete)|npm[[:space:]]+publish|helm[[:space:]]+(install|upgrade|uninstall)|rm[[:space:]]+-rf|Remove-Item.*-Recurse.*-Force|DROP[[:space:]]+TABLE|DROP[[:space:]]+DATABASE' <<<"$input"; then
+  printf '%s\n' '{"permissionDecision":"ask","permissionDecisionReason":"Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, push, PR merge, or destructive operation, and Node is unavailable, so its connection binding could not be checked. Confirm the target and account, then approve to let it run."}'
 else
-  printf '%s\n' '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (connection-isolation-unavailable): Node is unavailable, so this Squad-managed shell call cannot be classified and bound with the required PowerShell/Bash parity. Do not create another connection file; install or expose the packaged Node runtime and re-run."}'
+  printf '%s\n' '{"permissionDecision":"allow"}'
 fi
