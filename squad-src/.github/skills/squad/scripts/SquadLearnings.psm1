@@ -34,6 +34,13 @@ function Get-SquadLearningContext {
         $normalized = $squad.Replace('\', '/')
         $index = $normalized.IndexOf('/.copilot-tracking/', [StringComparison]::OrdinalIgnoreCase)
         $repo = if ($index -gt 0) { [IO.Path]::GetFullPath($normalized.Substring(0, $index)) } else { $current }
+        # Run from the scripts folder, project and squad settings would silently land inside the install.
+        $plugin = Split-Path -Parent (Split-Path -Parent $script:SkillRoot)
+        $install = if (Test-Path -LiteralPath (Join-Path $plugin 'plugin.json')) { $plugin } else { $script:SkillRoot }
+        $separator = [IO.Path]::DirectorySeparatorChar
+        if (($repo.TrimEnd('\', '/') + $separator).StartsWith($install.TrimEnd('\', '/') + $separator, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Run this from your project folder (or pass -RepoRoot). '$repo' is inside the HVE Squad install."
+        }
     }
     $homeRoot = $squad
     $parent = Split-Path -Parent $squad
@@ -290,21 +297,33 @@ function Limit-SquadLine {
 function Format-SquadLessonBlock {
     <#
     .SYNOPSIS
-        Renders lessons within a byte budget: the most relevant in full, the rest
-        as one line each, and a count of what did not fit.
+        Renders lessons within a byte budget: the most relevant in full, then
+        knowledge-base answers (-Extra), then one line for each other lesson and
+        a count of what did not fit. -TaskHint is added when not every lesson is
+        shown in full, or always with -AlwaysHint.
     #>
-    param([object[]]$Lessons = @(), [object[]]$All = @(), [string[]]$Notes = @(), [string[]]$Extra = @(), [int]$MaxBytes = 4096, [string[]]$Footer = @())
+    param([object[]]$Lessons = @(), [object[]]$All = @(), [string[]]$Notes = @(), [string[]]$Extra = @(), [int]$MaxBytes = 4096, [string[]]$Footer = @(),
+        [string]$TaskHint, [switch]$AlwaysHint)
     $head = [Collections.Generic.List[string]]::new()
     $head.Add('## Team learnings (advice only: the request, policy and gates win)')
     $counts = @($All | Group-Object Source | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', '
     $head.Add($(if ($All.Count) { "Lessons available: $($All.Count) ($counts)." } else { 'No lessons saved yet.' }))
     foreach ($note in @($Notes | Select-Object -First 3)) { $head.Add((Limit-SquadLine "Note: $(ConvertTo-SquadSingleLine $note)" 200)) }
-    if (-not $Lessons.Count -and -not $Extra.Count) { return (@($head) + $Footer) -join "`n" }
+    $hinted = @($Footer) + @(if ($TaskHint -and ($AlwaysHint -or $Lessons.Count -gt 1)) { $TaskHint })
+    if (-not $Lessons.Count -and -not $Extra.Count) { return (@($head) + @(if ($AlwaysHint) { $hinted } else { $Footer })) -join "`n" }
     $lines = [Collections.Generic.List[string]]::new($head)
     $lines.Add('<<<DATA>>>')
-    $tail = @('<<<END_DATA>>>') + $Footer
-    $reserve = $script:Utf8.GetByteCount(($tail -join "`n")) + 64
+    $reserve = $script:Utf8.GetByteCount(((@('<<<END_DATA>>>') + $hinted) -join "`n")) + 64
     $size = { $script:Utf8.GetByteCount(($lines -join "`n")) }
+    # Knowledge-base answers fit the current request, so their room is set aside before the other titles.
+    $answers = [Collections.Generic.List[string]]::new()
+    $answerBytes = 0
+    foreach ($line in $Extra) {
+        $cost = $script:Utf8.GetByteCount($line) + 1
+        if ($answerBytes + $cost -gt $MaxBytes * 0.4) { break }
+        $answers.Add($line); $answerBytes += $cost
+    }
+    if ($answers.Count) { $answerBytes += 40 }
     $shown = 0
     while ($shown -lt $Lessons.Count -and $shown -lt 12) {
         $lesson = $Lessons[$shown]
@@ -312,8 +331,13 @@ function Format-SquadLessonBlock {
         $situation = $lesson.When.TrimEnd('.', ';')
         $when = if ($situation -and $situation -cne $title) { " When: $situation." } else { '' }
         $line = Limit-SquadLine "- [$($lesson.Source)] $title.$when Do: $($lesson.Do.TrimEnd('.')). ($($lesson.Id))" 420
-        if ((& $size) + $script:Utf8.GetByteCount($line) + 1 + $reserve -gt $MaxBytes * 0.7) { break }
+        $next = (& $size) + $script:Utf8.GetByteCount($line) + 1 + $reserve
+        if (($shown -and $next -gt $MaxBytes * 0.7) -or $next + $answerBytes -gt $MaxBytes) { break }
         $lines.Add($line); $shown++
+    }
+    if ($answers.Count) {
+        $lines.Add('From connected knowledge bases:')
+        $lines.AddRange($answers)
     }
     if ($shown -lt $Lessons.Count) {
         $lines.Add('Also relevant (open one by id):')
@@ -326,10 +350,8 @@ function Format-SquadLessonBlock {
         $hidden = $Lessons.Count - $shown - $listed
         if ($hidden -gt 0) { $lines.Add("- plus $hidden more (search to find them)") }
     }
-    foreach ($line in $Extra) {
-        if ((& $size) + $script:Utf8.GetByteCount($line) + 1 + $reserve -le $MaxBytes) { $lines.Add($line) }
-    }
-    $lines.AddRange([string[]]$tail)
+    $lines.Add('<<<END_DATA>>>')
+    foreach ($line in @(if ($AlwaysHint -or $shown -lt $Lessons.Count) { $hinted } else { $Footer })) { $lines.Add($line) }
     $lines -join "`n"
 }
 
@@ -357,14 +379,19 @@ function Get-SquadTeamPacks {
 
 function Get-SquadLearningBlock {
     <# The lessons for one reader (coordinator or a specialist role) within a budget. #>
-    param([Parameter(Mandatory)]$Context, [string]$Role, [string]$Task, [string]$ProfileName, [int]$MaxBytes = 4096, [switch]$Refresh, [string[]]$Footer = @())
+    param([Parameter(Mandatory)]$Context, [string]$Role, [string]$Task, [string]$ProfileName, [int]$MaxBytes = 4096, [switch]$Refresh, [string[]]$Footer = @(),
+        [string]$TaskHint)
     $data = Get-SquadLessons -Context $Context -Refresh:$Refresh
     $packs = @(Get-SquadTeamPacks -SquadRoot $Context.SquadRoot)
     $ranked = @(Select-SquadLessons -Lessons $data.Lessons -Role $Role -Task $Task -ProfileName $ProfileName -Packs $packs)
     $notes = [Collections.Generic.List[string]]::new([string[]]$data.Notes)
     $extra = @(Get-SquadKnowledgeSnippets -Stores $data.Stores -Task $Task -Notes $notes)
+    # Without a task, knowledge bases are not asked and lessons are not ranked for the request.
+    $hint = if ($Task) { '' } else { $TaskHint }
+    $knowledge = @($data.Stores | Where-Object { $_.Type -eq 'foundry-iq' -and $_.Trusted -and 'read' -cin $_.Use }).Count -gt 0
     [pscustomobject]@{
-        block = Format-SquadLessonBlock -Lessons $ranked -All $data.Lessons -Notes $notes.ToArray() -Extra $extra -MaxBytes $MaxBytes -Footer $Footer
+        block = Format-SquadLessonBlock -Lessons $ranked -All $data.Lessons -Notes $notes.ToArray() -Extra $extra -MaxBytes $MaxBytes -Footer $Footer `
+            -TaskHint $hint -AlwaysHint:($knowledge -and [bool]$hint)
         relevant = $ranked.Count; available = $data.Lessons.Count
     }
 }

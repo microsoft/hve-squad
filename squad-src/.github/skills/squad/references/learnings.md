@@ -18,8 +18,15 @@ A learning is a short lesson from real work: **When** (the situation), **Do** (t
 action) and **Why** (what happened). Lessons are advice. The current request, the
 rules, gates and verdicts always win.
 
-All scripts are in the installed `squad` skill's `scripts/` folder. Run them with
-`pwsh`. `-SquadRoot` defaults to `.copilot-tracking/squad`.
+All scripts are in the installed `squad` skill's `scripts/` folder and need
+PowerShell 7.4 or later. Run them **from the project folder**, never from inside
+the install (the scripts refuse that). In the examples, `$squad` is that folder:
+
+```powershell
+$squad = (Resolve-Path ".agents/skills/squad/scripts", "$HOME/.copilot/installed-plugins/*/hve-squad/skills/squad/scripts" -ErrorAction SilentlyContinue)[0].Path
+```
+
+`-SquadRoot` defaults to `.copilot-tracking/squad`.
 
 ## What happens during a run
 
@@ -58,7 +65,7 @@ on that machine. Council conditions remain in `decisions.md`.
 4. Save the answers:
 
    ```powershell
-   pwsh Save-SquadLearnings.ps1 -SquadRoot <root> -InputPath <answers.json> -Confirmed
+   pwsh "$squad/Save-SquadLearnings.ps1" -SquadRoot <root> -InputPath <answers.json> -Confirmed
    ```
 
    ```json
@@ -103,19 +110,24 @@ added: 2026-12-23
 ## Reading
 
 At the start of each turn the dispatch brief carries a `learnings` block: a count
-per source, the most relevant lessons in full, then one line for each other
-relevant lesson. Specialists receive the lessons for their role inside their
-dispatch unit. Nothing is loaded in full by default, so hundreds of lessons do not
-flood the context.
+per source, a few lessons in full (project first, then private, newest first), then
+one line for each other lesson. When not all fit, or a Foundry IQ knowledge base is
+connected, the block asks the coordinator to run
+`Get-SquadLearnings.ps1 -Task "<the request in a few words>"`, which ranks lessons
+for the request and adds knowledge-base answers. Specialists receive the lessons for
+their role inside their dispatch unit; the coordinator passes them to each worker.
+Nothing is loaded in full by default, so hundreds of lessons do not flood the
+context.
 
-Sources, in priority order: project, private, connected stores, the organization
-pack (`squad-learnings-tenant`, installed by plugin or APM) and the lessons
-shipped with HVE Squad.
+Sources: project, private, connected stores, the organization pack
+(`squad-learnings-tenant`, installed by plugin or APM) and the lessons shipped with
+HVE Squad. Folder stores are read directly; Azure Blob and SharePoint are read from
+a local copy.
 
 ```powershell
-pwsh Get-SquadLearnings.ps1 -Id check-upload-size-before-saving-5f9073
-pwsh Get-SquadLearnings.ps1 -Search "upload security"
-pwsh Get-SquadLearnings.ps1 -Role developer -Task "add an upload endpoint"
+pwsh "$squad/Get-SquadLearnings.ps1" -Id check-upload-size-before-saving-5f9073
+pwsh "$squad/Get-SquadLearnings.ps1" -Search "upload security"
+pwsh "$squad/Get-SquadLearnings.ps1" -Role developer -Task "add an upload endpoint"
 ```
 
 ## Connect an existing store
@@ -141,13 +153,14 @@ folder or the app registration for SharePoint.
 Then check it, including a temporary write and delete:
 
 ```powershell
-pwsh Set-SquadLearningStore.ps1 -Action test -Id team-blob -TestWrite
-pwsh Set-SquadLearningStore.ps1 -Action list
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action test -Id team-blob -TestWrite
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action list
 ```
 
 Stores from a `repo` or `squad` file are used only after you trust them once on
-your machine (`-Action trust -Id <id>`), so a repository cannot silently point the
-squad, or your sign-in token, somewhere else. Stores you add yourself are trusted.
+your machine (`-Action trust -Id <id> -Confirmed`), so a repository cannot silently
+point the squad, or your sign-in token, somewhere else. Stores you add yourself are
+trusted. `-Action remove -Id <id> -Scope <scope> -Confirmed` disconnects one.
 
 Remote stores are copied to a local cache and refreshed at most every 12 hours
 (`-Action sync` refreshes now). If a store is unreachable the last copy is used and

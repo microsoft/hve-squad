@@ -192,6 +192,25 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
         (Get-SquadLearningBlock -Context $squad.Context).block | Should -Match 'Keep data in region'
     }
 
+    It 'keeps room for knowledge-base answers and asks for a task lookup only when it helps' {
+        $squad = New-LearningRepo
+        Add-ProjectLesson -Repo $squad.Repo -Name 'logging' -Title 'Structured logging' -Do 'log events as JSON'
+        (Get-SquadLearningBlock -Context $squad.Context -TaskHint 'ASK-WITH-TASK').block | Should -Not -Match 'ASK-WITH-TASK'
+        $store = [ordered]@{ id = 'org-iq'; type = 'foundry-iq'; endpoint = 'https://contoso.search.windows.net'; knowledgeBase = 'engineering' }
+        Set-Content -LiteralPath (Join-Path $squad.Root 'learning-stores.json') -Value (@{ schemaVersion = '1.0'; stores = @($store) } | ConvertTo-Json -Depth 4)
+        Set-SquadStoreTrust -Store $store
+        (Get-SquadLearningBlock -Context $squad.Context -TaskHint 'ASK-WITH-TASK').block | Should -Match 'ASK-WITH-TASK'
+        $lessons = @(1..150 | ForEach-Object { [pscustomobject]@{ Id = "lesson-$_"; Title = "Lesson $_"; When = 'building'; Do = 'keep it healthy'; Source = 'project' } })
+        $block = Format-SquadLessonBlock -Lessons $lessons -All $lessons -Extra '- [org-iq] Encrypt queues with customer keys' -TaskHint 'ASK-WITH-TASK' -MaxBytes 3072
+        [Text.Encoding]::UTF8.GetByteCount($block) | Should -BeLessOrEqual 3072
+        $block | Should -Match 'Encrypt queues with customer keys'
+        $block | Should -Match 'ASK-WITH-TASK'
+        Mock -ModuleName SquadLearningStores Get-SquadStoreToken { 'test-token' }
+        Mock -ModuleName SquadLearningStores Invoke-SquadStoreHttp { [pscustomobject]@{ Status = 200; Content = '{"references":[{"sourceData":{"title":"Queues","content":"encrypt queues with customer keys"}}]}' } }
+        (Get-SquadLearningBlock -Context $squad.Context -Task 'add a queue').block | Should -Match 'encrypt queues with customer keys'
+        Should -Invoke -ModuleName SquadLearningStores Invoke-SquadStoreHttp -ParameterFilter { $Body -match 'add a queue' }
+    }
+
     It 'reads an organization pack installed as a plugin, both lesson files and table rows' {
         $squad = New-LearningRepo
         $skill = Join-Path $env:COPILOT_HOME 'installed-plugins/contoso/squad-learnings-tenant/squad-src/.github/skills/squad-learnings-tenant'
@@ -240,6 +259,14 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
 }
 
 Describe 'Team learnings: connected stores (LRN-12)' {
+    It 'refuses store commands run from inside the HVE Squad install' {
+        $set = Join-Path $script:Scripts 'Set-SquadLearningStore.ps1'
+        $output = & pwsh -NoProfile -WorkingDirectory $script:Scripts -File $set -Action add -Id team-share -Type folder -Path $TestDrive -Confirmed 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Match 'Run this from your project folder'
+        Join-Path $script:Scripts '.copilot-tracking' | Should -Not -Exist
+    }
+
     It 'writes to and reads back from a folder store connected by the user' {
         $squad = New-LearningRepo
         $shared = Join-Path $TestDrive "shared $([guid]::NewGuid().ToString('N').Substring(0, 8))"

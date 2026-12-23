@@ -139,7 +139,7 @@ function Get-BriefLearnings {
     if ($Room -lt 200) { return '' }
     $scripts = $PSScriptRoot
     try {
-        if ($Room -lt 900) { return "Team learnings: read with $scripts/Get-SquadLearnings.ps1; at run end run Get-SquadLearningReview.ps1." }
+        if ($Room -lt 900) { return "Team learnings: before planning run $scripts/Get-SquadLearnings.ps1 -SquadRoot '$SquadRoot' -Task '<request>'; at run end run Get-SquadLearningReview.ps1." }
         Import-Module (Join-Path $scripts 'SquadLearnings.psm1') -Force
         $context = Get-SquadLearningContext -SquadRoot $SquadRoot -RepoRoot $RepoRoot
         $ask = 'before your final answer, run Get-SquadLearningReview.ps1 and follow it'
@@ -148,10 +148,12 @@ function Get-BriefLearnings {
         else { "End of run: if a receipt showed learningsPending or the user corrected you, $ask." }
         $footer = @(
             "Open: pwsh -File '$(Join-Path $scripts 'Get-SquadLearnings.ps1')' -SquadRoot '$SquadRoot' -Id <id> (or -Search <words>)."
+            "Pass each dispatch unit's learnings to its worker."
             "$endOfRun When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload."
         )
+        $hint = "Before planning, run that script with -Task '<request, a few words>' for the lessons and knowledge-base answers that fit it."
         (Get-SquadLearningBlock -Context $context -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -ProfileName $ProfileName `
-                -MaxBytes ([int][Math]::Min(3072, $Room)) -Footer $footer).block
+                -MaxBytes ([int][Math]::Min(3072, $Room)) -Footer $footer -TaskHint $hint).block
     }
     catch { "Team learnings unavailable this turn: $($_.Exception.Message)" }
 }

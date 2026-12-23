@@ -1273,9 +1273,8 @@ flowchart TD
           choisir sa destination. Votre dernière réponse pour le même type de fait est présélectionnée.
         </li>
         <li>
-          <strong>Les exécutions suivantes utilisent les leçons.</strong> Les plus pertinentes sont incluses en entier,
-          les autres sur une ligne chacune, de sorte que des centaines de leçons ne remplissent pas le contexte. Les spécialistes reçoivent
-          les leçons de leur propre rôle.
+          <strong>Les exécutions suivantes utilisent les leçons.</strong> Voyez
+          <a href="#read-learnings">comment la squad les lit</a>.
         </li>
       </ol>
       <div class="table-wrap">
@@ -1298,11 +1297,39 @@ flowchart TD
         <a href="https://github.com/microsoft/hve-squad/blob/main/squad-src/.github/skills/squad/references/learnings.md">Team Learnings</a>.
       </p>
 
+      <h3 id="read-learnings" data-release-change="20261223-squad-team-learnings">Comment la squad lit les leçons</h3>
+      <ol data-release-change="20261223-squad-team-learnings">
+        <li>
+          <strong>Au début de chaque tour</strong>, la squad rassemble les leçons de ce projet, vos leçons privées,
+          vos magasins connectés, le paquet de votre organisation et les leçons livrées avec HVE Squad.
+        </li>
+        <li>
+          <strong>Seul ce qui tient est affiché.</strong> Quelques leçons apparaissent en entier et les autres sur une
+          ligne chacune, de sorte que des centaines de leçons ne remplissent pas la conversation. Les leçons du projet
+          viennent en premier, puis vos leçons privées, les plus récentes d'abord.
+        </li>
+        <li>
+          <strong>Ensuite, elle cherche selon votre demande.</strong> Quand toutes les leçons ne tiennent pas, ou qu'une
+          base de connaissances Foundry IQ est connectée, la squad cherche avec quelques mots sur votre demande. Les
+          réponses de la base de connaissances sont affichées avec les leçons correspondantes.
+        </li>
+        <li>
+          <strong>Les spécialistes ne reçoivent que les leçons de leur rôle</strong>, avec leur tâche.
+        </li>
+        <li>
+          <strong>Les dossiers sont lus directement.</strong> Azure Blob et SharePoint sont copiés sur votre ordinateur
+          et actualisés au plus toutes les 12 heures. Si un magasin est injoignable, la dernière copie est utilisée et
+          l'exécution continue.
+        </li>
+      </ol>
+
       <h3 id="connect-learning-stores" data-release-change="20261223-squad-team-learnings">Connecter SharePoint, Azure Blob, un dossier ou Foundry IQ</h3>
       <p data-release-change="20261223-squad-team-learnings">
         Utilisez un magasin que votre équipe a déjà préparé et auquel vous avez accès. HVE Squad n'installe,
         ne crée et ne déploie rien, et n'enregistre jamais de secret : la connexion utilise <code>az login</code> ou une
-        variable d'environnement que vous nommez.
+        variable d'environnement que vous nommez. Le plus simple est de demander à Squad Coach, par exemple
+        <code>/squad-coach request="connect our blob container for team learnings"</code> ; il vous donne les
+        commandes exactes. Pour les lancer vous-même, il vous faut PowerShell 7.4 ou une version ultérieure.
       </p>
       <ul data-release-change="20261223-squad-team-learnings">
         <li><strong>Dossier</strong> (le plus simple pour SharePoint et Teams) : cliquez sur <strong>Synchroniser</strong> dans la bibliothèque pour qu'elle apparaisse comme un dossier sur votre ordinateur. Un partage réseau ou un dépôt de leçons cloné fonctionne de la même façon.</li>
@@ -1310,21 +1337,33 @@ flowchart TD
         <li><strong>SharePoint sans synchronisation</strong> (serveurs et VM) : votre équipe informatique enregistre une application avec l'accès <code>Sites.Selected</code> au site. La connexion Azure CLI ne permet normalement pas d'écrire des fichiers SharePoint.</li>
         <li><strong>Foundry IQ</strong> (lecture seule) : une base de connaissances prête ; il vous faut le rôle Search Index Data Reader ou une clé.</li>
       </ul>
-      <pre data-release-change="20261223-squad-team-learnings"><code># Run from the squad skill's scripts folder. Without -Confirmed you only see a preview.
-pwsh Set-SquadLearningStore.ps1 -Action add -Scope user -Id company-sharepoint -Type folder -Path "$env:OneDriveCommercial\Engineering\Learnings" -Use read,write -Confirmed
-pwsh Set-SquadLearningStore.ps1 -Action add -Id team-blob -Type azure-blob -Account contosolearn -Container learnings -Use read,write -Confirmed
-pwsh Set-SquadLearningStore.ps1 -Action add -Id eng-site -Type sharepoint -SiteUrl https://contoso.sharepoint.com/sites/eng -TenantId &lt;tenant-id&gt; -ClientId &lt;app-id&gt; -ClientSecretEnv SQUAD_SP_SECRET -Use read,write -Confirmed
-pwsh Set-SquadLearningStore.ps1 -Action add -Id org-iq -Type foundry-iq -Endpoint https://contoso.search.windows.net -KnowledgeBase engineering -Confirmed
+      <pre data-release-change="20261223-squad-team-learnings"><code># Open a terminal in your project folder. This finds the installed squad scripts (APM or plugin):
+$squad = (Resolve-Path ".agents/skills/squad/scripts", "$HOME/.copilot/installed-plugins/*/hve-squad/skills/squad/scripts" -ErrorAction SilentlyContinue)[0].Path
+
+# Connect a store. Without -Confirmed you only see a preview.
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Scope user -Id company-sharepoint -Type folder -Path "$env:OneDriveCommercial\Engineering\Learnings" -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id team-blob -Type azure-blob -Account contosolearn -Container learnings -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id eng-site -Type sharepoint -SiteUrl https://contoso.sharepoint.com/sites/eng -TenantId &lt;tenant-id&gt; -ClientId &lt;app-id&gt; -ClientSecretEnv SQUAD_SP_SECRET -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id org-iq -Type foundry-iq -Endpoint https://contoso.search.windows.net -KnowledgeBase engineering -Confirmed
 
 # Check access, including a temporary write and delete
-pwsh Set-SquadLearningStore.ps1 -Action test -Id team-blob -TestWrite
-pwsh Set-SquadLearningStore.ps1 -Action list</code></pre>
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action test -Id team-blob -TestWrite
+
+# See what is connected and what the squad can read, or refresh now
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action list
+pwsh "$squad/Get-SquadLearnings.ps1" -Search "upload"
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action sync
+
+# Trust a store that came with the repository, or remove one (add -Scope user if you added it that way)
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action trust -Id &lt;id&gt; -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action remove -Id team-blob -Confirmed</code></pre>
       <p data-release-change="20261223-squad-team-learnings">
-        <code>-Scope user</code> connecte tous vos projets, <code>repo</code> est validé dans le dépôt pour l'équipe
-        et <code>squad</code> (par défaut) s'applique à cette squad ou fédération. Un magasin issu d'un
-        fichier de dépôt ou de squad n'est utilisé qu'après que vous l'avez approuvé une fois avec
+        <code>-Use read</code> (la valeur par défaut) permet seulement de lire ; <code>read,write</code> permet aussi d'y
+        enregistrer des leçons. <code>-Scope user</code> connecte tous vos projets, <code>repo</code> est validé dans le
+        dépôt pour l'équipe et <code>squad</code> (par défaut) s'applique à cette squad ou fédération. Un magasin issu
+        d'un fichier de dépôt ou de squad n'est utilisé qu'après que vous l'avez approuvé une fois avec
         <code>-Action trust</code>, de sorte qu'un dépôt ne peut pas envoyer vos leçons ou votre connexion vers un endroit
-        inattendu. Si un magasin est injoignable, la dernière copie est utilisée et l'exécution continue.
+        inattendu.
       </p>
 
       <h2>Partager un enseignement (<code>/squad-learn</code>)</h2>

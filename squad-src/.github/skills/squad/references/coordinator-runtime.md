@@ -8,7 +8,7 @@ Licensed under the MIT license.
 
 # Coordinator Runtime
 
-Delegate judgment; script mechanics.
+Delegate judgment; script mechanics. Verify artifacts/history/consumption/state.
 
 ## Inputs and Boundaries
 
@@ -40,9 +40,9 @@ same-turn proof/facts; use `-Roles` after classification; JSON defers scoring.
   permission to overwrite. Missing `routing.md` requires Init/explicit repair.
 * Availability is not permission; check only the chosen endpoint.
 * `history-integrity` stops. A `ledger-only` mismatch is disclosed; without a
-  ceiling the next ordinary writer re-derives accounting. With a ceiling reconcile
-  once before admission; unresolved spend cannot be admitted. Missing
-  blocks/attribution need cold Scribe backfill.
+  ceiling the next ordinary writer re-derives accounting, not an extra Scribe
+  audit loop. With a ceiling reconcile once before admission; unresolved spend
+  cannot be admitted. Missing blocks/attribution need cold Scribe backfill.
 * Resume pending connectors through native `Squad Connector` with the original
   task id; never run its wrapper inline or create a replacement request.
 
@@ -107,12 +107,13 @@ nothing. `approved-over-ceiling` is one sequential unit, not another gate's waiv
 ## 4. Native Work and Persistence
 
 Before nontrivial work load `Get-SquadProcedure.ps1 -Name progress` alongside active
-sections. It owns 3-7 outcomes, tracker/chat fallback, phases and blockers.
+sections. Progress Presentation owns 3-7 outcomes, tracker/chat fallback, phases
+and blockers: coordinator-owned ephemeral UI, not role work or state.
 
 Dispatch planned native `task`/`runSubagent` endpoints with request, scoped
 context, exact output root, read-only inputs and admitted Decision Ref/round/slot.
 Forward brief `responsibleUsePath`/`sourceDataRule` verbatim to isolated workers;
-read policy there. Forward each unit's `learnings` too.
+read policy there.
 Pass non-empty `endpoint.model` exactly as the native
 `model`; omit only when empty. Never use `pricingModel` or frontmatter instead.
 If the native tool cannot accept a model override, stop and disclose it; do not
@@ -140,14 +141,11 @@ Validate the writer's exit, JSON status, turn/counts and warnings. Then run
 -ProofPath <actual handoff JSON> -ExpectedTurn <receipt turn>`.
 Cold consultative proofs include `role`, `findingsOnly` and `decisionRef`.
 It checks files, turn/member history, consumption, admission, ledger and state;
-no second audit.
+no second audit or model verifier.
 
 Complete only with verified evidence. Backfill history, not the producer.
 `ledger-only` is never PASS. Missing proof, invented paths, unmatched agents or
 unadmitted slots require repair/escalation.
-
-Before a run's final answer, if receipts showed `learningsPending` or the user
-corrected you, run `Get-SquadLearningReview.ps1`.
 
 Return classification, agents/tiers, findings, verified paths/receipt and open
 gates. Forward paths/excerpts, not whole artifacts.
