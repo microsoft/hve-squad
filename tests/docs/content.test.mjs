@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { load } from "cheerio";
+import { load } from "../../scripts/docs-dom.mjs";
 import nunjucks from "nunjucks";
 import { assembleContent, buildPages, embedConnectorTemplates, enhanceContent, headingIds, readLocales, pageOrder, readSource } from "../../scripts/docs-content.mjs";
 import { resolveReleaseInfo } from "../../scripts/docs-release.mjs";

@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { load } from "cheerio";
 import { localizeDiagram } from "./diagram-locales.mjs";
+import { load } from "./docs-dom.mjs";
 import {
   addReleaseBadges,
   populateReleaseInstalls,
@@ -128,7 +128,7 @@ export function enhanceContent($, englishIds, ui, rootPrefix, language = "en", s
   main.find(".hero-logo .wordmark").text("HVE Squad");
   main.find("source[src], video[src], a[href]").each((i, element) => {
     const node = $(element);
-    const attribute = element.tagName === "a" ? "href" : "src";
+    const attribute = element.localName === "a" ? "href" : "src";
     const value = node.attr(attribute);
     if (/^(?:\.\.\/)?assets\//.test(value || "")) node.attr(attribute, `${rootPrefix}${value.replace(/^\.\.\//, "")}`);
   });
@@ -219,7 +219,7 @@ export function buildPages(locales = readLocales(), release = readReleaseInfo())
       pages.push({
         language, direction: locale.direction, slug, title, description, content, toc, rootPrefix, outputPath,
         ui: { ...locale.ui, host: hostLocales }, label: locale.pages[slug], version: release.stableVersion, release,
-        previewBadge: release.previewTag ? previewBadge($, release, locale.ui.release, locale.ui.release.preview).toString() : "",
+        previewBadge: release.previewTag ? previewBadge($, release, locale.ui.release, locale.ui.release.preview).prop("outerHTML") : "",
         mainId: $("main").attr("id") || "main",
         footer: $("footer").html(),
         hasPageEnd: $("main .pager").length > 0,

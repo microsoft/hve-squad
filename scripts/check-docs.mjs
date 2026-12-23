@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { load } from "cheerio";
+import { load } from "./docs-dom.mjs";
 import { buildPages, diagramSource, readSource, repositoryRoot } from "./docs-content.mjs";
 import { localizeDiagram } from "./diagram-locales.mjs";
 import { validateMermaidLicenses } from "./mermaid-licenses.mjs";
