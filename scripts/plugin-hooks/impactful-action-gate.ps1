@@ -12,8 +12,11 @@
 # non-interactive surfaces convert 'ask' to 'deny' automatically.
 $ErrorActionPreference = 'SilentlyContinue'
 
-$input_raw = [Console]::In.ReadToEnd()
-$impactfulPattern = 'git\s+push|terraform\s+apply|az\s+[a-zA-Z-]+(?:\s+[a-zA-Z-]+)?\s+(create|delete|deploy|update|set|start|stop|restart|publish|up)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE'
+# Hosts send UTF-8; [Console]::In would decode it in the Windows console code page and garble paths.
+$stdinBuffer = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($stdinBuffer)
+$input_raw = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
+$impactfulPattern = 'git\s+push|terraform\s+apply|az\s+(?!(?:config|configure|extension|cache)\s)[a-zA-Z-]+(?:\s+[a-zA-Z-]+)?\s+(create|delete|deploy|update|set|start|stop|restart|publish|up)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE'
 $gitGlobalOptionsPattern = '(?:\s+(?:-c(?:=|\s+)[^\s]+|-C(?:=|\s+)[^\s]+|--[A-Za-z0-9-]+(?:=[^\s]+)?))*'
 $isGitPush = $input_raw -match "(?i)\bgit$gitGlobalOptionsPattern\s+push\b"
 
@@ -429,6 +432,57 @@ function Test-SquadCliIsolation {
     return $false
 }
 
+function Get-GateCanonicalSchemaFailure {
+    # Returns a reason for each connections file the canonical validator cannot accept. The
+    # validator needs PowerShell 7.4 (System.Text.Json), but Windows hosts run this gate under
+    # Windows PowerShell 5.1, so there it runs once in pwsh 7.4 or later. Without that, only the
+    # gate's own structural checks apply.
+    param([string]$ModulePath, [object[]]$Entries)
+
+    $failures = @{}
+    $files = @($Entries | Where-Object { Test-Path -LiteralPath $_.Path -PathType Leaf })
+    if ($files.Count -eq 0) { return $failures }
+    if ($PSVersionTable.PSVersion -ge [version]'7.4') {
+        Import-Module $ModulePath -Force
+        foreach ($file in $files) {
+            $result = Test-SquadConnectionBindingSchema -JsonText ([IO.File]::ReadAllText($file.Path)) -ExpectedScope $file.Scope
+            if (-not $result.valid) { $failures[$file.Path] = "Impactful-Action Gate (connection-schema-invalid): '$($file.Path)' failed canonical validation." }
+        }
+        return $failures
+    }
+
+    $pwsh = @(Get-Command -Name 'pwsh' -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    if ($null -eq $pwsh) { return $failures }
+    # Paths travel through the environment so non-ASCII folder names survive; only indexes come back.
+    $env:HVE_SQUAD_GATE_MODULE = $ModulePath
+    $env:HVE_SQUAD_GATE_FILES = @($files | ForEach-Object { '{0}|{1}' -f $_.Scope, $_.Path }) -join "`n"
+    # No double quotes: Windows PowerShell does not escape them in native arguments.
+    $validate = @'
+$ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion -lt [version]'7.4') { exit 3 }
+Import-Module -Name $env:HVE_SQUAD_GATE_MODULE -Force
+$files = @($env:HVE_SQUAD_GATE_FILES -split [char]10)
+for ($i = 0; $i -lt $files.Count; $i++) {
+    $scope, $path = $files[$i] -split '\|', 2
+    if (-not (Test-SquadConnectionBindingSchema -JsonText ([IO.File]::ReadAllText($path)) -ExpectedScope $scope).valid) { $i }
+}
+'@
+    $policy = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { @('-ExecutionPolicy', 'Bypass') } else { @() }
+    $rejected = @(& $pwsh.Path -NoProfile -NonInteractive @policy -Command $validate 2>$null)
+    if ($LASTEXITCODE -eq 3) { return $failures }
+    if ($LASTEXITCODE -ne 0) {
+        foreach ($file in $files) {
+            $failures[$file.Path] = "Impactful-Action Gate (connection-schema-validator-unavailable): pwsh could not run the canonical validator for '$($file.Path)'."
+        }
+        return $failures
+    }
+    foreach ($index in @($rejected | Where-Object { [string]$_ -match '^\d+$' })) {
+        $file = $files[[int]$index]
+        $failures[$file.Path] = "Impactful-Action Gate (connection-schema-invalid): '$($file.Path)' failed canonical validation."
+    }
+    return $failures
+}
+
 function ConvertFrom-VerbatimWindowsPath {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
@@ -593,6 +647,8 @@ if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) 
         Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): cannot resolve the script for batch evaluation."}'
         exit 0
     }
+    # Windows PowerShell pipes ASCII to child processes by default; the child decodes UTF-8.
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($rawCall in @((Get-PropValue $payload 'toolCalls'))) {
         if ($null -eq $rawCall -or [string]::IsNullOrWhiteSpace([string](Get-PropValue $rawCall 'name'))) {
             Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate: invalid batched tool call."}'
@@ -658,8 +714,31 @@ $cmdText = [regex]::Replace($cmdText, '"([A-Za-z0-9._-]+)"', '$1')
 $cmdText = $cmdText -replace '\bgh\.exe\b', 'gh' -replace '\baz\.exe\b', 'az' -replace '\bgit\.exe\b', 'git' -replace '\bjira\.exe\b', 'jira'
 
 $gitAliasPush = $cmdText -match '(?i)\bgit\b[^\r\n]*-c(?:=|\s+)alias\.[A-Za-z0-9._-]+=[^\s]*push\b'
-if (-not $isGitPush -and -not $gitAliasPush -and $cmdText -match '(?i)\bgit\s+(?<subcommand>[A-Za-z][A-Za-z0-9_-]*)\b') {
-    $gitSubcommand = $Matches['subcommand'].ToLowerInvariant()
+# A git invocation with its global options and subcommand; ".git" paths are not invocations.
+$gitValue = '(?:"[^"]*"|''[^'']*''|[^\s"'';&|])+'
+$gitInvocationPattern = "(?i)(?<![\w.-])git(?![\w.-])(?:\s+(?:-[cC](?:=|\s+)?$gitValue|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)(?:=|\s+)$gitValue|-[pP]|--[A-Za-z0-9-]+(?:=$gitValue)?))*\s+(?<subcommand>[A-Za-z][A-Za-z0-9_-]*)"
+# Built-in subcommands (plus lfs and subtree) that do not push; send-pack, send-email, svn, p4,
+# credential and unknown names stay unverifiable and fail closed below.
+$knownGitSubcommands = @(
+    'add', 'am', 'annotate', 'apply', 'archive', 'backfill', 'bisect', 'blame', 'branch', 'bugreport', 'bundle',
+    'cat-file', 'check-attr', 'check-ignore', 'check-mailmap', 'check-ref-format', 'checkout', 'checkout-index',
+    'cherry', 'cherry-pick', 'clean', 'clone', 'column', 'commit', 'commit-graph', 'commit-tree', 'config',
+    'count-objects', 'describe', 'diagnose', 'diff', 'diff-files', 'diff-index', 'diff-tree', 'difftool',
+    'fast-export', 'fast-import', 'fetch', 'fetch-pack', 'filter-branch', 'fmt-merge-msg', 'for-each-ref',
+    'format-patch', 'fsck', 'gc', 'grep', 'hash-object', 'help', 'hook', 'index-pack', 'init', 'init-db',
+    'interpret-trailers', 'lfs', 'log', 'ls-files', 'ls-remote', 'ls-tree', 'mailinfo', 'mailsplit',
+    'maintenance', 'merge', 'merge-base', 'merge-file', 'merge-index', 'merge-tree', 'mergetool', 'mktag',
+    'mktree', 'multi-pack-index', 'mv', 'name-rev', 'notes', 'pack-objects', 'pack-refs', 'patch-id', 'prune',
+    'prune-packed', 'pull', 'range-diff', 'read-tree', 'rebase', 'reflog', 'refs', 'remote', 'repack', 'replace',
+    'replay', 'request-pull', 'rerere', 'reset', 'restore', 'rev-list', 'rev-parse', 'revert', 'rm', 'shortlog',
+    'show', 'show-branch', 'show-index', 'show-ref', 'sparse-checkout', 'stage', 'stash', 'status', 'stripspace',
+    'submodule', 'subtree', 'switch', 'symbolic-ref', 'tag', 'unpack-file', 'unpack-objects', 'update-index',
+    'update-ref', 'update-server-info', 'var', 'verify-commit', 'verify-pack', 'verify-tag', 'version',
+    'whatchanged', 'worktree', 'write-tree'
+)
+$firstGit = [regex]::Match($cmdText, $gitInvocationPattern)
+if (-not $isGitPush -and -not $gitAliasPush -and $firstGit.Success) {
+    $gitSubcommand = $firstGit.Groups['subcommand'].Value.ToLowerInvariant()
     $gitConfig = Join-Path $cwd '.git/config'
     if (Test-Path -LiteralPath $gitConfig -PathType Leaf) {
         $gitConfigText = [IO.File]::ReadAllText($gitConfig)
@@ -671,18 +750,18 @@ if (-not $isGitPush -and -not $gitAliasPush -and $cmdText -match '(?i)\bgit\s+(?
     }
 }
 $isGitPush = $isGitPush -or $gitAliasPush
-$isGitPush = $isGitPush -or $cmdText -match '(?i)\bgit\b[^\r\n;&|]*(?:^|\s)push(?:\s|$)'
-$isUnresolvedGitCommand = $false
-if (-not $isGitPush -and $cmdText -match '(?i)\bgit\s+(?:--no-pager\s+)?(?<subcommand>[A-Za-z][A-Za-z0-9_-]*)\b') {
-    $gitSubcommand = $Matches['subcommand'].ToLowerInvariant()
-    $knownGitSubcommands = @(
-        'status', 'diff', 'log', 'show', 'branch', 'checkout', 'switch', 'add', 'commit', 'merge', 'rebase', 'reset',
-        'stash', 'tag', 'init', 'clone', 'fetch', 'pull', 'config', 'remote', 'clean', 'rm', 'mv', 'bisect',
-        'cherry-pick', 'revert', 'am', 'apply', 'format-patch', 'ls-files', 'ls-tree', 'cat-file', 'grep',
-        'describe', 'shortlog', 'blame', 'archive', 'bundle', 'worktree', 'submodule', 'rev-parse', 'help', 'version'
-    )
-    $isUnresolvedGitCommand = $gitSubcommand -notin $knownGitSubcommands
+# A later "push" word counts unless the segment's subcommand cannot push ("git stash push",
+# a commit message); subcommands that run commands count when they invoke git again.
+foreach ($segment in [regex]::Split($cmdText, '[\r\n;&|]+')) {
+    if ($isGitPush -or $segment -notmatch '(?i)\bgit\b.*\spush(?:\s|$)') { continue }
+    $invocation = [regex]::Match($segment, $gitInvocationPattern)
+    $subcommand = $invocation.Groups['subcommand'].Value.ToLowerInvariant()
+    $isGitPush = -not $invocation.Success -or $subcommand -notin $knownGitSubcommands -or
+        $subcommand -in @('lfs', 'subtree') -or
+        ($subcommand -in @('bisect', 'filter-branch', 'rebase', 'submodule') -and [regex]::Matches($segment, '(?i)\bgit\b').Count -gt 1)
 }
+$isUnresolvedGitCommand = -not $isGitPush -and $firstGit.Success -and
+    $firstGit.Groups['subcommand'].Value.ToLowerInvariant() -notin $knownGitSubcommands
 
 $snapshot = Get-PropValue $toolArgs 'connectionSnapshot'
 if ($null -eq $snapshot) { $snapshot = Get-PropValue $payload 'connectionSnapshot' }
@@ -723,6 +802,20 @@ $cmdTenantId = ''
 $cmdSubscriptionId = ''
 $cmdResourceGroup = ''
 
+# Local-only commands (version, help, config, local builds) reach no provider, and neither does
+# HTTP that stays on this machine, so both are dropped before provider classification. Sign-in and
+# account or default-repository switches stay classified: they change what later calls reach.
+$localCliPattern = '(?i)(?<![\w.-])(?:gh\s+(?:--version|version|help|--help|completion|config|alias|extension(?!\s+exec)|browse)|az\s+(?:--version|version|--help|find|feedback|config|configure|extension|cache|account\s+(?:show|list)|bicep\s+(?!publish\b)[a-z-]+))(?![\w-])|(?<![\w.-])(?:gh|az|jira)(?:\s+[a-z][a-z-]*)*\s+--help(?=\s*(?:$|[;&|]))'
+$classificationText = $cmdText -replace $localCliPattern, ' '
+$httpHosts = @([regex]::Matches($cmdText, '(?i)https?://(?:[^@/\s"'']*@)?(?<host>\[[0-9a-f:.]+\]|[A-Za-z0-9.-]+)') | ForEach-Object { $_.Groups['host'].Value })
+$loopbackHosts = '^(?i)(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$'
+$loopbackOnlyHttp = $cmdText -cnotmatch '\s(?:-K|-x|--config|--input-file|--resolve|--connect-to|--proxy|--preproxy)(?:\s|=)' -and $(
+    if ($httpHosts.Count -gt 0) { @($httpHosts | Where-Object { $_ -notmatch $loopbackHosts }).Count -eq 0 }
+    else { $cmdText -match '(?i)\s["'']?(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/"'']|\s|$)' }
+)
+if ($loopbackOnlyHttp) {
+    $classificationText = $classificationText -replace '(?i)(?<![\w.-])(?:curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?![\w-])', ' '
+}
 if ($isGitPush) {
     $provider = 'github'
     $operation = 'write'
@@ -760,7 +853,7 @@ if ($isGitPush) {
     $operation = 'write'
     $purpose = 'work'
     $cmdGitPushTargetsAmbiguous = $true
-} elseif ($cmdText -match '(?i)\bgh\s+pr\s+(?<subcmd>create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b') {
+} elseif ($classificationText -match '(?i)\bgh\s+pr\s+(?<subcmd>create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b') {
     $sub = $Matches['subcmd'].ToLowerInvariant()
     $provider = 'github'
     if ($sub -eq 'review' -and $cmdText -match '(?i)(?:--approve|-a)(?:\s*=\s*true)?(?:\s|$)') {
@@ -777,7 +870,8 @@ if ($isGitPush) {
         $cmdOwner = [string]$Matches['owner']
         $cmdRepo = [string]$Matches['repo']
     }
-} elseif ($cmdText -match '(?i)\bgh\s+issue\s+(?<subcmd>create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b') {
+} elseif ($classificationText -match '(?i)\bgh\s+issue\s+(?<subcmd>create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b') {
+    $sub = $Matches['subcmd'].ToLowerInvariant()
     $provider = 'github'
     if ($sub -eq 'comment' -and $cmdText -match '(?i)(\bpurpose\s*=\s*approval\b|/approve\b|squad-approval-relay)') {
         $operation = 'approve'
@@ -793,27 +887,27 @@ if ($isGitPush) {
         $cmdOwner = [string]$Matches['owner']
         $cmdRepo = [string]$Matches['repo']
     }
-} elseif ($cmdText -match '(?i)\bgh\s+') {
+} elseif ($classificationText -match '(?i)\bgh\s+') {
     $provider = 'github'
     $purpose = 'work'
     $explicitMethod = if ($cmdText -match '(?i)(?:--method(?:=|\s+)|-X(?:=|\s+)?)["'']?(?<method>GET|POST|PUT|PATCH|DELETE)\b') { $Matches['method'] } else { '' }
     $isApiFieldMutation = $cmdText -match '(?i)\bgh\s+api\b' -and
         $cmdText -match '(?i)(?:--field(?:=|\s+)|--raw-field(?:=|\s+)|--input(?:=|\s+)|-F\S*|-f\S*)'
+    # An inline GraphQL query cannot change anything; a file, stdin or substituted query might.
+    $isGraphqlRead = $cmdText -match '(?i)\bgh\s+api\s+(?:[^;&|]*\s)?graphql(?:\s|$)' -and
+        $cmdText -match '(?i)(?:-f|-F|--field|--raw-field)(?:=|\s*)["'']?query=["'']?\s*(?:query\b|\{)' -and
+        $cmdText -notmatch '(?i)\bmutation\b|=@|--input\b|\$\(|`(?!\$)'
     $isCommandMutation = $cmdText -match '(?i)\bgh\s+(?:workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\b[^\r\n]*\b(create|delete|edit|update|close|reopen|merge|fork|transfer|rerun|cancel|run|upload|archive|unarchive|rename|set|remove|add|sync|item-add|item-delete|item-edit|enable|disable|rebuild)\b'
     $isKnownRead = (
+        $isGraphqlRead -or
         ($cmdText -match '(?i)\bgh\s+api\b' -and $explicitMethod -in @('', 'GET') -and -not $isApiFieldMutation) -or
         $cmdText -match '(?i)\bgh\s+auth\s+status\b' -or
-        $cmdText -match '(?i)\bgh\s+(?:config|alias|extension)\s+(?:list|get|view|browse)\b' -or
-        $cmdText -match '(?i)\bgh\s+completion\b' -or
-        $cmdText -match '(?i)\bgh\s+(?:pr|issue|workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\s+(?:list|view|status|diff|checks|checkout|watch|download|clone|show|verify|get|search|export)\b'
+        $cmdText -match '(?i)\bgh\s+(?:status|search)\b' -or
+        $cmdText -match '(?i)\bgh\s+(?:pr|issue|workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key|org)\s+(?:list|view|status|diff|checks|checkout|watch|download|clone|show|verify|get|search|export|item-list|field-list|logs|ports)\b'
     )
-    $operation = if ($explicitMethod -cin @('POST', 'PUT', 'PATCH', 'DELETE') -or $isApiFieldMutation -or $isCommandMutation) { 'write' }
+    $operation = if (-not $isGraphqlRead -and ($explicitMethod -cin @('POST', 'PUT', 'PATCH', 'DELETE') -or $isApiFieldMutation -or $isCommandMutation)) { 'write' }
     elseif ($isKnownRead) { 'read' }
     else { 'write' }
-    if ($cmdText -match '(?i)\bgh\s+(?:config|alias|extension|completion)\b') {
-        $provider = ''
-        $operation = ''
-    }
     if ($cmdText -match '(?i)\brepos/(?<owner>[A-Za-z0-9._-]+)/(?<repo>[A-Za-z0-9._-]+)(?:/|\s|$)') {
         $cmdOwner = [string]$Matches['owner']
         $cmdRepo = [string]$Matches['repo']
@@ -838,7 +932,7 @@ if ($isGitPush) {
             $cmdText -match '(?i)(?:/|\s)repos/\{owner\}/\{repo\}(?:/|\s|$)'
         )
     }
-} elseif ($cmdText -match '(?i)\baz\s+(boards|repos|devops)\b') {
+} elseif ($classificationText -match '(?i)\baz\s+(boards|repos|devops)\b') {
     $provider = 'azure-devops'
     $azureDevOpsPrefix = ($cmdText -split '(?i)\s+--?[A-Za-z]', 2)[0]
     $operation = if ($azureDevOpsPrefix -match '(?i)\b(?:list|show|view|get|query|search|status|exists)\b') { 'read' } else { 'write' }
@@ -849,7 +943,7 @@ if ($isGitPush) {
     if ($cmdText -match '(?i)(?:--project|-p)\s+["'']?(?<proj>[A-Za-z0-9._-]+?)["'']?(?:\s|$)') {
         $cmdProject = [string]$Matches['proj']
     }
-} elseif ($cmdText -match '(?i)\baz\s+(?!boards\b|repos\b|devops\b)[a-zA-Z-]+') {
+} elseif ($classificationText -match '(?i)\baz\s+(?!boards\b|repos\b|devops\b)[a-zA-Z-]+') {
     $provider = 'azure'
     $azMethod = if ($cmdText -match '(?i)(?:--method(?:=|\s+))["'']?(?<method>GET|HEAD|POST|PUT|PATCH|DELETE)\b') { $Matches['method'].ToUpperInvariant() } else { '' }
     $operation = if ($cmdText -match '(?i)\baz\s+rest\b') {
@@ -873,7 +967,7 @@ if ($isGitPush) {
     if ($cmdText -match '(?i)/resourceGroups/(?<group>[A-Za-z0-9._()-]+)') {
         $cmdResourceGroup = [string]$Matches['group']
     }
-} elseif ($cmdText -match '(?i)\bjira\s+issue\s+(create|edit|delete|comment|move|transition|assign|unassign)\b') {
+} elseif ($classificationText -match '(?i)\bjira\s+issue\s+(create|edit|delete|comment|move|transition|assign|unassign)\b') {
     $provider = 'jira'
     $operation = 'write'
     $purpose = 'work'
@@ -890,11 +984,11 @@ if ($isGitPush) {
             $cmdSiteUrl = $siteValue
         }
     }
-} elseif ($cmdText -match '(?i)\bjira\s+issue\s+') {
+} elseif ($classificationText -match '(?i)\bjira\s+issue\s+') {
     $provider = 'jira'
     $operation = if ($cmdText -match '(?i)\b(?:list|view|show|get|search)\b') { 'read' } else { 'write' }
     $purpose = 'work'
-} elseif ($cmdText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and $cmdText -match '(?i)https?://(?<host>[A-Za-z0-9.-]+)' -and $cmdText -match '(?i)(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)') {
+} elseif ($classificationText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and $cmdText -match '(?i)https?://(?<host>[A-Za-z0-9.-]+)' -and $cmdText -match '(?i)(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)') {
     $provider = 'webhook'
     $operation = 'notify'
     $purpose = 'notify'
@@ -909,7 +1003,7 @@ if ($isGitPush) {
             if ($segments.Count -gt 0) { $cmdChannelId = [Uri]::UnescapeDataString($segments[-1]) }
         }
     }
-} elseif ($cmdText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and $cmdText -match '(?i)https?://(?<host>[A-Za-z0-9.-]+)') {
+} elseif ($classificationText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and $cmdText -match '(?i)https?://(?<host>[A-Za-z0-9.-]+)') {
     $httpHost = [string]$Matches['host']
     $httpMethod = if ($cmdText -match '(?i)(?:(?:-Method|--request)(?:=|\s+)|-X(?:=|\s+)?)["'']?(?<method>GET|HEAD|POST|PUT|PATCH|DELETE)\b') { $Matches['method'].ToUpperInvariant() }
     elseif ($cmdText -match '(?i)(?:--data(?:-raw|-binary)?|--post-data(?:=|\s+)|--post-file(?:=|\s+)|--body-data(?:=|\s+)|--body-file(?:=|\s+)|--json|-d\S*|-F\S*|--form|--form-string|-T\S*|--upload-file)') { 'POST' }
@@ -951,7 +1045,7 @@ if ($isGitPush) {
         $purpose = 'work'
         $cmdRawHttpUnpinnedTarget = $true
     }
-} elseif ($cmdText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and
+} elseif ($classificationText -match '(?i)\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b' -and
     $cmdText -match '(?i)(?:--config|-K|--input-file|-i|--method|--request|-X|--data|--post-data|--post-file|--body-data|--body-file|--form|--upload-file|-d|-F|-T|-Method)') {
     $provider = 'generic-mcp'
     $operation = 'write'
@@ -986,7 +1080,7 @@ if ($cmdText -match '(?i)\bpurpose\s*=\s*(?<p>work|approval|notify)\b') {
 }
 
 $providerInvocationCount = [regex]::Matches(
-    $cmdText,
+    $classificationText,
     '(?i)(?:^|[\s;&|])(?:gh|az|jira|curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?:\s|$)'
 ).Count
 if ((-not [string]::IsNullOrWhiteSpace($provider) -or $providerInvocationCount -gt 1) -and
@@ -1014,7 +1108,8 @@ if ($provider -eq 'github') {
     )
     if ($repoOptionMatches.Count -gt 1) { $cmdRepositorySelectorAmbiguous = $true }
     if ($repoOptionMatches.Count -gt 0) {
-        $repoParts = @([string]$repoOptionMatches[-1].Groups['repoValue'].Value -split '/')
+        # Windows PowerShell 5.1 silently returns nothing for a negative index on a MatchCollection.
+        $repoParts = @([string]$repoOptionMatches[$repoOptionMatches.Count - 1].Groups['repoValue'].Value -split '/')
         if ($repoParts.Count -eq 2) {
             $cmdOwner = $repoParts[0]
             $cmdRepo = $repoParts[1]
@@ -1028,7 +1123,7 @@ if ($provider -eq 'github') {
     $hostOptionMatches = [regex]::Matches($cmdText, '(?i)(?:--hostname(?:=|\s+))(?<host>[A-Za-z0-9.-]+)')
     if ($hostOptionMatches.Count -gt 1) { $cmdHostSelectorAmbiguous = $true }
     if ($hostOptionMatches.Count -gt 0) {
-        $cmdHost = [string]$hostOptionMatches[-1].Groups['host'].Value
+        $cmdHost = [string]$hostOptionMatches[$hostOptionMatches.Count - 1].Groups['host'].Value
     }
     elseif ($cmdText -match '(?i)\bgh\s+api\b' -and $cmdText -match '(?i)https?://(?<host>[A-Za-z0-9.-]+)[^\s"'']*') {
         $cmdHost = [string]$Matches['host']
@@ -1066,11 +1161,11 @@ if ($provider -eq 'github' -and ([string]::IsNullOrWhiteSpace($cmdOwner) -or [st
             if ($remoteBlockMatch.Success) {
                 $remoteBody = $remoteBlockMatch.Groups['body'].Value
                 $effectivePushUrls = @(
-                    [regex]::Matches($remoteBody, '(?im)^\s*pushurl\s*=\s*(?<url>[^\r\n]+)$') |
+                    [regex]::Matches($remoteBody, '(?im)^\s*pushurl\s*=\s*(?<url>[^\r\n]+)\r?$') |
                         ForEach-Object { $_.Groups['url'].Value.Trim() }
                 )
                 if ($effectivePushUrls.Count -eq 0) {
-                    $urlMatch = [regex]::Match($remoteBody, '(?im)^\s*url\s*=\s*(?<url>[^\r\n]+)$')
+                    $urlMatch = [regex]::Match($remoteBody, '(?im)^\s*url\s*=\s*(?<url>[^\r\n]+)\r?$')
                     if ($urlMatch.Success) { $effectivePushUrls = @($urlMatch.Groups['url'].Value.Trim()) }
                 }
             }
@@ -1127,6 +1222,7 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
     }
 
     $resolvedBinding = $null
+    $canonicalFailures = $null
     foreach ($entry in $candidateEntries) {
         $cPath = [string]$entry.Path
         if (-not (Test-Path -LiteralPath $cPath -PathType Leaf)) { continue }
@@ -1160,10 +1256,11 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -or -not [string]::IsNullOrWhit
             Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = 'Impactful-Action Gate (connection-schema-validator-unavailable): the shipped Squad connection schema validator is missing.' } | ConvertTo-Json -Compress)
             exit 0
         }
-        Import-Module $connectionModule -Force
-        $canonical = Test-SquadConnectionBindingSchema -JsonText $rawConn -ExpectedScope ([string]$entry.Scope)
-        if (-not $canonical.valid) {
-            Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = "Impactful-Action Gate (connection-schema-invalid): '$cPath' failed canonical validation." } | ConvertTo-Json -Compress)
+        if ($null -eq $canonicalFailures) {
+            $canonicalFailures = Get-GateCanonicalSchemaFailure -ModulePath $connectionModule -Entries $candidateEntries.ToArray()
+        }
+        if ($canonicalFailures.ContainsKey($cPath)) {
+            Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = $canonicalFailures[$cPath] } | ConvertTo-Json -Compress)
             exit 0
         }
         $documentKeys = if ($connDoc -is [Collections.IDictionary]) { @($connDoc.Keys) } else { @($connDoc.PSObject.Properties | ForEach-Object Name) }
@@ -1472,7 +1569,7 @@ if (-not [string]::IsNullOrWhiteSpace($provider) -and
 }
 
 if ($isImpactful) {
-    $reason = 'Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, force-push/push, PR merge, schema migration, secret rotation, or destructive infrastructure/data operation. Confirm it is the action you intend, then approve to let it run. On a non-interactive surface this prompt is converted to a denial, which is the Watch Mode absolute variant — there, re-run the command yourself outside the session.' + $boundTargetSummary
+    $reason = 'Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, force-push/push, PR merge, schema migration, secret rotation, or destructive infrastructure/data operation. Confirm it is the action you intend, then approve to let it run. On a non-interactive surface this prompt is converted to a denial, which is the Watch Mode absolute variant - there, re-run the command yourself outside the session.' + $boundTargetSummary
     $out = @{ permissionDecision = 'ask'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress
     Write-Output $out
 } else {

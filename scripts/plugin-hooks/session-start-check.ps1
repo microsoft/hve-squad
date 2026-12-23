@@ -20,7 +20,10 @@ function ConvertFrom-VerbatimWindowsPath {
     return $Path
 }
 
-$input_raw = [Console]::In.ReadToEnd()
+$stdinBuffer = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($stdinBuffer)
+# Decode the host's UTF-8 ourselves: [Console]::In would garble non-ASCII paths on Windows.
+$input_raw = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
 $cwd = ''
 try {
     $payload = $input_raw | ConvertFrom-Json

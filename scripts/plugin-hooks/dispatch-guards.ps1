@@ -1346,9 +1346,12 @@ function ConvertFrom-VerbatimWindowsPath {
 
 try {
     $script:GuardSquadCheckPassed = $false
-    # dispatch-guards-entry.ps1 forwards the payload through .NET Framework's Process.StandardInput,
-    # which writes a UTF-8 BOM first when the console code page is 65001.
-    $inputText = [Console]::In.ReadToEnd().TrimStart([char]0xFEFF)
+    # Hosts send UTF-8, but [Console]::In would decode it in the Windows console code page and
+    # garble non-ASCII paths. The BOM appears when dispatch-guards-entry.ps1 forwards the payload
+    # through .NET Framework's Process.StandardInput on a UTF-8 console.
+    $stdinBuffer = [System.IO.MemoryStream]::new()
+    [Console]::OpenStandardInput().CopyTo($stdinBuffer)
+    $inputText = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
     if ([string]::IsNullOrWhiteSpace($inputText)) { Write-GuardNoDecision }
     $hook = $inputText | ConvertFrom-Json -AsHashtable
     if ($hook -isnot [Collections.IDictionary]) { throw 'Expected a hook input object.' }

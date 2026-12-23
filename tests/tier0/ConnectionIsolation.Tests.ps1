@@ -1192,14 +1192,77 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     param([string]$Path, [Collections.IDictionary]$Payload, [string]$PathOverride)
                     $json = $Payload | ConvertTo-Json -Depth 16 -Compress
                     $policy = if ($IsWindows) { @('-ExecutionPolicy', 'Bypass') } else { @() }
+                    # A pwsh stand-in puts its own folder back on PATH at startup, so narrow PATH inside it.
+                    $invocation = if ($PathOverride -and -not $IsWindows) {
+                        @('-Command', "`$env:PATH = '$PathOverride'; & '$Path'; exit `$LASTEXITCODE")
+                    }
+                    else { @('-File', $Path) }
                     $previousPath = $env:PATH
                     try {
                         if ($PathOverride) { $env:PATH = $PathOverride }
-                        $output = ($json | & $script:WindowsHost -NoProfile @policy -File $Path) -join "`n"
+                        $output = ($json | & $script:WindowsHost -NoProfile @policy @invocation) -join "`n"
                         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ([string]$output).Trim() }
                     }
                     finally {
                         $env:PATH = $previousPath
+                    }
+                }
+
+                # Hosts start a hook with no console of their own, so Windows reads and writes it in the
+                # OEM code page, and they send the payload as UTF-8 bytes.
+                function Invoke-HostProcess {
+                    param([string]$Path, [Collections.IDictionary]$Payload, [string]$PathOverride)
+                    $start = [Diagnostics.ProcessStartInfo]::new($script:WindowsHost)
+                    $policy = if ($IsWindows) { '-ExecutionPolicy Bypass ' } else { '' }
+                    $start.Arguments = "-NoProfile $policy-File `"$Path`""
+                    $start.UseShellExecute = $false
+                    $start.CreateNoWindow = $true
+                    $start.RedirectStandardInput = $true
+                    $start.RedirectStandardOutput = $true
+                    if ($PathOverride) { $start.Environment['PATH'] = $PathOverride }
+                    $process = [Diagnostics.Process]::Start($start)
+                    $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($Payload | ConvertTo-Json -Depth 16 -Compress))
+                    $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+                    $process.StandardInput.Close()
+                    $output = [IO.MemoryStream]::new()
+                    $process.StandardOutput.BaseStream.CopyTo($output)
+                    $process.WaitForExit()
+                    [pscustomobject]@{ ExitCode = $process.ExitCode; Output = [Text.Encoding]::UTF8.GetString($output.ToArray()).Trim() }
+                }
+
+                function New-HostRepo {
+                    param([string]$RepoRoot)
+                    $squadRoot = Join-Path $RepoRoot '.copilot-tracking/squad'
+                    [void][IO.Directory]::CreateDirectory($squadRoot)
+                    [void][IO.Directory]::CreateDirectory((Join-Path $RepoRoot '.git'))
+                    "[remote `"origin`"]`n    url = https://github.com/microsoft/hve-squad.git" |
+                        Set-Content -LiteralPath (Join-Path $RepoRoot '.git/config') -Encoding utf8NoBOM
+                    Write-SquadConnectionsFile -RepoRoot $RepoRoot -DestinationPath (Join-Path $squadRoot 'connections.json') `
+                        -ExpectedScope 'squad' -Force -ConnectionsObject ([ordered]@{
+                            schemaVersion = '1.0'; scope = 'squad'
+                            defaultBindings = [ordered]@{ providers = [ordered]@{ github = 'gh-work' } }
+                            bindings = @(
+                                [ordered]@{
+                                    bindingId = 'gh-work'; provider = 'github'; serverId = 'github-mcp-server'
+                                    target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                                    authRef = 'env:GH_TOKEN'; allowedRoles = @('*'); allowedOperations = @('write'); isolationMode = 'strict'
+                                }
+                                [ordered]@{
+                                    bindingId = 'ado-board'; provider = 'azure-devops'; serverId = 'azure-devops'
+                                    target = [ordered]@{ organization = 'contoso'; project = 'Platform Board' }
+                                    authRef = 'env:ADO_MCP_AUTH_TOKEN'; allowedRoles = @('*'); allowedOperations = @('write')
+                                    isolationMode = 'strict'
+                                }
+                            )
+                        }) | Out-Null
+                }
+
+                function New-HostGatePayload {
+                    param([string]$Cwd, [string]$Command)
+                    [ordered]@{
+                        cwd = $Cwd; squadManaged = $true
+                        hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
+                        toolName = 'bash'; toolArgs = [ordered]@{ command = $Command }
                     }
                 }
 
@@ -1514,6 +1577,122 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $oldSquad = & $invokeBash $script:DispatchHookSh $squad $oldPwsh
                 ($oldSquad.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'PowerShell 7\.4 or later'
                 Test-Path -LiteralPath $sentinel | Should -BeTrue -Because 'a call that may be Squad-managed goes to pwsh'
+            }
+
+            It 'reads UTF-8 payloads and emits JSON when launched like a host (accented repository path)' {
+                $repo = Join-Path $TestDrive ('d' + [char]0x00E9 + 'mo-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+                New-HostRepo -RepoRoot $repo
+
+                $push = New-HostGatePayload -Cwd $repo -Command 'git push origin HEAD:refs/heads/test'
+                $gate = Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $push
+                $gate.ExitCode | Should -Be 0 -Because $gate.Output
+                $decision = $gate.Output | ConvertFrom-Json
+                $decision.permissionDecision | Should -Be 'ask' -Because $gate.Output
+                $decision.permissionDecisionReason | Should -Match 'bindingId=gh-work'
+
+                $write = New-SessionPayload -SessionId 'session-accent' -Cwd $repo -ToolName 'azure-devops-wit_create_work_item' `
+                    -ToolArgs $script:SessionWriteArgs -AgentType 'hve-squad:squad-backlog-executor'
+                $guard = Invoke-HostProcess -Path $script:DispatchEntryPs1 -Payload $write
+                $guard.ExitCode | Should -Be 0 -Because $guard.Output
+                ($guard.Output | ConvertFrom-Json).permissionDecisionReason |
+                    Should -Match 'connection-isolation-unavailable' -Because 'the binding under the accented path was found'
+            }
+
+            It 'checks an explicit gh repository target when launched like a host' {
+                $fx = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $fx.RepoRoot
+                foreach ($case in @(
+                        @{ Option = '--repo=contoso/other'; Expected = 'deny' }
+                        @{ Option = '-Rcontoso/other'; Expected = 'deny' }
+                        @{ Option = '--repo=microsoft/hve-squad'; Expected = 'allow' }
+                    )) {
+                    $payload = New-HostGatePayload -Cwd $fx.RepoRoot -Command "gh pr edit 355 $($case.Option) --body x"
+                    $result = Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload
+                    $decision = $result.Output | ConvertFrom-Json
+                    $decision.permissionDecision | Should -Be $case.Expected -Because "$($case.Option): $($result.Output)"
+                    if ($case.Expected -eq 'deny') {
+                        $decision.permissionDecisionReason | Should -Match 'connection-target-verification-failed' -Because $case.Option
+                    }
+                }
+            }
+
+            It 'keeps local git, gh, az and loopback commands free of bindings, and still stops real writes' {
+                $unbound = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $unbound.RepoRoot
+                Remove-Item -LiteralPath (Join-Path $unbound.SquadRoot 'connections.json')
+                $bound = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $bound.RepoRoot
+                Write-SquadConnectionsFile -RepoRoot $bound.RepoRoot -DestinationPath (Join-Path $bound.SquadRoot 'connections.json') `
+                    -ExpectedScope 'squad' -Force -ConnectionsObject ([ordered]@{
+                        schemaVersion = '1.0'; scope = 'squad'
+                        bindings = @(
+                            [ordered]@{
+                                bindingId = 'gh-work'; provider = 'github'; serverId = 'github-mcp-server'
+                                target = [ordered]@{ host = 'github.com'; account = 'microsoft'; repository = 'hve-squad'; purpose = 'work' }
+                                authRef = 'env:GH_TOKEN'; allowedRoles = @('*'); allowedOperations = @('write'); isolationMode = 'strict'
+                            }
+                            [ordered]@{
+                                bindingId = 'az-dev'; provider = 'azure'; serverId = 'azure'
+                                target = [ordered]@{ tenantId = 'contoso.onmicrosoft.com'; subscriptionId = '00000000-0000-0000-0000-000000000002' }
+                                authRef = 'workload-identity:dev'; allowedRoles = @('*'); allowedOperations = @('read', 'write'); isolationMode = 'strict'
+                            }
+                        )
+                    }) | Out-Null
+
+                $cases = @(
+                    foreach ($command in @(
+                            'git commit -m "fix push urls"'
+                            'git stash push -m wip'
+                            'git -C . merge-base origin/main HEAD'
+                            'gh --version'
+                            'gh search issues hooks --repo microsoft/hve-squad'
+                            'cd infra && az bicep build --file main.bicep'
+                            'curl -X POST http://localhost:3000/api -d x'
+                            "gh api graphql -f query='query { viewer { login } }'"
+                        )) { @{ Repo = $unbound; Command = $command; Expected = 'allow' } }
+                    foreach ($command in @(
+                            'git -C . push origin HEAD'
+                            'git lfs push origin main'
+                            'gh release create v1 --notes "run gh config set first"'
+                            'curl -X POST http://localhost.example.com/api -d x'
+                            "gh api graphql -f query='mutation { x }'"
+                        )) { @{ Repo = $unbound; Command = $command; Expected = 'deny' } }
+                    foreach ($command in @('az account show', 'az bicep build --file main.bicep', 'git restore --staged README.md')) {
+                        @{ Repo = $bound; Command = $command; Expected = 'allow' }
+                    }
+                    # An approval relay comment needs an approval binding, not the work binding.
+                    @{ Repo = $bound; Command = 'gh issue comment 1 --body "/approve" --repo microsoft/hve-squad'; Expected = 'deny' }
+                )
+                foreach ($case in $cases) {
+                    $payload = New-HostGatePayload -Cwd $case.Repo.RepoRoot -Command $case.Command
+                    $results = @(Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload)
+                    if ($script:BashHooks) { $results += Invoke-HookRawOutput -Path $script:ImpactHookSh -Payload $payload -Bash }
+                    foreach ($result in $results) {
+                        ($result.Output | ConvertFrom-Json).permissionDecision |
+                            Should -Be $case.Expected -Because "$($case.Command): $($result.Output)"
+                    }
+                }
+            }
+
+            It 'validates connections.json in pwsh from Windows PowerShell, and still decides without pwsh' {
+                if (-not $IsWindows) {
+                    Set-ItResult -Skipped -Because 'Only Windows hosts run the gate under Windows PowerShell.'
+                    return
+                }
+                $fx = New-ConnectionTestRepo
+                New-HostRepo -RepoRoot $fx.RepoRoot
+                # Only the canonical validator rejects this bindingId format.
+                $path = Join-Path $fx.SquadRoot 'connections.json'
+                (Get-Content -LiteralPath $path -Raw) -replace '"gh-work"', '"GH_Work"' | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+                $push = New-HostGatePayload -Cwd $fx.RepoRoot -Command 'git push origin HEAD:refs/heads/test'
+
+                $withPwsh = (Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $push).Output | ConvertFrom-Json
+                $withPwsh.permissionDecisionReason | Should -Match 'connection-schema-invalid'
+
+                $emptyBin = Join-Path $TestDrive ('no-pwsh-gate-' + [guid]::NewGuid().ToString('N'))
+                [void][IO.Directory]::CreateDirectory($emptyBin)
+                $withoutPwsh = Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $push -PathOverride $emptyBin
+                ($withoutPwsh.Output | ConvertFrom-Json).permissionDecision | Should -Be 'ask' -Because $withoutPwsh.Output
             }
         }
 }

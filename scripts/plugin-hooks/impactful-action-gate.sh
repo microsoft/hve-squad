@@ -92,7 +92,7 @@ const runsSquadSkillScript = (command) => {
 // <<< squad-session-marker
 
 const raw = fs.readFileSync(0, "utf8");
-const impactfulPattern = /git\s+push|terraform\s+apply|az\s+[a-zA-Z-]+(?:\s+[a-zA-Z-]+)?\s+(create|delete|deploy|update|set|start|stop|restart|publish|up)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE/i;
+const impactfulPattern = /git\s+push|terraform\s+apply|az\s+(?!(?:config|configure|extension|cache)\s)[a-zA-Z-]+(?:\s+[a-zA-Z-]+)?\s+(create|delete|deploy|update|set|start|stop|restart|publish|up)|az\s+boards\s+work-item\s+(create|update|delete)|az\s+devops\s+configure|jira\s+issue\s+(create|edit|delete)|az\s+keyvault\s+secret|gh\s+pr\s+merge|kubectl\s+(apply|delete)|npm\s+publish|helm\s+(install|upgrade|uninstall)|rm\s+-rf|Remove-Item.*-Recurse.*-Force|DROP\s+TABLE|DROP\s+DATABASE/i;
 const gitGlobalOptions = String.raw`(?:\s+(?:-c(?:=|\s+)\S+|-C(?:=|\s+)\S+|--[A-Za-z0-9-]+(?:=\S+)?))*`;
 const gitPushPattern = new RegExp(String.raw`\bgit${gitGlobalOptions}\s+push\b`, "i");
 
@@ -413,33 +413,47 @@ if (squadSkillScriptSignal) {
   writeSquadSessionMarker(hookLeaseRoot(payload), String(payload.sessionId || payload.session_id || "").trim(), "squad-skill-script");
 }
 if (!squadSkillScriptSignal && !isSquadManaged(payload)) noDecision();
-let isGitPush = gitPushPattern.test(cmdText) || gitPushPattern.test(raw) ||
-  /\bgit\b[^\r\n;&|]*(?:^|\s)push(?:\s|$)/i.test(cmdText);
+let isGitPush = gitPushPattern.test(cmdText) || gitPushPattern.test(raw);
 let gitAliasPush = /\bgit\b[^\r\n]*-c(?:=|\s+)alias\.[A-Za-z0-9._-]+=[^\s]*push\b/i.test(cmdText);
-if (!isGitPush && !gitAliasPush) {
-  const subcommand = cmdText.match(/\bgit\s+([A-Za-z][A-Za-z0-9_-]*)\b/i);
-  if (subcommand && fs.existsSync(path.join(cwd, ".git", "config"))) {
-    const config = fs.readFileSync(path.join(cwd, ".git", "config"), "utf8");
-    const aliasBlock = config.match(/^\[alias\]([^\[]*)/ims);
-    if (aliasBlock) {
-      const aliasPattern = new RegExp(String.raw`^\s*${subcommand[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\s*=\s*[^\r\n]*\bpush\b`, "im");
-      gitAliasPush = aliasPattern.test(aliasBlock[1]);
-    }
+// A git invocation with its global options and subcommand; ".git" paths are not invocations.
+const gitValue = String.raw`(?:"[^"]*"|\x27[^\x27]*\x27|[^\s"\x27;&|])+`;
+const gitInvocationPattern = new RegExp(String.raw`(?<![\w.-])git(?![\w.-])(?:\s+(?:-[cC](?:=|\s+)?${gitValue}|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env|attr-source)(?:=|\s+)${gitValue}|-[pP]|--[A-Za-z0-9-]+(?:=${gitValue})?))*\s+([A-Za-z][A-Za-z0-9_-]*)`, "i");
+// Built-in subcommands (plus lfs and subtree) that do not push; send-pack, send-email, svn, p4,
+// credential and unknown names stay unverifiable and fail closed below.
+const knownSubcommands = new Set((
+  "add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr check-ignore " +
+  "check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit commit-graph " +
+  "commit-tree config count-objects describe diagnose diff diff-files diff-index diff-tree difftool fast-export " +
+  "fast-import fetch fetch-pack filter-branch fmt-merge-msg for-each-ref format-patch fsck gc grep hash-object help " +
+  "hook index-pack init init-db interpret-trailers lfs log ls-files ls-remote ls-tree mailinfo mailsplit maintenance " +
+  "merge merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes " +
+  "pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog refs remote repack " +
+  "replace replay request-pull rerere reset restore rev-list rev-parse revert rm shortlog show show-branch " +
+  "show-index show-ref sparse-checkout stage stash status stripspace submodule subtree switch symbolic-ref tag " +
+  "unpack-file unpack-objects update-index update-ref update-server-info var verify-commit verify-pack verify-tag " +
+  "version whatchanged worktree write-tree"
+).split(" "));
+const firstGit = cmdText.match(gitInvocationPattern);
+if (!isGitPush && !gitAliasPush && firstGit && fs.existsSync(path.join(cwd, ".git", "config"))) {
+  const config = fs.readFileSync(path.join(cwd, ".git", "config"), "utf8");
+  const aliasBlock = config.match(/^\[alias\]([^\[]*)/ims);
+  if (aliasBlock) {
+    const aliasPattern = new RegExp(String.raw`^\s*${firstGit[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\s*=\s*[^\r\n]*\bpush\b`, "im");
+    gitAliasPush = aliasPattern.test(aliasBlock[1]);
   }
 }
 isGitPush = isGitPush || gitAliasPush;
-const isImpactful = impactfulPattern.test(cmdText) || impactfulPattern.test(raw) || isGitPush;
-let isUnresolvedGitCommand = false;
-if (!isGitPush) {
-  const subcommandMatch = cmdText.match(/\bgit\s+(?:--no-pager\s+)?([A-Za-z][A-Za-z0-9_-]*)\b/i);
-  const knownSubcommands = new Set([
-    "status", "diff", "log", "show", "branch", "checkout", "switch", "add", "commit", "merge", "rebase", "reset",
-    "stash", "tag", "init", "clone", "fetch", "pull", "config", "remote", "clean", "rm", "mv", "bisect",
-    "cherry-pick", "revert", "am", "apply", "format-patch", "ls-files", "ls-tree", "cat-file", "grep",
-    "describe", "shortlog", "blame", "archive", "bundle", "worktree", "submodule", "rev-parse", "help", "version",
-  ]);
-  if (subcommandMatch && !knownSubcommands.has(subcommandMatch[1].toLowerCase())) isUnresolvedGitCommand = true;
+// A later "push" word counts unless the segment\x27s subcommand cannot push ("git stash push",
+// a commit message); subcommands that run commands count when they invoke git again.
+for (const segment of cmdText.split(/[\r\n;&|]+/)) {
+  if (isGitPush || !/\bgit\b.*\spush(?:\s|$)/i.test(segment)) continue;
+  const invocation = segment.match(gitInvocationPattern);
+  const subcommand = invocation ? invocation[1].toLowerCase() : "";
+  isGitPush = !invocation || !knownSubcommands.has(subcommand) || ["lfs", "subtree"].includes(subcommand) ||
+    (["bisect", "filter-branch", "rebase", "submodule"].includes(subcommand) && (segment.match(/\bgit\b/ig) || []).length > 1);
 }
+const isImpactful = impactfulPattern.test(cmdText) || impactfulPattern.test(raw) || isGitPush;
+const isUnresolvedGitCommand = !isGitPush && Boolean(firstGit) && !knownSubcommands.has(firstGit[1].toLowerCase());
 
 let provider = "", operation = "", purpose = "work";
 let cmdOwner = "", cmdRepo = "", cmdHost = String(process.env.GH_HOST || "github.com").trim(), cmdApiUnpinnedTarget = false;
@@ -451,6 +465,18 @@ let cmdRepositorySelectorAmbiguous = false, cmdHostSelectorAmbiguous = false;
 let cmdOrg = "", cmdProject = "", cmdSiteUrl = "", cmdEndpointHost = "";
 let cmdChannelId = "";
 let cmdTenantId = "", cmdSubscriptionId = "", cmdResourceGroup = "";
+
+// Local-only commands (version, help, config, local builds) reach no provider, and neither does
+// HTTP that stays on this machine, so both are dropped before provider classification. Sign-in and
+// account or default-repository switches stay classified: they change what later calls reach.
+const localCliPattern = /(?<![\w.-])(?:gh\s+(?:--version|version|help|--help|completion|config|alias|extension(?!\s+exec)|browse)|az\s+(?:--version|version|--help|find|feedback|config|configure|extension|cache|account\s+(?:show|list)|bicep\s+(?!publish\b)[a-z-]+))(?![\w-])|(?<![\w.-])(?:gh|az|jira)(?:\s+[a-z][a-z-]*)*\s+--help(?=\s*(?:$|[;&|]))/ig;
+let classificationText = cmdText.replace(localCliPattern, " ");
+const httpHosts = Array.from(cmdText.matchAll(/https?:\/\/(?:[^@\/\s"\x27]*@)?(\[[0-9a-f:.]+\]|[A-Za-z0-9.-]+)/ig), (match) => match[1]);
+const loopbackHosts = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
+const loopbackOnlyHttp = !/\s(?:-K|-x|--config|--input-file|--resolve|--connect-to|--proxy|--preproxy)(?:\s|=)/.test(cmdText) &&
+  (httpHosts.length > 0 ? httpHosts.every((host) => loopbackHosts.test(host)) :
+    /\s["\x27]?(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[\/"\x27]|\s|$)/i.test(cmdText));
+if (loopbackOnlyHttp) classificationText = classificationText.replace(/(?<![\w.-])(?:curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?![\w-])/ig, " ");
 
 if (isGitPush) {
   provider = "github"; operation = "write"; purpose = "work";
@@ -475,8 +501,8 @@ if (isGitPush) {
 } else if (isUnresolvedGitCommand) {
   provider = "github"; operation = "write"; purpose = "work";
   cmdGitPushTargetsAmbiguous = true;
-} else if (/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i.test(cmdText)) {
-  const mSub = cmdText.match(/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i);
+} else if (/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i.test(classificationText)) {
+  const mSub = classificationText.match(/\bgh\s+pr\s+(create|edit|comment|review|merge|close|reopen|ready|lock|unlock|update-branch)\b/i);
   const sub = mSub[1].toLowerCase();
   provider = "github";
   if (sub === "review" && /(?:--approve|-a)(?:\s*=\s*true)?(?:\s|$)/i.test(cmdText)) {
@@ -490,8 +516,8 @@ if (isGitPush) {
   }
   const mRepo = cmdText.match(/(?:--repo|-R)\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mRepo) { cmdOwner = mRepo[1]; cmdRepo = mRepo[2]; }
-} else if (/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i.test(cmdText)) {
-  const issueSub = cmdText.match(/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i)[1].toLowerCase();
+} else if (/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i.test(classificationText)) {
+  const issueSub = classificationText.match(/\bgh\s+issue\s+(create|edit|comment|close|reopen|lock|unlock|transfer|pin|unpin)\b/i)[1].toLowerCase();
   provider = "github";
   if (issueSub === "comment" && /\bpurpose\s*=\s*approval\b|\/approve\b|squad-approval-relay/i.test(cmdText)) {
     operation = "approve"; purpose = "approval";
@@ -502,24 +528,24 @@ if (isGitPush) {
   }
   const mRepo = cmdText.match(/(?:--repo|-R)\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mRepo) { cmdOwner = mRepo[1]; cmdRepo = mRepo[2]; }
-} else if (/\bgh\s+/i.test(cmdText)) {
+} else if (/\bgh\s+/i.test(classificationText)) {
   provider = "github"; purpose = "work";
   const mMethod = cmdText.match(/(?:--method(?:=|\s+)|-X(?:=|\s+)?)["\x27]?(GET|POST|PUT|PATCH|DELETE)\b/i);
   const apiMethod = mMethod ? mMethod[1].toUpperCase() : "";
   const isApiFieldMutation = /\bgh\s+api\b/i.test(cmdText) && /(?:--field(?:=|\s+)|--raw-field(?:=|\s+)|--input(?:=|\s+)|-F\S*|-f\S*)/i.test(cmdText);
+  // An inline GraphQL query cannot change anything; a file, stdin or substituted query might.
+  const isGraphqlRead = /\bgh\s+api\s+(?:[^;&|]*\s)?graphql(?:\s|$)/i.test(cmdText) &&
+    /(?:-f|-F|--field|--raw-field)(?:=|\s*)["\x27]?query=["\x27]?\s*(?:query\b|\{)/i.test(cmdText) &&
+    !/\bmutation\b|=@|--input\b|\$\(|`(?!\$)/i.test(cmdText);
   const isCommandMutation = /\bgh\s+(?:workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\b[^\r\n]*\b(create|delete|edit|update|close|reopen|merge|fork|transfer|rerun|cancel|run|upload|archive|unarchive|rename|set|remove|add|sync|item-add|item-delete|item-edit|enable|disable|rebuild)\b/i.test(cmdText);
   const isKnownRead = (
+    isGraphqlRead ||
     (/\bgh\s+api\b/i.test(cmdText) && ["", "GET"].includes(apiMethod) && !isApiFieldMutation) ||
     /\bgh\s+auth\s+status\b/i.test(cmdText) ||
-    /\bgh\s+(?:config|alias|extension)\s+(?:list|get|view|browse)\b/i.test(cmdText) ||
-    /\bgh\s+completion\b/i.test(cmdText) ||
-    /\bgh\s+(?:pr|issue|workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key)\s+(?:list|view|status|diff|checks|checkout|watch|download|clone|show|verify|get|search|export)\b/i.test(cmdText)
+    /\bgh\s+(?:status|search)\b/i.test(cmdText) ||
+    /\bgh\s+(?:pr|issue|workflow|release|repo|run|gist|codespace|label|secret|variable|project|cache|attestation|ruleset|ssh-key|gpg-key|org)\s+(?:list|view|status|diff|checks|checkout|watch|download|clone|show|verify|get|search|export|item-list|field-list|logs|ports)\b/i.test(cmdText)
   );
-  operation = (["POST", "PUT", "PATCH", "DELETE"].includes(apiMethod) || isApiFieldMutation || isCommandMutation) ? "write" : (isKnownRead ? "read" : "write");
-  if (/\bgh\s+(?:config|alias|extension|completion)\b/i.test(cmdText)) {
-    provider = "";
-    operation = "";
-  }
+  operation = !isGraphqlRead && (["POST", "PUT", "PATCH", "DELETE"].includes(apiMethod) || isApiFieldMutation || isCommandMutation) ? "write" : (isKnownRead ? "read" : "write");
   const apiRepo = cmdText.match(/\brepos\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)(?:\/|\s|$)/i);
   const repoCreate = cmdText.match(/\bgh\s+repo\s+create\s+["'\'']?([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (apiRepo) { cmdOwner = apiRepo[1]; cmdRepo = apiRepo[2]; }
@@ -534,14 +560,14 @@ if (isGitPush) {
     cmdApiUnpinnedTarget = !/(?:\/|\s)repos\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\/|\s|$)/i.test(cmdText) &&
       !/(?:\/|\s)repos\/\{owner\}\/\{repo\}(?:\/|\s|$)/i.test(cmdText);
   }
-} else if (/\baz\s+(boards|repos|devops)\b/i.test(cmdText)) {
+} else if (/\baz\s+(boards|repos|devops)\b/i.test(classificationText)) {
   const azureDevOpsPrefix = cmdText.split(/\s+--?[A-Za-z]/, 1)[0];
   provider = "azure-devops"; operation = /\b(?:list|show|view|get|query|search|status|exists)\b/i.test(azureDevOpsPrefix) ? "read" : "write"; purpose = "work";
   const mOrg = cmdText.match(/--org(?:anization)?\s+["'\'']?(?:https?:\/\/dev\.azure\.com\/)?([A-Za-z0-9._-]+?)\/?["'\'']?(?:\s|$)/i);
   if (mOrg) cmdOrg = mOrg[1];
   const mProj = cmdText.match(/(?:--project|-p)\s+["'\'']?([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mProj) cmdProject = mProj[1];
-} else if (/\baz\s+(?!boards\b|repos\b|devops\b)[a-zA-Z-]+/i.test(cmdText)) {
+} else if (/\baz\s+(?!boards\b|repos\b|devops\b)[a-zA-Z-]+/i.test(classificationText)) {
   provider = "azure";
   const mAzMethod = cmdText.match(/--method(?:=|\s+)["\x27]?(GET|HEAD|POST|PUT|PATCH|DELETE)\b/i);
   const azMethod = mAzMethod ? mAzMethod[1].toUpperCase() : "";
@@ -558,7 +584,7 @@ if (isGitPush) {
   const urlRg = cmdText.match(/\/resourceGroups\/([A-Za-z0-9._()-]+)/i);
   if (urlSub) cmdSubscriptionId = urlSub[1];
   if (urlRg) cmdResourceGroup = urlRg[1];
-} else if (/\bjira\s+issue\s+(create|edit|delete|comment|move|transition|assign|unassign)\b/i.test(cmdText)) {
+} else if (/\bjira\s+issue\s+(create|edit|delete|comment|move|transition|assign|unassign)\b/i.test(classificationText)) {
   provider = "jira"; operation = "write"; purpose = "work";
   const mProj = cmdText.match(/(?:--project|-p)\s+["'\'']?([A-Za-z0-9._-]+?)["'\'']?(?:\s|$)/i);
   if (mProj) cmdProject = mProj[1];
@@ -567,9 +593,9 @@ if (isGitPush) {
     try { cmdSiteUrl = new URL(mSite[1]).host; }
     catch { cmdSiteUrl = mSite[1]; }
   }
-} else if (/\bjira\s+issue\s+/i.test(cmdText)) {
+} else if (/\bjira\s+issue\s+/i.test(classificationText)) {
   provider = "jira"; operation = /\b(?:list|view|show|get|search)\b/i.test(cmdText) ? "read" : "write"; purpose = "work";
-} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText) && /(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)/i.test(cmdText)) {
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(classificationText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText) && /(webhook|hooks\.|notify|\bpurpose\s*=\s*notify\b)/i.test(cmdText)) {
   provider = "webhook"; operation = "notify"; purpose = "notify";
   const mHost = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
   if (mHost) cmdEndpointHost = mHost[1];
@@ -580,7 +606,7 @@ if (isGitPush) {
       cmdChannelId = parsed.searchParams.get("channelId") || parsed.pathname.split("/").filter(Boolean).at(-1) || "";
     } catch {}
   }
-} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText)) {
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(classificationText) && /https?:\/\/([A-Za-z0-9.-]+)/i.test(cmdText)) {
   const hostMatch = cmdText.match(/https?:\/\/([A-Za-z0-9.-]+)/i);
   const httpHost = hostMatch ? hostMatch[1] : "";
   cmdRawHttpHost = httpHost;
@@ -608,7 +634,7 @@ if (isGitPush) {
     provider = "generic-mcp"; operation = mutating ? "write" : "read"; purpose = "work";
     cmdRawHttpUnpinnedTarget = true;
   }
-} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(cmdText) &&
+} else if (/\b(Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(classificationText) &&
     /(?:--config|-K|--input-file|-i|--method|--request|-X|--data|--post-data|--post-file|--body-data|--body-file|--form|--upload-file|-d|-F|-T|-Method)/i.test(cmdText)) {
   provider = "generic-mcp"; operation = "write"; purpose = "work"; cmdRawHttpUnpinnedTarget = true;
 }
@@ -635,7 +661,7 @@ if (mPurp) {
   purpose = mPurp[1].toLowerCase();
 }
 
-const providerInvocationCount = Array.from(cmdText.matchAll(/(?:^|[\s;&|])(?:gh|az|jira|curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?:\s|$)/ig)).length;
+const providerInvocationCount = Array.from(classificationText.matchAll(/(?:^|[\s;&|])(?:gh|az|jira|curl|wget|Invoke-RestMethod|Invoke-WebRequest)(?:\s|$)/ig)).length;
 if ((provider || providerInvocationCount > 1) && /&&|\|\||;|\r?\n|(?<!\|)\|(?!\|)|(?:^|\s)&(?:\s|$)/.test(cmdText)) {
   emit("deny", "Impactful-Action Gate (connection-command-ambiguous): chained or piped provider commands are not atomically target-verifiable; split the command into one provider invocation.");
 }

@@ -8,7 +8,10 @@
 # already completed, so this can never block. Real enforcement is the approval watcher.
 $ErrorActionPreference = 'SilentlyContinue'
 
-$input_raw = [Console]::In.ReadToEnd()
+# Hosts send UTF-8; [Console]::In would decode it in the Windows console code page and garble paths.
+$stdinBuffer = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($stdinBuffer)
+$input_raw = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
 $pattern = '(?i)gh\s+issue|gh\s+pr\s+(comment|review)|az\s+boards|az\s+devops|jira\s+issue|Invoke-RestMethod|Invoke-WebRequest|curl\s+.*(webhook|hooks\.)'
 
 function ConvertFrom-VerbatimWindowsPath {
