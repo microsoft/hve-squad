@@ -8,7 +8,9 @@
 param([Parameter(Mandatory)][string]$SourceRoot)
 
 BeforeAll {
-    $script:Scripts = Join-Path (Resolve-Path -LiteralPath $SourceRoot).Path 'squad-src/.github/skills/squad/scripts'
+    $script:Repository = (Resolve-Path -LiteralPath $SourceRoot).Path
+    $script:Scripts = Join-Path $script:Repository 'squad-src/.github/skills/squad/scripts'
+    $script:DocsScaffold = Join-Path $script:Repository 'docs/templates/tenant-squad-learnings'
     $script:SavedEnvironment = @{}
     foreach ($name in @('COPILOT_HOME', 'SQUAD_WATCH_RUN_ID', 'GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_ACTIVE_PLUGIN_ROOTS', 'SQUAD_TEST_SP_SECRET', 'SQUAD_TEST_MISSING_SAS')) {
         $script:SavedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -198,6 +200,23 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
         try {
             $organization = @((Get-SquadLessons -Context $squad.Context).Lessons | Where-Object Source -EQ 'organization')
             @($organization.Id) | Should -Be @('network', 'TL-001')
+        }
+        finally { Remove-Item -LiteralPath (Join-Path $env:COPILOT_HOME 'installed-plugins') -Recurse -Force }
+    }
+
+    It 'scaffolds an organization repository that matches the docs layout and is read once installed' {
+        $squad = New-LearningRepo
+        $pack = Join-Path $env:COPILOT_HOME 'installed-plugins/contoso/squad-learnings-tenant'
+        $null = New-Item -ItemType Directory -Path $pack -Force
+        try {
+            $result = & pwsh -NoProfile -File (Join-Path $script:Scripts 'Initialize-SquadLearningsRepo.ps1') -DestinationRoot $pack | ConvertFrom-Json
+            $result.status | Should -Be 'completed'
+            foreach ($file in $result.created) { Join-Path $script:DocsScaffold $file | Should -Exist }
+            foreach ($manifest in 'plugin.json', '.github/plugin/plugin.json') {
+                (Get-Content -LiteralPath (Join-Path $pack $manifest) -Raw | ConvertFrom-Json).name | Should -Be 'squad-learnings-tenant'
+            }
+            Add-ProjectLesson -Repo (Join-Path $pack 'squad-src/.github/skills/squad-learnings-tenant') -Name 'network' -Title 'Private endpoints first' -Do 'use private endpoints' -Folder 'learnings/entries'
+            @((Get-SquadLessons -Context $squad.Context).Lessons | Where-Object Source -EQ 'organization').Id | Should -Contain 'network'
         }
         finally { Remove-Item -LiteralPath (Join-Path $env:COPILOT_HOME 'installed-plugins') -Recurse -Force }
     }
