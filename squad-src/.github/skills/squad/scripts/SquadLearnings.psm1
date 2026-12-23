@@ -7,7 +7,10 @@
 Set-StrictMode -Version Latest
 $script:Utf8 = [Text.UTF8Encoding]::new($false, $true)
 $script:DigestPattern = '^sha256:[0-9a-f]{64}$'
-$script:EntryIdPattern = '^(?:SL|TL|LL)-[0-9a-f]{32}$'
+$script:EntryIdPattern = '^(?:SL|TL|LL|PL)-[0-9a-f]{32}$'
+$script:PriorIdPattern = '^(?:(?:SL|TL|LL|PL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$'
+$script:LearningScopes = @('upstream', 'tenant', 'local', 'project')
+$script:ScopePrefix = @{ upstream = 'SL'; tenant = 'TL'; local = 'LL'; project = 'PL' }
 $script:LegacyIdPattern = '^(?:SL|TL)-[0-9]{3,}$'
 # Package-pinned bytes, not a caller path or a self-asserted marker, establish
 # immutable shipped legacy provenance when the disposable index is absent.
@@ -86,7 +89,7 @@ function Read-LearningJson {
 
 function Assert-LearningPath {
     param([string]$Root, [string]$Relative)
-    if ($Relative -notmatch '^(?:entries/[a-z0-9]+(?:-[a-z0-9]+)*\.md|shared-learnings\.md|tenant-learnings\.md|index\.json|provenance\.json)$' -or
+    if ($Relative -notmatch '^(?:entries/[a-z0-9]+(?:-[a-z0-9]+)*\.md|shared-learnings\.md|tenant-learnings\.md|index\.json|provenance\.json|manifest\.json)$' -or
         $Relative.Length -gt 80) { throw 'Unconfined learning path.' }
     $base = [IO.Path]::GetFullPath($Root)
     $path = [IO.Path]::GetFullPath((Join-Path $base $Relative))
@@ -195,13 +198,13 @@ function Read-LearningEntry {
         else { $data.Add($key, (Convert-LearningYamlScalar $value)) }
     }
     Assert-LearningKeys $data @('schemaVersion', 'id', 'scope', 'profiles', 'packs', 'roles', 'trigger', 'rule', 'source_context', 'date_added', 'last_verified', 'supersedes')
-    if ($data['schemaVersion'] -cne '1.0' -or $data['scope'] -cnotin @('upstream', 'tenant', 'local') -or
+    if ($data['schemaVersion'] -cne '1.0' -or $data['scope'] -cnotin $script:LearningScopes -or
         $data['id'] -cnotmatch $script:EntryIdPattern -or
-        $data['id'].Substring(0, 2) -cne @{ upstream = 'SL'; tenant = 'TL'; local = 'LL' }[$data['scope']]) {
+        $data['id'].Substring(0, 2) -cne $script:ScopePrefix[$data['scope']]) {
         throw 'Invalid learning entry identity.'
     }
     foreach ($field in @('profiles', 'packs', 'roles')) { Assert-LearningStringArray $data[$field] -Wildcard }
-    Assert-LearningStringArray $data['supersedes'] -Empty -Pattern '^(?:(?:SL|TL|LL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$'
+    Assert-LearningStringArray $data['supersedes'] -Empty -Pattern $script:PriorIdPattern
     foreach ($prior in $data['supersedes']) {
         if ($prior -ceq $data['id'] -or $prior.Substring(0, 2) -cne $data['id'].Substring(0, 2)) { throw 'Invalid learning supersession.' }
     }
@@ -249,9 +252,9 @@ function Assert-LearningIndex {
     foreach ($row in $Index['entries']) {
         Assert-LearningKeys $row @('sourceId', 'id', 'scope', 'relativePath', 'profiles', 'packs', 'roles', 'triggerKeys', 'dateAdded', 'lastVerified', 'supersedes', 'fileDigest', 'fileUtf8Bytes', 'ruleUtf8Bytes', 'legacySpan', 'protected')
         $source = $sources[$row['sourceId']]
-        if ($null -eq $source -or $row['scope'] -cnotin @('upstream', 'tenant', 'local') -or
-            $row['id'] -cnotmatch '^(?:(?:SL|TL|LL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$' -or
-            $row['id'].Substring(0, 2) -cne @{ upstream = 'SL'; tenant = 'TL'; local = 'LL' }[$row['scope']] -or
+        if ($null -eq $source -or $row['scope'] -cnotin $script:LearningScopes -or
+            $row['id'] -cnotmatch $script:PriorIdPattern -or
+            $row['id'].Substring(0, 2) -cne $script:ScopePrefix[$row['scope']] -or
             $row['relativePath'] -cnotmatch '^(?:entries/[a-z0-9]+(?:-[a-z0-9]+)*\.md|shared-learnings\.md|tenant-learnings\.md)$' -or
             $row['relativePath'].Length -gt 80 -or $row['fileDigest'] -cnotmatch $script:DigestPattern -or
             $row['fileUtf8Bytes'] -isnot [int] -or $row['fileUtf8Bytes'] -lt 1 -or $row['ruleUtf8Bytes'] -isnot [int] -or
@@ -277,7 +280,7 @@ function Assert-LearningIndex {
         }
         foreach ($field in @('profiles', 'packs', 'roles')) { Assert-LearningStringArray $row[$field] -Wildcard }
         Assert-LearningStringArray $row['triggerKeys'] -Empty -Max 8 -Pattern '^[a-z0-9][a-z0-9-]{0,31}$'
-        Assert-LearningStringArray $row['supersedes'] -Empty -Pattern '^(?:(?:SL|TL|LL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$'
+        Assert-LearningStringArray $row['supersedes'] -Empty -Pattern $script:PriorIdPattern
         if ($legacy -and $row['supersedes'].Count) { throw 'Invalid legacy supersession.' }
         foreach ($prior in $row['supersedes']) {
             if ($prior -ceq $row['id'] -or $prior.Substring(0, 2) -cne $row['id'].Substring(0, 2)) { throw 'Invalid learning supersession.' }
@@ -299,8 +302,8 @@ function Assert-LearningIndex {
     $tombTuples = [Collections.Generic.List[string]]::new()
     foreach ($tomb in $Index['tombstones']) {
         Assert-LearningKeys $tomb @('sourceId', 'scope', 'id', 'byId', 'approvedGenerationDigest', 'state')
-        if (-not $sources.ContainsKey($tomb['sourceId']) -or $tomb['scope'] -cnotin @('upstream', 'tenant', 'local') -or
-            $tomb['id'] -cnotmatch '^(?:(?:SL|TL|LL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$' -or
+        if (-not $sources.ContainsKey($tomb['sourceId']) -or $tomb['scope'] -cnotin $script:LearningScopes -or
+            $tomb['id'] -cnotmatch $script:PriorIdPattern -or
             $tomb['byId'] -cnotmatch $script:EntryIdPattern -or
             $tomb['id'] -ceq $tomb['byId'] -or $tomb['id'].Substring(0, 2) -cne $tomb['byId'].Substring(0, 2) -or
             $tomb['approvedGenerationDigest'] -cnotmatch $script:DigestPattern -or $tomb['state'] -cnotin @('superseded', 'quarantined')) {
@@ -343,6 +346,10 @@ function Get-LearningRegistry {
         @{ Root = (Join-Path $RepoRoot '.agents/skills/squad-learnings-tenant'); Kinds = @('apm', 'legacy-tenant'); Scopes = @('tenant') }
         @{ Root = (Join-Path $RepoRoot 'squad-src/.github/skills/squad-learnings-tenant'); Kinds = @('plugin', 'workspace', 'legacy-tenant'); Scopes = @('tenant') }
         @{ Root = (Join-Path $SquadRoot 'learnings'); Kinds = @('workspace'); Scopes = @('local') }
+        # One tracked project folder per repository, shared by every member
+        # squad; its index is a derived, git-ignored copy under each root.
+        @{ Root = (Join-Path $RepoRoot '.github/squad-learnings'); Kinds = @('workspace'); Scopes = @('project')
+            IndexRoot = (Join-Path $SquadRoot 'learnings/project-index') }
     )
     if ($UserRoot) {
         $candidates += @{ Root = (Join-Path $UserRoot '.github/skills/squad-learnings-tenant'); Kinds = @('user', 'legacy-tenant'); Scopes = @('tenant') }
@@ -357,7 +364,8 @@ function Get-LearningRegistry {
             Assert-LearningUnlinked $root
         }
         catch { continue }
-        [pscustomobject]@{ Root = $root; Kinds = $item.Kinds; Scopes = $item.Scopes; Tenant = 'tenant' -in $item.Scopes }
+        [pscustomobject]@{ Root = $root; Kinds = $item.Kinds; Scopes = $item.Scopes; Tenant = 'tenant' -in $item.Scopes
+            IndexRoot = $(if ($item.ContainsKey('IndexRoot')) { [IO.Path]::GetFullPath($item.IndexRoot) } else { $null }) }
     }
 }
 
@@ -453,8 +461,8 @@ function Read-LearningProvenance {
     }
     $previous = ''
     foreach ($id in $pin['suppressedIds']) {
-        if ($id -isnot [string] -or $id -cnotmatch '^(?:(?:SL|TL|LL)-[0-9a-f]{32}|(?:SL|TL)-[0-9]{3,})$' -or
-            $id.Substring(0, 2) -cne $(if ($Scope -eq 'upstream') { 'SL' } elseif ($Scope -eq 'tenant') { 'TL' } else { 'LL' }) -or
+        if ($id -isnot [string] -or $id -cnotmatch $script:PriorIdPattern -or
+            $id.Substring(0, 2) -cne $script:ScopePrefix[$Scope] -or
             [StringComparer]::Ordinal.Compare($previous, $id) -ge 0) { throw 'Invalid learning suppression.' }
         $previous = $id
     }
@@ -510,7 +518,7 @@ function Read-LearningProvenance {
 
 function Read-LearningLegacyFallback {
     param([string]$Corpus, [string]$LegacyRoot, [string]$Scope, $Provenance, [switch]$Shipped)
-    if ($null -eq $Provenance['legacy'] -or $Scope -eq 'local') { throw 'Missing reviewed legacy provenance.' }
+    if ($null -eq $Provenance['legacy'] -or $Scope -in @('local', 'project')) { throw 'Missing reviewed legacy provenance.' }
     $relative = $Provenance['legacy']['relativePath']
     $path = Assert-LearningPath $LegacyRoot $relative
     $size = [IO.FileInfo]::new($path).Length
@@ -572,12 +580,47 @@ function Test-LearningMatch {
     $roleMatch -and $profileMatch -and $packMatch
 }
 
-function Read-LearningSettings {
-    param([string]$SquadRoot, [switch]$WithQuery)
+function Get-LearningSettingsPath {
+    # With -Inherit, a federation member without its own settings file reads
+    # the federation root's file; the member's own file always wins.
+    param([string]$SquadRoot, [switch]$Inherit)
     $path = Join-Path $SquadRoot 'learning-settings.json'
+    if (-not $Inherit -or (Test-Path -LiteralPath $path)) { return $path }
+    $full = [IO.Path]::GetFullPath($SquadRoot).TrimEnd('\', '/')
+    $members = [IO.Path]::GetDirectoryName($full)
+    if ($members -and [IO.Path]::GetFileName($members) -ceq 'members' -and
+        [IO.Path]::GetFileName($full) -cmatch '^[a-z0-9][a-z0-9-]*$') {
+        $federation = [IO.Path]::GetDirectoryName($members)
+        $rootPath = Join-Path $federation 'learning-settings.json'
+        if ((Test-Path -LiteralPath (Join-Path $federation 'federation.md') -PathType Leaf) -and
+            (Test-Path -LiteralPath $rootPath)) { return $rootPath }
+    }
+    $path
+}
+
+function ConvertTo-LearningSettingsRoute {
+    # Legacy 2.0 reviewMode quiet reads as a route with scope off; the
+    # schema itself only accepts ask-per-learning or route.
+    param([Collections.IDictionary]$Settings)
+    if ($Settings['reviewMode'] -ceq 'quiet' -and @($Settings.Keys) -cnotcontains 'route') {
+        $mapped = [ordered]@{}
+        foreach ($key in $Settings.Keys) { $mapped[$key] = $Settings[$key] }
+        $mapped['reviewMode'] = 'route'
+        $mapped['route'] = [ordered]@{ scope = 'off' }
+        return $mapped
+    }
+    $Settings
+}
+
+function Read-LearningSettings {
+    param([string]$SquadRoot, [switch]$WithQuery, [switch]$Inherit)
+    $path = Get-LearningSettingsPath -SquadRoot $SquadRoot -Inherit:$Inherit
+    # No saved review mode yet (missing, 1.0 or invalid) is effectively a
+    # route that keeps nothing; the first attended learning asks once.
+    $unrouted = [ordered]@{ scope = 'off' }
     if (-not (Test-Path -LiteralPath $path)) {
         if ($WithQuery) { return [pscustomobject]@{ query = $false; propose = $false; feedback = $false
-            reviewMode = 'quiet'; storage = 'local-only'; bindingId = $null } }
+            reviewMode = 'route'; route = $unrouted; storage = 'local-only'; bindingId = $null } }
         return 'local-only'
     }
     $unsupported = $false
@@ -586,20 +629,29 @@ function Read-LearningSettings {
         $settings = Read-LearningJson $path 2048
         $unsupported = $settings -isnot [Collections.IDictionary] -or $settings['schemaVersion'] -cne '1.0'
         if ($settings -is [Collections.IDictionary] -and $settings['schemaVersion'] -ceq '2.0') {
-            # The v2 settings are a display-only reader in P09-T01. Query and
-            # per-learning interaction remain disabled until their later gates.
+            # Query and remote switches stay display-only in 2.0; the review
+            # mode and standing route are read for the attended review and the
+            # writers' routed step.
             Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Global
+            $settings = ConvertTo-LearningSettingsRoute $settings
             $check = Test-SquadArtifactContract -Name 'learning-settings.v2' -Value $settings
             if (-not $check.valid) {
                 return [pscustomobject]@{ query = $false; propose = $false; feedback = $false
                     storage = 'local-only'; bindingId = $null
-                    reviewMode = 'quiet'; status = 'blocked'; reasonCode = $check.reasonCode }
+                    reviewMode = 'route'; route = $unrouted; status = 'blocked'; reasonCode = $check.reasonCode }
+            }
+            $route = $null
+            if (@($settings.Keys) -ccontains 'route') {
+                $route = [ordered]@{ scope = [string]$settings['route']['scope'] }
+                if (@($settings['route'].Keys) -ccontains 'connectionBindingId') {
+                    $route['connectionBindingId'] = [string]$settings['route']['connectionBindingId']
+                }
             }
             return [pscustomobject]@{
                 query = $false; propose = $false; feedback = $false
                 storage = 'local-only'; bindingId = $null
                 reviewMode = [string]$settings['reviewMode']
-                suggestedDestination = $(if ($settings.ContainsKey('suggestedDestination')) { $settings['suggestedDestination'] } else { $null })
+                route = $route
                 status = 'configured-disabled'; reasonCode = 'ok'
             }
         }
@@ -619,7 +671,8 @@ function Read-LearningSettings {
             query = [bool]$settings['switches']['query']
             propose = [bool]$settings['switches']['propose']
             feedback = [bool]$settings['switches']['feedback']
-            reviewMode = 'quiet'
+            reviewMode = 'route'
+            route = $unrouted
             storage = [string]$settings['storage']
             bindingId = $settings['connectionBindingId']
         } }
@@ -629,12 +682,47 @@ function Read-LearningSettings {
         if ($unsupported) {
             return [pscustomobject]@{ query = $false; propose = $false; feedback = $false
                 storage = 'local-only'; bindingId = $null
-                reviewMode = 'quiet'; status = 'blocked'; reasonCode = 'artifact-invalid-schema' }
+                reviewMode = 'route'; route = $unrouted; status = 'blocked'; reasonCode = 'artifact-invalid-schema' }
         }
         if ($WithQuery) { return [pscustomobject]@{ query = $false; propose = $false; feedback = $false
-            reviewMode = 'quiet'; storage = 'local-only'; bindingId = $null } }
+            reviewMode = 'route'; route = $unrouted; storage = 'local-only'; bindingId = $null } }
         return 'local-only'
     }
+}
+
+function Get-LearningProjectListingDigest {
+    # Names and byte sizes only, never content: the brief compares this
+    # listing with the derived index manifest without reading entry bytes.
+    param([string]$Corpus)
+    $entries = Join-Path $Corpus 'entries'
+    $lines = [Collections.Generic.List[string]]::new()
+    if (Test-Path -LiteralPath $entries) {
+        Assert-LearningUnlinked $entries
+        if (-not (Test-Path -LiteralPath $entries -PathType Container)) { return $null }
+        foreach ($item in [IO.DirectoryInfo]::new($entries).EnumerateFileSystemInfos()) {
+            if ($item.Name -ceq '.gitkeep' -and $item -is [IO.FileInfo]) { continue }
+            if ($lines.Count -ge 4096) { return $null }
+            $size = if ($item -is [IO.FileInfo]) { $item.Length } else { -1 }
+            $lines.Add("$($item.Name)`t$size")
+        }
+    }
+    $sorted = $lines.ToArray(); [array]::Sort($sorted, [StringComparer]::Ordinal)
+    [pscustomobject]@{
+        Entries = $sorted.Count
+        Digest = (Get-LearningDigest $script:Utf8.GetBytes(("squad-project-learnings-v1`n" + (@($sorted | ForEach-Object { "$_`n" }) -join ''))))
+    }
+}
+
+function Test-LearningProjectManifest {
+    param([string]$IndexRoot, [string]$ListingDigest, [string]$IndexDigest)
+    try {
+        $path = Assert-LearningPath $IndexRoot 'manifest.json'
+        $manifest = Read-LearningJson $path 1024
+        Assert-LearningKeys $manifest @('schemaVersion', 'kind', 'entriesDigest', 'indexDigest')
+        $manifest['schemaVersion'] -ceq '1.0' -and $manifest['kind'] -ceq 'project-learning-manifest' -and
+            $manifest['entriesDigest'] -ceq $ListingDigest -and $manifest['indexDigest'] -ceq $IndexDigest
+    }
+    catch { $false }
 }
 
 function Get-SquadLearnings {
@@ -655,7 +743,7 @@ function Get-SquadLearnings {
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('## Local learnings (advisory data only)')
     $lines.Add('<<<DATA>>>')
-    $repair = $false; $capacity = $false; $tenantLegacyUnverified = $false
+    $repair = $false; $capacity = $false; $tenantLegacyUnverified = $false; $projectStale = $false
     if ($ActiveProfile -cnotmatch '^[a-z][a-z0-9-]{0,63}$') { $ActiveProfile = '' }
     $Packs = @($Packs | Where-Object { $_ -cmatch '^[a-z][a-z0-9-]{0,63}$' } | Select-Object -Unique)
     if ($Role -cnotmatch '^[a-z][a-z0-9-]{0,63}$' -or $Role -ceq 'coordinator') { $Role = '' }
@@ -663,16 +751,28 @@ function Get-SquadLearnings {
     $tombstones = [Collections.Generic.List[object]]::new()
     $fallbackSuppressedIds = [Collections.Generic.List[string]]::new()
     foreach ($registry in @(Get-LearningRegistry -RepoRoot $RepoRoot -SquadRoot $SquadRoot -SkillRoot $SkillRoot -UserRoot $UserRoot)) {
-        $corpus = if ($registry.Root -eq (Join-Path $SquadRoot 'learnings')) { $registry.Root } else { Join-Path $registry.Root 'learnings' }
-        $indexPath = Join-Path $corpus 'index.json'
+        $project = $registry.Scopes[0] -ceq 'project'
+        $corpus = if ($project -or $registry.Root -eq (Join-Path $SquadRoot 'learnings')) { $registry.Root } else { Join-Path $registry.Root 'learnings' }
+        # The tracked project folder holds only entries; its reviewed index and
+        # sidecar are derived under the active squad root and never rebuilt here.
+        $indexRoot = if ($project) { $registry.IndexRoot } else { $corpus }
+        $indexPath = Join-Path $indexRoot 'index.json'
         $indexExists = Test-Path -LiteralPath $indexPath
+        $listing = $null
+        if ($project) {
+            try { $listing = Get-LearningProjectListingDigest $corpus } catch { $listing = $null }
+            if (-not $indexExists) {
+                if ($null -eq $listing -or $listing.Entries -gt 0) { $repair = $true; $projectStale = $true }
+                continue
+            }
+        }
         if ($indexExists) {
             try {
-                $null = Assert-LearningPath $corpus 'index.json'
+                $null = Assert-LearningPath $indexRoot 'index.json'
                 $index = Read-LearningJson $indexPath 4194304
                 Assert-LearningIndex $index 'pack'
                 $shipped = -not $registry.Tenant -and $registry.Root -eq [IO.Path]::GetFullPath($SkillRoot)
-                $null = Read-LearningProvenance -Corpus $corpus -Scope $registry.Scopes[0] `
+                $pin = Read-LearningProvenance -Corpus $indexRoot -Scope $registry.Scopes[0] `
                     -Index $index -IndexBytes ([IO.File]::ReadAllBytes($indexPath)) -Shipped:$shipped
                 foreach ($source in $index['sources']) {
                     if ($source['kind'] -cnotin $registry.Kinds) { throw 'Unregistered learning source.' }
@@ -686,6 +786,12 @@ function Get-SquadLearnings {
                     if ($tomb['scope'] -cnotin $registry.Scopes) { throw 'Unbound learning tombstone.' }
                     $tombstones.Add($tomb)
                 }
+                # A stale project index still serves only its verified rows;
+                # a listing change never admits an unindexed entry.
+                if ($project -and ($null -eq $listing -or
+                        -not (Test-LearningProjectManifest $indexRoot $listing.Digest $pin['fileDigest']))) {
+                    $repair = $true; $projectStale = $true
+                }
                 foreach ($row in $index['entries']) {
                     $candidateRows.Add([pscustomobject]@{
                             Row = $row; Corpus = $corpus
@@ -695,9 +801,13 @@ function Get-SquadLearnings {
                 }
                 continue
             }
-            catch { $repair = $true }
+            catch { $repair = $true; if ($project) { $projectStale = $true; continue } }
         }
-        elseif (Test-Path -LiteralPath $corpus -PathType Container) { $repair = $true }
+        elseif (Test-Path -LiteralPath $corpus -PathType Container) {
+            # The derived project index alone is not an unindexed private corpus.
+            if (-not ($registry.Scopes[0] -ceq 'local' -and -not @([IO.Directory]::EnumerateFileSystemEntries($corpus) |
+                            Where-Object { [IO.Path]::GetFileName($_) -cne 'project-index' }).Count)) { $repair = $true }
+        }
         # An invalid existing index is never fallback authority. A missing
         # index may use only a reviewed sidecar-pinned legacy table; per-file
         # headers cannot recover historical suppression. Other indexed roots
@@ -757,7 +867,9 @@ function Get-SquadLearnings {
         # Conflicting packaged copies of one ID cannot claim separate authority.
         $key = "$($row['scope'])/$($row['id'])"
         if (-not $seenIdentities.Add($key)) { continue }
-        $score = if ($candidate.Shipped -and $row['protected']) { 0 } elseif ($row['scope'] -eq 'local') { 1 } elseif ($row['scope'] -eq 'tenant') { 2 } else { 3 }
+        # Project entries were reviewed in a pull request, so they outrank private ones.
+        $score = if ($candidate.Shipped -and $row['protected']) { 0 } elseif ($row['scope'] -eq 'project') { 1 }
+        elseif ($row['scope'] -eq 'local') { 2 } elseif ($row['scope'] -eq 'tenant') { 3 } else { 4 }
         $admitted.Add([pscustomobject]@{ Candidate = $candidate; Rank = ('{0}|{1}|{2}|{3}|{4}|{5}' -f $score,
                     $(if (@($row['roles']) -ccontains '*' ) { 1 } else { 0 }),
                     $(if (@($row['profiles']) -ccontains '*' ) { 1 } else { 0 }),
@@ -768,9 +880,14 @@ function Get-SquadLearnings {
     [array]::Sort($ranked, [Comparison[object]]{ param($a, $b) [StringComparer]::Ordinal.Compare($a.Rank, $b.Rank) })
     $seenRules = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    # The project hint is no longer than the generic one, so swapping it in
+    # after a failed project read keeps the reserved block within 2 KiB.
+    $genericRepairLine = 'Index or selected content needs cold verification; no hot repair or scope fallback.'
+    $projectRepairLine = 'Project index stale; run Update-SquadProjectLearningIndex.ps1 at turn start.'
     $repairLine = if ($tenantLegacyUnverified) {
         'Tenant legacy index/provenance unverified; local-only pending cold review.'
-    } else { 'Index or selected content needs cold verification; no hot repair or scope fallback.' }
+    } elseif ($projectStale) { $projectRepairLine }
+    else { $genericRepairLine }
     $buckets = if ($Audience -eq 'role') { if ($Role) { @($Role) } else { @() } }
     elseif ($Audience -eq 'coordinator' -or -not $Role) { @('coordinator') }
     else { @('coordinator', $Role) }
@@ -832,9 +949,14 @@ function Get-SquadLearnings {
                     })
                 $count++
             }
-            catch { $repair = $true }
+            catch {
+                $repair = $true
+                # A changed tracked file is rebuilt like any other stale project listing.
+                if ($row['scope'] -ceq 'project') { $projectStale = $true }
+            }
         }
     }
+    if ($projectStale -and $repairLine -ceq $genericRepairLine) { $repairLine = $projectRepairLine }
     $lines.Add('<<<END_DATA>>>')
     $status = if ($repair) { 'repair-needed' } elseif ($capacity) { 'capacity' } elseif ($selected.Count) { 'selected' } else { 'none' }
     if ($repair) {
@@ -842,16 +964,18 @@ function Get-SquadLearnings {
     }
     elseif ($capacity) { $lines.Add('Learning capacity reached; skipped whole rules.') }
     $block = $lines -join "`n"
+    $learnings = [ordered]@{
+        schemaVersion = '1.0'; selected = @($selected.ToArray())
+        injectedUtf8Bytes = $script:Utf8.GetByteCount($block); status = $status
+    }
+    if ($projectStale) { $learnings['reasonCode'] = 'project-index-stale' }
     [pscustomobject]@{
         learningExtensionVersion = '1.0'
         iqEnabled = [bool]$iqPreference.query
         # A local preference alone is not an admitted remote binding or host
         # policy proof. No host IQ adapter is registered in the ordinary build.
         iqAdmittedScope = 'none'
-        learnings = [ordered]@{
-            schemaVersion = '1.0'; selected = @($selected.ToArray())
-            injectedUtf8Bytes = $script:Utf8.GetByteCount($block); status = $status
-        }
+        learnings = $learnings
         markdown = $block
     }
 }

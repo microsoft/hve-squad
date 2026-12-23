@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1.0",
+  "description": "Private learning paths under a squad root (.copilot-tracking). One list read by the commit guard, the Watch handoff and portable export/import; .gitignore carries the matching rules. A file entry matches its name at any depth; a directory entry matches everything below it.",
+  "root": ".copilot-tracking",
+  "entries": [
+    {
+      "id": "learning-candidates",
+      "kind": "file",
+      "glob": "learning-candidates.json",
+      "regex": "learning-candidates\\.json",
+      "example": "learning-candidates.json"
+    },
+    {
+      "id": "learning-candidates-staging",
+      "kind": "file",
+      "glob": ".learning-candidates.*.tmp",
+      "regex": "\\.learning-candidates\\.[0-9a-f]{32}\\.tmp",
+      "example": ".learning-candidates.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.tmp"
+    },
+    {
+      "id": "learning-review",
+      "kind": "file",
+      "glob": "learning-review.json",
+      "regex": "learning-review\\.json",
+      "example": "learning-review.json"
+    },
+    {
+      "id": "learning-review-staging",
+      "kind": "file",
+      "glob": ".learning-review-*.tmp",
+      "regex": "\\.learning-review-[0-9a-f]{32}\\.tmp",
+      "example": ".learning-review-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tmp"
+    },
+    {
+      "id": "learning-approval",
+      "kind": "file",
+      "glob": "learning-approval.json",
+      "regex": "learning-approval\\.json",
+      "example": "learning-approval.json"
+    },
+    {
+      "id": "learning-claim",
+      "kind": "file",
+      "glob": "learning-claim.json",
+      "regex": "learning-claim\\.json",
+      "example": "learning-claim.json"
+    },
+    {
+      "id": "pending-approval",
+      "kind": "file",
+      "glob": "pending-approval.json",
+      "regex": "pending-approval\\.json",
+      "example": "pending-approval.json"
+    },
+    {
+      "id": "pending-claim",
+      "kind": "file",
+      "glob": "pending-claim.json",
+      "regex": "pending-claim\\.json",
+      "example": "pending-claim.json"
+    },
+    {
+      "id": "learning-settings-staging",
+      "kind": "file",
+      "glob": ".learning-settings.*.tmp",
+      "regex": "\\.learning-settings\\.[0-9a-f]{32}\\.tmp",
+      "example": ".learning-settings.cccccccccccccccccccccccccccccccc.tmp"
+    },
+    {
+      "id": "learning-stats",
+      "kind": "file",
+      "glob": "learning-stats.json",
+      "regex": "learning-stats\\.json",
+      "example": "learning-stats.json"
+    },
+    {
+      "id": "evidence",
+      "kind": "directory",
+      "glob": "evidence/**",
+      "regex": "evidence/.+",
+      "example": "evidence/check-failed.xml"
+    },
+    {
+      "id": "private-learnings",
+      "kind": "directory",
+      "glob": "learnings/**",
+      "regex": "learnings/.+",
+      "example": "learnings/entries/keep-private.md"
+    },
+    {
+      "id": "learning-outbox",
+      "kind": "directory",
+      "glob": "learning-outbox/**",
+      "regex": "learning-outbox/.+",
+      "example": "learning-outbox/organization/queued.json"
+    }
+  ]
+}

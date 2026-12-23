@@ -10,7 +10,9 @@
     Never contacts a provider, runs git/gh or grants a remote approval. Preview
     binds the action, paths and exact UTF-8 bytes; -Write requires a separate
     local human confirmation of that digest and byte count. Publication needs
-    new action-specific human gates and maintainer/tenant moderation.
+    new action-specific human gates and maintainer/tenant moderation. Action
+    project writes a tracked .github/squad-learnings/entries file that rides in
+    the feature pull request; action local writes a private squad-root entry.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Payload')]
 param(
@@ -41,7 +43,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
+# Dot-sourcing binds the sanitizer's own parameters (Text, MaxBytes, Scope,
+# Field) in this scope; keep the requested Candidate-mode scope.
+$requestedScope = $Scope
 . (Join-Path $PSScriptRoot 'Test-SquadLearningSanitization.ps1')
+$Scope = $requestedScope
 
 function Deny-Learning {
     param([string]$Code)
@@ -49,10 +55,16 @@ function Deny-Learning {
 }
 
 function Assert-UnlinkedRoot {
-    param([string]$Path)
-    if (-not [IO.Path]::IsPathFullyQualified($Path) -or $Path -match '^(?:\\\\|//)' -or
-        -not (Test-Path -LiteralPath $Path -PathType Container)) { Deny-Learning 'entry-path' }
+    param([string]$Path, [switch]$AllowMissing)
+    if (-not [IO.Path]::IsPathFullyQualified($Path) -or $Path -match '^(?:\\\\|//)') { Deny-Learning 'entry-path' }
     $current = [IO.Path]::GetFullPath($Path)
+    if (-not (Test-Path -LiteralPath $current -PathType Container)) {
+        # A first project entry may create its folder; every existing
+        # ancestor must still be an unlinked directory.
+        if (-not $AllowMissing -or (Test-Path -LiteralPath $current)) { Deny-Learning 'entry-path' }
+        while ($current -and -not (Test-Path -LiteralPath $current)) { $current = [IO.Path]::GetDirectoryName($current) }
+        if (-not $current -or -not (Test-Path -LiteralPath $current -PathType Container)) { Deny-Learning 'entry-path' }
+    }
     while ($current) {
         if (([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             Deny-Learning 'entry-path'
@@ -124,8 +136,8 @@ function Assert-LearningIdentity {
     param($Payload)
     if ($Payload.schemaVersion -cne '1.0' -or
         $Payload.slug -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$' -or $Payload.slug.Length -gt 64 -or
-        $Payload.scope -cnotin @('local', 'tenant', 'upstream')) { Deny-Learning 'entry-identity' }
-    $violation = Get-SquadLearningViolation -Value $Payload.slug -Scope $Payload.scope
+        $Payload.scope -cnotin @('local', 'tenant', 'upstream', 'project')) { Deny-Learning 'entry-identity' }
+    $violation = Get-SquadLearningViolation -Value $Payload.slug -Scope (Get-SanitizeScope $Payload.scope)
     if ($violation) { Deny-Learning $violation }
     foreach ($key in @('profiles', 'packs', 'roles')) {
         $list = @($Payload[$key])
@@ -135,7 +147,7 @@ function Assert-LearningIdentity {
             if ($member -cnotmatch '^[a-z][a-z0-9-]{0,63}$' -and $member -cne '*') {
                 Deny-Learning 'entry-applicability'
             }
-            $violation = Get-SquadLearningViolation -Value $member -Scope $Payload.scope
+            $violation = Get-SquadLearningViolation -Value $member -Scope (Get-SanitizeScope $Payload.scope)
             if ($violation) { Deny-Learning $violation }
             if (-not $seen.Add($member)) { Deny-Learning 'entry-applicability' }
         }
@@ -143,15 +155,22 @@ function Assert-LearningIdentity {
     }
     $priorIds = @($Payload.supersedes)
     if ($priorIds.Count -gt 16) { Deny-Learning 'entry-supersession' }
-    $prefix = @{ local = 'LL'; tenant = 'TL'; upstream = 'SL' }[$Payload.scope]
+    $prefix = $script:ScopePrefix[$Payload.scope]
     $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($prior in $priorIds) {
-        if ($prior -cnotmatch "^(?:$prefix-[0-9a-f]{32}|$(if ($prefix -eq 'LL') { '(?!)' } else { "$prefix-[0-9]{3,}" }))$" -or
+        if ($prior -cnotmatch "^(?:$prefix-[0-9a-f]{32}|$(if ($prefix -in @('LL', 'PL')) { '(?!)' } else { "$prefix-[0-9]{3,}" }))$" -or
             -not $seenIds.Add($prior)) { Deny-Learning 'entry-supersession' }
     }
     Assert-PlainDate $Payload.date_added
     Assert-PlainDate $Payload.last_verified
     if ($Payload.last_verified -clt $Payload.date_added) { Deny-Learning 'entry-date' }
+}
+
+$script:ScopePrefix = @{ local = 'LL'; tenant = 'TL'; upstream = 'SL'; project = 'PL' }
+# A project entry is sanitized like a private one; only upstream is stricter.
+function Get-SanitizeScope {
+    param([string]$Scope)
+    if ($Scope -ceq 'project') { 'local' } else { $Scope }
 }
 
 function ConvertTo-YamlQuoted {
@@ -172,12 +191,19 @@ function Get-Digest {
 # ambiguous, as are case-insensitive slugs, duplicate IDs and competing edges.
 function Assert-NoEntryCollision {
     param([string]$Root, $Payload, [string]$Id)
-    $entries = Join-Path $Root 'learnings/entries'
-    Assert-UnlinkedRoot $entries
-    # Enumerate before filtering so case-folded .MD collisions are also seen
-    # on case-sensitive filesystems. Ignore only non-entry files such as .gitkeep.
-    $files = @([IO.Directory]::EnumerateFiles($entries, '*', [IO.SearchOption]::TopDirectoryOnly) |
-            Where-Object { [IO.Path]::GetExtension($_) -ieq '.md' })
+    $entries = Join-Path $Root $(if ($Payload.scope -ceq 'project') { 'entries' } else { 'learnings/entries' })
+    # A not-yet-created entries folder is an empty namespace; the confirmed
+    # write creates it and checks again under the entry lock.
+    $files = @()
+    if (Test-Path -LiteralPath $entries) {
+        Assert-UnlinkedRoot $entries
+        # Enumerate before filtering so case-folded .MD collisions are also seen
+        # on case-sensitive filesystems. Ignore only non-entry files such as .gitkeep.
+        $files = @([IO.Directory]::EnumerateFiles($entries, '*', [IO.SearchOption]::TopDirectoryOnly) |
+                Where-Object { [IO.Path]::GetExtension($_) -ieq '.md' })
+    }
+    elseif ($Payload.scope -cin @('local', 'project')) { Assert-UnlinkedRoot $entries -AllowMissing }
+    else { Deny-Learning 'entry-path' }
     if ($files.Count -gt 4096) { Deny-Learning 'entry-capacity' }
     $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $slugs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -222,6 +248,12 @@ function Get-PromotionPlan {
                 'Only after reviewing that preview, rerun the same index command with -Write -Confirmed -ExpectedDigest <index-preview-digest> -ExpectedBytes <index-preview-utf8Bytes>. Never run it during ordinary dispatch.'
             )
         }
+        project {
+            @(
+                'Confirm exact project entry bytes. The file is written under .github/squad-learnings/entries and rides in the feature pull request, where teammates review it with the code.'
+                'Update-SquadProjectLearningIndex.ps1 refreshes the derived, git-ignored index under the squad root; never commit an index for the tracked folder.'
+            )
+        }
         'tenant-pr' {
             @(
                 'Verify the existing organization binding and reviewer rights; request target-specific gate.'
@@ -253,10 +285,10 @@ function Get-PromotionPlan {
 
 try {
     if ($Stop) { Deny-Learning 'stopped' }
-    if ($Action -cnotin @('local', 'tenant-pr', 'upstream-pr', 'upstream-issue')) {
+    if ($Action -cnotin @('local', 'project', 'tenant-pr', 'upstream-pr', 'upstream-issue')) {
         Deny-Learning 'entry-scope'
     }
-    Assert-UnlinkedRoot $DestinationRoot
+    Assert-UnlinkedRoot $DestinationRoot -AllowMissing:($Action -ceq 'project')
     $DestinationRoot = [IO.Path]::GetFullPath($DestinationRoot)
     if ($Bootstrap) {
         if ($Write -or $Confirmed -or $ExpectedDigest -or $ExpectedBytes -or $Action -ne 'local') {
@@ -296,22 +328,24 @@ try {
         upstream { '[\\/]squad-src[\\/]\.github[\\/]skills[\\/]squad$' }
         tenant { '[\\/]squad-src[\\/]\.github[\\/]skills[\\/]squad-learnings-tenant$' }
         local { '[\\/]\.copilot-tracking[\\/]squad(?:[\\/]members[\\/][a-z0-9][a-z0-9-]*)?$' }
+        project { '[\\/]\.github[\\/]squad-learnings$' }
     }
     if ($DestinationRoot -cnotmatch "(?i)$expectedRoot" -or
-        @{ local = 'local'; tenant = 'tenant-pr'; upstream = 'upstream-pr' }[$payload.scope] -cne $Action -and
+        @{ local = 'local'; tenant = 'tenant-pr'; upstream = 'upstream-pr'; project = 'project' }[$payload.scope] -cne $Action -and
         -not ($payload.scope -eq 'upstream' -and $Action -eq 'upstream-issue')) {
         Deny-Learning 'entry-scope'
     }
     $fields = [ordered]@{ trigger = $payload.trigger; rule = $payload.rule; source_context = $payload.source_context }
     if ($payload.Contains('body')) { $fields.body = $payload.body }
     if ($candidatePreview) { $fields.preview = $candidatePreview }
-    $screen = Test-SquadLearningFields -Fields $fields -Scope $payload.scope
+    $screen = Test-SquadLearningFields -Fields $fields -Scope (Get-SanitizeScope $payload.scope)
     if (-not $screen.safe) { Deny-Learning $screen.reasonCode }
     $digestInput = $utf8.GetBytes("squad-learning-v1`n$($payload.scope)`n$($payload.slug)")
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($digestInput))
-    $prefix = @{ local = 'LL'; tenant = 'TL'; upstream = 'SL' }[$payload.scope]
+    $prefix = $script:ScopePrefix[$payload.scope]
     $id = "$prefix-$($hash.Substring(0, 32).ToLowerInvariant())"
-    $entryPath = "learnings/entries/$($payload.slug).md"
+    # A project entry path is relative to the tracked .github/squad-learnings root.
+    $entryPath = if ($payload.scope -ceq 'project') { "entries/$($payload.slug).md" } else { "learnings/entries/$($payload.slug).md" }
     Assert-NoEntryCollision -Root $DestinationRoot -Payload $payload -Id $id
     $lines = @(
         '---', 'schemaVersion: "1.0"', "id: `"$id`"", "scope: `"$($payload.scope)`"",
@@ -382,6 +416,11 @@ try {
         try {
             $held = $mutex.WaitOne([TimeSpan]::FromSeconds(10))
             if (-not $held) { Deny-Learning 'entry-unavailable' }
+            $entriesDir = [IO.Path]::GetDirectoryName((Join-Path $DestinationRoot $entryPath))
+            if (-not (Test-Path -LiteralPath $entriesDir)) {
+                Assert-UnlinkedRoot $entriesDir -AllowMissing
+                [void][IO.Directory]::CreateDirectory($entriesDir)
+            }
             Assert-NoEntryCollision -Root $DestinationRoot -Payload $payload -Id $id
             $path = Join-Path $DestinationRoot $entryPath
             $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)

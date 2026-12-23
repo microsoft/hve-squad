@@ -16,7 +16,9 @@ import { actOnCoordinatorHandoff, actOnPendingCandidate, proposalChoices, propos
   type ReviewedPayload
 } from "../src/coordinator-proposal.js";
 import {
-  learningReviewChoices, learningReviewEffects, offerLearningReview, type CandidateEvidence,
+  learningReviewChoices, learningReviewEffects, offerLearningReview, routedLearningDestination,
+  attendedLearningOrigin, pendingLearningCandidates,
+  type CandidateEvidence,
   type HostReviewIntent, type LearningCandidate, type LearningReviewOffer, type LearningReviewPorts
 } from "../src/learning-review.js";
 import {
@@ -680,20 +682,47 @@ test("v2 attended turn-close offers exactly one private-first, dismissible candi
     memberId: reviewMember, mode: "turn-close", receipt: stageReceipt }, h.reviewPorts)).status, "quiet");
   assert.equal(h.calls.delivered, 1);
   assert.equal(h.calls.global + h.calls.organization + h.calls.project, 0);
-  for (const choice of [undefined, "Keep private", "Stop"] as const) {
+  for (const choice of [undefined, "Keep private", "Ignore", "Stop"] as const) {
     assert.equal((await actOnReviewedLearning(shown, choice, null, h.actionPorts)).status, "kept-private");
   }
+  assert.equal(shown.choices[shown.choices.length - 1], "Ignore");
+  assert.equal((await actOnReviewedLearning(shown, "Ignore", null, h.actionPorts)).reason, "no-action");
+  assert.equal((await actOnReviewedLearning(shown, "Keep private", null, h.actionPorts)).reason,
+    "private-entry-local");
   assert.equal(h.calls.preview + h.calls.consumed, 0);
 });
-test("quiet/v1, unsupported/Stop, forged or stale receipt and invalid provenance cannot offer", async () => {
-  const quiet: LearningSettings = { ...reviewSettings, reviewMode: "quiet" };
+test("route off/v1, unsupported/Stop, forged or stale receipt and invalid provenance cannot offer", async () => {
+  const off: LearningSettings = { ...reviewSettings, reviewMode: "route", route: { scope: "off" } };
   const legacy: LearningSettings = { ...reviewSettings, schemaVersion: "1.0" };
-  for (const settings of [quiet, legacy]) {
+  const routed: LearningSettings = { ...reviewSettings, reviewMode: "route", route: { scope: "project" } };
+  for (const settings of [off, legacy, routed]) {
     const h = reviewHarness();
-    assert.equal((await offerLearningReview({ settings, rootId: reviewRoot,
-      memberId: reviewMember, mode: "turn-close", receipt: stageReceipt }, h.reviewPorts)).status, "quiet");
+    const result = await offerLearningReview({ settings, rootId: reviewRoot,
+      memberId: reviewMember, mode: "turn-close", receipt: stageReceipt }, h.reviewPorts);
+    assert.equal(result.status, "quiet");
+    assert.equal(result.status === "quiet" && result.reason, settings === routed ? "routed" : "review-disabled");
     assert.equal(h.calls.candidate + h.calls.claimed + h.calls.delivered, 0);
   }
+  // A saved route applies only its own destination, only for attended origins.
+  assert.equal(routedLearningDestination(routed, "interactive"), "project");
+  assert.equal(routedLearningDestination(routed, "autopilot"), "project");
+  assert.equal(routedLearningDestination(routed, "watch"), null);
+  assert.equal(routedLearningDestination(routed, "cloud"), null);
+  assert.equal(routedLearningDestination(off, "interactive"), null);
+  assert.equal(routedLearningDestination(reviewSettings, "interactive"), null);
+  assert.equal(routedLearningDestination(routed, "autonomous"), "project");
+  // Autopilot and autonomous learnings wait for the next human stop, in
+  // capture order; Watch, Cloud and a live claim are never listed.
+  const later = new Date(Date.now() - 30_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const autopilot = { ...reviewCandidate, id: `lc-${"1".repeat(32)}`, originMode: "autopilot" as const, capturedAt: later };
+  const autonomous = { ...reviewCandidate, id: `lc-${"2".repeat(32)}`, originMode: "autonomous" as const };
+  const watch = { ...reviewCandidate, id: `lc-${"3".repeat(32)}`, originMode: "watch" as const };
+  const cloud = { ...reviewCandidate, id: `lc-${"5".repeat(32)}`, originMode: "cloud" as const };
+  const claimed = { ...reviewCandidate, id: `lc-${"4".repeat(32)}` };
+  assert.deepEqual(pendingLearningCandidates([autopilot, watch, cloud, autonomous, claimed],
+    new Set([claimed.id])).map(item => item.id), [autonomous.id, autopilot.id]);
+  assert.equal(attendedLearningOrigin("watch"), false);
+  assert.equal(attendedLearningOrigin("autopilot"), true);
   const sources = [
     { ...stageReceipt, label: "Stop" },
     { ...stageReceipt, pendingCandidates: [] },

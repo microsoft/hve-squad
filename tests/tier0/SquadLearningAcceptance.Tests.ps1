@@ -98,6 +98,31 @@ Describe 'Confirmed human-accepted review correction' {
         (Read-SquadLearningCandidateState -SquadRoot $watch.root).candidates[0].originMode | Should -BeExactly 'watch'
     }
 
+    It 'follows a saved standing route for the owner role, but never in a Watch run (LRN-22)' {
+        $fixture = New-AcceptanceFixture
+        $storage = Join-Path $script:Scripts 'Set-SquadLearningStorage.ps1'
+        $null = & pwsh -NoProfile -File $storage -SquadRoot $fixture.root -ReviewMode route -Route private
+        $LASTEXITCODE | Should -Be 0
+        $result = Invoke-Acceptance -Fixture $fixture -Confirmed
+        $result.exit | Should -Be 0 -Because $result.detail
+        $result.receipt.status | Should -BeExactly 'written'
+        $result.receipt.Keys | Should -Not -Contain 'learningReview'
+        $result.receipt.learningRoute.status | Should -BeExactly 'saved'
+        $result.receipt.learningRoute.scope | Should -BeExactly 'private'
+        $result.receipt.learningRoute.id | Should -Match '^LL-[0-9a-f]{32}$'
+        $entry = @(Get-ChildItem -LiteralPath (Join-Path $fixture.root 'learnings/entries') -Filter '*.md')
+        $entry.Count | Should -Be 1
+        [IO.File]::ReadAllText($entry[0].FullName) | Should -Match '(?m)^roles: \["developer"\]$'
+        $watch = New-AcceptanceFixture
+        $null = & pwsh -NoProfile -File $storage -SquadRoot $watch.root -ReviewMode route -Route private
+        [Environment]::SetEnvironmentVariable('SQUAD_WATCH_RUN_ID', 'watch-run-2', 'Process')
+        try { $watched = Invoke-Acceptance -Fixture $watch -Confirmed }
+        finally { [Environment]::SetEnvironmentVariable('SQUAD_WATCH_RUN_ID', $null, 'Process') }
+        $watched.exit | Should -Be 0 -Because $watched.detail
+        $watched.receipt.Keys | Should -Not -Contain 'learningRoute'
+        Test-Path -LiteralPath (Join-Path $watch.root 'learnings') | Should -BeFalse
+    }
+
     It 'refuses absent confirmation, replay, URLs, traversal, links and invalid UTF-8 without changing the ledger' {
         $fixture = New-AcceptanceFixture
         $ledger = Join-Path $fixture.root 'decisions.md'

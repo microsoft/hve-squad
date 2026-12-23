@@ -359,12 +359,18 @@ approved rule, a publication receipt or a reason to prompt on every turn.
 
 The pending cold `squad-learning-review` skill offers one candidate after an
 eligible attended close: the first one also asks whether to **Ask for each new
-learning**, and that saved answer decides later offers; Autopilot and
-unattended turns stage only. The equally prominent choices
-are **Keep private / Ignore**, **Save to this project**, **Propose to
-organization**, and **Propose publicly to Global**; cancel/dismiss keeps it
-private. Each exact action has its own confirmation, moderator and audience,
-not inferred from a saved suggestion or earlier choice. The compatibility
+learning**. Yes keeps asking; No saves the chosen destination as a standing
+route that later learnings follow without a question (Ignore plus No turns
+capture off), and you change it by asking the squad. Autopilot and autonomous
+runs ask at their next human stop; Watch and Cloud stage only. The equally
+prominent choices
+are **Keep private** (a private entry for your briefs in that clone), **Save
+to this project** (a tracked `.github/squad-learnings/entries/` file that
+rides in the pull request), **Propose to organization**, **Propose publicly
+to Global** and **Ignore**; Ignore, cancel or dismiss keeps nothing. The
+question shows the exact private or project entry, so the answer saves it;
+organization and Global proposals wait in a local outbox for export, and a
+Global batch needs its own confirmation; nothing is pushed automatically. The compatibility
 `/squad-learn` and `/squad-connection-setup` entrypoints remain safe stubs.
 An external choice opens the cold artifact setup skill for a preview of one
 local config edit, stopping at `configured-not-verified`. Existing

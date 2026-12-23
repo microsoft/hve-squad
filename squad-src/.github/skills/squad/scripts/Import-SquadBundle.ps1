@@ -29,6 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -672,7 +673,7 @@ $stageRoot = $null
 $createdFiles = [Collections.Generic.List[string]]::new()
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    $privatePathPattern = '(?i)(?:^|/)(?:(?:learning-(?:candidates|review|approval|claim)|pending-(?:approval|claim))\.json|\.learning-review-[0-9a-f]{32}\.tmp)$'
+    $privatePathPattern = Get-SquadPrivateLearningPattern -Anchor Bundle
     if (($PlanPath -replace '\\', '/') -match $privatePathPattern) {
         throw 'Portable import excludes private learning state.'
     }

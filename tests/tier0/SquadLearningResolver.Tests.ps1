@@ -851,6 +851,93 @@ Describe 'P03-T01 bounded local learning resolver' {
         [IO.File]::ReadAllBytes($file) | Should -Be $bytes
     }
 
+    It 'LRN-20 round-trips project entries through the derived index and reports a stale listing without writing' {
+        $repo = New-TestRepo
+        $tracked = Join-Path $repo.Repo '.github/squad-learnings'
+        $generator = Join-Path $script:Skill 'scripts/New-SquadLearningEntry.ps1'
+        $update = Join-Path $script:Skill 'scripts/Update-SquadProjectLearningIndex.ps1'
+        $publisher = Join-Path $script:Skill 'scripts/New-SquadLearningIndex.ps1'
+        $writeProject = {
+            param([string]$Slug, [string]$Rule)
+            $payloadPath = Join-Path $repo.Repo "$Slug.json"
+            Write-TestText $payloadPath (ConvertTo-Json -Compress -Depth 6 -InputObject ([ordered]@{
+                        schemaVersion = '1.0'; slug = $Slug; scope = 'project'
+                        profiles = @('default'); packs = @('dotnet'); roles = @('developer')
+                        trigger = 'A reviewed project check'; rule = $Rule
+                        source_context = 'Synthetic project entry reviewed in a pull request'
+                        date_added = '2026-12-16'; last_verified = '2026-12-16'; supersedes = @()
+                    }))
+            $preview = & pwsh -NoProfile -File $generator -PayloadPath $payloadPath -DestinationRoot $tracked -Action project |
+                ConvertFrom-Json
+            $LASTEXITCODE | Should -Be 0
+            $preview.id | Should -Match '^PL-[0-9a-f]{32}$'
+            $preview.entryPath | Should -BeExactly "entries/$Slug.md"
+            $written = & pwsh -NoProfile -File $generator -PayloadPath $payloadPath -DestinationRoot $tracked -Action project `
+                -Write -Confirmed -ExpectedDigest $preview.digest -ExpectedBytes $preview.utf8Bytes | ConvertFrom-Json
+            $LASTEXITCODE | Should -Be 0
+            $written.status | Should -BeExactly 'written-local'
+            Remove-Item -LiteralPath $payloadPath
+            $written.id
+        }
+        $first = & $writeProject 'project-check' 'Run the reviewed project check before advancing.'
+        Test-Path (Join-Path $tracked 'entries/project-check.md') | Should -BeTrue
+        $entry = & $script:LearningModule { param($b) Read-LearningEntry -Bytes $b } ([IO.File]::ReadAllBytes((Join-Path $tracked 'entries/project-check.md')))
+        $entry['scope'] | Should -BeExactly 'project'
+        # The tracked folder never holds its own index; -IndexRoot is required and confined to the squad root.
+        $common = @('-NoProfile', '-File', $publisher, '-CorpusRoot', $tracked, '-SourceId', ('c' * 32),
+            '-SourceKind', 'workspace', '-Scope', 'project', '-Generation', '1', '-GeneratedAt', '2026-12-16T08:00:00Z')
+        (& pwsh @common | ConvertFrom-Json).reasonCode | Should -BeExactly 'index-path'
+        (& pwsh @common -IndexRoot $tracked | ConvertFrom-Json).reasonCode | Should -BeExactly 'index-path'
+        $missing = Resolve-TestLearning $repo -SuppressId @('SL-001')
+        $missing.learnings.status | Should -BeExactly 'repair-needed'
+        $missing.learnings.reasonCode | Should -BeExactly 'project-index-stale'
+        @($missing.learnings.selected).Count | Should -Be 0
+        $built = & pwsh -NoProfile -File $update -SquadRoot $repo.Squad | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $built.status | Should -BeExactly 'rebuilt'
+        $built.entries | Should -Be 1
+        Test-Path (Join-Path $tracked 'index.json') | Should -BeFalse
+        (& pwsh -NoProfile -File $update -SquadRoot $repo.Squad -Check | ConvertFrom-Json).status | Should -BeExactly 'current'
+        $current = Resolve-TestLearning $repo -SuppressId @('SL-001')
+        $current.learnings.status | Should -BeExactly 'selected'
+        $current.learnings.Contains('reasonCode') | Should -BeFalse
+        @($current.learnings.selected | ForEach-Object id) | Should -Be @($first)
+        $current.learnings.selected[0].sourceScope | Should -BeExactly 'project'
+        # A project entry outranks a private one for the same bucket.
+        $local = Write-TestEntry $repo.Squad 'private-rule' 'LL-abcdefabcdefabcdefabcdefabcdefab' -Scope local -Profiles '[default]' -Packs '[dotnet]'
+        $null = Write-TestIndex $repo.Squad workspace ('d' * 32) @($local)
+        @((Resolve-TestLearning $repo -SuppressId @('SL-001')).learnings.selected | ForEach-Object id) |
+            Should -Be @($first, 'LL-abcdefabcdefabcdefabcdefabcdefab')
+        # A new tracked file (for example from a merged pull request) makes the listing stale:
+        # only verified indexed rows are served and the brief writes nothing.
+        $second = & $writeProject 'second-check' 'Keep the second reviewed project check.'
+        $before = @(Get-ChildItem $repo.Repo -File -Recurse -Force | ForEach-Object { "$($_.FullName):$((Get-FileHash $_.FullName).Hash)" })
+        $jsonText = & pwsh -NoProfile -File $script:BriefPath -RepoRoot $repo.Repo -SquadRoot $repo.Squad -Roles developer -AsJson
+        $LASTEXITCODE | Should -Be 0
+        $stale = ($jsonText | ConvertFrom-Json).learnings
+        $stale.status | Should -BeExactly 'repair-needed'
+        $stale.reasonCode | Should -BeExactly 'project-index-stale'
+        @($stale.selected | ForEach-Object id) | Should -Contain $first
+        @($stale.selected | ForEach-Object id) | Should -Not -Contain $second
+        $markdown = (& pwsh -NoProfile -File $script:BriefPath -RepoRoot $repo.Repo -SquadRoot $repo.Squad -Roles developer) -join "`n"
+        $markdown | Should -Match 'Update-SquadProjectLearningIndex\.ps1'
+        @(Get-ChildItem $repo.Repo -File -Recurse -Force | ForEach-Object { "$($_.FullName):$((Get-FileHash $_.FullName).Hash)" }) |
+            Should -Be $before
+        (& pwsh -NoProfile -File $update -SquadRoot $repo.Squad -Check | ConvertFrom-Json).status | Should -BeExactly 'stale'
+        (& pwsh -NoProfile -File $update -SquadRoot $repo.Squad | ConvertFrom-Json).entries | Should -Be 2
+        $fresh = Resolve-TestLearning $repo -SuppressId @('SL-001')
+        $fresh.learnings.status | Should -BeExactly 'selected'
+        @($fresh.learnings.selected | ForEach-Object id) | Should -Contain $second
+        # A member squad shares the one tracked folder through its own derived index.
+        $member = Join-Path $repo.Squad 'members/left'
+        [void][IO.Directory]::CreateDirectory($member)
+        (Resolve-TestLearning $repo -SquadRoot $member -SuppressId @('SL-001')).learnings.reasonCode |
+            Should -BeExactly 'project-index-stale'
+        (& pwsh -NoProfile -File $update -SquadRoot $member | ConvertFrom-Json).status | Should -BeExactly 'rebuilt'
+        @((Resolve-TestLearning $repo -SquadRoot $member -SuppressId @('SL-001')).learnings.selected | ForEach-Object id) |
+            Should -Contain $first
+    }
+
     It 'reads indexed shipped legacy SL-001, maps upstream to global and remains offline' {
         $repo = New-TestRepo
         $result = Resolve-TestLearning $repo

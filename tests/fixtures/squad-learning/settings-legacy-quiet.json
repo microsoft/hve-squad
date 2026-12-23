@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "2.0",
+  "reviewMode": "quiet",
+  "switches": {
+    "query": false,
+    "propose": false,
+    "feedback": false
+  }
+}

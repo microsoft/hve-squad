@@ -116,6 +116,9 @@ if ($coldEntries.Count -eq $coldSkills.Count) {
         'skills/squad/scripts/Set-SquadArtifactConnection.ps1',
         'skills/squad/scripts/Invoke-SquadLearningReview.ps1',
         'skills/squad/scripts/SquadLearningReview.psm1',
+        'skills/squad/scripts/Update-SquadProjectLearningIndex.ps1',
+        'skills/squad/scripts/SquadLearningRoute.psm1',
+        'skills/squad/scripts/Export-SquadLearningOutbox.ps1',
         'skills/squad/scripts/Get-SquadExportPlan.ps1',
         'skills/squad/scripts/Get-SquadImportPlan.ps1',
         'skills/squad/scripts/SquadWatch.psm1'

@@ -215,8 +215,13 @@ Describe 'P03-T04 closed offline learning contracts' {
         }
         (& $run @()).Result.reasonCode | Should -BeExactly 'settings-invalid'
         Test-Path -LiteralPath $settings | Should -BeFalse
-        (& $run @('-ConnectionBindingId', 'existing-binding', '-ReviewMode', 'quiet')).Result.reasonCode |
+        (& $run @('-ConnectionBindingId', 'existing-binding', '-ReviewMode', 'ask-per-learning')).Result.reasonCode |
             Should -BeExactly 'binding-invalid'
+        # A route needs its scope; a binding belongs only to the organization route.
+        (& $run @('-ReviewMode', 'route')).Result.reasonCode | Should -BeExactly 'settings-invalid'
+        (& $run @('-ReviewMode', 'route', '-Route', 'global', '-ConnectionBindingId', 'existing-binding')).Result.reasonCode |
+            Should -BeExactly 'binding-invalid'
+        (& $run @('-Storage', 'local-only', '-Route', 'private')).Result.reasonCode | Should -BeExactly 'settings-invalid'
         Test-Path -LiteralPath $settings | Should -BeFalse
         $first = & $run @('-ReviewMode', 'ask-per-learning')
         $first.Exit | Should -Be 0
@@ -245,33 +250,64 @@ Describe 'P03-T04 closed offline learning contracts' {
         $state.status | Should -BeExactly 'configured-disabled'
         $state.reviewMode | Should -BeExactly 'ask-per-learning'
         $state.query | Should -BeFalse
-        $quiet = & $run @('-ReviewMode', 'quiet')
-        $quiet.Result.reviewMode | Should -BeExactly 'quiet'
+        # Answering No saves the chosen destination as a standing route.
+        $routed = & $run @('-ReviewMode', 'route', '-Route', 'project')
+        $routed.Exit | Should -Be 0
+        $routed.Result.reviewMode | Should -BeExactly 'route'
+        $routed.Result.route.scope | Should -BeExactly 'project'
+        $routed.Result.previousRoute | Should -BeNullOrEmpty
         $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
         $doc.storage | Should -BeExactly 'organization-github'
         $doc.connectionBindingId | Should -BeExactly 'existing-binding'
+        $doc.route.scope | Should -BeExactly 'project'
+        $doc.Keys | Should -Not -Contain 'suggestedDestination'
+        $routeBytes = [IO.File]::ReadAllBytes($settings)
+        $same = & $run @('-ReviewMode', 'route', '-Route', 'project')
+        $same.Result.reasonCode | Should -BeExactly 'selection-unchanged'
+        $same.Result.route.scope | Should -BeExactly 'project'
+        [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $routeBytes) | Should -BeTrue
+        $organization = & $run @('-ReviewMode', 'route', '-Route', 'organization', '-ConnectionBindingId', 'org-learnings')
+        $organization.Result.previousRoute.scope | Should -BeExactly 'project'
+        $organization.Result.route.connectionBindingId | Should -BeExactly 'org-learnings'
+        # Choosing the organization route again keeps its binding; Yes keeps the destination pre-selected.
+        (& $run @('-ReviewMode', 'route', '-Route', 'organization')).Result.reasonCode | Should -BeExactly 'selection-unchanged'
+        $ask = & $run @('-ReviewMode', 'ask-per-learning')
+        $ask.Result.reviewMode | Should -BeExactly 'ask-per-learning'
+        $ask.Result.route.scope | Should -BeExactly 'organization'
+        $ask.Result.previousRoute.scope | Should -BeExactly 'organization'
+        # A legacy quiet file reads and rewrites as route off.
+        $legacy = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
+        $legacy.reviewMode = 'quiet'
+        $legacy.Remove('route')
+        [IO.File]::WriteAllText($settings, ($legacy | ConvertTo-Json -Compress -Depth 4), $script:Utf8)
+        (& $script:Module { param($dir) Read-LearningSettings $dir -WithQuery } $root).route.scope | Should -BeExactly 'off'
+        $fromQuiet = & $run @('-ReviewMode', 'route', '-Route', 'private')
+        $fromQuiet.Exit | Should -Be 0
+        $fromQuiet.Result.previousRoute.scope | Should -BeExactly 'off'
+        [IO.File]::ReadAllText($settings, $script:Utf8) | Should -Not -Match 'quiet'
         # An enabled 1.0 switch is never ended by saving a review mode: 2.0 switches stay display-only.
         [IO.File]::WriteAllBytes($settings, [IO.File]::ReadAllBytes((Join-Path $script:Fixtures 'settings-local-only.json')))
         $withSwitch = [IO.File]::ReadAllText($settings, $script:Utf8).Replace('"query": false', '"query": true')
         [IO.File]::WriteAllText($settings, $withSwitch, $script:Utf8)
         $switchBytes = [IO.File]::ReadAllBytes($settings)
-        $kept = & $run @('-ReviewMode', 'quiet')
+        $kept = & $run @('-ReviewMode', 'route', '-Route', 'off')
         $kept.Exit | Should -Be 2
         $kept.Result.reasonCode | Should -BeExactly 'settings-switches-enabled'
         [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $switchBytes) | Should -BeTrue
         (& $script:Module { param($dir) Read-LearningSettings $dir -WithQuery } $root).query | Should -BeTrue
         # A storage-only 1.0 preference becomes 2.0 with its storage when the first review mode is saved.
         [IO.File]::WriteAllBytes($settings, [IO.File]::ReadAllBytes((Join-Path $script:Fixtures 'settings-local-only.json')))
-        (& $run @('-ReviewMode', 'quiet')).Exit | Should -Be 0
+        (& $run @('-ReviewMode', 'route', '-Route', 'off')).Exit | Should -Be 0
         $doc = [IO.File]::ReadAllText($settings, $script:Utf8) | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion | Should -BeExactly '2.0'
-        $doc.reviewMode | Should -BeExactly 'quiet'
+        $doc.reviewMode | Should -BeExactly 'route'
+        $doc.route.scope | Should -BeExactly 'off'
         $doc.switches.query | Should -BeFalse
         $doc.storage | Should -BeExactly 'local-only'
         $doc.Keys | Should -Not -Contain 'connectionBindingId'
         [IO.File]::WriteAllText($settings, '{"schemaVersion":"2.0","reviewMode":"sometimes","switches":{"query":false,"propose":false,"feedback":false}}', $script:Utf8)
         $before = [IO.File]::ReadAllBytes($settings)
-        $denied = & $run @('-ReviewMode', 'quiet')
+        $denied = & $run @('-ReviewMode', 'ask-per-learning')
         $denied.Exit | Should -Be 2
         $denied.Result.reasonCode | Should -BeExactly 'settings-invalid'
         [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($settings), $before) | Should -BeTrue
@@ -295,9 +331,9 @@ Describe 'P03-T04 closed offline learning contracts' {
         $scripts = Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts'
         foreach ($name in @('SquadLearnings.psm1', 'SquadLearningCandidates.psm1',
                 'Get-SquadLearningCandidates.ps1', 'New-SquadLearningEntry.ps1',
-                'New-SquadLearningIndex.ps1',
+                'New-SquadLearningIndex.ps1', 'Update-SquadProjectLearningIndex.ps1',
                 'Initialize-SquadLearningsRepo.ps1', 'Get-SquadDispatchBrief.ps1',
-                'Set-SquadLearningStorage.ps1',
+                'Set-SquadLearningStorage.ps1', 'SquadLearningRoute.psm1', 'Export-SquadLearningOutbox.ps1',
                 'Write-SquadVerdict.ps1', 'Write-SquadHandoff.ps1')) {
             $tokens = $null; $errors = $null
             $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $scripts $name),

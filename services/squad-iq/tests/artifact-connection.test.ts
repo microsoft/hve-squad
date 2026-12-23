@@ -142,13 +142,30 @@ test("closed v1 and v2 coexist: old defaults remain non-artifact, settings never
     schemaVersion: "1.0", storage: "organization-github", connectionBindingId: "gh-work",
     switches: { query: true, propose: false, feedback: true }
   };
-  assert.deepEqual(parseLearningSettings(JSON.stringify(oldSettings)), { ...oldSettings, reviewMode: "quiet" });
+  assert.deepEqual(parseLearningSettings(JSON.stringify(oldSettings)),
+    { ...oldSettings, reviewMode: "route", route: { scope: "off" } });
   assert.deepEqual(oldSettings.switches, { query: true, propose: false, feedback: true });
   assert.equal(selectArtifactRoute([scoped(registry())], intent({ selector: "gh-work" })).status, "denied");
   const newSettings = { schemaVersion: "2.0", reviewMode: "ask-per-learning",
     switches: { query: true, propose: false, feedback: false },
-    suggestedDestination: { ...collection(), connectionBindingId: "art-a" } };
+    route: { scope: "organization", connectionBindingId: "art-a" } };
   assert.deepEqual(parseLearningSettings(JSON.stringify(newSettings)), newSettings);
+  const routed = { schemaVersion: "2.0", reviewMode: "route",
+    switches: { query: false, propose: false, feedback: false }, route: { scope: "project" } };
+  assert.deepEqual(parseLearningSettings(JSON.stringify(routed)), routed);
+  // A legacy quiet mode reads as a route that keeps nothing.
+  const { route: _route, ...unrouted } = routed;
+  assert.deepEqual(parseLearningSettings(JSON.stringify({ ...unrouted, reviewMode: "quiet" })),
+    { ...unrouted, reviewMode: "route", route: { scope: "off" } });
+  for (const bad of [
+    unrouted,
+    { ...routed, route: { scope: "private", connectionBindingId: "art-a" } },
+    { ...routed, route: { scope: "sometimes" } },
+    { ...routed, route: { scope: "project", extra: true } },
+    { ...newSettings, suggestedDestination: { ...collection(), connectionBindingId: "art-a" } }
+  ]) {
+    assert.throws(() => parseLearningSettings(JSON.stringify(bad)), code("artifact-invalid"));
+  }
   assert.equal(selectArtifactRoute([scoped(v1)], intent()).status, "denied");
   assert.throws(() => parseLearningSettings(JSON.stringify({ ...oldSettings, reviewMode: "ask-per-learning" })),
     code("artifact-invalid"));

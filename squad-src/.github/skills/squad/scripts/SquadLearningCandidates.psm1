@@ -337,6 +337,35 @@ function Test-SquadLearningAcceptanceEvidence {
     } catch { return $null }
 }
 
+function Reset-SquadLearningPrivateState {
+    <#
+    .SYNOPSIS
+        Drops a root's unapproved private learning state after a key change.
+    .DESCRIPTION
+        The HMAC key is named after the squad root path, so moving or renaming a
+        clone, or losing the key file, makes every keyed record unverifiable.
+        Remove that root's candidates, review claims, never-submitted outbox
+        items and stats once; old dedupe and event keys are never reused. Saved
+        entries are not touched. Callers hold the per-root writer lock.
+    #>
+    param([Parameter(Mandatory)][string]$SquadRoot)
+    foreach ($name in @('learning-candidates.json', 'learning-review.json', 'learning-stats.json')) {
+        $path = Join-Path $SquadRoot $name
+        if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
+    }
+    $outbox = Join-Path $SquadRoot 'learning-outbox'
+    if (Test-Path -LiteralPath $outbox -PathType Container) {
+        if ((Get-Item -LiteralPath $outbox -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'key-unavailable' }
+        foreach ($item in @(Get-ChildItem -LiteralPath $outbox -Filter '*.json' -File -Recurse -Force)) {
+            $exported = $false
+            try {
+                $exported = ([IO.File]::ReadAllText($item.FullName) | ConvertFrom-Json -AsHashtable -Depth 8).status -ceq 'exported'
+            } catch { $exported = $false }
+            if (-not $exported) { Remove-Item -LiteralPath $item.FullName -Force }
+        }
+    }
+}
+
 function Invoke-SquadLearningStage {
     param(
         [Parameter(Mandatory)][string]$SquadRoot,
@@ -395,11 +424,16 @@ function Invoke-SquadLearningStage {
         $state = Read-SquadLearningCandidateState -SquadRoot $SquadRoot
         $now = [DateTimeOffset]::UtcNow
         $stamp = $now.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+        $rotated = $false
+        if ($null -ne $state -and $state.keyId -cne $keyId) {
+            # A moved clone or a lost key: start this root's private state over once.
+            Reset-SquadLearningPrivateState -SquadRoot $SquadRoot
+            $state = $null; $rotated = $true
+        }
         if ($null -eq $state) {
             $state = [ordered]@{ schemaVersion = '1.0'; generation = 0; updatedAt = $stamp; keyId = $keyId
                 watermarks = @(); seenSignals = @(); candidates = @() }
         }
-        if ($state.keyId -cne $keyId) { throw 'key-unavailable' }
         if (@($state.candidates | Where-Object { $_.eventKey -ceq $eventKey -or $_.dedupeKey -ceq $dedupeKey }).Count -or
             @($state.seenSignals | Where-Object { $_.dedupeKey -ceq $dedupeKey -and (Test-LearningUtc $_.expiresAt) -gt $now }).Count) {
             return [pscustomobject]@{ learningStage = $result; pendingCandidates = $pending }
@@ -417,6 +451,7 @@ function Invoke-SquadLearningStage {
         $state.generation++; $state.updatedAt = $stamp
         Write-LearningState -SquadRoot $SquadRoot -State $state
         $result.status = 'staged'
+        if ($rotated) { $result.reasonCode = 'key-rotated' }
         $pending = @([ordered]@{ id = $candidate.id; preview = $candidate.preview })
     }
     catch {
@@ -438,10 +473,13 @@ function Get-SquadLearningReviewHint {
     .DESCRIPTION
         Returns 'offer' when the saved review mode asks about each new learning,
         'first-learning' when no review preference has been saved yet, and $null
-        for a quiet or invalid preference, a 1.0 preference with an enabled
-        switch (saving a 2.0 review mode would end it), an unattended origin or
-        no new candidate. Settings are validated by the same reader as the
-        settings writer. The hint only tells the Coordinator to load the cold
+        under a standing route (the writer receipt carries learningRoute
+        instead; a legacy quiet preference reads as route off), for an invalid
+        preference, a 1.0 preference with an enabled switch (saving a 2.0
+        review mode would end it), an unattended origin or no new candidate. A
+        federation member without its own settings file reads the federation
+        root's. Settings are validated by the same reader as the settings
+        writer. The hint only tells the Coordinator to load the cold
         squad-learning-review skill after the primary commit; it is not approval
         and the skill still verifies the receipt before asking the user.
     #>
@@ -451,17 +489,18 @@ function Get-SquadLearningReviewHint {
         [object[]]$PendingCandidates = @()
     )
     if (@($PendingCandidates).Count -lt 1 -or $OriginMode -cne 'interactive') { return $null }
-    if (-not (Test-Path -LiteralPath (Join-Path $SquadRoot 'learning-settings.json'))) { return 'first-learning' }
     try {
         $settingsPath = Join-Path $PSScriptRoot 'SquadLearnings.psm1'
         $settingsModule = Import-Module $settingsPath -PassThru -ErrorAction Stop | Select-Object -First 1
         if ($null -eq $settingsModule) { $settingsModule = Import-Module $settingsPath -Force -PassThru -ErrorAction Stop }
-        $state = & $settingsModule { param($root) Read-LearningSettings $root } $SquadRoot
+        $file = & $settingsModule { param($root) Get-LearningSettingsPath -SquadRoot $root -Inherit } $SquadRoot
+        if (-not (Test-Path -LiteralPath $file)) { return 'first-learning' }
+        $state = & $settingsModule { param($root) Read-LearningSettings $root -Inherit } $SquadRoot
         if ($state -is [string]) {
             # 'valid' is a 1.0 storage preference that never chose a review mode.
             if ($state -cne 'valid') { return $null }
             # 2.0 switches stay display-only: keep an enabled 1.0 opt-in and do not ask.
-            $switches = & $settingsModule { param($root) Read-LearningSettings $root -WithQuery } $SquadRoot
+            $switches = & $settingsModule { param($root) Read-LearningSettings $root -WithQuery -Inherit } $SquadRoot
             if ($switches.query -or $switches.propose -or $switches.feedback) { return $null }
             return 'first-learning'
         }
@@ -473,4 +512,4 @@ function Get-SquadLearningReviewHint {
     return $null
 }
 
-Export-ModuleMember -Function Test-SquadLearningCandidateState, Read-SquadLearningCandidateState, Invoke-SquadLearningStage, Get-SquadLearningReviewHint, Test-SquadLearningFixEvidence, Test-SquadLearningAcceptanceEvidence, Get-SquadLearningReviewArtifact, Get-LearningPrivateKey, Get-LearningDigest, Write-LearningState, Test-LearningUtc, Test-SquadLearningText
+Export-ModuleMember -Function Test-SquadLearningCandidateState, Read-SquadLearningCandidateState, Invoke-SquadLearningStage, Reset-SquadLearningPrivateState, Get-SquadLearningReviewHint, Test-SquadLearningFixEvidence, Test-SquadLearningAcceptanceEvidence, Get-SquadLearningReviewArtifact, Get-LearningPrivateKey, Get-LearningDigest, Write-LearningState, Test-LearningUtc, Test-SquadLearningText

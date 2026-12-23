@@ -23,9 +23,10 @@ A person runs one Squad, or a Federation of named squads, without choosing
 a learning destination at install time. Verified outcomes stage privately.
 The first eligible candidate in an attended session asks where it goes and
 whether to **Ask for each new learning**; with that mode saved, each later
-candidate has its own **Keep private / Ignore** (default), **Save to this
-project**, **Propose to organization** or **Propose publicly to Global**
-choice. A saved destination is only a suggestion; an Autopilot run stages and
+candidate has its own **Keep private** (a private entry for this clone),
+**Save to this project** (a tracked entry that rides in the pull request),
+**Propose to organization**, **Propose publicly to Global** or **Ignore**
+(nothing kept) choice. A saved destination is only a suggestion; an Autopilot run stages and
 never auto-publishes. The PowerShell review writer runs on real project roots;
 the TypeScript ports in this service remain fake and cannot prove host approval.
 

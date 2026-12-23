@@ -3,7 +3,7 @@ name: Squad Learn
 description: "Compatibility entrypoint only: route manual Squad learning review to the installed squad-learning-review skill; not required for capture or publication"
 user-invocable: true
 disable-model-invocation: true
-argument-hint: "[candidate=lc-...] [action=local|organization-bootstrap|tenant-pr|upstream-pr|upstream-issue]"
+argument-hint: "[candidate=lc-...] [action=private|project|organization-bootstrap|tenant-pr|upstream-pr|upstream-issue]"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -29,8 +29,9 @@ own human gate.
 
 Flags only narrow/display: `learning=` focuses input;
 `candidate=lc-...` focuses one staged candidate;
-`target=tenant|upstream` narrows audience. `action=local` shows
-Save to this project; `tenant-pr` Propose to organization;
+`target=tenant|upstream` narrows audience. `action=private` shows
+Keep private; `action=project` Save to this project (`local` is read as
+`private`); `tenant-pr` Propose to organization;
 `upstream-pr|upstream-issue` Propose publicly to Global;
 `organization-bootstrap` local bootstrap only.
 Unknown/stale flags: ask anew. Flags cannot authorize, replay,

@@ -2415,6 +2415,7 @@ catch {
 $learningStage = [ordered]@{ schemaVersion = '1.0'; status = 'none'; reasonCode = $null }
 $pendingCandidates = @()
 $learningReview = $null
+$learningRoute = $null
 if ($null -ne $payload['learningEvidence']) {
     try {
         Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force -ErrorAction Stop
@@ -2446,6 +2447,15 @@ if ($null -ne $payload['learningEvidence']) {
             if ($learningStage.status -ceq 'staged') {
                 $learningReview = Get-SquadLearningReviewHint -SquadRoot $SquadRoot -OriginMode $origin `
                     -PendingCandidates $pendingCandidates
+                # A saved standing route runs as a secondary step under the same
+                # lock; a failure is reported in learningRoute and never touches
+                # the primary commit.
+                try {
+                    Import-Module (Join-Path $PSScriptRoot 'SquadLearningRoute.psm1') -Force -ErrorAction Stop
+                    $learningRoute = Invoke-SquadLearningRoute -SquadRoot $SquadRoot -OriginMode $origin `
+                        -PendingCandidates $pendingCandidates
+                }
+                catch { $learningRoute = [ordered]@{ status = 'failed'; scope = $null; id = $null; reasonCode = 'route-unavailable' } }
             }
         }
     }
@@ -2470,6 +2480,8 @@ if ($Quiet) {
         $receipt['pendingCandidates'] = $pendingCandidates
         # Attended turns name the cold review step; the hint is not approval.
         if ($learningReview) { $receipt['learningReview'] = $learningReview }
+        # Present only when a standing route ran for this candidate.
+        if ($learningRoute) { $receipt['learningRoute'] = $learningRoute }
     }
     if ($null -ne $iqProof) {
         $receipt['iqProofDigest'] = $iqReceipt.proofDigest

@@ -131,7 +131,8 @@ no handoff. Exit 2 takes the cold path. Supply actual usage;
 Attach `learningEvidence` only for a developer's fail-then-pass results or,
 once the user accepts a review correction,
 `Write-SquadLearningAcceptance.ps1 -Confirmed` output. After Section 5 proof,
-a receipt `learningReview` loads cold `squad-learning-review`.
+a receipt `learningReview` loads cold `squad-learning-review`;
+say each `learningRoute` in one line.
 
 Exit 2 uses `scribe-payload-template.md` and cold Scribe; other failures have no
 manual fallback. Memory, notifications, `routing=off`, non-additive roster

@@ -28,7 +28,7 @@ param(
     [string]$BundlePath,
     [ValidateSet('all', 'security', 'rai', 'privacy', 'accessibility', 'project-planning', 'design-thinking')]
     [string]$Scope = 'all',
-    [ValidateSet('rates', 'template-migration', 'stale-connection-leases')]
+    [ValidateSet('rates', 'template-migration', 'stale-connection-leases', 'project-learning-index')]
     [string[]]$Repair = @(),
     [switch]$PreviewMigration,
     [Alias('ConnectionDiagnostics')]
@@ -124,6 +124,37 @@ function Invoke-DoctorRateRepair {
         Add-DoctorFinding 'rates' 'pass' $target $verify.stdout
     }
     finally { if ($lock) { $lock.Dispose() } }
+}
+
+function Invoke-DoctorProjectLearningIndex {
+    # The tracked .github/squad-learnings folder is reviewed in pull requests;
+    # its index is a derived, git-ignored copy under each squad root.
+    param([string]$Root)
+    $corpus = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path '.github/squad-learnings' -AllowMissing
+    if (-not (Test-Path -LiteralPath $corpus -PathType Container)) { return }
+    $target = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'learnings/project-index') -AllowMissing
+    $arguments = @('-SquadRoot', $Root)
+    $check = Invoke-SquadLocalScript -Name 'Update-SquadProjectLearningIndex.ps1' -Arguments ($arguments + '-Check')
+    $status = try { [string](ConvertFrom-Json -InputObject $check.stdout).status } catch { '' }
+    if ($check.exitCode -eq 0 -and $status -cin @('current', 'absent')) {
+        Add-DoctorFinding 'project-learning-index' 'pass' $target 'Derived project learning index matches the tracked folder.'
+        return
+    }
+    if ('project-learning-index' -notin $Repair) {
+        Add-DoctorFinding 'project-learning-index' 'fail' $target 'Derived project learning index is stale or invalid; rebuild it from the tracked folder.' 'project-learning-index'
+        return
+    }
+    $result = Invoke-SquadLocalScript -Name 'Update-SquadProjectLearningIndex.ps1' -Arguments $arguments
+    $status = try { [string](ConvertFrom-Json -InputObject $result.stdout).status } catch { '' }
+    $repairs.Add([ordered]@{ id = 'project-learning-index'; path = $target
+            status = $(if ($result.exitCode -eq 0 -and $status -cin @('rebuilt', 'current')) { 'repaired' } else { 'failed' })
+            detail = "Update-SquadProjectLearningIndex.ps1 status: $(if ($status) { $status } else { 'unavailable' })." })
+    if ($result.exitCode -eq 0 -and $status -cin @('rebuilt', 'current')) {
+        Add-DoctorFinding 'project-learning-index' 'pass' $target 'Rebuilt the derived project learning index from the tracked folder.'
+    }
+    else {
+        Add-DoctorFinding 'project-learning-index' 'fail' $target 'Project learning index rebuild refused; inspect .github/squad-learnings entries offline.' 'project-learning-index'
+    }
 }
 
 function ConvertTo-DoctorNormalizedSquadRootRel {
@@ -1007,6 +1038,7 @@ function Test-DoctorRoot {
     }
     Invoke-DoctorTemplateMigration -Root $Root -IsFederation $isFederation
     Invoke-DoctorRateRepair $Root
+    Invoke-DoctorProjectLearningIndex $Root
     Test-DoctorConnections -Root $Root
     if ($complete) {
         $brief = Invoke-SquadLocalScript -Name 'Get-SquadDispatchBrief.ps1' -Arguments @(

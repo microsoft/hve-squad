@@ -45,6 +45,11 @@ BeforeAll {
 
     function Get-PerFileThreshold {
         param([Parameter(Mandatory)][string]$Path)
+        # The Autopilot, autonomous and Notification procedures in gates-and-modes.md
+        # carry the pending-learnings check for each human stop, kept out of
+        # coordinator-runtime.md; this raises only this file's share, and the
+        # aggregate ceiling below is unchanged.
+        if ($Path -eq 'squad-src/.github/skills/squad/references/gates-and-modes.md') { return 1408 }
         # Redistribute existing aggregate headroom for universal contract pointers;
         # this does not increase the aggregate ceiling or exclude their bytes.
         if ($Path -in @(
@@ -53,7 +58,6 @@ BeforeAll {
                 'squad-src/.github/instructions/squad/squad-state.instructions.md'
                 'squad-src/.github/skills/squad/SKILL.md'
                 'squad-src/.github/skills/squad/references/operating-procedure.md'
-                'squad-src/.github/skills/squad/references/gates-and-modes.md'
             )) { return 1024 }
         if ($script:Budget.PSObject.Properties['perFileThresholdOverrides']) {
             $entry = $script:Budget.perFileThresholdOverrides.PSObject.Properties[$Path]

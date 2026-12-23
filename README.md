@@ -173,19 +173,23 @@ No `azd up` step is part of this installation.
 
 In the pending learning connection plane, a normal user asks the Squad
 Coordinator to handle one task or uses Squad Federation for multiple named
-squads. Eligible outcomes stage privately; an opted-in attended review offers
-one candidate at a time with **Keep private / Ignore**, **Save to this project**,
-**Propose to organization**, and **Propose publicly to Global** as separate
-choices. Autopilot only stages; a saved destination is a suggestion, not
-approval. The cold source-setup skill can prepare local configuration for
-existing organization-owned SharePoint, Blob, GitHub or Foundry resources,
+squads. Eligible outcomes stage privately; an attended review offers one
+candidate at a time with **Keep private** (a private entry used only in your
+clone), **Save to this project** (a tracked `.github/squad-learnings/entries/`
+file that rides in your pull request), **Propose to organization**, **Propose
+publicly to Global** and **Ignore** as separate choices. Answering No to "Ask
+me where each new learning goes?" keeps your choice as a standing route, which
+you can change by asking the squad. Autopilot and autonomous runs ask at their
+next human stop, while Watch and Cloud only stage. Organization and Global
+proposals wait in a private outbox for an explicit export or batch
+confirmation; nothing is pushed automatically. The cold source-setup skill can
+prepare local configuration for existing organization-owned SharePoint, Blob, GitHub or Foundry resources,
 but cannot connect or publish; raw storage is not IQ. Projects may configure
 several approved read sources, while ordinary optional advice uses one source
 and explicit browse remains bounded/display-only. Project history stays
 project-scoped, separate from organization/public learnings. This is
 **local package evidence**, not native host, provider, ACL or accessibility
-validation. The per-learning review runs on the real project root; the first
-eligible learning also asks whether to ask for each new learning. See the
+validation. The per-learning review runs on the real project root. See the
 [per-learning guide](https://microsoft.github.io/hve-squad/usage.html#learning-connection-plane).
 
 **Prerequisite on every platform: PowerShell 7+ (`pwsh`).** The Squad Scribe's cost ledger

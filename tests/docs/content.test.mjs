@@ -268,8 +268,8 @@ test("paired cold learning journey has equal named choices, cancellation, status
     const choices = $("#learning-connection-plane ~ ul[data-release-change='squad-learning-connection-plane']").first()
       .find("li strong").toArray().map(node => $(node).text());
     assert.deepEqual(choices, prefix
-      ? ["Garder privé / Ignorer", "Enregistrer dans ce projet", "Proposer à l'organisation", "Proposer publiquement à Global"]
-      : ["Keep private / Ignore", "Save to this project", "Propose to organization", "Propose publicly to Global"]);
+      ? ["Garder privé", "Enregistrer dans ce projet", "Proposer à l'organisation", "Proposer publiquement à Global", "Ignorer"]
+      : ["Keep private", "Save to this project", "Propose to organization", "Propose publicly to Global", "Ignore"]);
     assert.match(sources.usage, prefix ? /Annuler \/ Fermer/ : /Cancel \/ Dismiss/);
     assert.match(sources.usage, prefix ? /focus doit atteindre/ : /focus must reach/);
     assert.match(sources.usage, prefix ? /état doit être annoncé/ : /status must be/);

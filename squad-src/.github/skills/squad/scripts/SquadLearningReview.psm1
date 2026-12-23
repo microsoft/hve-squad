@@ -3,16 +3,30 @@
 # SPDX-License-Identifier: MIT
 #Requires -Version 7.4
 
-# Private per-learning review state for an attended interactive session. The
-# Coordinator enters it only after a committed writer receipt names a review
-# step (learningReview) or the user explicitly asks to review. Every outcome is
-# private until a separate exact human confirmation; a choice, receipt or
-# setting never approves a save or proposal on its own. Disposable fake roots
-# remain available to tests through -FakeDisposableRoot.
+# Private per-learning review state for an attended session (interactive,
+# Autopilot or autonomous; Watch and Cloud stay stage-only). The Coordinator
+# enters it only after a committed writer receipt names a review step
+# (learningReview), at an Autopilot or autonomous human stop that lists pending
+# learnings, or when the user explicitly asks to review. Nothing is saved
+# until the human answers: one decide action, bound to the exact preview shown
+# with the question, saves a private or project entry or queues the
+# organization or Global projection in the private outbox (a Global batch
+# still needs its own confirmation). Bound organization and Global proposals
+# keep their own choose/approve/consume confirmation; a receipt never approves
+# a save or proposal on its own, and a saved standing route is consent only
+# for its own destination's routed action. Disposable fake roots remain
+# available to tests through -FakeDisposableRoot.
 Import-Module (Join-Path $PSScriptRoot 'SquadLearningCandidates.psm1') -Force
-$script:ReviewChoices = @('Save to this project', 'Propose to organization', 'Propose publicly to Global')
-$script:ReviewPorts = @('fake-project-local', 'fake-organization-proposal', 'fake-global-proposal')
-$script:ReviewRealPorts = @('project-local', 'organization-proposal', 'global-proposal')
+$script:OfferChoices = @('Keep private', 'Save to this project', 'Propose to organization',
+    'Propose publicly to Global', 'Ignore')
+$script:DecideChoices = @('Keep private', 'Save to this project', 'Propose to organization', 'Propose publicly to Global')
+$script:DecidePorts = @('private-entry', 'project-entry', 'organization-outbox', 'global-outbox')
+# Attended origins: the review host may run for them, and the read-only
+# pending list offers their staged candidates at the next human stop.
+$script:PendingOrigins = @('interactive', 'autopilot', 'autonomous')
+$script:ReviewChoices = @('Propose to organization', 'Propose publicly to Global')
+$script:ReviewPorts = @('fake-organization-proposal', 'fake-global-proposal')
+$script:ReviewRealPorts = @('organization-proposal', 'global-proposal')
 
 function Get-ReviewHash {
     param([Parameter(Mandatory)][string]$Text)
@@ -161,7 +175,7 @@ function Get-ReviewChoiceDigest {
     if ($script:ReviewChoices -cnotcontains $Choice) {
         throw 'choice-invalid'
     }
-    if ($Choice -ne 'Save to this project' -and -not $ConnectionBindingId) {
+    if (-not $ConnectionBindingId) {
         throw 'binding-unconfigured'
     }
     $targetValues = @($TargetFingerprint, $TargetNamespace, $TargetCollection,
@@ -171,9 +185,8 @@ function Get-ReviewChoiceDigest {
         if ($value -and $value -cnotmatch '^[a-zA-Z0-9._:-]{1,128}$') { throw 'target-invalid' }
     }
     if (@($targetValues | Where-Object { -not $_ }).Count) { throw 'target-unverified' }
-    $binding = if ($Choice -eq 'Save to this project') { 'project-local' } else { $ConnectionBindingId }
     Get-ReviewHash (@(
-        $CandidateId, $Claim.revision, $Claim.payloadDigest, $Choice, $binding,
+        $CandidateId, $Claim.revision, $Claim.payloadDigest, $Choice, $ConnectionBindingId,
         $TargetFingerprint, $TargetNamespace, $TargetCollection,
         $AdapterVersion, $PolicyVersion, $ToolVersion, $AclFingerprint,
         $RouteFingerprint, (Get-ReviewHash $ActorIdentity), $Claim.hostDigest
@@ -212,7 +225,7 @@ function Invoke-SquadLearningReview {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$SquadRoot,
-        [Parameter(Mandatory)][ValidateSet('offer', 'claim', 'dismiss', 'choose', 'approve', 'consume', 'status')][string]$Action,
+        [Parameter(Mandatory)][ValidateSet('offer', 'claim', 'dismiss', 'decide', 'choose', 'approve', 'consume', 'status', 'release')][string]$Action,
         [string]$ReceiptPath,
         [string]$CandidateId,
         [string]$ClaimId,
@@ -221,7 +234,7 @@ function Invoke-SquadLearningReview {
         [switch]$ManualReview,
         [string]$ManualIntentId,
         [switch]$FakeDisposableRoot,
-        [ValidateSet('Keep private', 'Save to this project', 'Propose to organization', 'Propose publicly to Global')][string]$Choice,
+        [ValidateSet('Keep private', 'Save to this project', 'Propose to organization', 'Propose publicly to Global', 'Ignore')][string]$Choice,
         [string]$ConnectionBindingId,
         [string]$TargetFingerprint,
         [string]$TargetNamespace,
@@ -233,6 +246,10 @@ function Invoke-SquadLearningReview {
         [string]$RouteFingerprint,
         [string]$ActorIdentity,
         [string]$ExpectedChoiceDigest,
+        # decide: the entry preview digest shown with the question, and the
+        # digest the wrapper recomputed from current bytes just now.
+        [string]$ExpectedPreviewDigest,
+        [string]$PreviewDigest,
         [switch]$HumanConfirmed,
         [switch]$Stop
     )
@@ -242,7 +259,10 @@ function Invoke-SquadLearningReview {
     if ($FakeDisposableRoot -and -not (Test-ReviewFakeRoot $root)) {
         return [pscustomobject]@{ status = 'unsupported-host'; reasonCode = 'verified-host-unavailable' }
     }
-    if ($Origin -ne 'interactive') {
+    # Autopilot and autonomous ask only at an existing human stop, through a
+    # fresh manual transaction; a turn receipt still needs an interactive
+    # candidate below. Watch and Cloud never open a review.
+    if ($Origin -cnotin $script:PendingOrigins) {
         return [pscustomobject]@{ status = 'staged-private'; reasonCode = 'noninteractive-origin' }
     }
     if ($HostIdentity -cnotmatch '^[a-z0-9][a-z0-9-]{0,63}$') {
@@ -275,6 +295,17 @@ function Invoke-SquadLearningReview {
              $claim[0].hostDigest -cne $hostDigest)) {
             return [pscustomobject]@{ status = 'denied'; reasonCode = 'claim-invalid' }
         }
+        if ($Action -eq 'release') {
+            # Drops an unconsumed claim without dismissing it, so a remote
+            # answer that could not be decided blocks no other learning and the
+            # candidate is listed again at the next stop.
+            if ($claim[0].state -cin @('claimed', 'chosen', 'approved')) {
+                $state.claims = @($state.claims | Where-Object { $_.candidateId -cne $CandidateId })
+                Write-ReviewState -Root $root -State $state
+                return [pscustomobject]@{ status = 'private'; reasonCode = 'released' }
+            }
+            return [pscustomobject]@{ status = 'private'; reasonCode = 'claim-closed' }
+        }
         if ($Stop) {
             if ($claim.Count -eq 1 -and $claim[0].state -in @('claimed', 'chosen', 'approved')) {
                 $claim[0].state = 'dismissed'
@@ -305,7 +336,8 @@ function Invoke-SquadLearningReview {
                     ConvertFrom-Json -AsHashtable -Depth 8 -NoEnumerate
                 if ($receipt.status -cne 'written' -or $receipt.learningExtensionVersion -cne '1.0' -or
                     $receipt.label -ceq 'Stop' -or $receipt.learningStage.schemaVersion -cne '1.0' -or
-                    $receipt.learningStage.status -cne 'staged' -or $null -ne $receipt.learningStage.reasonCode -or
+                    $receipt.learningStage.status -cne 'staged' -or
+                    ($null -ne $receipt.learningStage.reasonCode -and $receipt.learningStage.reasonCode -cne 'key-rotated') -or
                     @($receipt.pendingCandidates).Count -ne 1 -or
                     $receipt.pendingCandidates[0].id -cne $CandidateId) {
                     return [pscustomobject]@{ status = 'private'; reasonCode = 'delta-ineligible' }
@@ -330,17 +362,19 @@ function Invoke-SquadLearningReview {
                 (-not $ManualReview -and $candidate.preview -cne $receipt.pendingCandidates[0].preview) -or
                 $candidate.preview -cne "Local learning candidate: $($candidate.rule)" -or
                 $expiry -le $now -or ($candidate.originMode -cne 'interactive' -and -not $ManualReview) -or
+                # An Autopilot or autonomous stop reviews only attended candidates.
+                ($Origin -cne 'interactive' -and $candidate.originMode -cnotin $script:PendingOrigins) -or
                 -not (Test-ReviewCandidateProvenance -Candidate $candidate -State $candidateState -Root $root) -or
                 -not (Test-SquadLearningText -Text $candidate.trigger -MaxBytes 160).safe -or
                 -not (Test-SquadLearningText -Text $candidate.rule -MaxBytes 512).safe) {
                 return [pscustomobject]@{ status = 'private'; reasonCode = 'candidate-ineligible' }
             }
             $digest = Get-ReviewHash "$($candidate.trigger)`n$($candidate.rule)"
-            $choices = @('Keep private') + $script:ReviewChoices
+            $choices = $script:OfferChoices
             if ($Action -eq 'offer') {
                 return [pscustomobject]@{ status = 'offered'; candidateId = $CandidateId
                     trigger = $candidate.trigger; rule = $candidate.rule; reach = 'private'
-                    effect = 'No save or proposal without a separate confirmation'
+                    effect = 'Nothing is saved until you answer; silence, dismissal or Stop saves nothing'
                     defaultChoice = 'Keep private'
                     choices = $choices
                     payloadDigest = $digest }
@@ -374,11 +408,13 @@ function Invoke-SquadLearningReview {
                 payloadDigest = $digest }
         }
         $claim = $claim[0]
-        if ($Action -eq 'dismiss' -or $Choice -eq 'Keep private') {
+        # Ignore keeps nothing, exactly like a dismissal.
+        if ($Action -eq 'dismiss' -or $Choice -ceq 'Ignore') {
             if ($claim.state -eq 'consumed') { return [pscustomobject]@{ status = 'denied'; reasonCode = 'already-consumed' } }
             $claim.state = 'dismissed'
             Write-ReviewState -Root $root -State $state
-            return [pscustomobject]@{ status = 'private'; reasonCode = 'dismissed' }
+            return [pscustomobject]@{ status = 'private'
+                reasonCode = $(if ($Action -eq 'dismiss') { 'dismissed' } else { 'ignored' }) }
         }
         $now = [DateTimeOffset]::UtcNow
         if ($claim.state -eq 'dismissed' -or $claim.state -eq 'consumed' -or
@@ -395,11 +431,34 @@ function Invoke-SquadLearningReview {
             (Get-ReviewHash "$($matched[0].trigger)`n$($matched[0].rule)") -cne $claim.payloadDigest) {
             return [pscustomobject]@{ status = 'denied'; reasonCode = 'candidate-drift' }
         }
+        if ($Origin -cne 'interactive' -and $matched[0].originMode -cnotin $script:PendingOrigins) {
+            return [pscustomobject]@{ status = 'denied'; reasonCode = 'candidate-ineligible' }
+        }
+        if ($Action -eq 'decide') {
+            # The answer to a question that showed the exact entry bytes is the
+            # confirmation; the claim is consumed before the entry is written,
+            # so an uncertain write is never retried.
+            if ($claim.state -ne 'claimed' -or $script:DecideChoices -cnotcontains $Choice) {
+                return [pscustomobject]@{ status = 'denied'; reasonCode = 'choice-invalid' }
+            }
+            if (-not $HumanConfirmed -or $ExpectedPreviewDigest -cnotmatch '^sha256:[0-9a-f]{64}$' -or
+                $ExpectedPreviewDigest -cne $PreviewDigest) {
+                return [pscustomobject]@{ status = 'denied'; reasonCode = 'decision-invalid' }
+            }
+            $claim.choiceDigest = Get-ReviewHash (@($CandidateId, $claim.revision, $claim.payloadDigest,
+                    $Choice, $PreviewDigest, $claim.hostDigest) -join '|')
+            $claim.state = 'consumed'
+            Write-ReviewState -Root $root -State $state
+            $port = $script:DecidePorts[[Array]::IndexOf($script:DecideChoices, $Choice)]
+            return [pscustomobject]@{ status = $(if ($FakeDisposableRoot) { 'decided-fake-only' } else { 'decided' })
+                choice = $Choice; choiceDigest = $claim.choiceDigest
+                actionPort = $(if ($FakeDisposableRoot) { "fake-$port" } else { $port }) }
+        }
         if ($Action -eq 'choose') {
             if ($claim.state -ne 'claimed' -or $script:ReviewChoices -cnotcontains $Choice) {
                 return [pscustomobject]@{ status = 'denied'; reasonCode = 'choice-invalid' }
             }
-            if ($Choice -ne 'Save to this project' -and -not $ConnectionBindingId) {
+            if (-not $ConnectionBindingId) {
                 return [pscustomobject]@{ status = 'setup-required'; reasonCode = 'binding-unconfigured' }
             }
         }
@@ -452,4 +511,47 @@ function Invoke-SquadLearningReview {
     }
 }
 
-Export-ModuleMember -Function Invoke-SquadLearningReview
+function Resolve-SquadLearningReviewRoot {
+    # The verified, link-resolved active root or member for the review wrapper.
+    param([Parameter(Mandatory)][string]$SquadRoot)
+    Assert-ReviewRoot $SquadRoot
+}
+
+function Get-SquadLearningPending {
+    <#
+    .SYNOPSIS
+        Read-only list of staged candidates that can still be offered.
+    .DESCRIPTION
+        In capture order: staged, unexpired, provenance-valid, non-Stop
+        candidates from an attended origin (interactive, autopilot or
+        autonomous) with no claim, or only an open claim that expired
+        unconsumed. Each carries payloadDigest, the digest of the exact
+        trigger and rule shown, and its short digestTag for a remote approval
+        comment. Writes nothing and takes no claim.
+    #>
+    param([Parameter(Mandatory)][string]$SquadRoot)
+    $root = Assert-ReviewRoot $SquadRoot
+    $state = Read-ReviewState $root
+    $candidateState = Read-SquadLearningCandidateState -SquadRoot $root
+    $now = [DateTimeOffset]::UtcNow
+    $items = [Collections.Generic.List[object]]::new()
+    foreach ($candidate in @($(if ($candidateState) { $candidateState.candidates } else { @() }))) {
+        if ($candidate.status -cne 'staged' -or $candidate.signalKind -ceq 'stop' -or
+            $candidate.originMode -cnotin $script:PendingOrigins -or
+            (Test-LearningUtc $candidate.expiresAt) -le $now) { continue }
+        $claim = @($state.claims | Where-Object { $_.candidateId -ceq $candidate.id })
+        if ($claim.Count -and -not ($claim[0].state -in @('claimed', 'chosen', 'approved') -and
+                (Test-LearningUtc $claim[0].claimedAt).AddMinutes(5) -le $now)) { continue }
+        if (-not (Test-ReviewCandidateProvenance -Candidate $candidate -State $candidateState -Root $root) -or
+            -not (Test-SquadLearningText -Text $candidate.trigger -MaxBytes 160).safe -or
+            -not (Test-SquadLearningText -Text $candidate.rule -MaxBytes 512).safe) { continue }
+        $payload = Get-ReviewHash "$($candidate.trigger)`n$($candidate.rule)"
+        $items.Add([ordered]@{ id = $candidate.id; trigger = $candidate.trigger; rule = $candidate.rule
+                signalKind = $candidate.signalKind; originMode = $candidate.originMode
+                capturedAt = $candidate.capturedAt; payloadDigest = $payload
+                digestTag = 'ld-' + $payload.Substring(7, 12) })
+    }
+    @($items | Sort-Object -Property @{ Expression = { $_.capturedAt } }, @{ Expression = { $_.id } } -CaseSensitive)
+}
+
+Export-ModuleMember -Function Invoke-SquadLearningReview, Resolve-SquadLearningReviewRoot, Get-SquadLearningPending

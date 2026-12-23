@@ -331,7 +331,7 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         (Select-Artifact -Root $root -Selector browse -AllowReadSet).reasonCode |
             Should -BeExactly 'artifact-invalid-read-set'
     }
-    It 'keeps v1 learning switches and quiet preference unchanged; v2 is display-only' {
+    It 'keeps v1 learning switches unchanged with no route; v2 switches are display-only' {
         $root = New-ArtifactRepo
         $squad = Join-Path $root '.copilot-tracking/squad'
         $settings = Join-Path $squad 'learning-settings.json'
@@ -340,13 +340,32 @@ Describe 'P09-T01 closed artifact contracts and unchanged v1' {
         $old.query | Should -BeTrue
         $old.feedback | Should -BeTrue
         $old.propose | Should -BeFalse
-        $old.reviewMode | Should -BeExactly 'quiet'
+        $old.reviewMode | Should -BeExactly 'route'
+        $old.route.scope | Should -BeExactly 'off'
         $old.bindingId | Should -BeExactly 'gh-work'
         [IO.File]::WriteAllText($settings, '{"schemaVersion":"2.0","reviewMode":"ask-per-learning","switches":{"query":true,"propose":false,"feedback":true}}')
         $new = & (Get-Module SquadLearnings) { param($p) Read-LearningSettings $p -WithQuery } $squad
         $new.status | Should -Be 'configured-disabled'
         $new.reviewMode | Should -Be 'ask-per-learning'
+        $new.route | Should -BeNullOrEmpty
         $new.query | Should -BeFalse
+        [IO.File]::WriteAllText($settings, '{"schemaVersion":"2.0","reviewMode":"quiet","switches":{"query":false,"propose":false,"feedback":false}}')
+        $legacy = & (Get-Module SquadLearnings) { param($p) Read-LearningSettings $p -WithQuery } $squad
+        $legacy.status | Should -Be 'configured-disabled'
+        $legacy.reviewMode | Should -BeExactly 'route'
+        $legacy.route.scope | Should -BeExactly 'off'
+        [IO.File]::WriteAllText($settings, '{"schemaVersion":"2.0","reviewMode":"route","route":{"scope":"organization","connectionBindingId":"org-learn"},"switches":{"query":false,"propose":false,"feedback":false}}')
+        $routed = & (Get-Module SquadLearnings) { param($p) Read-LearningSettings $p -WithQuery } $squad
+        $routed.route.scope | Should -BeExactly 'organization'
+        $routed.route.connectionBindingId | Should -BeExactly 'org-learn'
+        foreach ($invalid in @(
+                '{"schemaVersion":"2.0","reviewMode":"route","switches":{"query":false,"propose":false,"feedback":false}}',
+                '{"schemaVersion":"2.0","reviewMode":"route","route":{"scope":"private","connectionBindingId":"org-learn"},"switches":{"query":false,"propose":false,"feedback":false}}',
+                '{"schemaVersion":"2.0","reviewMode":"ask-per-learning","suggestedDestination":{},"switches":{"query":false,"propose":false,"feedback":false}}')) {
+            [IO.File]::WriteAllText($settings, $invalid)
+            (& (Get-Module SquadLearnings) { param($p) Read-LearningSettings $p -WithQuery } $squad).status |
+                Should -Be 'blocked' -Because $invalid
+        }
         [IO.File]::WriteAllText($settings, '{"schemaVersion":"3.0","reviewMode":"ask-per-learning"}')
         $invalid = & (Get-Module SquadLearnings) { param($p) Read-LearningSettings $p -WithQuery } $squad
         $invalid.reasonCode | Should -Be 'artifact-invalid-schema'

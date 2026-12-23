@@ -49,12 +49,19 @@ export type ArtifactRegistry = {
   defaultBindings?: JsonObject;
   artifactBindings?: ArtifactBinding[]; artifactRoutes?: ArtifactRoute[]; readSets?: ReadSet[];
 };
+// Mirrors learning-settings.v2: a standing route is required with reviewMode
+// route and is the pre-selected destination with ask-per-learning; a binding
+// ID is allowed only with organization.
+export type LearningRoute = {
+  scope: "private" | "project" | "organization" | "global" | "off";
+  connectionBindingId?: string;
+};
 export type LearningSettings = {
-  schemaVersion: "1.0" | "2.0"; reviewMode: "quiet" | "ask-per-learning";
+  schemaVersion: "1.0" | "2.0"; reviewMode: "ask-per-learning" | "route";
   switches: { query: boolean; propose: boolean; feedback: boolean };
   storage?: "local-only" | "organization-github" | "sharepoint-tenant" | "managed-tenant";
   connectionBindingId?: string | null;
-  suggestedDestination?: Collection & { connectionBindingId: string };
+  route?: LearningRoute;
 };
 export type ArtifactIntent = {
   collection: Collection; operation: ArtifactOperation; selector: string;
@@ -400,8 +407,11 @@ export function parseArtifactRegistry(source: string | Uint8Array, expectedScope
 export function parseLearningSettings(source: string | Uint8Array): LearningSettings {
   const value = parseRaw(source);
   if (value.schemaVersion === "2.0") {
-    if (!validator("settings")(value)) invalid();
-    return value as LearningSettings;
+    // A legacy reviewMode quiet reads as a route that keeps nothing.
+    const mapped = value.reviewMode === "quiet" && !("route" in value) ?
+      { ...value, reviewMode: "route", route: { scope: "off" } } : value;
+    if (!validator("settings")(mapped)) invalid();
+    return mapped as LearningSettings;
   }
   if (value.schemaVersion !== "1.0" ||
     Object.keys(value).sort().join() !== "connectionBindingId,schemaVersion,storage,switches" ||
@@ -412,7 +422,8 @@ export function parseLearningSettings(source: string | Uint8Array): LearningSett
     (value.storage === "local-only" ? value.connectionBindingId !== null :
       typeof value.connectionBindingId !== "string" || value.connectionBindingId.length > 64 ||
       !id.test(value.connectionBindingId))) invalid();
-  return { ...value, reviewMode: "quiet" } as LearningSettings;
+  // No review mode saved yet: effectively a route that keeps nothing.
+  return { ...value, reviewMode: "route", route: { scope: "off" } } as LearningSettings;
 }
 
 export const parseArtifactEnvelope = (source: string | Uint8Array) =>

@@ -1499,6 +1499,91 @@ async function runCase(c) {
         },
       },
     },
+    {
+      name: 'relays a learning keyword bound to its digest tag without approving the gate',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 53, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning 2 project ld-0123456789ab' },
+        },
+      },
+    },
+    {
+      name: 'ignores a gate keyword after a learning keyword',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 54, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning 1 private\n/approve' },
+        },
+      },
+    },
+    {
+      name: 'relays a learning route change',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 55, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning-route ask' },
+        },
+      },
+    },
+    {
+      name: 'relays a learning batch confirmation',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 56, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning-batch approve' },
+        },
+      },
+    },
+    {
+      name: 'ignores a learning keyword from an unauthorized actor',
+      perm: 'read',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'mallory',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 57, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning 1 global' },
+        },
+      },
+    },
+    {
+      name: 'never executes prose after a learning keyword',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 58, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/learning 1 global; delete the outbox' },
+        },
+      },
+    },
+    {
+      name: 'keeps a gate approval free of learning outputs',
+      context: {
+        eventName: 'issue_comment',
+        actor: 'Alice',
+        repo: { owner: 'org', repo: 'app' },
+        payload: {
+          issue: { number: 59, body: '- Approver: @alice\nTopic: deploy' },
+          comment: { body: '/approve' },
+        },
+      },
+    },
   ];
   for (const c of cases.slice(2)) c.context.payload.issue.body += markers;
   const results = [];
@@ -1552,6 +1637,28 @@ async function runCase(c) {
         @($results[12].comments).Count | Should -Be 0
         $results[13].outputs.decision | Should -Be 'ignored-target-mismatch'
         @($results[13].comments).Count | Should -Be 0
+        # Learning keywords (A3): relayed separately from the gate, bound to the
+        # posted digest tag, same authorization, and prose never acts.
+        $results[14].outputs.decision | Should -Be 'learning'
+        $results[14].outputs.learning_item | Should -Be '2'
+        $results[14].outputs.learning_value | Should -Be 'project'
+        $results[14].outputs.learning_tag | Should -Be 'ld-0123456789ab'
+        @($results[14].comments).Count | Should -Be 1
+        $results[14].comments[0] | Should -Match 'the gate is unaffected'
+        $results[15].outputs.decision | Should -Be 'learning'
+        $results[15].outputs.learning_value | Should -Be 'private'
+        $results[15].outputs.learning_tag | Should -Be ''
+        $results[16].outputs.decision | Should -Be 'learning-route'
+        $results[16].outputs.learning_value | Should -Be 'ask'
+        $results[17].outputs.decision | Should -Be 'learning-batch'
+        $results[17].outputs.learning_value | Should -Be 'approve'
+        $results[18].outputs.decision | Should -Be 'ignored-unauthorized'
+        @($results[18].comments).Count | Should -Be 0
+        $results[19].outputs.decision | Should -Be 'none'
+        @($results[19].comments).Count | Should -Be 0
+        $results[20].outputs.decision | Should -Be 'approve'
+        $results[20].outputs.learning_item | Should -Be ''
+        $results[20].comments[0] | Should -Match 'pick this up at its pending gate'
     }
 }
 

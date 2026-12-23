@@ -234,12 +234,17 @@ git push -u origin hotfix/v0.14.1</code></pre>
         en texte au clavier ou avec un lecteur d'écran si l'hôte affiche cette action ; ne
         dépendez pas d'un indicateur d'approbation uniquement coloré.</p>
       <p data-release-change="squad-learning-connection-plane">Pour chaque nouvel apprentissage,
-        laissez une revue interactive admissible proposer <strong>Garder privé / Ignorer</strong>,
-        <strong>Enregistrer dans ce projet</strong>, <strong>Proposer à l'organisation</strong>
-        et <strong>Proposer publiquement à Global</strong> à égalité ; annulez ou fermez
-        sans envoi. Une suggestion enregistrée n'est pas un consentement.
-        Autopilot place en attente sans jamais publier automatiquement.
-        La confirmation humaine vérifie le contenu expurgé exact et la
+        laissez une revue interactive admissible proposer <strong>Garder privé</strong>,
+        <strong>Enregistrer dans ce projet</strong>, <strong>Proposer à l'organisation</strong>,
+        <strong>Proposer publiquement à Global</strong> et <strong>Ignorer</strong> à égalité ;
+        annuler ou fermer n'enregistre rien. Une entrée privée reste dans le dossier de
+        la squad ignoré par Git ; une entrée de projet est un fichier suivi de
+        <code>.github/squad-learnings/entries/</code>, revu dans votre pull request.
+        Une route permanente ne vaut consentement que pour sa propre destination, et
+        Autopilot demande au prochain arrêt humain sans jamais publier automatiquement.
+        Les propositions d'organisation et Global attendent dans une boîte d'envoi privée
+        jusqu'à un export explicite ou une confirmation par lot ; rien n'est poussé
+        automatiquement. La confirmation humaine vérifie le contenu expurgé exact et la
         destination ; modération et inclusion restent des actes distincts.
         L'historique du projet reste propre à celui-ci et ne doit pas entrer
         dans une source d'apprentissages organisation/Global. Les propriétaires

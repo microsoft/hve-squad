@@ -10,18 +10,21 @@
     The corpus and source identities are explicit inputs, not inferred trust.
     No entry, candidate, or legacy table is approved by indexing it. Only run
     after separate review, outside entry authoring and ordinary dispatch.
+    Scope project reads the tracked .github/squad-learnings folder and writes
+    its derived index to -IndexRoot (<squadRoot>/learnings/project-index).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$CorpusRoot,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{32}$')][string]$SourceId,
     [Parameter(Mandatory)][ValidateSet('shipped', 'plugin', 'workspace', 'user', 'apm')][string]$SourceKind,
-    [Parameter(Mandatory)][ValidateSet('upstream', 'tenant', 'local')][string]$Scope,
+    [Parameter(Mandatory)][ValidateSet('upstream', 'tenant', 'local', 'project')][string]$Scope,
     [Parameter(Mandatory)][ValidateRange(1, 2147483647)][int]$Generation,
     [Parameter(Mandatory)][string]$GeneratedAt,
     [ValidatePattern('^[0-9a-f]{32}$')][string]$LegacySourceId,
     [ValidateSet('legacy-shared', 'legacy-tenant')][string]$LegacyKind,
     [string]$LegacyLastVerified,
+    [string]$IndexRoot,
     [switch]$Write,
     [switch]$Confirmed,
     [string]$ExpectedDigest,
@@ -32,7 +35,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $module = Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1') -Force -PassThru
-. (Join-Path $PSScriptRoot 'Test-SquadLearningSanitization.ps1') -Scope $Scope
+# A project entry is sanitized like a private one; only upstream is stricter.
+$requestedScope = $Scope
+$script:SanitizeScope = if ($requestedScope -ceq 'project') { 'local' } else { $requestedScope }
+# Dot-sourcing binds the sanitizer's own parameters (Text, MaxBytes, Scope,
+# Field) in this scope; restore the requested scope afterwards.
+. (Join-Path $PSScriptRoot 'Test-SquadLearningSanitization.ps1') -Scope $script:SanitizeScope
+$Scope = $requestedScope
 
 function Deny-Index { param([string]$Code) throw $Code }
 function Get-Digest {
@@ -69,7 +78,7 @@ function Assert-Date {
 }
 function Assert-SafeFields {
     param($Fields, [string]$EntryScope)
-    $result = Test-SquadLearningFields -Fields $Fields -Scope $EntryScope
+    $result = Test-SquadLearningFields -Fields $Fields -Scope $(if ($EntryScope -ceq 'project') { 'local' } else { $EntryScope })
     if (-not $result.safe) { Deny-Index 'index-unsafe' }
     foreach ($field in $Fields.Keys) {
         if ($result.fields[$field] -cne $Fields[$field]) { Deny-Index 'index-unsafe' }
@@ -138,16 +147,29 @@ function Get-LegacyRows {
     return ,$result.ToArray()
 }
 function Get-IndexPlan {
+    $project = $Scope -ceq 'project'
     if (-not [IO.Path]::IsPathFullyQualified($CorpusRoot) -or $CorpusRoot -match '^(?:\\\\|//)' -or
-        [IO.Path]::GetFileName($CorpusRoot.TrimEnd('\', '/')) -cne 'learnings' -or
+        [IO.Path]::GetFileName($CorpusRoot.TrimEnd('\', '/')) -cne $(if ($project) { 'squad-learnings' } else { 'learnings' }) -or
+        ($project -and [IO.Path]::GetFullPath($CorpusRoot).TrimEnd('\', '/') -cnotmatch '(?i)[\\/]\.github[\\/]squad-learnings$') -or
         -not (Test-Path -LiteralPath $CorpusRoot -PathType Container)) { Deny-Index 'index-path' }
     $corpus = [IO.Path]::GetFullPath($CorpusRoot)
     $null = & $module { param($path) Assert-LearningUnlinked $path } $corpus
+    # The tracked project folder never holds its own index: two branches that
+    # each add an entry would always conflict on it.
+    if ($project -ne [bool]$IndexRoot) { Deny-Index 'index-path' }
+    $indexDir = $corpus
+    if ($project) {
+        if (-not [IO.Path]::IsPathFullyQualified($IndexRoot) -or $IndexRoot -match '^(?:\\\\|//)' -or
+            [IO.Path]::GetFullPath($IndexRoot).TrimEnd('\', '/') -cnotmatch '(?i)[\\/]\.copilot-tracking[\\/]squad(?:[\\/]members[\\/][a-z0-9][a-z0-9-]*)?[\\/]learnings[\\/]project-index$' -or
+            -not (Test-Path -LiteralPath $IndexRoot -PathType Container)) { Deny-Index 'index-path' }
+        $indexDir = [IO.Path]::GetFullPath($IndexRoot).TrimEnd('\', '/')
+        $null = & $module { param($path) Assert-LearningUnlinked $path } $indexDir
+    }
     if (($Scope -eq 'upstream' -and $SourceKind -notin @('shipped', 'plugin')) -or
         ($Scope -eq 'tenant' -and $SourceKind -notin @('plugin', 'workspace', 'user', 'apm')) -or
-        ($Scope -eq 'local' -and $SourceKind -cne 'workspace')) { Deny-Index 'index-source' }
+        ($Scope -in @('local', 'project') -and $SourceKind -cne 'workspace')) { Deny-Index 'index-source' }
     if ($script:hasLegacy -ne [bool]$LegacyKind -or $script:hasLegacy -ne [bool]$LegacyLastVerified -or
-        ($script:hasLegacy -and ($Scope -eq 'local' -or $LegacySourceId -ceq $SourceId -or
+        ($script:hasLegacy -and ($Scope -in @('local', 'project') -or $LegacySourceId -ceq $SourceId -or
             $LegacyKind -cne $(if ($Scope -eq 'tenant') { 'legacy-tenant' } else { 'legacy-shared' })))) {
         Deny-Index 'index-source'
     }
@@ -158,14 +180,14 @@ function Get-IndexPlan {
             [Globalization.CultureInfo]::InvariantCulture,
             [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$stamp) -or
         $stamp.ToUniversalTime() -gt [datetime]::UtcNow.AddMinutes(5)) { Deny-Index 'index-date' }
-    $old = $null; $indexPath = Join-Path $corpus 'index.json'
+    $old = $null; $indexPath = Join-Path $indexDir 'index.json'
     if (Test-Path -LiteralPath $indexPath) {
-        $null = & $module { param($root) Assert-LearningPath $root 'index.json' } $corpus
+        $null = & $module { param($root) Assert-LearningPath $root 'index.json' } $indexDir
         $old = & $module { param($path) $data = Read-LearningJson $path 4194304; Assert-LearningIndex $data 'pack'; $data } $indexPath
         $null = & $module {
             param($root, $scope, $data, $bytes)
             Read-LearningProvenance -Corpus $root -Scope $scope -Index $data -IndexBytes $bytes
-        } $corpus $Scope $old ([IO.File]::ReadAllBytes($indexPath))
+        } $indexDir $Scope $old ([IO.File]::ReadAllBytes($indexPath))
         if ($Generation -ne $old['generation'] + 1 -or
             $GeneratedAt -clt $old['generatedAt']) { Deny-Index 'index-generation' }
         foreach ($source in $old['sources']) {
@@ -202,7 +224,7 @@ function Get-IndexPlan {
     $oldRows = @{}
     if ($old) { foreach ($row in $old['entries']) { $oldRows[$row['id']] = $row } }
     foreach ($name in $sortedNames) {
-        if (Get-SquadLearningViolation -Value ([IO.Path]::GetFileNameWithoutExtension($name)) -Scope $Scope) {
+        if (Get-SquadLearningViolation -Value ([IO.Path]::GetFileNameWithoutExtension($name)) -Scope $script:SanitizeScope) {
             Deny-Index 'index-unsafe'
         }
         $path = & $module { param($root, $relative) Assert-LearningPath $root $relative } $corpus "entries/$name"
@@ -211,7 +233,7 @@ function Get-IndexPlan {
         if ($entry['scope'] -cne $Scope -or $ids.ContainsKey($entry['id'])) { Deny-Index 'index-collision' }
         foreach ($list in @('profiles', 'packs', 'roles')) {
             foreach ($value in $entry[$list]) {
-                if (Get-SquadLearningViolation -Value $value -Scope $Scope) { Deny-Index 'index-unsafe' }
+                if (Get-SquadLearningViolation -Value $value -Scope $script:SanitizeScope) { Deny-Index 'index-unsafe' }
             }
         }
         $frontmatter = [regex]::Match($utf8.GetString($bytes), '\A---\r?\n.*?\r?\n---(?:\r?\n|\z)', 'Singleline')
@@ -224,13 +246,13 @@ function Get-IndexPlan {
             if ($utf8.GetByteCount($body) -gt 6144) { Deny-Index 'index-capacity' }
             $parts = @($body -split '\r?\n' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
             foreach ($part in $parts) {
-                if (-not (Test-SquadLearningText -Text $part -Scope $Scope -MaxBytes 6144 -Field body).safe) {
+                if (-not (Test-SquadLearningText -Text $part -Scope $script:SanitizeScope -MaxBytes 6144 -Field body).safe) {
                     Deny-Index 'index-unsafe'
                 }
             }
             foreach ($joined in @((@($fields.Values) + $parts -join ''),
                     (@($fields.Values) + $parts -join ' '))) {
-                if (Get-SquadLearningViolation -Value $joined -Scope $Scope) { Deny-Index 'index-unsafe' }
+                if (Get-SquadLearningViolation -Value $joined -Scope $script:SanitizeScope) { Deny-Index 'index-unsafe' }
             }
         }
         $row = [ordered]@{
@@ -246,7 +268,7 @@ function Get-IndexPlan {
         }
         $rows.Add($row); $ids.Add($entry['id'], $row)
     }
-    if ($Scope -ne 'local') {
+    if ($Scope -notin @('local', 'project')) {
         $legacyRoot = if ($Scope -eq 'tenant') { [IO.Path]::GetDirectoryName($corpus) } else { $corpus }
         $relative = if ($Scope -eq 'tenant') { 'tenant-learnings.md' } else { 'shared-learnings.md' }
         if (-not $script:hasLegacy -and (Test-Path -LiteralPath (Join-Path $legacyRoot $relative))) {
@@ -316,6 +338,9 @@ function Get-IndexPlan {
             elseif ($oldRows.ContainsKey($target) -and $oldRows[$target]['fileDigest'] -ceq $targetRow['fileDigest']) {
                 @($old['sources'] | Where-Object { $_['sourceId'] -ceq $targetRow['sourceId'] })[0]['generationDigest']
             }
+            # A derived project index has no prior reviewed generation in a
+            # fresh clone; both files were reviewed together in the pull request.
+            elseif ($project) { $targetRow['fileDigest'] }
             else { Deny-Index 'index-supersession' }
             $tombs.Add([ordered]@{ sourceId = $targetRow['sourceId']; scope = $Scope
                     id = $target; byId = $byId; approvedGenerationDigest = $priorDigest; state = 'superseded' })
@@ -395,9 +420,9 @@ function Get-IndexPlan {
         } $corpus $Scope $validated $bytes $pinBytes
     }
     finally { $document.Dispose() }
-    $pinPath = Join-Path $corpus 'provenance.json'
+    $pinPath = Join-Path $indexDir 'provenance.json'
     [pscustomobject]@{
-        Path = $indexPath; Bytes = $bytes; Digest = (Get-Digest $bytes)
+        Path = $indexPath; IndexDir = $indexDir; Bytes = $bytes; Digest = (Get-Digest $bytes)
         ProvenancePath = $pinPath; ProvenanceBytes = $pinBytes; ProvenanceDigest = (Get-Digest $pinBytes)
         CorpusDigest = $corpusDigest; EntryCount = $rows.Count; TombstoneCount = $tombs.Count
         PreviousDigest = $(if ($old) { Get-Digest ([IO.File]::ReadAllBytes($indexPath)) } else { $null })
@@ -433,25 +458,25 @@ try {
                 $current.ProvenanceDigest -cne $plan.ProvenanceDigest -or
                 $current.PreviousProvenanceDigest -cne $plan.PreviousProvenanceDigest -or
                 $current.Bytes.Length -ne $expectedCount) { Deny-Index 'index-confirmation' }
-            $pinTemporary = Join-Path $CorpusRoot ('.provenance-' + [guid]::NewGuid().ToString('N') + '.tmp')
+            $pinTemporary = Join-Path $plan.IndexDir ('.provenance-' + [guid]::NewGuid().ToString('N') + '.tmp')
             $pinStream = [IO.FileStream]::new($pinTemporary, [IO.FileMode]::CreateNew,
                 [IO.FileAccess]::Write, [IO.FileShare]::None)
             try { $pinStream.Write($current.ProvenanceBytes); $pinStream.Flush($true) }
             finally { $pinStream.Dispose() }
-            $temporary = Join-Path $CorpusRoot ('.index-' + [guid]::NewGuid().ToString('N') + '.tmp')
+            $temporary = Join-Path $plan.IndexDir ('.index-' + [guid]::NewGuid().ToString('N') + '.tmp')
             $stream = [IO.FileStream]::new($temporary, [IO.FileMode]::CreateNew,
                 [IO.FileAccess]::Write, [IO.FileShare]::None)
             try { $stream.Write($current.Bytes); $stream.Flush($true) }
             finally { $stream.Dispose() }
             $oldPinExists = [IO.File]::Exists($plan.ProvenancePath)
             if ($oldPinExists) {
-                $pinBackup = Join-Path $CorpusRoot ('.provenance-' + [guid]::NewGuid().ToString('N') + '.bak')
+                $pinBackup = Join-Path $plan.IndexDir ('.provenance-' + [guid]::NewGuid().ToString('N') + '.bak')
                 [IO.File]::Replace($pinTemporary, $plan.ProvenancePath, $pinBackup, $true)
             }
             else { [IO.File]::Move($pinTemporary, $plan.ProvenancePath) }
             $pinCommitted = $true
             if (Test-Path -LiteralPath $plan.Path) {
-                $backup = Join-Path $CorpusRoot ('.index-' + [guid]::NewGuid().ToString('N') + '.bak')
+                $backup = Join-Path $plan.IndexDir ('.index-' + [guid]::NewGuid().ToString('N') + '.bak')
                 [IO.File]::Replace($temporary, $plan.Path, $backup, $true)
             }
             else { [IO.File]::Move($temporary, $plan.Path) }
@@ -501,8 +526,9 @@ try {
     }
     $receipt = [ordered]@{
         status = $(if ($Write) { 'written-local' } else { 'preview' })
-        indexPath = 'learnings/index.json'; digest = $plan.Digest; utf8Bytes = $plan.Bytes.Length
-        provenancePath = 'learnings/provenance.json'
+        indexPath = $(if ($Scope -ceq 'project') { 'learnings/project-index/index.json' } else { 'learnings/index.json' })
+        digest = $plan.Digest; utf8Bytes = $plan.Bytes.Length
+        provenancePath = $(if ($Scope -ceq 'project') { 'learnings/project-index/provenance.json' } else { 'learnings/provenance.json' })
         provenanceDigest = $plan.ProvenanceDigest; provenanceUtf8Bytes = $plan.ProvenanceBytes.Length
         corpusGenerationDigest = $plan.CorpusDigest; generation = $Generation
         entries = $plan.EntryCount; tombstones = $plan.TombstoneCount

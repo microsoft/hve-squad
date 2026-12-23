@@ -37,15 +37,19 @@ export type DeliveryProof = Readonly<{
   verified: true; claimId: string; deliveryId: string;
   hostIntentDigest: string; expiresAtUtc: string;
 }>;
+// Mirrors SquadLearningReview.psm1: Keep private saves a private entry used
+// only in this clone; Ignore, dismissal, silence and Stop keep nothing.
 export const learningReviewChoices = [
-  "Keep private", "Save to this project", "Propose to organization", "Propose publicly to Global"
+  "Keep private", "Save to this project", "Propose to organization", "Propose publicly to Global",
+  "Ignore"
 ] as const;
 export type LearningReviewChoice = typeof learningReviewChoices[number];
 export const learningReviewEffects = {
-  "Keep private": "Private candidate only; no reuse or send",
-  "Save to this project": "Project-only local entry; separate index review before reuse",
+  "Keep private": "Private entry used only in this clone's briefs",
+  "Save to this project": "Tracked project entry reviewed in the pull request",
   "Propose to organization": "Organization moderator; not the approved corpus",
-  "Propose publicly to Global": "Public moderator; not published or indexed"
+  "Propose publicly to Global": "Public moderator; not published or indexed",
+  "Ignore": "Nothing kept"
 } as const;
 export type LearningReviewOffer = Readonly<{
   claim: ReviewClaim; delivery: DeliveryProof; intent: HostReviewIntent;
@@ -70,6 +74,28 @@ export type LearningReviewPorts = {
   verifyDelivery(claim: ReviewClaim, deliveryId: string, intent: HostReviewIntent):
     Promise<DeliveryProof | null>;
 };
+// Mirrors SquadLearningRoute.psm1 Invoke-SquadLearningRoute: a saved route
+// applies its own destination to a newly staged attended learning without a
+// question; off, ask-per-learning and Watch/Cloud origins route nothing. It
+// never selects another destination or falls back to private or Global, and
+// a Global batch still needs its own confirmation.
+export const learningRouteScopes = ["private", "project", "organization", "global", "off"] as const;
+// Mirrors SquadLearningReview.psm1: interactive, Autopilot and autonomous are
+// attended origins. Autopilot and autonomous learnings are asked only at a
+// human stop the run already makes, through a fresh manual transaction; a
+// turn-close offer still needs an interactive candidate. Watch and Cloud stay
+// stage-only.
+export const attendedLearningOrigins = ["interactive", "autopilot", "autonomous"] as const;
+export function attendedLearningOrigin(origin: unknown): origin is typeof attendedLearningOrigins[number] {
+  return (attendedLearningOrigins as readonly unknown[]).includes(origin);
+}
+export type LearningRouteScope = typeof learningRouteScopes[number];
+export function routedLearningDestination(settings: LearningSettings,
+  originMode: LearningCandidate["originMode"]): Exclude<LearningRouteScope, "off"> | null {
+  if (settings?.schemaVersion !== "2.0" || settings.reviewMode !== "route" || !settings.route ||
+    !attendedLearningOrigin(originMode) || settings.route.scope === "off") return null;
+  return settings.route.scope;
+}
 export type LearningReviewResult =
   | { status: "offered"; offer: LearningReviewOffer }
   | { status: "quiet" | "stage-only" | "unavailable"; reason: string };
@@ -119,6 +145,16 @@ export function eligibleLearningCandidate(value: unknown, now = Date.now()): val
   return Number.isFinite(captured) && Number.isFinite(expires) &&
     captured <= now && expires > now && expires > captured && expires <= captured + thirtyDays &&
     Buffer.byteLength(JSON.stringify(value), "utf8") <= 1536;
+}
+// Mirrors Get-SquadLearningPending: eligible staged candidates from an
+// attended origin with no live claim, in capture order, offered at the next
+// human stop. Read-only; nothing is decided by a timeout.
+export function pendingLearningCandidates(candidates: readonly unknown[], liveClaims: ReadonlySet<string>,
+  now = Date.now()): LearningCandidate[] {
+  return candidates.filter((value): value is LearningCandidate =>
+    eligibleLearningCandidate(value, now) && attendedLearningOrigin(value.originMode) && !liveClaims.has(value.id))
+    .sort((a, b) => a.capturedAt < b.capturedAt ? -1 : a.capturedAt > b.capturedAt ? 1 :
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 export function verifiedCandidate(evidence: CandidateEvidence | null, rootId: string, memberId: string,
   candidate: string, receiptDigest?: string): evidence is CandidateEvidence {
@@ -175,7 +211,8 @@ export async function offerLearningReview(input: {
 }, ports: LearningReviewPorts): Promise<LearningReviewResult> {
   if (input.settings?.schemaVersion !== "2.0" ||
     input.mode === "turn-close" && input.settings.reviewMode !== "ask-per-learning")
-    return { status: "quiet", reason: "review-disabled" };
+    return { status: "quiet", reason: input.settings?.reviewMode === "route" &&
+      input.settings.route?.scope !== "off" ? "routed" : "review-disabled" };
   try {
     let evidence: CandidateEvidence | null;
     if (input.mode === "turn-close") {

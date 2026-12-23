@@ -135,6 +135,16 @@ try {
         $reviewHint = Get-SquadLearningReviewHint -SquadRoot $SquadRoot -OriginMode $mode `
             -PendingCandidates @($stage.pendingCandidates)
         if ($reviewHint) { $acceptanceReceipt['learningReview'] = $reviewHint }
+        # A saved standing route runs as a secondary step under the same lock;
+        # it never touches the accepted decision.
+        $learningRoute = $null
+        try {
+            Import-Module (Join-Path $PSScriptRoot 'SquadLearningRoute.psm1') -Force -ErrorAction Stop
+            $learningRoute = Invoke-SquadLearningRoute -SquadRoot $SquadRoot -OriginMode $mode `
+                -PendingCandidates @($stage.pendingCandidates)
+        }
+        catch { $learningRoute = [ordered]@{ status = 'failed'; scope = $null; id = $null; reasonCode = 'route-unavailable' } }
+        if ($learningRoute) { $acceptanceReceipt['learningRoute'] = $learningRoute }
     }
     $acceptanceReceipt | ConvertTo-Json -Compress -Depth 6
 }

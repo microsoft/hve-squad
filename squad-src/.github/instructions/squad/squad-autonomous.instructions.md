@@ -42,6 +42,8 @@ The autonomous loop is a fixed sequence the coordinator runs on a single turn:
 
 The implementation role does not modify production resources, push to remote branches, or run irreversible commands inside the loop; those actions remain at `confirm` tier and require the user even when `mode=autonomous` is in effect.
 
+**Pending learnings.** At each human stop, run `Invoke-SquadLearningReview.ps1 -Action pending`; if it returns anything, load cold `squad-learning-review` and ask after the gate question. The stops are each escalation and the loop's end; a learning never escalates or stops the loop itself.
+
 ## Re-validation Cap
 
 The loop caps re-validation at two cycles. After cycle 2, the coordinator escalates to the user regardless of outcome:

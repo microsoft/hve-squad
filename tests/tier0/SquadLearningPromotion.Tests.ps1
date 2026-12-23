@@ -266,6 +266,41 @@ Describe 'P03-T03 exact local authoring and promotion plans' -Tag 'Unit' {
             Should -BeExactly 'entry-collision'
     }
 
+    It 'LRN-03 writes a project PL- entry into a new tracked folder and keeps scope, action and root paired' {
+        $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($base)
+        $root = Join-Path $base '.github/squad-learnings'
+        $payload = New-Payload -Scope project -Slug 'run-checks'
+        $path = Save-Payload $base $payload
+        $preview = Invoke-Entry -PayloadPath $path -DestinationRoot $root -Action project
+        $preview.exit | Should -Be 0 -Because $preview.raw
+        $preview.receipt.id | Should -Match '^PL-[0-9a-f]{32}$'
+        $preview.receipt.entryPath | Should -BeExactly 'entries/run-checks.md'
+        $preview.receipt.promotionPlan.action | Should -BeExactly 'project'
+        # Preview never creates the tracked folder.
+        Test-Path -LiteralPath $root | Should -BeFalse
+        $written = Invoke-Entry -PayloadPath $path -DestinationRoot $root -Action project -Write -Confirmed `
+            -ExpectedDigest $preview.receipt.digest -ExpectedBytes $preview.receipt.utf8Bytes
+        $written.exit | Should -Be 0 -Because $written.raw
+        $written.receipt.status | Should -BeExactly 'written-local'
+        $file = Join-Path $root 'entries/run-checks.md'
+        [IO.File]::ReadAllText($file) | Should -BeExactly $preview.receipt.entryContent
+        $reader = Import-Module (Join-Path $script:Scripts 'SquadLearnings.psm1') -Force -PassThru
+        (& $reader { param($content) Read-LearningEntry -Bytes $content } ([IO.File]::ReadAllBytes($file)))['scope'] |
+            Should -BeExactly 'project'
+        (Invoke-Entry -PayloadPath $path -DestinationRoot $root -Action local).receipt.reasonCode |
+            Should -BeExactly 'entry-scope'
+        $local = New-EntryFixture
+        (Invoke-Entry -PayloadPath $path -DestinationRoot $local.root -Action project).receipt.reasonCode |
+            Should -BeExactly 'entry-scope'
+        $payload.slug = 'other-checks'
+        $payload.supersedes = @('LL-ffffffffffffffffffffffffffffffff')
+        $null = Save-Payload $base $payload
+        (Invoke-Entry -PayloadPath $path -DestinationRoot $root -Action project).receipt.reasonCode |
+            Should -BeExactly 'entry-supersession'
+        @(Get-ChildItem -LiteralPath (Join-Path $root 'entries') -File).Count | Should -Be 1
+    }
+
     It 'requires real same-scope supersession and refuses competing or cyclic successors' {
         $fixture = New-EntryFixture
         $firstPath = Save-Payload $fixture.base (New-Payload)

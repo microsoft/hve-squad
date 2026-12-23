@@ -1069,6 +1069,8 @@ print(json.dumps({step["name"]: step["run"] for step in workflow["jobs"]["interp
                 'squad-src/.github/skills/squad/scripts/SquadWatch.psm1'
                 'squad-src/.github/skills/squad/scripts/SquadWatch.Delivery.ps1'
                 'squad-src/.github/skills/squad/scripts/SquadConnectionBinding.psm1'
+                'squad-src/.github/skills/squad/scripts/SquadPrivateLearningPaths.psm1'
+                'squad-src/.github/skills/squad/contracts/private-learning-paths.v1.json'
                 'squad-src/.github/skills/squad/scripts/Assert-SquadWatchTrustedCheckout.ps1'
                 'squad-src/.github/skills/squad/scripts/Invoke-SquadWatchMarkedBody.ps1'
                 'squad-src/.github/skills/squad/references/profiles-and-packs.md'

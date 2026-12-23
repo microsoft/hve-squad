@@ -105,6 +105,7 @@ The opt-in `auto-validated` tier lets a council validate a developer's output on
 5. Divergence detection escalates immediately when two consecutive cycles produce different verdicts on the same issue, even before the cap.
 6. An optional cost ceiling runs Cost Preflight before the initial council and each later round. Each round reserves only its actual next wave; `within-ceiling` or a valid `approved-over-ceiling` round proceeds.
 7. The Scribe writes a per-topic summary to `history/autonomous-loop-<id>.md` (append-only by topic-id) and per-cycle entries to each role's `history/<agent>.md`.
+8. At each human stop, run `Invoke-SquadLearningReview.ps1 -Action pending`; if it returns anything, load cold `squad-learning-review` and ask after the gate question.
 
 ## Autopilot Procedure
 
@@ -118,6 +119,7 @@ The opt-in `mode=autopilot` runs the full delivery pipeline end-to-end, stopping
 3. The pipeline stops only at two Human Gate classes: an **Impactful-Action Gate** (deploy, `git push`/force-push, PR merge, schema migration, data deletion, destructive infra ops, secret rotation, or any user-marked irreversible action) and a **Risk Gate** (any `Stop` verdict, `Risk: High` from security/cost/RAI, `confirm`-tier cost move, compliance violation, validator divergence, `over-ceiling`, or `cannot-confirm`). A valid `approved-over-ceiling` round clears only its cost gate.
 4. Autopilot never auto-releases: after review it fires a `final-outcome` notification to the registered contact and waits for human validation before any release-tier action.
 5. The Scribe writes a per-run summary to `history/autopilot-run-<id>.md` (append-only by topic-id) and the notification records to `notifications.md`.
+6. At each human stop, run `Invoke-SquadLearningReview.ps1 -Action pending`; if it returns anything, load cold `squad-learning-review` and ask after the gate question.
 
 ### Artifact Gates (Evidence Required)
 
@@ -167,6 +169,6 @@ The squad captures an optional contact at build time and pings it for approvals.
 
 1. During Init Mode the coordinator **always asks** for an approval channel and seeds the answer into `state.json` under `notify`. The choices are `github-issue` (recommended for unattended/VM runs — approvable from a phone), `webhook` (outbound team ping only), or `in-chat` (default). Declining is a valid answer; skipping the question is not. A federation asks once at the federation root and every sub-squad inherits that object, so the question is never repeated per sub-squad — and an unattended Watch Mode bootstrap, having no user to ask, inherits it silently.
 2. Delivery is resolved at send time by the channel: `github-issue` opens/assigns an approval issue via the GitHub MCP or `gh` CLI; `webhook` POSTs to a configured tool/MCP or `SQUAD_WEBHOOK_URL`; otherwise it degrades to an in-chat ping. The package ships no transport, and the squad always keeps an in-chat approval available so a run is never permanently blocked.
-3. For `github-issue`, the human approves remotely with a keyword comment (`/approve`, `/approve-all`, `/changes: <note>`, `/stop`) or a `squad/*` label. Only the registered handle or a repo collaborator can approve, and only the keyword acts — comment prose is never executed as a command. An unattended run resumes via a host-side poll loop or a GitHub Action on `issue_comment` (the inbound half of Watch Mode / DR-01).
+3. For `github-issue`, the human approves remotely with a keyword comment (`/approve`, `/approve-all`, `/changes: <note>`, `/stop`) or a `squad/*` label. Only the registered handle or a repo collaborator can approve, and only the keyword acts — comment prose is never executed as a command. An unattended run resumes via a host-side poll loop or a GitHub Action on `issue_comment` (the inbound half of Watch Mode / DR-01). Pending learnings ride in the same comment (`learning-review-flow.md` §7).
 4. In `mode=autopilot`, a ping fires at each Human Gate and at final-outcome validation. In interactive mode, a ping fires at each step gate. In `mode=autonomous`, a ping fires on the loop's mandatory escalations.
 5. The Scribe appends every fired notification to `notifications.md` (append-only).

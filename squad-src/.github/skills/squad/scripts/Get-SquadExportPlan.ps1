@@ -37,6 +37,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -74,7 +75,7 @@ function Add-PortableFile {
     if (($Path -replace '\\', '/') -match '(?i)(?:^|/)learning-candidates\.json$') {
         throw 'Portable export excludes local learning candidates.'
     }
-    if (($Path -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
+    if ((Test-SquadPrivateLearningPath -Path $Path -Anchor Bundle)) {
         throw 'Portable export excludes private learning state.'
     }
     if (($Path -replace '\\', '/') -match '(?i)(?:^|/)(?:workspace-)?artifact-connections\.json$') {
@@ -103,7 +104,7 @@ function Add-PortableFile {
 
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    if ($PlanPath -and ($PlanPath -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
+    if ($PlanPath -and (Test-SquadPrivateLearningPath -Path $PlanPath -Anchor Bundle)) {
         throw 'Portable export excludes private learning state.'
     }
     $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot

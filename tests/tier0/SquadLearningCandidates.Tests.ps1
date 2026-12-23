@@ -118,6 +118,36 @@ Describe 'P03-T02 local candidate capture' {
         $candidate.status | Should -Be 'staged'
     }
 
+    It 'starts a moved clone''s private state over once and keeps capturing (key-rotated)' {
+        $fixture = New-CandidateFixture
+        $first = Invoke-CouncilCandidate -Root $fixture.root -Topic 'before-move'
+        $first.receipt.learningStage.status | Should -Be 'staged'
+        [IO.File]::WriteAllText((Join-Path $fixture.root 'learning-review.json'), '{"schemaVersion":"1.0"}')
+        [IO.File]::WriteAllText((Join-Path $fixture.root 'learning-stats.json'), '{"private":"synthetic"}')
+        $entries = Join-Path $fixture.root 'learnings/entries'
+        [void][IO.Directory]::CreateDirectory($entries)
+        [IO.File]::WriteAllText((Join-Path $entries 'saved-rule.md'), 'saved entry bytes')
+        $moved = Join-Path $TestDrive ('moved-' + [guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $fixture.repo -Destination $moved -Recurse
+        $root = Join-Path $moved '.copilot-tracking/squad'
+        $oldKeyId = (Read-SquadLearningCandidateState -SquadRoot $root).keyId
+        $rotated = Invoke-CouncilCandidate -Root $root -Topic 'after-move'
+        $rotated.exit | Should -Be 0 -Because $rotated.detail
+        $rotated.receipt.learningStage.status | Should -Be 'staged'
+        $rotated.receipt.learningStage.reasonCode | Should -BeExactly 'key-rotated'
+        $state = Read-SquadLearningCandidateState -SquadRoot $root
+        $state.keyId | Should -Not -Be $oldKeyId
+        $state.candidates.Count | Should -Be 1
+        Test-Path -LiteralPath (Join-Path $root 'learning-review.json') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $root 'learning-stats.json') | Should -BeFalse
+        [IO.File]::ReadAllText((Join-Path $root 'learnings/entries/saved-rule.md')) | Should -BeExactly 'saved entry bytes'
+        $clean = Invoke-CouncilCandidate -Root $root -Topic 'after-move-again' -Condition 'run the regression tests'
+        $clean.exit | Should -Be 0 -Because $clean.detail
+        $clean.receipt.learningStage.status | Should -Be 'staged'
+        $clean.receipt.learningStage.reasonCode | Should -BeNullOrEmpty
+        (Read-SquadLearningCandidateState -SquadRoot $root).candidates.Count | Should -Be 2
+    }
+
     It 'extracts a historical verified verdict only on explicit stage and never from raw review prose' {
         $fixture = New-CandidateFixture
         $result = Invoke-CouncilCandidate -Root $fixture.root -Topic 'historical' -Condition 'validate the allowlist'
@@ -221,12 +251,16 @@ Describe 'P03-T02 local candidate capture' {
         $stop.receipt.label | Should -Be 'Stop'
         $stop.receipt.learningStage.status | Should -Be 'staged'
         $stop.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
-        $quiet = & pwsh -NoProfile -File $storage -SquadRoot $fixture.root -ReviewMode quiet | ConvertFrom-Json
+        # Ignore plus No saves a route that keeps nothing: no question and no routed action.
+        $off = & pwsh -NoProfile -File $storage -SquadRoot $fixture.root -ReviewMode route -Route off | ConvertFrom-Json
         $LASTEXITCODE | Should -Be 0
-        $quiet.reviewMode | Should -BeExactly 'quiet'
+        $off.reviewMode | Should -BeExactly 'route'
+        $off.route.scope | Should -BeExactly 'off'
+        $off.previousRoute | Should -BeNullOrEmpty
         $silent = Invoke-CouncilCandidate -Root $fixture.root -Topic 'hint-quiet' -Condition 'validate the rollback path'
         $silent.receipt.learningStage.status | Should -Be 'staged'
         $silent.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningReview'
+        $silent.receipt.PSObject.Properties.Name | Should -Not -Contain 'learningRoute'
         $unattended = New-CandidateFixture
         $watch = Invoke-CouncilCandidate -Root $unattended.root -Topic 'hint-watch' -Origin watch
         $watch.receipt.learningStage.status | Should -Be 'staged'
@@ -249,7 +283,10 @@ Describe 'P03-T02 local candidate capture' {
                 Should -BeNullOrEmpty -Because $invalid
         }
         foreach ($text in @('{"schemaVersion":"2.0","schemaVersion":"2.0"}',
-                '{"schemaVersion":"2.0","reviewMode":"ask-per-learning","switches":{"query":false}}')) {
+                '{"schemaVersion":"2.0","reviewMode":"ask-per-learning","switches":{"query":false}}',
+                [IO.File]::ReadAllText((Join-Path $script:SettingsFixtures 'settings-legacy-quiet.json')),
+                [IO.File]::ReadAllText((Join-Path $script:SettingsFixtures 'settings-route-project.json')),
+                '{"schemaVersion":"2.0","reviewMode":"route","switches":{"query":false,"propose":false,"feedback":false}}')) {
             [IO.File]::WriteAllText($hintSettings, $text)
             Get-SquadLearningReviewHint -SquadRoot $unattended.root -OriginMode interactive -PendingCandidates $pending |
                 Should -BeNullOrEmpty -Because $text

@@ -29,6 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadPrivateLearningPaths.psm1') -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'SquadPortability.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1') -Force
 
@@ -45,7 +46,7 @@ function Assert-NoPrivateLearningBundleEntry {
     $archive = [IO.Compression.ZipFile]::OpenRead($Path)
     try {
         foreach ($entry in $archive.Entries) {
-            if (($entry.FullName -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$') {
+            if ((Test-SquadPrivateLearningPath -Path $entry.FullName -Anchor Bundle)) {
                 throw 'Portable bundle contains private learning state.'
             }
         }
@@ -54,8 +55,8 @@ function Assert-NoPrivateLearningBundleEntry {
 
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
-    if (($BundlePath -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$' -or
-        ($PlanPath -and ($PlanPath -replace '\\', '/') -match '(?i)(?:^|/)(?:(?:learning-candidates|learning-review|learning-approval|learning-claim|pending-approval|pending-claim)\.json|\.learning-review-[0-9a-f]{32}\.tmp)$')) {
+    if ((Test-SquadPrivateLearningPath -Path $BundlePath -Anchor Bundle) -or
+        ($PlanPath -and (Test-SquadPrivateLearningPath -Path $PlanPath -Anchor Bundle))) {
         throw 'Portable import excludes private learning state.'
     }
     $BundlePath = [IO.Path]::GetFullPath($BundlePath)

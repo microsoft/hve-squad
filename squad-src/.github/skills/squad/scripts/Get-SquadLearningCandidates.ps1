@@ -203,8 +203,19 @@ try {
     }
     $state = Read-SquadLearningCandidateState -SquadRoot $SquadRoot
     $cursors = @{}
+    # A moved clone or a lost key leaves state no key can verify: read from the
+    # start, and -Stage starts the root's private state over once.
+    $keyRotated = $false
     if ($null -ne $state) {
-        $key = Get-LearningPrivateKey -SquadRoot $SquadRoot -ExistingOnly
+        try {
+            $key = Get-LearningPrivateKey -SquadRoot $SquadRoot -ExistingOnly
+            $keyRotated = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($key)).Substring(0, 32).ToLowerInvariant() -cne $state.keyId
+        } catch {
+            if ($_.Exception.Message -cne 'key-unavailable') { throw }
+            $keyRotated = $true
+        }
+    }
+    if ($null -ne $state -and -not $keyRotated) {
         foreach ($watermark in $state.watermarks) {
             if ($watermark.eventKey -cne (Get-LearningDigest $key "cursor|$($watermark.sourceKind)|$($watermark.cursor)")) { throw 'candidate-invalid' }
             $cursors[$watermark.sourceKind] = $watermark.cursor
@@ -301,11 +312,15 @@ try {
         $keyId = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($key)).Substring(0, 32).ToLowerInvariant()
         $now = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
         $state = Read-SquadLearningCandidateState -SquadRoot $SquadRoot
+        if ($null -ne $state -and $state.keyId -cne $keyId) {
+            Reset-SquadLearningPrivateState -SquadRoot $SquadRoot
+            $state = $null; $keyRotated = $true
+        }
         if ($null -eq $state) {
             $state = [ordered]@{ schemaVersion = '1.0'; generation = 0; updatedAt = $now; keyId = $keyId
                 watermarks = @(); seenSignals = @(); candidates = @() }
         }
-        if ($state.keyId -cne $keyId -or $state.generation -ge [int]::MaxValue) { throw 'candidate-invalid' }
+        if ($state.generation -ge [int]::MaxValue) { throw 'candidate-invalid' }
         # Cold compaction never evicts a live interactive candidate. Preserve
         # dismissed/promoted dedupe until its original, non-extendable expiry.
         $retained = @()
@@ -331,8 +346,10 @@ try {
         $state.watermarks = @($marks); $state.updatedAt = $now; $state.generation++
         Write-LearningState -SquadRoot $SquadRoot -State $state
     }
-    [ordered]@{ schemaVersion = '1.0'; status = 'inspected'; filesRead = $inspected; bytesRead = $bytesRead
-        bySource = $counts; nextCursors = $advances; staged = $staged; checkpointed = [bool]$write } | ConvertTo-Json -Compress -Depth 6
+    $report = [ordered]@{ schemaVersion = '1.0'; status = 'inspected'; filesRead = $inspected; bytesRead = $bytesRead
+        bySource = $counts; nextCursors = $advances; staged = $staged; checkpointed = [bool]$write }
+    if ($keyRotated) { $report.reasonCode = 'key-rotated' }
+    $report | ConvertTo-Json -Compress -Depth 6
 }
 catch {
     Write-Verbose "Cold discovery refusal type: $($_.Exception.GetType().Name)"

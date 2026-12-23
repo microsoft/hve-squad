@@ -1267,7 +1267,7 @@ metadata:
 ## Inputs
 
 * **candidate** (optional): An automatically staged local candidate ID. Omit for read-only, one-at-a-time discovery in the selected Squad root.
-* **action** (optional): `local`, `organization-bootstrap`, `tenant-pr`, `upstream-pr`, or `upstream-issue`. Omit to show equal choices, with `Ignore` as the default.
+* **action** (optional): `private`, `project`, `organization-bootstrap`, `tenant-pr`, `upstream-pr`, or `upstream-issue`. Omit to show equal choices; `Ignore` keeps nothing.
 
 ## Flow
 
@@ -1459,15 +1459,16 @@ metadata:
 ## Input
 
 An optional candidate ID focuses an already staged candidate; action flags
-(`local`, `tenant-pr`, `upstream-pr`, `upstream-issue`, `organization-bootstrap`)
-are display hints, not approvals or destinations to execute.
+(`private`, `project`, `tenant-pr`, `upstream-pr`, `upstream-issue`,
+`organization-bootstrap`) are display hints, not approvals or destinations to
+execute.
 
 ## Flow
 
 Load installed `squad-learning-review` for an explicit interactive review.
-Show one eligible candidate with equally prominent Keep private / Ignore,
-Save to this project, Propose to organization, and Propose publicly to Global.
-Dismiss, Stop, stale flags and an unlabeled host stay private. A saved
+Show one eligible candidate with equally prominent Keep private, Save to this
+project, Propose to organization, Propose publicly to Global and Ignore.
+Dismiss, Stop, Ignore, stale flags and an unlabeled host save nothing. A saved
 suggestion, local preview or past flag cannot authorize setup or publication.
 Never dispatch the Squad Learn compatibility agent for automatic closeout.
 

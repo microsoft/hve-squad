@@ -250,7 +250,12 @@ export async function actOnPendingCandidate(
 
 // Separate v2 per-learning action. The v1 interactive-origin action above is
 // deliberately unchanged. No port here implements a provider or a root writer.
-export type ReviewedAction = Exclude<LearningReviewChoice, "Keep private">;
+// Keep private and Ignore never reach a port: the local decide action saves
+// the private entry, and Ignore keeps nothing. Under a saved standing route
+// (SquadLearningRoute.psm1) the organization and Global destinations only
+// queue a private outbox projection; these bound ports remain the separate,
+// exactly confirmed proposal path.
+export type ReviewedAction = Exclude<LearningReviewChoice, "Keep private" | "Ignore">;
 type ReviewedScope = "project" | "organization" | "global";
 type ReviewedOperation = "write" | "propose";
 export type ReviewedAdmission = Readonly<{
@@ -359,9 +364,9 @@ function validReviewedOffer(offer: LearningReviewOffer): boolean {
     offer.claim.rootId, offer.claim.memberId) &&
     offer.defaultChoice === "Keep private" &&
     offer.dismissible === true &&
-    offer.choices.length === 4 && offer.choices.every((item, index) =>
+    offer.choices.length === 5 && offer.choices.every((item, index) =>
       item === ["Keep private", "Save to this project",
-        "Propose to organization", "Propose publicly to Global"][index]) &&
+        "Propose to organization", "Propose publicly to Global", "Ignore"][index]) &&
     canonicalJson(offer.effects) === canonicalJson(learningReviewEffects) &&
     offer.claim.rootId === offer.intent.rootId && offer.claim.memberId === offer.intent.memberId &&
     offer.claim.hostIntentDigest === offer.intent.intentDigest &&
@@ -427,8 +432,9 @@ function recorded(value: unknown, operationId: string, snapshotHash: string,
 export async function actOnReviewedLearning(offer: LearningReviewOffer, choice: LearningReviewChoice |
   "Stop" | undefined, approval: ReviewedApproval | null,
   ports: ReviewedActionPorts): Promise<ReviewedActionResult> {
-  if (choice === undefined || choice === "Keep private" || choice === "Stop")
+  if (choice === undefined || choice === "Ignore" || choice === "Stop")
     return { status: "kept-private", reason: "no-action" };
+  if (choice === "Keep private") return { status: "kept-private", reason: "private-entry-local" };
   if (!["Save to this project", "Propose to organization",
     "Propose publicly to Global"].includes(choice))
     return { status: "denied", reason: "invalid-choice" };

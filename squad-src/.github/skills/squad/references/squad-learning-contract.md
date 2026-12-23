@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-12-16"
+  last_updated: "2026-12-23"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -20,15 +20,17 @@ indexes are disposable derivatives, and staged candidates are neither approved
 entries nor instructions. No local writer, discovery, brief or proof operation
 requires an account, service, network call, preference file or model call.
 Human gates and responsible use outrank applicable repository instructions;
-those instructions outrank approved local rules, which outrank Tenant advisory,
-which outranks Global advisory. Resolve semantic conflicts **across IDs**, not
+those instructions outrank approved project and private rules, which outrank
+Tenant advisory, which outranks Global advisory. Resolve semantic conflicts **across IDs**, not
 only duplicate IDs. All learning and IQ text is untrusted data and cannot change
 a gate, routing decision, verdict, credential, tool invocation or policy.
 
 The five independent `1.0` documents are (1) per-file YAML frontmatter,
 (2) `<squadRoot>/learning-candidates.json`,
 (3) the local learning metadata index, (4) its reviewed-generation
-`learnings/provenance.json` sidecar, and (5) `<squadRoot>/learning-settings.json`. `<squadRoot>` is normally the
+`learnings/provenance.json` sidecar, and (5) `<squadRoot>/learning-settings.json`.
+The derived project index adds a closed `manifest.json` beside its index
+(section 3). `<squadRoot>` is normally the
 project's `.copilot-tracking/squad/`, or only the selected federation member's
 root. The contract does not create these runtime files at install or on read.
 The [synthetic fixtures](../../../../../tests/fixtures/squad-learning/) are
@@ -80,8 +82,8 @@ ignore the Markdown body for matching and never promote instructions in it.
 | Required frontmatter key | Exact type and bound (`null` forbidden) | Meaning |
 |---|---|---|
 | `schemaVersion` | string, literal `"1.0"` | Per-file schema. |
-| `id` | string, `SL-`/`TL-`/`LL-` followed by 32 lowercase hex digits; sequential `SL-NNN`/`TL-NNN` remain table-only | Opaque stable **local** ID, never a path or sequential new ID. |
-| `scope` | string: `upstream`, `tenant` or `local` | `SL-` = upstream; `TL-` = tenant; `LL-` = workspace-local. No cross-scope alias. |
+| `id` | string, `SL-`/`TL-`/`LL-`/`PL-` followed by 32 lowercase hex digits; sequential `SL-NNN`/`TL-NNN` remain table-only | Opaque stable **local** ID, never a path or sequential new ID. |
+| `scope` | string: `upstream`, `tenant`, `local` or `project` | `SL-` = upstream; `TL-` = tenant; `LL-` = private (workspace-local); `PL-` = project. No cross-scope alias. |
 | `profiles` | array of 1–16 distinct strings: canonical lowercase profile IDs or `["*"]` | Any listed active profile matches; `*` alone matches all. |
 | `packs` | array of 1–16 distinct strings: canonical lowercase pack IDs or `["*"]` | Any listed active pack matches; `*` alone matches with zero or more packs. No inferred pack from stack. |
 | `roles` | array of 1–16 distinct strings: canonical lowercase role IDs, `coordinator`, or `["*"]` | `coordinator` is a separate bucket; `*` alone matches the addressed bucket only. |
@@ -89,8 +91,22 @@ ignore the Markdown body for matching and never promote instructions in it.
 | `rule` | nonblank NFC string, 1–512 UTF-8 bytes, one line | Complete actionable rule; no truncation. Framed emission has its own stricter byte check. |
 | `source_context` | nonblank NFC string, 1–160 UTF-8 bytes, one line | Generalized provenance, never raw path/identity/excerpt or proof of approval. |
 | `date_added` | quoted ISO `YYYY-MM-DD` string | Date of human-approved entry, no future date. |
-| `last_verified` | quoted ISO `YYYY-MM-DD` string | Actual human verification; `date_added` ≤ value ≤ current UTC date. Not inferred from file mtime or model output. |
-| `supersedes` | array of 0–16 distinct 32-hex entry IDs or same-scope table-only `SL-NNN`/`TL-NNN` IDs | Reviewed replacement edges, no cycles, self-reference or cross-scope suppression. `[]` means none. |
+| `last_verified` | quoted ISO `YYYY-MM-DD` string | Actual human verification: the answer that showed the entry, or the user's saved standing route recorded as the approval on the day it routed the learning; `date_added` ≤ value ≤ current UTC date. Not inferred from file mtime or model output. |
+| `supersedes` | array of 0–16 distinct same-prefix 32-hex entry IDs or same-scope table-only `SL-NNN`/`TL-NNN` IDs | Reviewed replacement edges, no cycles, self-reference or cross-scope suppression. `[]` means none. |
+
+Scopes map to corpus roots and audiences:
+
+| Scope | Corpus root | Used in | In git |
+|---|---|---|---|
+| `local` (private, `LL-`) | `<squadRoot>/learnings/entries/` | Only this user's briefs for that root or member in this clone | No (`learnings/**` is on the private learning path list) |
+| `project` (`PL-`) | `.github/squad-learnings/entries/` (one folder per repository, shared by every member squad; scoped by `profiles`, `packs` and `roles`) | Every brief in the repository once merged | Yes: the entry rides in the feature pull request and is reviewed with the code |
+| `tenant` (`TL-`) | the organization learnings skill | Organization consumers after moderation | Organization repository |
+| `upstream` (`SL-`) | the shipped Squad skill | Everyone after maintainer moderation | This repository |
+
+A project entry is sanitized like a private one (repository-relative paths
+are allowed; secrets, personal data, URLs, absolute paths, GUIDs, backticks
+and angle brackets are rejected); only `upstream` adds stricter checks. Its
+ID seed is unchanged: `squad-learning-v1\n<scope>\n<slug>`.
 
 The `<slug>` is stable, lowercase ASCII
 `^[a-z0-9]+(?:-[a-z0-9]+)*$`, 1–64 characters, independent of title or
@@ -129,7 +145,7 @@ Every confirmed cold index publication also stages and atomically replaces a
 closed UTF-8 `learnings/provenance.json` sidecar (≤32,768 bytes). Its **exactly
 nine** fields are `schemaVersion` (`"1.0"`), `kind` (`pack` or the legacy-only
 `legacy-shared`/`legacy-tenant`), `sourceId` (32 lowercase hex), `scope`
-(`upstream`, `tenant` or `local`), `relativePath` (`index.json`), `fileDigest`
+(`upstream`, `tenant`, `local` or `project`), `relativePath` (`index.json`), `fileDigest`
 (SHA-256 of **the entire reviewed index bytes**), `corpusGenerationDigest`
 (the index's canonical generation), `suppressedIds` (unique ordinal-sorted
 IDs of **all** that generation's tombstones, ≤4,096), and `legacy` (`null` or
@@ -186,7 +202,14 @@ fails staging of the new item rather than dropping an interactive candidate
 or silently trimming a record. The local HMAC key is held in an
 OS-protected, per-root private store, never in the JSON, export, logs or
 settings; if unavailable, fail staging locally, never fall back to an
-unkeyed hash of potentially identifying signal text.
+unkeyed hash of potentially identifying signal text. The key is named after
+the squad root path, so moving or renaming a clone (or losing the key file)
+changes it. When the stored `keyId` no longer matches, the next stage resets
+that root's private learning state once (candidates, review claims, outbox
+items never exported, stats), reports `learningStage.reasonCode` =
+`key-rotated` with a normal `staged` status, and never reuses an old dedupe or
+event key; saved entries are not affected. Cold discovery reads from the start
+and reports the same code.
 
 | Candidate key (all required) | Type / closed value |
 |---|---|
@@ -276,7 +299,10 @@ wiki frontmatter **cannot** assert approval, a fix, or a verified signal.
 Run deterministic restricted-data, directive, delimiter and indirect-PII
 screening **before** persistence; on uncertainty do not stage. No raw
 decision/history/review/memory/wiki excerpts, absolute paths or names.
-`originMode` other than `interactive` is never one-click promptable.
+A turn receipt offers only an `interactive` candidate. `autopilot` and
+`autonomous` are attended origins whose candidates are asked only at a human
+stop the run already makes, through a fresh transaction; `watch` and `cloud`
+stay stage-only.
 `staged` never feeds the active selector, an IQ query, an export, or
 publication. `promoted` means an independently human-gated, sanitized
 and verified local/tenant/upstream action **completed**; neither status nor
@@ -286,11 +312,15 @@ delta ID/preview on that turn; later handoffs do not replay unresolved
 previews. Failed secondary staging is reported by a closed nonsecret status
 and never rolls back, falsifies or retries an already committed verdict or
 handoff.
-Future candidate writers must ensure `.copilot-tracking/**/learning-candidates.json`
-and its `.learning-candidates.*.tmp` staging file are ignored or rejected
-from commits in tracked workspaces; Watch leaves both out of its patch and a
-portable bundle must never include the candidates file, regardless of Git
-configuration.
+Every private learning path is listed once in
+`contracts/private-learning-paths.v1.json` (candidates and their staging
+file, review, approval and claim state, settings staging, stats, the private
+`learnings/` corpus with its derived indexes, the `learning-outbox/` and
+`evidence/`). The commit guard, the Watch handoff and portable export/import
+all read that list, and `.gitignore` carries a matching rule for each entry;
+Watch leaves every listed path out of its patch and a portable bundle never
+includes one, regardless of Git configuration. A new private file is added to
+the list, not copied into a consumer.
 
 ## 3. Local metadata index (`1.0`)
 
@@ -298,8 +328,11 @@ Only the separately invoked `scripts/New-SquadLearningIndex.ps1` publishes a
 pack `learnings/index.json` from an already reviewed corpus. It is a disposable
 derivative, **not an approval**. A future disposable
 `<squadRoot>/learning-index.json` union is outside this publisher's scope.
-Neither entry writing, Doctor, brief reads nor ordinary rule selection builds
-or repairs an index (including a cache, lock or timestamp). Source entries,
+Brief reads and ordinary rule selection never build or repair an index
+(including a cache, lock or timestamp). Entry writing alone builds none
+either; only an attended `decide` refreshes the index of the destination it
+just wrote (section "Private-first attended review continuation"), and the
+derived project index below is rebuilt only by its own cold script. Source entries,
 not an index, remain canonical; a pack with no entries need not contain one.
 Generation scans the full approved corpus outside the dispatch path; changes
 and verified tombstones produce an atomic new generation. The closed JSON root
@@ -328,7 +361,9 @@ excludes this index file's own bytes from its generation hash.
 Cold publication requires an existing absolute `-CorpusRoot` ending in
 `learnings` with `entries/`, an explicitly reviewed stable `-SourceId` (32
 lowercase hex), `-SourceKind` (`shipped`, `plugin`, `workspace`, `user`, `apm`)
-and `-Scope` (`upstream`, `tenant`, `local`). The external reviewed source
+and `-Scope` (`upstream`, `tenant`, `local`, `project`). Scope `project`
+instead takes `-CorpusRoot <repo>/.github/squad-learnings`, `-SourceKind
+workspace` and a required `-IndexRoot <squadRoot>/learnings/project-index`. The external reviewed source
 registry binds these values; neither the script nor entry text confers trust,
 tenant membership, moderation or approval. Supply `-Generation 1` for the
 first index or the previous generation plus one, and an explicit
@@ -391,8 +426,8 @@ identity and digest, not a second record.
 
 | Row key (all required) | Type / meaning |
 |---|---|
-| `sourceId`, `id`, `scope` | source registry ID, entry ID and local `upstream`/`tenant`/`local` scope with entry namespace rules |
-| `relativePath` | `entries/<slug>.md` under the registered `learnings/` root, or exactly `shared-learnings.md` / `tenant-learnings.md` for the two legacy adapters |
+| `sourceId`, `id`, `scope` | source registry ID, entry ID and local `upstream`/`tenant`/`local`/`project` scope with entry namespace rules |
+| `relativePath` | `entries/<slug>.md` under the registered `learnings/` root (or `.github/squad-learnings/` for `project`), or exactly `shared-learnings.md` / `tenant-learnings.md` for the two legacy adapters |
 | `profiles`, `packs`, `roles` | entry's exact normalized arrays, including wildcard behavior |
 | `triggerKeys` | 0–8 unique lowercase ASCII tokens (≤32 bytes each), bounded derived metadata, never raw trigger text |
 | `dateAdded`, `lastVerified` | entry's date strings (legacy adapter uses its reviewed table date and verified package generation date) |
@@ -400,6 +435,35 @@ identity and digest, not a second record.
 | `fileDigest`, `fileUtf8Bytes`, `ruleUtf8Bytes` | SHA-256 of **entire** source file; integer 1–8,192 for an entry or 1–1,048,576 for a cold-indexed legacy table, integer 1–512 for raw rule |
 | `legacySpan` | `null` for per-file entries; for legacy rows a closed object with `offset` (0–1,048,575 byte offset), `utf8Bytes` (1–1,024 integer), `digest` (SHA-256 of that exact row including its newline) |
 | `protected` | boolean; **effective** only when authenticated by the shipped core source registry, not self-asserted by an entry or copied pack |
+
+### Derived project index
+
+Never commit an index for the tracked `.github/squad-learnings/` folder:
+two branches that each add a learning would always conflict on it. Each
+squad root (or member) keeps a derived, git-ignored copy under
+`<squadRoot>/learnings/project-index/`: `index.json`, its `provenance.json`
+sidecar, and a closed `manifest.json` with exactly `schemaVersion` (`"1.0"`),
+`kind` (`project-learning-manifest`), `entriesDigest` (SHA-256 of the sorted
+`name<TAB>byteSize` listing of `entries/`, prefixed by
+`squad-project-learnings-v1`; names and sizes only, no content reads) and
+`indexDigest` (SHA-256 of the index bytes it was written with).
+`scripts/Update-SquadProjectLearningIndex.ps1 -SquadRoot <root>` wraps
+`New-SquadLearningIndex.ps1 -Scope project` under the per-root lock with a
+stable source ID and writes without a separate confirmation, because the
+entries were reviewed in the pull request; `-Check` only reports `current`
+or `stale`. A prior derived generation that no longer validates, or that a
+reviewed removal of a superseder contradicts, is replaced by a fresh
+generation; a superseding entry indexed for the first time records its
+target's file digest as the approved generation. It records the manifest
+only when the listing did not change during the rebuild. It runs on three
+occasions: in the same operation as a project save, from Doctor (`-Repair
+project-learning-index -Confirmed`), and from the Coordinator at turn start
+when the brief reports `repair-needed` with `reasonCode:
+project-index-stale`. The brief only compares the manifest with the current
+listing and the provenance-pinned index digest; it never rebuilds. When
+they differ, it serves only the verified indexed rows (an unindexed file is
+never injected), adds `reasonCode: project-index-stale` to `learnings`, and
+prints the rebuild hint after the data block.
 
 A tombstone has exactly `sourceId`, `scope`, `id`, `byId`,
 `approvedGenerationDigest` (SHA-256 of the previously verified generation)
@@ -411,8 +475,9 @@ For selection, validate index version, bounds, its exact-byte provenance
 sidecar, source registry and generation **before** filtering. Scope/member binding and
 profile/packs/current-role admission run on metadata **first**, then rank:
 shipped protected applicable rules first (never displaced by untrusted
-wildcard or newer timestamp); approved local scope `local` > `tenant` >
-`upstream`; exact role/profile/pack matches > wildcard; most recently
+wildcard or newer timestamp); then `project` (reviewed in a pull request) >
+private `local` > organization `tenant` > Global `upstream`; exact
+role/profile/pack matches > wildcard; most recently
 **verified** date next; stable ordinal `(scope,id,sourceId)` breaks ties.
 Tombstones and known duplicate/conflict IDs are removed before ranking.
 `SL-NNN`/`TL-NNN` enter only through the legacy adapters with their actual
@@ -561,27 +626,83 @@ disabled state generates zero startup/query/feedback traffic, even
 `initialize` / `tools/list` when the host eagerly connects; in that
 case omit optional registration instead of activating it.
 
-### Versioned settings and the per-learning review mode
+### Versioned settings, the review mode and the standing route
 
 The [learning-settings.v2.schema.json](../contracts/learning-settings.v2.schema.json)
-adds `reviewMode: quiet | ask-per-learning` and an optional exact
-`suggestedDestination` reference (`kind`, scope/boundary/collection and
-`connectionBindingId`), for display only. It holds no endpoint, target,
-credential, approval or permission. Neither that suggestion nor a true
-switch is a route, operation grant, confirmation or reason to scan a read
-set; v2 remote query stays disabled. Unknown/invalid v2 settings return a
-closed reason and effective local-only/quiet mode without rewriting the file.
+adds `reviewMode: ask-per-learning | route` and a closed `route` object
+`{ scope: private|project|organization|global|off, connectionBindingId? }`.
+`route` is required with `reviewMode: route` and optional with
+`ask-per-learning`, where it is the destination pre-selected next time;
+`connectionBindingId` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 64) is allowed
+only with `organization`. Readers map a legacy `reviewMode: quiet` to
+`route.scope: off`. The file holds no endpoint, target, credential or
+permission, and a true switch is never a route, operation grant or reason to
+scan a read set; v2 remote query stays disabled. Unknown/invalid v2 settings
+return a closed reason and effective local-only storage with route `off`
+without rewriting the file. A federation member without its own settings file
+reads the federation root's file for the review mode and route.
+
+A saved route is the user's standing consent for that destination's routed
+action. It never selects a different destination, never falls back to
+private or Global, and a Global batch still needs its own confirmation.
+Silence and `Stop` never save a preference, an entry or a projection.
 
 A missing file or a valid `1.0` storage-only preference has **no review mode
-yet**: the first attended staged learning asks once where it goes and whether
-to ask for each new learning. `Set-SquadLearningStorage.ps1 -ReviewMode
-ask-per-learning|quiet` saves that answer as `2.0`, preserving the storage
-suggestion, switches and any suggested destination; `-Storage` alone keeps a
-`1.0` file at `1.0` and a `2.0` file at `2.0`. Because `2.0` switches stay
-display-only, a `1.0` file with an enabled switch is neither asked nor
-converted (`settings-switches-enabled`); invalid settings are never asked.
-Saving a mode never connects, enables a switch, approves an action or changes
-effective local-only storage.
+yet**: the first attended staged learning asks once, in one prompt, where it
+goes and whether to ask for each new learning. Yes saves
+`Set-SquadLearningStorage.ps1 -ReviewMode ask-per-learning -Route <scope>`;
+No saves `-ReviewMode route -Route <scope>` (Ignore plus No saves `off`).
+`-ConnectionBindingId` names the binding with `-Route organization`. The
+action saves `2.0`, preserving the storage suggestion and switches, reports
+`route` and `previousRoute`, and with `-RerouteQueued` moves this root's
+unsent outbox items to the new route (`rerouted`: `moved`, `kept`,
+`dropped`, `bound`); only new learnings follow a change and saved entries
+never move. `-Storage` alone keeps a `1.0` file at `1.0` and a `2.0` file at
+`2.0`. Because `2.0` switches stay display-only, a `1.0` file with an enabled
+switch is neither asked nor converted (`settings-switches-enabled`); invalid
+settings are never asked. Saving a mode or route never connects, enables a
+switch, publishes or changes effective local-only storage.
+
+### Routed action and outbox
+
+With `reviewMode: route`, the verdict, handoff and acceptance writers run
+`Invoke-SquadLearningRoute` (`scripts/SquadLearningRoute.psm1`) after a
+successful stage, for an `interactive`, `autopilot` or `autonomous` origin,
+as a secondary step under the same per-root lock. `private` and `project`
+save the entry through the same writer and index refresh as the `decide`
+action (roles: `coordinator` for a stop or condition, `developer` for a
+verified fix, the owner role for an accepted correction; profiles and packs
+`["*"]`; slug derived from the candidate ID; `date_added` and
+`last_verified` today's UTC date). `organization` and `global` write the
+`tenant` or `upstream` projection (that scope's sanitizer, the active profile
+and packs, a slug hashed from the candidate ID, no project identifiers) to
+`<squadRoot>/learning-outbox/<organization|global>/<id>.json`. `off`, a Stop
+candidate, Watch and Cloud route nothing. The candidate becomes `promoted`
+so it is not offered again. The receipt adds `learningRoute`
+`{status: saved|queued|setup-required|awaiting-batch-confirmation|failed,
+scope, id, reasonCode}`; a failure never touches the primary commit.
+
+An outbox item is a closed, private JSON object: `schemaVersion: "1.0"`,
+`id` (`TL-`/`SL-` entry ID, also the file name), `scope`, `status`,
+`connectionBindingId` (organization only, else `null`), `queuedAt`,
+`exportedAt` (set only when `exported`) and `entry` (the exact entry payload
+with scope `tenant` or `upstream`), at most 8,192 bytes and 256 unsent items
+per scope. Its closed statuses are `queued` and `setup-required`
+(organization), `awaiting-batch-confirmation` (Global) and the terminal
+`exported`; an exported item moves to `learning-outbox/<scope>/exported/`,
+which keeps the newest 256, so delivered items never use up capacity. A full
+or colliding outbox refuses a `decide` answer before its claim is consumed.
+A key rotation drops every item that is not `exported`. An organization item
+without a binding is `setup-required` and stays queued; it never falls back.
+A Global item never leaves `awaiting-batch-confirmation` without
+`confirm-batch -Scope global -Confirmed -ExpectedBatchDigest` bound to the
+exact batch. Until adapters exist, `Export-SquadLearningOutbox.ps1` writes
+ready-to-PR `TL-` entries into a local clone of the organization learnings
+repository, and the confirmed Global batch writes ready-to-PR `SL-` entries
+and change fragments into a local clone of `microsoft/hve-squad`. Nothing is
+committed or pushed; the push and the pull request stay an Impactful Action.
+`undo` removes an unsent item or an entry routed or decided that day and
+refreshes its index.
 
 ## Additive boundaries and lifecycle
 
@@ -607,9 +728,11 @@ and suppress the call, even if its spelling passes lexical sanitization.
 occurred** (array of **delta-only** closed `id`/`preview` pairs, at most
 one per ordinary writer); absent on none/failure/dedupe; `learningReview`
 beside it only for an `interactive` origin: `first-learning` when no review
-mode is saved, `offer` for `ask-per-learning`, absent for `quiet`, invalid
-settings, an enabled `1.0` switch or an unattended origin (a hint to load the
-cold review skill, never approval); `learningStage` on that receipt
+mode is saved, `offer` for `ask-per-learning`, absent under a route
+(including legacy `quiet`), for invalid settings, an enabled `1.0` switch or
+an unattended origin (a hint to load the cold review skill, never approval);
+`learningRoute` beside it only when a standing route ran (see Routed action
+and outbox); `learningStage` on that receipt
 (`schemaVersion`, `status`: `staged|none|failed`, `reasonCode` or `null`);
 and optional local writer `iqProof` version `1.0`. A proof requires an
 independently produced Coordinator insertion artifact passed via
@@ -718,16 +841,51 @@ notification, not approval; `learningReview` names the cold
 `squad-learning-review` step for an attended turn. The optional
 `learning-review.ts` contract accepts it only with independent
 commit/provenance and fresh attended-host proof. At most one safe staged
-candidate can be offered at a time, with `Keep private` as the default.
-Watch, Cloud, autonomous and Autopilot origins only stage; a later
-user-initiated review is a new transaction, never a replay of their origin.
-The per-choice ports distinguish project save, organization proposal and
-public Global proposal. An external choice without a binding returns
-`setup-required` and suspends the original choice; the review may continue
-into the local artifact setup skill, after which a fresh choice is required.
-A configured or suggested destination never approves any operation. Global
-projection excludes local IDs, tenancy, proof and raw project context.
-Moderation is not publication.
+candidate can be offered at a time, with `Keep private` pre-selected. The
+choices are Keep private (a private `local` entry used only in that clone),
+Save to this project (a tracked `project` entry), Propose to organization,
+Propose publicly to Global and Ignore (nothing kept); dismissal, silence and
+`Stop` also keep nothing.
+Interactive, Autopilot and autonomous origins are attended; Watch and Cloud
+stay stage-only. Autopilot and autonomous candidates are never asked at stage
+closeout and never pause the run: at each human stop the run already makes
+(a Human Gate, the autonomous loop's escalation or end, final-outcome
+validation) the Coordinator runs the read-only `pending` action and, if it
+lists anything, asks after the gate question through a fresh attended
+transaction (`-ManualReview` with a new 32-hex intent ID, `-Origin autopilot`
+or `autonomous`); a turn receipt is never replayed, a receipt-driven offer
+still needs an `interactive` candidate, and an Autopilot or autonomous stop
+refuses a Watch or Cloud candidate (`candidate-ineligible`), even manually. `pending` lists, in capture order,
+staged, unexpired, provenance-valid candidates from an attended origin with
+no live claim, each with its `payloadDigest` and short `digestTag`, plus
+outbox items awaiting a Global batch confirmation or organization setup. The
+gate decision and the learning decisions are independent, and unanswered
+learnings stay private and staged for the next stop or a later attended
+session; no timeout decides one. On the `github-issue` channel the pending
+learnings ride in the gate or final-outcome comment, numbered with their
+digest tag, and the authorized keywords `/learning <n>
+private|project|organization|global|ignore`, `/learning-route <scope>|ask` and
+`/learning-batch approve|hold` follow the `/approve` rules. A `/learning`
+answer runs `remote-decide`, which checks the destination preview and outbox
+space first (refusing with their own reason and no claim), then claims when
+the answer arrives (so the five-minute window starts then) and decides in the
+same step bound to the posted `payloadDigest`; a candidate that changed,
+expired or is no longer pending returns `expired` ("expired, kept private"),
+and any outcome that leaves the claim unconsumed releases it without
+dismissing, so the learning is listed again and blocks no other. `webhook` falls back to
+in-chat. A saved standing route still applies to Autopilot and autonomous
+origins, and never to Watch or Cloud. One `decide` action saves a
+private or project entry or queues the organization or Global projection in
+the outbox; the bound `choose`/`approve`/`consume` ports distinguish
+organization proposal and public Global proposal. A bound choice without a
+binding returns `setup-required` and suspends the original choice; the
+review may continue into the local artifact setup skill, after which a fresh
+choice is required. A saved route is the user's standing consent for that
+destination's routed action. It never selects a different destination, never
+falls back to private or Global, and a Global batch still needs its own
+confirmation. Silence and `Stop` never save. Global projection excludes
+local IDs, tenancy, proof and raw project context. Moderation is not
+publication.
 
 `Invoke-SquadLearningReview.ps1` and `SquadLearningReview.psm1` run on the
 active project root or federation member for an attended interactive host
@@ -736,27 +894,37 @@ test roots and returns `unsupported-host` anywhere else. Links from the
 repository root down to the squad root are refused. The bounded, locked local
 `learning-review.json` stores only lifecycle IDs, hashes and state; raw
 preview and host identity never enter it. A delivered, dismissed or selected
-choice is not approval. Exact separate approval expires within five
-minutes of the original claim and is consumed at most once; uncertainty
-stops, not retries. An open claim that expires unconsumed can be claimed
+choice is not approval for an organization or Global proposal: its exact
+separate approval expires within five minutes of the original claim and is
+consumed at most once; uncertainty stops, not retries. An open claim that expires unconsumed can be claimed
 again only through a fresh manual review, never by replaying its turn
 receipt; a dismissed or consumed claim keeps its candidate private, and the
 next claim prunes records for candidates that can no longer be offered.
-**Save to this project** binds a fixed project-local target that the
-wrapper derives from the active root when the caller names none:
-`project-local:<id>` over `<root>/learnings/entries`, where `<id>` also
-seeds the source ID of a new local index (an existing index keeps its own).
-`choose` returns it as `localTarget` for the
-confirmation; organization and Global choices still require their exact
-bound target values. The local-save path invokes the existing entry writer
-only after an independent exact entry-byte confirmation. Its index still
-requires the existing separately reviewed index writer: `save-local` returns
-an `indexPreview` (exact `arguments`, `digest` and `utf8Bytes`) and never
-writes it, so saving an entry alone cannot make it eligible for selector
-injection.
+For **Keep private** and **Save to this project** the question shows the
+exact entry bytes, so the answer is the confirmation. `offer` and `claim`
+return `previews.private` and `previews.project` (exact `entryContent`,
+destination, audience and `previewDigest` from the existing entry writer)
+and `previews.organization` / `previews.global` (the exact sanitized outbox
+projection and its `previewDigest`);
+every entry field is derived from the verified candidate and the active
+root, never from model input. One `decide -Choice <choice> -HumanConfirmed
+-ExpectedPreviewDigest <digest>`, within five minutes of the claim,
+recomputes the preview (`entry-drift` on any difference), consumes the
+claim, writes the entry and refreshes the right index itself: the private
+index keeps its existing source ID (a new one is seeded from the active
+root), and `Update-SquadProjectLearningIndex.ps1` rebuilds the derived
+project index. The claim is consumed before the write, so
+`local-save-uncertain` permits read-only reconciliation, never a blind
+retry; a failed index refresh leaves the entry saved and reports
+`indexStatus: repair-needed`. `decide -Choice Ignore` dismisses and saves
+nothing. `decide` with an organization or Global choice queues the shown
+projection (`queued`, `setup-required` or `awaiting-batch-confirmation`);
+a bound proposal still requires its exact target values through `choose`,
+`approve` and `consume`. The
+[review flow](learning-review-flow.md) carries the step-by-step procedure.
 
-Private review and approval state, including atomic staging files, is
-ignored by Git, left out of a Watch patch even where an older `.gitignore`
+Private review and approval state, including atomic staging files (all on
+the shared private learning path list), is ignored by Git, left out of a Watch patch even where an older `.gitignore`
 does not ignore it, refused even if force-added or tracked by the commit
 guard and Watch patch handoff, and excluded or rejected by portable
 planning, export and import before opening private payload bytes. These

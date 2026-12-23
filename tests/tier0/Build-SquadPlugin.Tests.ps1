@@ -137,6 +137,7 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
                 'scripts/Set-SquadArtifactConnection.ps1',
                 'scripts/SquadLearningReview.psm1',
                 'scripts/Invoke-SquadLearningReview.ps1',
+                'scripts/Update-SquadProjectLearningIndex.ps1',
                 'scripts/Get-SquadExportPlan.ps1',
                 'scripts/Export-SquadBundle.ps1',
                 'scripts/Get-SquadImportPlan.ps1',
@@ -254,7 +255,8 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
             (Join-Path $script:OutputRoot 'skills/squad/invocations/squad-learn/SKILL.md'))
         $agent = [IO.File]::ReadAllText((Join-Path $script:OutputRoot 'agents/squad/squad-learn.agent.md'))
         $invocation | Should -Match 'squad-learning-review'
-        $invocation | Should -Match 'Keep private / Ignore'
+        $invocation | Should -Match 'Keep private'
+        $invocation | Should -Match 'Ignore'
         $invocation | Should -Match 'Save to this project'
         $invocation | Should -Match 'Propose publicly to Global'
         $invocation | Should -Match 'display hints, not approvals'
@@ -291,6 +293,9 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
             'squad/scripts/SquadConnectionBinding.psm1',
             'squad/scripts/Invoke-SquadLearningReview.ps1',
             'squad/scripts/SquadLearningReview.psm1',
+            'squad/scripts/Update-SquadProjectLearningIndex.ps1',
+            'squad/scripts/SquadLearningRoute.psm1',
+            'squad/scripts/Export-SquadLearningOutbox.ps1',
             'squad/scripts/Repair-SquadLearningStage.ps1',
             'squad/scripts/Write-SquadLearningAcceptance.ps1',
             'squad/scripts/SquadWatch.psm1'
