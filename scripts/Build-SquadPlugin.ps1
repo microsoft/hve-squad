@@ -191,7 +191,7 @@ function Get-SourceFileList {
     if ($Source.Mode -eq 'Source') {
         $absDir = Join-Path $Source.SourceRoot $RelativeDir
         if (-not (Test-Path -LiteralPath $absDir)) { return @() }
-        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File |
+        return @(Get-ChildItem -LiteralPath $absDir -Recurse -File -Force |
                 ForEach-Object { ($_.FullName.Substring($Source.SourceRoot.Length + 1)) -replace '\\', '/' } |
                 Where-Object { $_ -notmatch $bytecodePattern })
     }
@@ -221,7 +221,8 @@ function Get-SourceFileBytes {
     )
 
     if ($Source.Mode -eq 'Source') {
-        return [IO.File]::ReadAllBytes((Join-Path $Source.SourceRoot $RelativePath))
+        # A zero-byte .gitkeep stays an empty array, not "no pipeline output".
+        return ,([IO.File]::ReadAllBytes((Join-Path $Source.SourceRoot $RelativePath)))
     }
 
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
@@ -244,7 +245,7 @@ function Get-SourceFileBytes {
         if ($proc.ExitCode -ne 0) {
             throw "git cat-file blob failed for '$RelativePath' at ref '$($Source.Ref)': $stderr"
         }
-        return $ms.ToArray()
+        return ,($ms.ToArray())
     }
     finally {
         $ms.Dispose()
@@ -1393,7 +1394,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             $subPath = $relPath -replace '^squad-src/\.github/skills/squad/', ''
             $targetSkillPath = Join-Path $OutputRoot "skills/squad/$subPath"
 
-            if ($subPath -like 'extensions/*') {
+            if ($subPath -like 'extensions/*' -or [IO.Path]::GetFileName($subPath) -eq '.gitkeep') {
                 [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
                 Write-BinaryFile -Path $targetSkillPath -Content $rawBytes -DryRun:$DryRun
                 continue

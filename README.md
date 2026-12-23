@@ -88,6 +88,10 @@ pwsh -File .agents/skills/squad/scripts/Install-SquadStudioExtension.ps1 -Scope 
 
 See [Getting Started → HVE Squad Studio](https://microsoft.github.io/hve-squad/getting-started.html#use-hve-squad-studio) for the full step-by-step guide.
 
+## Team learnings
+
+The squad notes what happened in a run (Council conditions, fixed checks, your corrections) and asks you **once, at the end**, which lessons to keep and where: private, this project, or a store you already have (a synced SharePoint or Teams library, Azure Blob, SharePoint with an app registration; Foundry IQ for reading). Later runs read the most relevant lessons without filling the context. See [Team learnings](https://microsoft.github.io/hve-squad/usage.html#team-learnings).
+
 ## Documentation
 
 [![Observed efficiency benchmark: document quality, acceptance and average benchmark time](benchmarks/efficiency/badge.svg)](benchmarks/efficiency/report.md)

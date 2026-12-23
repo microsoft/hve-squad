@@ -41,7 +41,9 @@ Draft one lesson file in the format of the squad skill's `references/learnings.m
 * Generalize stack-specific or environment-specific details so the learning applies beyond its origin.
 * Confirm the learning is broadly applicable across scenarios. When in doubt, leave it out.
 
-Check the draft with `scripts/Test-SquadLearningSanitization.ps1 -Tier public` for `upstream`, or `-Tier shared` for `tenant`, then stop and ask the user to confirm the sanitized text before going further. Never proceed with unsanitized content; if the user cannot confirm sanitization, stop here.
+Check the draft with `scripts/Test-SquadLearningSanitization.ps1 -Tier public` for `upstream`, or `-Tier shared` for `tenant`.
+
+Stop and ask the user to confirm the sanitized text before going further. Never proceed with unsanitized content; if the user cannot confirm sanitization, stop here.
 
 ### Step 3: Choose the target
 

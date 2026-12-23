@@ -1254,11 +1254,84 @@ flowchart TD
 
       # Or coordinate the work across the federation
       /squad-federation mode=autopilot request="implement the approved cross-squad plan"</code></pre>
+      <h2 id="team-learnings" data-release-change="20261223-squad-team-learnings">Enseignements d'équipe</h2>
+      <p data-release-change="20261223-squad-team-learnings">
+        Un enseignement est une courte leçon tirée d'un travail réel : <strong>Quand</strong> (la situation),
+        <strong>Faire</strong> (l'action) et <strong>Pourquoi</strong> (ce qui s'est passé). La squad apprend
+        d'elle-même ; vous décidez seulement de ce qu'il faut garder. Les leçons sont des conseils : votre demande, les règles, les gates et
+        les verdicts l'emportent toujours.
+      </p>
+      <ol data-release-change="20261223-squad-team-learnings">
+        <li>
+          <strong>Pendant une exécution, rien n'est demandé.</strong> La squad note des faits avec leurs propres mots :
+          les conditions et points bloquants du Council, une vérification qui a échoué puis réussi, vos
+          corrections et les décisions durables. Un texte qui ressemble à un secret n'est pas noté.
+        </li>
+        <li>
+          <strong>À la fin de l'exécution, une seule question.</strong> C'est la même chose en mode interactif,
+          autopilot et autonome. Chaque leçon est affichée en entier et vous pouvez la modifier, l'ignorer ou
+          choisir sa destination. Votre dernière réponse pour le même type de fait est présélectionnée.
+        </li>
+        <li>
+          <strong>Les exécutions suivantes utilisent les leçons.</strong> Les plus pertinentes sont incluses en entier,
+          les autres sur une ligne chacune, de sorte que des centaines de leçons ne remplissent pas le contexte. Les spécialistes reçoivent
+          les leçons de leur propre rôle.
+        </li>
+      </ol>
+      <div class="table-wrap">
+        <table data-release-change="20261223-squad-team-learnings">
+          <caption>Où peut aller une leçon</caption>
+          <thead><tr><th>Choix</th><th>Qui la lit</th><th>Où elle est conservée</th></tr></thead>
+          <tbody>
+            <tr><td><code>private</code></td><td>Vous seul, dans ce clone</td><td><code>.copilot-tracking/squad/learnings/private/</code>, ignoré par Git</td></tr>
+            <tr><td><code>project</code></td><td>Tous les contributeurs de ce dépôt, après la fusion de votre pull request</td><td><code>.github/squad-learnings/</code></td></tr>
+            <tr><td>Un magasin connecté</td><td>Toute personne connectée à ce magasin</td><td>SharePoint, Azure Blob ou un dossier partagé</td></tr>
+            <tr><td><code>hve-squad</code></td><td>Tous les utilisateurs de HVE Squad, après acceptation par les mainteneurs</td><td>Un fichier que vous collez dans une issue <code>[learning]</code> ; rien n'est envoyé à votre place</td></tr>
+            <tr><td><code>skip</code></td><td>Personne</td><td>Le même fait n'est plus proposé</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p data-release-change="20261223-squad-team-learnings">
+        Les exécutions sans surveillance (Watch, Cloud, CI) ne demandent rien, n'enregistrent rien et ne partagent rien. Demandez à la squad
+        ou à <strong>Squad Coach</strong> à tout moment, par exemple « montre les leçons en attente » ou
+        « connecte notre bibliothèque SharePoint ». Le guide complet est
+        <a href="https://github.com/microsoft/hve-squad/blob/main/squad-src/.github/skills/squad/references/learnings.md">Team Learnings</a>.
+      </p>
+
+      <h3 id="connect-learning-stores" data-release-change="20261223-squad-team-learnings">Connecter SharePoint, Azure Blob, un dossier ou Foundry IQ</h3>
+      <p data-release-change="20261223-squad-team-learnings">
+        Utilisez un magasin que votre équipe a déjà préparé et auquel vous avez accès. HVE Squad n'installe,
+        ne crée et ne déploie rien, et n'enregistre jamais de secret : la connexion utilise <code>az login</code> ou une
+        variable d'environnement que vous nommez.
+      </p>
+      <ul data-release-change="20261223-squad-team-learnings">
+        <li><strong>Dossier</strong> (le plus simple pour SharePoint et Teams) : cliquez sur <strong>Synchroniser</strong> dans la bibliothèque pour qu'elle apparaisse comme un dossier sur votre ordinateur. Un partage réseau ou un dépôt de leçons cloné fonctionne de la même façon.</li>
+        <li><strong>Azure Blob</strong> : il vous faut le rôle Storage Blob Data Contributor sur le conteneur, ou un jeton SAS dans une variable d'environnement.</li>
+        <li><strong>SharePoint sans synchronisation</strong> (serveurs et VM) : votre équipe informatique enregistre une application avec l'accès <code>Sites.Selected</code> au site. La connexion Azure CLI ne permet normalement pas d'écrire des fichiers SharePoint.</li>
+        <li><strong>Foundry IQ</strong> (lecture seule) : une base de connaissances prête ; il vous faut le rôle Search Index Data Reader ou une clé.</li>
+      </ul>
+      <pre data-release-change="20261223-squad-team-learnings"><code># Run from the squad skill's scripts folder. Without -Confirmed you only see a preview.
+pwsh Set-SquadLearningStore.ps1 -Action add -Scope user -Id company-sharepoint -Type folder -Path "$env:OneDriveCommercial\Engineering\Learnings" -Use read,write -Confirmed
+pwsh Set-SquadLearningStore.ps1 -Action add -Id team-blob -Type azure-blob -Account contosolearn -Container learnings -Use read,write -Confirmed
+pwsh Set-SquadLearningStore.ps1 -Action add -Id eng-site -Type sharepoint -SiteUrl https://contoso.sharepoint.com/sites/eng -TenantId &lt;tenant-id&gt; -ClientId &lt;app-id&gt; -ClientSecretEnv SQUAD_SP_SECRET -Use read,write -Confirmed
+pwsh Set-SquadLearningStore.ps1 -Action add -Id org-iq -Type foundry-iq -Endpoint https://contoso.search.windows.net -KnowledgeBase engineering -Confirmed
+
+# Check access, including a temporary write and delete
+pwsh Set-SquadLearningStore.ps1 -Action test -Id team-blob -TestWrite
+pwsh Set-SquadLearningStore.ps1 -Action list</code></pre>
+      <p data-release-change="20261223-squad-team-learnings">
+        <code>-Scope user</code> connecte tous vos projets, <code>repo</code> est validé dans le dépôt pour l'équipe
+        et <code>squad</code> (par défaut) s'applique à cette squad ou fédération. Un magasin issu d'un
+        fichier de dépôt ou de squad n'est utilisé qu'après que vous l'avez approuvé une fois avec
+        <code>-Action trust</code>, de sorte qu'un dépôt ne peut pas envoyer vos leçons ou votre connexion vers un endroit
+        inattendu. Si un magasin est injoignable, la dernière copie est utilisée et l'exécution continue.
+      </p>
+
       <h2>Partager un enseignement (<code>/squad-learn</code>)</h2>
       <p>
-        La mémoire active des agents reste toujours locale à chaque utilisateur. Lorsqu'une exécution de squad fait émerger un enseignement
-        durable et largement applicable, <code>/squad-learn</code> prépare une proposition expurgée des informations sensibles à partir de
-        la mémoire locale et ouvre une pull request pour la partager. Il ne modifie jamais la mémoire active et
+        La mémoire active des agents reste toujours locale à chaque utilisateur. Lorsqu'une leçon est largement applicable,
+        <code>/squad-learn</code> prépare un fichier de leçon expurgé à partir de vos leçons enregistrées et de la mémoire
+        locale, puis ouvre une pull request pour le partager. Il ne modifie jamais la mémoire active et
         ne pousse jamais sans votre approbation explicite.
       </p>
       <pre><code>/squad-learn

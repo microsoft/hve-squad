@@ -410,6 +410,22 @@ Describe 'Deterministic federation promotion transaction' {
         Test-Path -LiteralPath (Join-Path $fixture.Root 'members/product/team.md') | Should -BeTrue
     }
 
+    It 'keeps shared lessons and store settings at the federation root (LRN-05)' {
+        $fixture = New-PlainSquad
+        $private = Join-Path $fixture.Root 'learnings/private'
+        $null = [IO.Directory]::CreateDirectory($private)
+        [IO.File]::WriteAllText((Join-Path $private 'lesson.md'), "---`ntitle: `"Lesson`"`n---`n`n**When:** x`n`n**Do:** y`n")
+        [IO.File]::WriteAllText((Join-Path $fixture.Root 'learning-stores.json'), '{"schemaVersion":"1.0","stores":[]}')
+        $plan = New-Plan $fixture
+
+        $result = Invoke-Promotion $fixture $plan
+
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        Test-Path -LiteralPath (Join-Path $fixture.Root 'learnings/private/lesson.md') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $fixture.Root 'learning-stores.json') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $fixture.Root 'members/product/learnings') | Should -BeFalse
+    }
+
     It 'times out behind the ordinary writer lock and cleans its unpublished stage' {
         $fixture = New-PlainSquad
         $plan = New-Plan $fixture

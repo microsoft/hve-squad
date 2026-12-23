@@ -340,7 +340,7 @@ Cite licences against `.github/instructions/hve-core/licensing-posture.instructi
 
 A shared learning is a durable, broadly applicable rule or correction discovered while using the squad that should help every other consumer facing the same scenario. Live agent memory always stays local to each consumer and is never promoted automatically. Promotion is a deliberate, human-reviewed pull request.
 
-Curated shared learnings live in `squad-src/.github/skills/squad/learnings/shared-learnings.md` and travel as package content, so a merged learning reaches every consumer on their next sync.
+Curated shared learnings travel as package content, so a merged learning reaches every consumer on their next sync. New ones are one file each under `squad-src/.github/skills/squad/learnings/entries/` (format in `squad-src/.github/skills/squad/references/learnings.md`); the rows in `shared-learnings.md` are still read.
 
 ### Sanitize before you propose
 
@@ -360,12 +360,12 @@ The maintainer pull request review is the defense against the three primary risk
 * Data leakage: secrets, PII, or intellectual property could cross from one environment into another.
 * Context drift: a fix that is correct for one stack can be wrong for a different one.
 
-A maintainer verifies the sanitization checklist, confirms broad applicability, and confirms the entry follows the schema in `shared-learnings.md` before merging. Learnings that are environment-specific are declined or scoped with an explicit applicability note.
+A maintainer verifies the sanitization checklist, confirms broad applicability, and confirms the lesson has a title and clear **When**, **Do** and **Why** before merging. Learnings that are environment-specific are declined or scoped with an explicit applicability note.
 
 ### Steps to propose
 
-1. Open a "Propose a shared learning" issue using the template to capture the scenario, the proposed learning, the sanitized source context, and applicability.
-2. Add the entry to `squad-src/.github/skills/squad/learnings/shared-learnings.md` following the entry schema in that file.
+1. Open a "Propose a shared learning" issue using the template to capture the lesson, the sanitized source context, and applicability. The end-of-run review can prepare the lesson file for you.
+2. Add the lesson as a new file under `squad-src/.github/skills/squad/learnings/entries/`, with the Microsoft MIT header comment after its frontmatter.
 3. Run `apm run change` to record the learning as a change fragment.
 4. Open a pull request. The pull request template restates the sanitization checklist as items you confirm before review.
 

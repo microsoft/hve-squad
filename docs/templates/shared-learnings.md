@@ -15,7 +15,7 @@ A shared learning is a durable, broadly applicable rule discovered while using t
 
 Use this option when a learning is generally useful to every consumer of hve-squad.
 
-Curated learnings ship as package content in `squad-src/.github/skills/squad/learnings/shared-learnings.md`. To promote a learning, sanitize it and open a fork and pull request as described in [Contributing](../../CONTRIBUTING.md). The maintainer review on that pull request is the gate against memory poisoning, data leakage, and context drift. A merged learning reaches every consumer on their next `apm run sync-deps`.
+Curated learnings ship as package content, one lesson file each under `squad-src/.github/skills/squad/learnings/entries/` (rows in `shared-learnings.md` are still read). To promote a learning, sanitize it and open a fork and pull request as described in [Contributing](../../CONTRIBUTING.md). The maintainer review on that pull request is the gate against memory poisoning, data leakage, and context drift. A merged learning reaches every consumer on their next `apm run sync-deps`.
 
 ## Option 2: Tenant-internal shared learnings (Scenario C1)
 
@@ -60,7 +60,7 @@ APM deploys a folder skill reference to `.agents/skills/<name>/`. The shipped sq
 
 ### How the coordinator reads it
 
-The Squad Coordinator reads the shipped playbook first, then consults the tenant playbook at `.agents/skills/squad-learnings-tenant/tenant-learnings.md` when that skill folder is present. The tenant surface is read-only: the coordinator applies any rule whose scenario matches the work at hand and never writes back. The folder exists in a consumer only when the organization has configured the tenant dependency, so a project without it simply skips the extra read.
+The squad reads the organization's lesson files (`learnings/entries/`) and any `TL-` rows when that skill folder is present, ranked with the shipped, project and private lessons within a size budget. The package is read-only during a run. The folder exists in a consumer only when the organization has configured the dependency or plugin, so a project without it simply skips it. A cloned copy of the repository can also be connected as a folder [learning store](../../squad-src/.github/skills/squad/references/learnings.md).
 
 ### Why pin to an immutable tag
 
