@@ -12,7 +12,8 @@ BeforeAll {
     $script:SavedEnvironment = @{}
     foreach ($name in @('COPILOT_HOME', 'SQUAD_WATCH_RUN_ID', 'GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_ACTIVE_PLUGIN_ROOTS', 'SQUAD_TEST_SP_SECRET', 'SQUAD_TEST_MISSING_SAS')) {
         $script:SavedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
-        [Environment]::SetEnvironmentVariable($name, $null)
+        # Remove rather than set to $null, which .NET turns into an empty but defined variable.
+        Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
     $env:COPILOT_HOME = Join-Path $TestDrive 'copilot-home'
     Get-Module SquadLearnings, SquadLearningStores | Remove-Module -Force
@@ -45,7 +46,10 @@ BeforeAll {
 }
 
 AfterAll {
-    foreach ($name in $script:SavedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $script:SavedEnvironment[$name]) }
+    foreach ($name in $script:SavedEnvironment.Keys) {
+        if ($null -eq $script:SavedEnvironment[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+        else { Set-Item -LiteralPath "Env:$name" -Value $script:SavedEnvironment[$name] }
+    }
     Get-Module SquadLearnings, SquadLearningStores | Remove-Module -Force
 }
 
@@ -176,6 +180,10 @@ Describe 'Team learnings: reading within a budget (LRN-03)' {
         $developer | Should -Not -Contain 'design'
         $developer | Should -Not -Contain 'SL-001'
         @(Select-SquadLessons -Lessons $lessons -Role 'coordinator').Id | Should -Contain 'SL-001'
+        Set-Content -LiteralPath (Join-Path $squad.Repo '.github/squad-learnings/sovereign.md') -Value "---`ntitle: `"Keep data in region`"`npacks: [sovereign-cloud]`n---`n`n**When:** storing data`n`n**Do:** keep it in region"
+        (Get-SquadLearningBlock -Context $squad.Context).block | Should -Not -Match 'Keep data in region'
+        Set-Content -LiteralPath (Join-Path $squad.Root 'team.md') -Value "# Squad Team`n`nPacks: aks, sovereign-cloud"
+        (Get-SquadLearningBlock -Context $squad.Context).block | Should -Match 'Keep data in region'
     }
 
     It 'reads an organization pack installed as a plugin, both lesson files and table rows' {

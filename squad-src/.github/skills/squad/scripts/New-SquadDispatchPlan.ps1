@@ -2334,12 +2334,14 @@ try {
     if (-not $federation) {
         try {
             Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1')
-            $lessonData = Get-SquadLessons -Context (Get-SquadLearningContext -SquadRoot $root -RepoRoot $RepoRoot)
+            $learningContext = Get-SquadLearningContext -SquadRoot $root -RepoRoot $RepoRoot
+            $lessonData = Get-SquadLessons -Context $learningContext
+            $teamPacks = @(Get-SquadTeamPacks -SquadRoot $learningContext.SquadRoot)
             foreach ($outUnit in $result.units) {
                 $source = @($inputData.units | Where-Object { $_.id -ceq $outUnit.id })
                 if (-not $source.Count) { continue }
                 $task = "$($outUnit.id) $(@($outUnit.writePaths | ForEach-Object { Split-Path -Leaf $_ }) -join ' ')"
-                $lessons = @(Select-SquadLessons -Lessons $lessonData.Lessons -Role ([string]$source[0].role) -Task $task)
+                $lessons = @(Select-SquadLessons -Lessons $lessonData.Lessons -Role ([string]$source[0].role) -Task $task -Packs $teamPacks)
                 if ($lessons.Count) { $outUnit['learnings'] = Format-SquadLessonBlock -Lessons $lessons -All $lessons -MaxBytes 2048 }
             }
         }

@@ -54,6 +54,8 @@ Use `target` when provided; otherwise ask the user to choose `upstream` or `tena
 
 ### Step 4: Resolve the repository and target file
 
+For `tenant` when the organization has no learnings repository yet, offer the squad skill's `scripts/Initialize-SquadLearningsRepo.ps1 -DestinationRoot <existing empty folder>`; it only writes a local scaffold, and publishing it is the organization's own step.
+
 * For `upstream`: the public package repository. Derive the slug from the squad dependency entry in this project's `apm.yml` (for example `microsoft/hve-squad` from a `…/hve-squad/squad-src/…` line) and confirm it with the user. The target file is a new `squad-src/.github/skills/squad/learnings/entries/<slug>.md`, with the Microsoft MIT header after the frontmatter, plus a `.changes/unreleased/` fragment. Consumers have no write access, so promotion is a fork and pull request, or a `[learning]` issue (the `propose-shared-learning` template) containing the file.
 * For `tenant`: the organization's private tenant-internal repository. Derive the slug from the `squad-learnings-tenant` dependency line in `apm.yml` when present (for example `your-org/tenant-squad-learnings`); otherwise ask the user for it. The target file is a new `squad-src/.github/skills/squad-learnings-tenant/learnings/entries/<slug>.md`. Promotion is a branch and pull request, or a direct push, governed by the organization's review rules.
 

@@ -95,10 +95,12 @@ function ConvertFrom-SquadLessonMarkdown {
     if (-not $title -or -not $sections['Do']) { return }
     $roles = @(ConvertTo-SquadList $meta['roles'])
     $profiles = @(ConvertTo-SquadList $meta['profiles'])
+    $packs = @(ConvertTo-SquadList $meta['packs'])
     [pscustomobject]@{
         Id = $Id; Title = $title; When = [string]$sections['When']; Do = [string]$sections['Do']; Why = [string]$sections['Why']
         Roles = $(if ($roles.Count) { $roles } else { @('*') }); Tags = @(ConvertTo-SquadList $meta['tags'])
         Profiles = $(if ($profiles.Count) { $profiles } else { @('*') })
+        Packs = $(if ($packs.Count) { $packs } else { @('*') })
         Added = ([string]$meta['added']).Trim().Trim('"'); Source = $Source; Path = ''
     }
 }
@@ -113,7 +115,7 @@ function ConvertFrom-SquadLegacyTable {
         $profiles = if ($cells[3] -cmatch '^([A-Z][a-z]+) profile$') { @($Matches[1].ToLowerInvariant()) } else { @('*') }
         [pscustomobject]@{
             Id = $cells[0]; Title = $cells[1]; When = $cells[1]; Do = $cells[2]; Why = $cells[4]
-            Roles = @('coordinator'); Tags = @(); Profiles = $profiles; Added = $cells[5]; Source = $Source; Path = ''
+            Roles = @('coordinator'); Tags = @(); Profiles = $profiles; Packs = @('*'); Added = $cells[5]; Source = $Source; Path = ''
         }
     }
 }
@@ -257,14 +259,16 @@ function Get-SquadWords {
 }
 
 function Select-SquadLessons {
-    <# Filters by specialist role and profile, then ranks by overlap with the task. #>
-    param([object[]]$Lessons = @(), [string]$Role, [string]$Task, [string]$ProfileName)
+    <# Filters by specialist role, profile and (when given) active packs, then ranks by overlap with the task. #>
+    param([object[]]$Lessons = @(), [string]$Role, [string]$Task, [string]$ProfileName, [AllowNull()][string[]]$Packs)
+    $filterPacks = $PSBoundParameters.ContainsKey('Packs')
     $taskWords = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($word in Get-SquadWords ([string]$Task)) { $null = $taskWords.Add($word) }
     $weights = @{ project = 5; private = 4; organization = 3; builtin = 1 }
     $scored = foreach ($lesson in $Lessons) {
         if ($Role -and $Role -ne 'coordinator' -and '*' -cnotin $lesson.Roles -and $Role -cnotin $lesson.Roles) { continue }
         if ($ProfileName -and '*' -cnotin $lesson.Profiles -and $ProfileName -cnotin $lesson.Profiles) { continue }
+        if ($filterPacks -and '*' -cnotin $lesson.Packs -and -not @($lesson.Packs | Where-Object { $_ -cin $Packs }).Count) { continue }
         $headline = @(Get-SquadWords "$($lesson.Title) $($lesson.Tags -join ' ')" | Where-Object { $taskWords.Contains($_) }).Count
         $body = @(Get-SquadWords "$($lesson.When) $($lesson.Do)" | Where-Object { $taskWords.Contains($_) }).Count
         $score = 10 * $headline + 4 * [Math]::Min($body, 5) + $(if ($Role -and $Role -cin $lesson.Roles) { 6 } else { 0 }) +
@@ -342,11 +346,21 @@ function Get-SquadKnowledgeSnippets {
     }
 }
 
+function Get-SquadTeamPacks {
+    <# The active packs recorded on team.md's "Packs:" line. #>
+    param([Parameter(Mandatory)][string]$SquadRoot)
+    $path = Join-Path $SquadRoot 'team.md'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    $rows = [regex]::Matches([IO.File]::ReadAllText($path), '(?m)^Packs:[ \t]*(?<value>[^\r\n]+)')
+    if ($rows.Count) { $rows[-1].Groups['value'].Value -split ',' | ForEach-Object { $_.Trim().Trim('`') } | Where-Object { $_ } }
+}
+
 function Get-SquadLearningBlock {
     <# The lessons for one reader (coordinator or a specialist role) within a budget. #>
     param([Parameter(Mandatory)]$Context, [string]$Role, [string]$Task, [string]$ProfileName, [int]$MaxBytes = 4096, [switch]$Refresh, [string[]]$Footer = @())
     $data = Get-SquadLessons -Context $Context -Refresh:$Refresh
-    $ranked = @(Select-SquadLessons -Lessons $data.Lessons -Role $Role -Task $Task -ProfileName $ProfileName)
+    $packs = @(Get-SquadTeamPacks -SquadRoot $Context.SquadRoot)
+    $ranked = @(Select-SquadLessons -Lessons $data.Lessons -Role $Role -Task $Task -ProfileName $ProfileName -Packs $packs)
     $notes = [Collections.Generic.List[string]]::new([string[]]$data.Notes)
     $extra = @(Get-SquadKnowledgeSnippets -Stores $data.Stores -Task $Task -Notes $notes)
     [pscustomobject]@{
@@ -636,5 +650,5 @@ function Save-SquadLearnings {
 }
 
 Export-ModuleMember -Function Get-SquadLearningContext, Initialize-SquadLearningFolder, Get-SquadTextFingerprint, ConvertFrom-SquadLessonMarkdown,
-    Get-SquadLessons, Select-SquadLessons, Format-SquadLessonBlock, Get-SquadLearningBlock, Add-SquadLearningFact, Get-SquadLearningFacts,
+    Get-SquadLessons, Select-SquadLessons, Format-SquadLessonBlock, Get-SquadTeamPacks, Get-SquadLearningBlock, Add-SquadLearningFact, Get-SquadLearningFacts,
     Get-SquadLearningChoices, Get-SquadLearningDestinations, Get-SquadLearningReview, Save-SquadLearnings, Test-SquadUnattended

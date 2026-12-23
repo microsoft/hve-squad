@@ -80,7 +80,8 @@ on that machine. Council conditions remain in `decisions.md`.
 
 In a federation, private lessons and remembered answers are shared by all members.
 
-A lesson is a plain Markdown file you can read, edit or delete:
+A lesson is a plain Markdown file you can read, edit or delete. You may add
+`profiles:` or `packs:` lines so only squads using them receive it:
 
 ```markdown
 ---
