@@ -1924,7 +1924,7 @@ git -C apm_modules/.squad-pack-support/agents-a5caf57 rev-parse HEAD</code></pre
           widgets, and local MCP plugin manifests.
         </p>
         <p>
-          HVE Squad installs only those two self-contained pinned directories, never the whole toolkit
+          HVE Squad installs only that self-contained pinned directory, never the whole toolkit
           plugin. Running the public-preview <code>@microsoft/m365-copilot-eval</code> CLI (including
           its human EULA prompt, WorkIQ admin consent, deployed agent, and Azure OpenAI judge) stays
           a separate manual action outside HVE Squad. Upstream <code>declarative-agent-developer</code>,
@@ -1981,13 +1981,13 @@ apm install github/awesome-copilot/agents/mcp-m365-agent-expert.agent.md#9db369d
         <ol>
           <li>
             <strong>Choose what you need.</strong> HVE Squad lists the missing .NET resources and
-            explains the jobs each one enables. The core official set has eighteen skills across
+            explains the jobs each one enables. The core official set has sixteen skills across
             .NET 8-to-9 and 9-to-10 upgrades, nullable reference types, Native AOT readiness, legacy
             MSBuild modernization, NuGet Central Package Management, VSTest-to-MTP migration,
             changed-test and supplied-coverage review, public-API compatibility, hot-path
             performance, BenchmarkDotNet and trace planning, ASP.NET Core Web API, Blazor, EF Core,
-            C# refactoring, and MSBuild authoring. You can install all eighteen, select a subset, or
-            continue without them. The two preview skills are a separate choice, not a condition of
+            C# refactoring, and MSBuild authoring. You can install all sixteen, select a subset, or
+            continue without them. The preview skill is a separate choice, not a condition of
             using the pack.
           </li>
           <li>
@@ -2024,7 +2024,7 @@ apm install github/awesome-copilot/agents/mcp-m365-agent-expert.agent.md#9db369d
           APM, and your project's target .NET SDK are available. If a prerequisite is missing, stop
           and follow <a href="getting-started.html">Getting started</a> and the
           <a href="https://dotnet.microsoft.com/download">.NET SDK download instructions</a>, or ask
-          HVE Squad for steps for your operating system. Run only the eighteen pinned .NET commands in
+          HVE Squad for steps for your operating system. Run only the seventeen pinned .NET commands in
           the block above that match your workload. They target skill directories: adding
           <code>/SKILL.md</code> makes APM validation fail.
         </p>
@@ -2040,25 +2040,22 @@ git -C apm_modules/.squad-pack-support/dotnet-skills-2877c71 checkout --detach 2
 git -C apm_modules/.squad-pack-support/dotnet-skills-2877c71 rev-parse HEAD</code></pre>
         <h4>Optional .NET 11 and experimental mock-analysis preview skills</h4>
         <p>
-          Two preview skills from
+          One preview skill from
           <a href="https://github.com/dotnet/skills">the official dotnet/skills repository</a>
           can be approved separately: <code>migrate-dotnet10-to-dotnet11</code> for planning .NET 10
-          to .NET 11 Preview migrations, and <code>exp-mock-usage-analysis</code> for read-only
-          control-flow audits of Moq, NSubstitute, and FakeItEasy test setups.
+          to .NET 11 Preview migrations.
         </p>
         <p>
-          HVE Squad installs only those two self-contained pinned directories, never a whole plugin.
+          HVE Squad installs only that self-contained pinned directory, never a whole plugin.
           HVE Squad never runs <code>dotnet-install</code>, <code>setup-local-sdk</code>, or the
           prerelease <code>Microsoft.AITools.BinlogMcp</code> server; installing a preview .NET SDK
           stays a separate manual choice outside HVE Squad.
         </p>
-        <pre><code>apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot
-apm install dotnet/skills/plugins/dotnet-experimental/skills/exp-mock-usage-analysis#2877c712edc20643b72f64e2983b168e6661d607 --target copilot</code></pre>
+        <pre><code>apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot</code></pre>
         <p>
           After reload, HVE Squad checks <code>.agents/skills/migrate-dotnet10-to-dotnet11/</code> for
-          <code>references/core-libraries-dotnet10to11.md</code> and verifies
-          <code>.agents/skills/exp-mock-usage-analysis/SKILL.md</code>. Approval authorizes read-only
-          planning and review (plus approved plan edits), not SDK installation or automatic commits.
+          <code>references/core-libraries-dotnet10to11.md</code>. Approval authorizes read-only
+          planning (plus approved plan edits), not SDK installation or automatic commits.
         </p>
         <h4>If setup stops</h4>
         <table>

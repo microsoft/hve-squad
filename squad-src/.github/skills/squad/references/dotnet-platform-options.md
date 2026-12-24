@@ -33,7 +33,6 @@ The pack adds no new catalog role and no external agent Primary or Alternate. It
 | NuGet Central Package Management (`Directory.Packages.props`) plan | `Squad Modernization Planner` | `convert-to-cpm` |
 | VSTest to `Microsoft.Testing.Platform` runner migration plan | `Squad Modernization Planner` | `migrate-vstest-to-mtp` |
 | Public API, `ApiCompat`, multi-targeting, `InternalsVisibleTo`, or generated-partial compatibility review | `Squad Reviewer` | `dotnet-breaking-changes` |
-| `.NET` mock-setup control-flow audit across Moq, NSubstitute, or FakeItEasy (preview) | `Squad Reviewer` | `exp-mock-usage-analysis` |
 | C#/.NET hot-path performance anti-pattern scan | `Squad Performance Planner` | `analyzing-dotnet-performance` |
 | BenchmarkDotNet suite, comparison-axis, and job-preset matrix planning | `Squad Performance Planner` | `microbenchmarking` |
 | Production `.NET` diagnostic tool selection and trace-collection planning | `Squad Performance Planner` | `dotnet-trace-collect` |
@@ -49,13 +48,12 @@ When `Squad Implementor` executes an approved modernization plan phase, it may a
 
 ## Installation and readiness
 
-Use the shared **Pack Resource Preflight** in `profiles-and-packs.md` at Init, pack addition, and a missing-resource escalation. `Registered Pack Skills` maps all eighteen `.NET` skills to their exact opt-in entries: sixteen core official `dotnet/skills` entries and two separately approved preview entries (`migrate-dotnet10-to-dotnet11` and `exp-mock-usage-analysis`).
+Use the shared **Pack Resource Preflight** in `profiles-and-packs.md` at Init, pack addition, and a missing-resource escalation. `Registered Pack Skills` maps all seventeen `.NET` skills to their exact opt-in entries: sixteen core official `dotnet/skills` entries and one separately approved preview entry (`migrate-dotnet10-to-dotnet11`).
 
-1. Explain the missing resources in plain language. Offer the sixteen core official `.NET` skills (upgrade, test review, diagnostics/performance, EF Core data, ASP.NET Core/Blazor, C# refactoring, and MSBuild), the two separately approved preview skills, a selected subset, or continuing without them. Preview is not the default; a generic install-all answer without preview disclosure is not preview approval. Say which requested job each choice enables.
-2. Before preview approval, disclose the preview posture and excluded execution steps for both preview entries:
+1. Explain the missing resources in plain language. Offer the sixteen core official `.NET` skills (upgrade, test review, diagnostics/performance, EF Core data, ASP.NET Core/Blazor, C# refactoring, and MSBuild), the separately approved preview skill, a selected subset, or continuing without them. Preview is not the default; a generic install-all answer without preview disclosure is not preview approval. Say which requested job each choice enables.
+2. Before preview approval, disclose the preview posture and excluded execution steps for the preview entry:
    * `migrate-dotnet10-to-dotnet11` targets `.NET 11` while `.NET 11` is in preview (covering breaking changes documented through Preview 3). `Squad Modernization Planner` plans the upgrade read-only from its packaged reference files, and `Squad Implementor` edits target frameworks only under an approved plan; neither runs `dotnet-install` or `setup-local-sdk` to install a preview SDK.
-   * `exp-mock-usage-analysis` ships in `dotnet/skills`'s `dotnet-experimental` plugin (`Experimental skills under active evaluation that may change or graduate to stable plugins`). `Squad Reviewer` uses it strictly for read-only mock-setup control-flow review and never edits test or production files.
-   * All eighteen entries install as self-contained pinned skill directories with no hooks, no LSP configuration, and no `.mcp.json` or `mcpServers` entries.
+   * All seventeen entries install as self-contained pinned skill directories with no hooks, no LSP configuration, and no `.mcp.json` or `mcpServers` entries.
 3. After the user's resource choices, run `Install-SquadPackResources.ps1` with `-Pack dotnet`, the approved `-Resource` names, a new receipt path, and `-Confirmed`. The helper installs skill payloads only — never `.NET SDK`s, workloads, `dotnet tool` packages, or MCP servers. Preserve native confirmation prompts; a failed or cancelled command remains missing.
 4. Require a `PASS` receipt, then stop for a host reload. `PLANNED` is not installation, and an on-disk skill is not yet host-visible. After reload, rerun preflight with the actual native host inventory and record every listed skill as `available` or explicitly `declined`. Pass the preview approval's decision reference or current explicit request with its dispatch; an `available` flag alone is not preview permission. Declining preview skills does not prevent applying the pack or using the other approved resources.
 5. Check the packaged support files below before claiming the requested job is ready. Report installed payloads, host visibility, missing packaged support files, and `.NET SDK` or tool prerequisites separately. Resume a failed setup at the failed step, without inventing availability or overwriting existing files.
@@ -64,7 +62,7 @@ The shared installer runs the exact pinned APM entries without a `.NET`-specific
 
 ### Packaged support files and optional reference snapshot
 
-Each pinned `.NET` directory install carries its own `references/` and `scripts/` inside `.agents/skills/<skill>/` (and `apm_modules/`) with no parent-plugin `${PLUGIN_ROOT}` dependency, hooks, LSP server, or MCP configuration. Verify the required files below under the installed skill root before use; if they are missing, stop and give the setup remedy instead of answering from memory. Skills not listed in this table (`msbuild-modernization`, `migrate-vstest-to-mtp`, `exp-mock-usage-analysis`, `dotnet-webapi`, `optimizing-ef-core-queries`) are self-contained in `SKILL.md`.
+Each pinned `.NET` directory install carries its own `references/` and `scripts/` inside `.agents/skills/<skill>/` (and `apm_modules/`) with no parent-plugin `${PLUGIN_ROOT}` dependency, hooks, LSP server, or MCP configuration. Verify the required files below under the installed skill root before use; if they are missing, stop and give the setup remedy instead of answering from memory. Skills not listed in this table (`msbuild-modernization`, `migrate-vstest-to-mtp`, `dotnet-webapi`, `optimizing-ef-core-queries`) are self-contained in `SKILL.md`.
 
 | Skills | Verified source | Required packaged support files |
 |---|---|---|
@@ -87,8 +85,6 @@ When offline access to additional `dotnet/skills` plugin documentation is wanted
 ### Preview selection and exclusions
 
 `migrate-dotnet10-to-dotnet11` covers `.NET 10` to `.NET 11` migration while `.NET 11` is in preview (through Preview 3). `Squad Modernization Planner` plans target-framework, C# 15, ASP.NET Core 11, EF Core 11, and container/hardware readiness read-only; `Squad Implementor` applies edits only from an approved plan. Do not run `dotnet-install` or `setup-local-sdk` to install a preview `.NET 11` SDK, and do not run `git commit` from either charter.
-
-`exp-mock-usage-analysis` audits `.NET` test mock setups (`Moq`, `NSubstitute`, `FakeItEasy`) against production control flow to report dead, unreachable, redundant, or over-mocked setups. `Squad Reviewer` runs it read-only under `.copilot-tracking/reviews/` and never modifies test or production source.
 
 Other upstream `dotnet/skills` candidates were gated at `2877c712edc20643b72f64e2983b168e6661d607` and remain **not registered squad capabilities**:
 

@@ -1998,15 +1998,15 @@ apm install github/awesome-copilot/agents/mcp-m365-agent-expert.agent.md#9db369d
         <ol>
           <li>
             <strong>Choisissez le nécessaire.</strong> HVE Squad liste les ressources .NET absentes et
-            explique les travaux que chacune permet. L'ensemble officiel principal compte dix-huit
+            explique les travaux que chacune permet. L'ensemble officiel principal compte seize
             compétences couvrant les mises à niveau .NET 8 vers 9 et 9 vers 10, les types référence
             nullables, la compatibilité Native AOT, la modernisation MSBuild héritée, la gestion
             centralisée des paquets NuGet, la migration VSTest vers MTP, la revue des tests modifiés
             et des rapports de couverture fournis, la compatibilité d'API publique, les performances
             sur les chemins critiques, la planification BenchmarkDotNet et de traces, ASP.NET Core
             Web API, Blazor, EF Core, le refactoring C# et la rédaction MSBuild. Vous pouvez
-            installer les dix-huit, choisir un sous-ensemble ou continuer sans elles. Les deux
-            compétences en préversion sont un choix distinct, pas une condition d'utilisation du pack.
+            installer les seize, choisir un sous-ensemble ou continuer sans elles. La
+            compétence en préversion est un choix distinct, pas une condition d'utilisation du pack.
           </li>
           <li>
             <strong>Approuvez l'installation des compétences, pas de la chaîne d'outils.</strong>
@@ -2048,7 +2048,7 @@ apm install github/awesome-copilot/agents/mcp-m365-agent-expert.agent.md#9db369d
           <a href="getting-started.html">guide de démarrage</a> et les
           <a href="https://dotnet.microsoft.com/download">instructions de téléchargement du SDK .NET</a>,
           ou demandez à HVE Squad les étapes pour votre système d'exploitation. Exécutez uniquement les
-          dix-huit commandes .NET épinglées du bloc ci-dessus qui correspondent à votre besoin. Elles
+          dix-sept commandes .NET épinglées du bloc ci-dessus qui correspondent à votre besoin. Elles
           ciblent des dossiers de compétences : ajouter <code>/SKILL.md</code> fait échouer la
           validation APM.
         </p>
@@ -2064,26 +2064,22 @@ git -C apm_modules/.squad-pack-support/dotnet-skills-2877c71 checkout --detach 2
 git -C apm_modules/.squad-pack-support/dotnet-skills-2877c71 rev-parse HEAD</code></pre>
         <h4>Compétences facultatives en préversion pour .NET 11 et l'audit expérimental de mocks</h4>
         <p>
-          Deux compétences en préversion issues du
+          Une compétence en préversion issue du
           <a href="https://github.com/dotnet/skills">dépôt officiel dotnet/skills</a>
-          peuvent être approuvées séparément : <code>migrate-dotnet10-to-dotnet11</code> pour
-          planifier les migrations de .NET 10 vers .NET 11 en préversion, et
-          <code>exp-mock-usage-analysis</code> pour auditer en lecture seule le flux de contrôle des
-          mocks Moq, NSubstitute et FakeItEasy.
+          peut être approuvée séparément : <code>migrate-dotnet10-to-dotnet11</code> pour
+          planifier les migrations de .NET 10 vers .NET 11 en préversion.
         </p>
         <p>
-          HVE Squad n'installe que ces deux dossiers autonomes épinglés, jamais un plugin entier. HVE Squad
+          HVE Squad n'installe que ce dossier autonome épinglé, jamais un plugin entier. HVE Squad
           n'exécute jamais <code>dotnet-install</code>, <code>setup-local-sdk</code> ni le serveur en
           préversion <code>Microsoft.AITools.BinlogMcp</code> ; installer un SDK .NET en préversion
           reste un choix manuel séparé hors de HVE Squad.
         </p>
-        <pre><code>apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot
-apm install dotnet/skills/plugins/dotnet-experimental/skills/exp-mock-usage-analysis#2877c712edc20643b72f64e2983b168e6661d607 --target copilot</code></pre>
+        <pre><code>apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot</code></pre>
         <p>
           Après rechargement, HVE Squad vérifie <code>.agents/skills/migrate-dotnet10-to-dotnet11/</code>
-          pour <code>references/core-libraries-dotnet10to11.md</code> et contrôle
-          <code>.agents/skills/exp-mock-usage-analysis/SKILL.md</code>. L'approbation autorise la
-          planification et la revue en lecture seule (ainsi que les modifications d'un plan approuvé),
+          pour <code>references/core-libraries-dotnet10to11.md</code>. L'approbation autorise la
+          planification en lecture seule (ainsi que les modifications d'un plan approuvé),
           jamais l'installation d'un SDK ni des commits automatiques.
         </p>
         <h4>Si la configuration s'arrête</h4>

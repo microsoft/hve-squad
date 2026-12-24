@@ -2438,7 +2438,7 @@ $(Format-WatchSelectionMarkdown)
         $catalog.PackSkills['m365-copilot'] | Should -HaveCount 14
         $catalog.PackSkills['foundry'] | Should -HaveCount 13
         $catalog.PackSkills['fabric'] | Should -HaveCount 15
-        $catalog.PackSkills['dotnet'] | Should -HaveCount 18
+        $catalog.PackSkills['dotnet'] | Should -HaveCount 17
         $catalog.PackSkills['aks'] | Should -HaveCount 7
         $catalog.PackSkills['azure-functions'] | Should -HaveCount 10
         $catalog.PackSkills['azure-cloud'] | Should -HaveCount 14
@@ -2455,7 +2455,7 @@ $(Format-WatchSelectionMarkdown)
             @{ Name = 'default'; Packs = @('m365-copilot'); Installed = @('m365-copilot'); Skills = @($catalog.PackSkills['m365-copilot'] | Where-Object { $_ -ne 'ui-widget-developer' }); Roles = @($catalog.Profiles['default'] + $catalog.Packs['m365-copilot']); Ok = $false }
             @{ Name = 'default'; Packs = @('m365-copilot'); Installed = @('m365-copilot'); Skills = @($catalog.PackSkills['m365-copilot']); Roles = @($catalog.Profiles['default'] + $catalog.Packs['m365-copilot']); Ok = $true }
             @{ Name = 'default'; Packs = @('dotnet'); Installed = @('dotnet'); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['dotnet'] | Select-Object -Unique); Ok = $false }
-            @{ Name = 'default'; Packs = @('dotnet'); Installed = @('dotnet'); Skills = @($catalog.PackSkills['dotnet'] | Where-Object { $_ -ne 'exp-mock-usage-analysis' }); Roles = @($catalog.Profiles['default'] + $catalog.Packs['dotnet'] | Select-Object -Unique); Ok = $false }
+            @{ Name = 'default'; Packs = @('dotnet'); Installed = @('dotnet'); Skills = @($catalog.PackSkills['dotnet'] | Where-Object { $_ -ne 'dotnet-aot-compat' }); Roles = @($catalog.Profiles['default'] + $catalog.Packs['dotnet'] | Select-Object -Unique); Ok = $false }
             @{ Name = 'default'; Packs = @('dotnet'); Installed = @('dotnet'); Skills = @($catalog.PackSkills['dotnet']); Roles = @($catalog.Profiles['default'] + $catalog.Packs['dotnet'] | Select-Object -Unique); Ok = $true }
             @{ Name = 'default'; Packs = @('aks'); Installed = @('aks'); Skills = @(); Roles = @($catalog.Profiles['default'] + $catalog.Packs['aks'] | Select-Object -Unique); Ok = $false }
             @{ Name = 'default'; Packs = @('aks'); Installed = @('aks'); Skills = @($catalog.PackSkills['aks'] | Where-Object { $_ -ne 'aks-troubleshooting' }); Roles = @($catalog.Profiles['default'] + $catalog.Packs['aks'] | Select-Object -Unique); Ok = $false }

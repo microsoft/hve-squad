@@ -469,14 +469,13 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $withPack = Invoke-Local 'Get-SquadInitContext.ps1' $repo @('-RepoRoot', $repo, '-Pack', 'dotnet')
         $withPack.ExitCode | Should -Be 0 -Because $withPack.Output
         $context = $withPack.Output | ConvertFrom-Json
-        @($context.packResources) | Should -HaveCount 18
+        @($context.packResources) | Should -HaveCount 17
         @($context.members | ForEach-Object role | Sort-Object) | Should -Be @('developer', 'modernizer', 'performance', 'tester')
         $preview = @($context.packResources | Where-Object resource -eq 'migrate-dotnet10-to-dotnet11')[0]
         $preview.installedOnDisk | Should -BeTrue
         $preview.hostVisible | Should -BeFalse
         $preview.installed | Should -BeFalse
         $preview.installOrEntry | Should -Match 'apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
-        @($context.packResources | Where-Object resource -eq 'exp-mock-usage-analysis')[0].roles | Should -Be @('tester')
 
         $visible = Invoke-Local 'Get-SquadInitContext.ps1' $repo @(
             '-RepoRoot', $repo, '-Pack', 'dotnet', '-AvailableSkill', 'migrate-dotnet10-to-dotnet11'
@@ -501,25 +500,25 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $choices.packs = @('dotnet')
         { New-SquadInitPayload -Choices $choices -RepoRoot $repo } | Should -Throw '*resourceDecisions*'
         $choices.resourceDecisions = Get-PackResourceDecisions -Repo $repo -Packs @('dotnet')
-        $choices.resourceDecisions.Remove('exp-mock-usage-analysis')
-        { New-SquadInitPayload -Choices $choices -RepoRoot $repo } | Should -Throw '*Missing pack resource decision: exp-mock-usage-analysis*'
-        $choices.resourceDecisions['exp-mock-usage-analysis'] = 'declined'
+        $choices.resourceDecisions.Remove('dotnet-aot-compat')
+        { New-SquadInitPayload -Choices $choices -RepoRoot $repo } | Should -Throw '*Missing pack resource decision: dotnet-aot-compat*'
+        $choices.resourceDecisions['dotnet-aot-compat'] = 'declined'
         $choices.resourceDecisions['migrate-dotnet10-to-dotnet11'] = 'available'
         { New-SquadInitPayload -Choices $choices -RepoRoot $repo } | Should -Throw '*not visible*'
         $choices.resourceDecisions['migrate-dotnet10-to-dotnet11'] = 'declined'
 
         $payload = New-SquadInitPayload -Choices $choices -RepoRoot $repo
-        $payload.packResources.Count | Should -Be 18
+        $payload.packResources.Count | Should -Be 17
         $payload.packResources['migrate-dotnet10-to-dotnet11'] | Should -BeExactly 'declined'
-        $payload.packResources['exp-mock-usage-analysis'] | Should -BeExactly 'declined'
+        $payload.packResources['dotnet-aot-compat'] | Should -BeExactly 'declined'
         @($payload.roster | ForEach-Object Role | Sort-Object) |
             Should -Be @('developer', 'lead', 'modernizer', 'performance', 'researcher', 'scribe', 'tester')
 
-        $choices.availableSkills = @('migrate-dotnet10-to-dotnet11', 'exp-mock-usage-analysis')
+        $choices.availableSkills = @('migrate-dotnet10-to-dotnet11')
         $choices.resourceDecisions['migrate-dotnet10-to-dotnet11'] = 'available'
         $accepted = New-SquadInitPayload -Choices $choices -RepoRoot $repo
         $accepted.packResources['migrate-dotnet10-to-dotnet11'] | Should -BeExactly 'available'
-        $accepted.packResources['exp-mock-usage-analysis'] | Should -BeExactly 'declined'
+        $accepted.packResources['dotnet-aot-compat'] | Should -BeExactly 'declined'
         $choices.resourceDecisions['setup-local-sdk'] = 'available'
         { New-SquadInitPayload -Choices $choices -RepoRoot $repo } | Should -Throw '*Unknown pack resource decision: setup-local-sdk*'
 
@@ -531,19 +530,19 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $allLine = @($all.Output -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]
         $allReceipt = $allLine | ConvertFrom-Json
         $allReceipt.status | Should -BeExactly 'PLANNED'
-        @($allReceipt.resources) | Should -HaveCount 18
+        @($allReceipt.resources) | Should -HaveCount 17
         (@($allReceipt.resources | ForEach-Object commands) -join "`n") | Should -Not -Match '/SKILL\.md'
         (@($allReceipt.resources | ForEach-Object commands) -join "`n") | Should -Match 'migrate-dotnet9-to-dotnet10#2877c712edc20643b72f64e2983b168e6661d607 --target copilot'
 
         $subset = Invoke-Local 'Install-SquadPackResources.ps1' $repo @(
-            '-RepoRoot', $repo, '-Pack', 'dotnet', '-Resource', 'exp-mock-usage-analysis',
+            '-RepoRoot', $repo, '-Pack', 'dotnet', '-Resource', 'migrate-dotnet10-to-dotnet11',
             '-Confirmed', '-WhatIf'
         )
         $subset.ExitCode | Should -Be 0 -Because $subset.Output
         $subsetLine = @($subset.Output -split '\r?\n' | Where-Object { $_ -match '^\{"schemaVersion"' })[-1]
         $subsetReceipt = $subsetLine | ConvertFrom-Json
         @($subsetReceipt.resources) | Should -HaveCount 1
-        $subsetReceipt.resources[0].commands | Should -Be @('apm install dotnet/skills/plugins/dotnet-experimental/skills/exp-mock-usage-analysis#2877c712edc20643b72f64e2983b168e6661d607 --target copilot')
+        $subsetReceipt.resources[0].commands | Should -Be @('apm install dotnet/skills/plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11#2877c712edc20643b72f64e2983b168e6661d607 --target copilot')
         $subsetReceipt.prerequisitesInstalled | Should -BeFalse
         Get-FixtureHash $repo | Should -BeExactly $before
     }
