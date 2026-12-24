@@ -2287,6 +2287,23 @@ Describe 'Team learnings reach specialist units (LRN-13)' {
         @($units | Where-Object id -EQ 'implement-upload')[0].learnings | Should -Match 'reject files over 10 MB'
         @($units | Where-Object id -EQ 'survey')[0].PSObject.Properties.Name | Should -Not -Contain 'learnings'
     }
+
+    It 'keeps the plan within the inline output limit when many units receive lessons (LRN-11)' {
+        $repo = New-FixtureRepo
+        $null = Initialize-Fixture $repo
+        foreach ($index in 1..30) {
+            Write-FixtureText (Join-Path $repo ".github/squad-learnings/lesson-$index.md") "---`ntitle: `"Upload rule $index for the storage account and its containers`"`nroles: [developer]`n---`n`n**When:** adding an upload to the storage account`n`n**Do:** validate the size, type and content of item $index before writing it anywhere`n"
+        }
+        $planPath = Join-Path $repo 'budget-plan.json'
+        Write-FixtureJson $planPath @{
+            squadRoot = (Join-Path $repo '.copilot-tracking/squad')
+            units = @(1..10 | ForEach-Object { @{ id = "implement-$_"; role = 'developer' } })
+        }
+        $result = Invoke-Local 'New-SquadDispatchPlan.ps1' $repo @('-RepoRoot', $repo, '-InputPath', $planPath)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        [Text.Encoding]::UTF8.GetByteCount($result.Output) | Should -BeLessThan 20480
+        ($result.Output | ConvertFrom-Json).units[0].learnings | Should -Match 'Upload rule'
+    }
 }
 
 Describe 'Sovereign pack real-dispatch boundaries (issue-375 P05)' {

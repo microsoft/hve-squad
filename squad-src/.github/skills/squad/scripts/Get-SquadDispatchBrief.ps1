@@ -143,13 +143,16 @@ function Get-BriefLearnings {
         Import-Module (Join-Path $scripts 'SquadLearnings.psm1') -Force
         $context = Get-SquadLearningContext -SquadRoot $SquadRoot -RepoRoot $RepoRoot
         $ask = 'before your final answer, run Get-SquadLearningReview.ps1 and follow it'
-        $endOfRun = if (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')) { "End of run: $ask (it collects every sub-squad's facts)." }
+        $federation = Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')
+        $endOfRun = if ($federation) { "End of run: $ask (it collects every sub-squad's facts)." }
         elseif ($SquadRoot -match '[\\/]members[\\/]') { "End of run: if a federation coordinator dispatched you, do not ask; it asks at the end. Otherwise $ask when facts are pending or the user corrected you." }
         else { "End of run: if a receipt showed learningsPending or the user corrected you, $ask." }
+        # The federation hand-off writer rejects learningNotes; its user corrections are added at the review.
+        $notes = if ($federation) { '' } else { ' When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload.' }
         $footer = @(
             "Open: pwsh -File '$(Join-Path $scripts 'Get-SquadLearnings.ps1')' -SquadRoot '$SquadRoot' -Id <id> (or -Search <words>)."
             "Pass each dispatch unit's learnings to its worker."
-            "$endOfRun When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload."
+            "$endOfRun$notes"
         )
         $hint = "Before planning, run that script with -Task '<request, a few words>' for the lessons and knowledge-base answers that fit it."
         (Get-SquadLearningBlock -Context $context -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -ProfileName $ProfileName `

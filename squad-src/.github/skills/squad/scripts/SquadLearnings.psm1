@@ -50,6 +50,15 @@ function Get-SquadLearningContext {
     [pscustomobject]@{ RepoRoot = $repo; SquadRoot = $squad; HomeRoot = $homeRoot; LearningRoot = Join-Path $homeRoot 'learnings' }
 }
 
+function Test-SquadSetUp {
+    <# Squad Init requires an empty squad folder, so nothing may be written there before it. #>
+    param([Parameter(Mandatory)]$Context)
+    foreach ($path in @((Join-Path $Context.HomeRoot 'team.md'), (Join-Path $Context.HomeRoot 'federation.md'), (Join-Path $Context.SquadRoot 'team.md'))) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $true }
+    }
+    $false
+}
+
 function Initialize-SquadLearningFolder {
     <# Private learning files are ignored by Git, whatever the repository's .gitignore says. #>
     param([Parameter(Mandatory)][string]$Path)
@@ -155,6 +164,8 @@ function Read-SquadLessonDirectory {
     if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { return }
     foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter '*.md' -File | Sort-Object Name | Select-Object -First 500)) {
         if ($file.Length -gt 16384) { continue }
+        # The name becomes the lesson id, so it must not be able to leave the data block.
+        if ($file.BaseName -match '[\x00-\x1f\x7f<>]') { continue }
         $lesson = ConvertFrom-SquadLessonMarkdown -Text ([IO.File]::ReadAllText($file.FullName)) -Id $file.BaseName -Source $Source
         if ($null -eq $lesson) { continue }
         if (-not $Trusted -and -not (Test-SquadLearningText -Text "$($lesson.Title) $($lesson.When) $($lesson.Do) $($lesson.Why)" -MaxBytes 16384).safe) { continue }
@@ -189,22 +200,30 @@ function Get-SquadOrganizationSkillDirectories {
 function Get-SquadStoreDirectory {
     <# A folder store is read in place; remote stores are read from a refreshed local copy. #>
     param($Context, $Store, [switch]$Refresh, [Collections.Generic.List[string]]$Notes)
+    $cache = Get-SquadStoreCachePath -Store $Store
+    $failed = "$cache.failed"
+    $recentlyFailed = (Test-Path -LiteralPath $failed) -and ([DateTime]::UtcNow - (Get-Item -LiteralPath $failed).LastWriteTimeUtc).TotalMinutes -lt $script:RetryMinutes
     if ($Store.Type -eq 'folder') {
         $directory = Resolve-SquadStorePath -Path ([string]$Store.Definition['path']) -RepoRoot $Context.RepoRoot
-        if (-not (Test-Path -LiteralPath $directory -PathType Container)) { $Notes.Add("$($Store.Id): folder not found ($directory)") }
-        return $directory
+        # An unreachable share is not probed again for a while, so it cannot slow every turn.
+        if ($Refresh -or -not $recentlyFailed) {
+            if (Test-SquadFolderReachable -Path $directory) {
+                if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Force }
+                return $directory
+            }
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $failed))
+            [IO.File]::WriteAllText($failed, 'folder not found', $script:Utf8)
+        }
+        $Notes.Add("$($Store.Id): folder not found or unreachable ($directory)")
+        return
     }
-    $cacheRoot = Join-Path $Context.LearningRoot 'cache'
-    $cache = Join-Path $cacheRoot $Store.Id
     $stamp = Join-Path $cache '.synced'
-    $failed = Join-Path $cacheRoot "$($Store.Id).failed"
     $fresh = (Test-Path -LiteralPath $stamp) -and ([DateTime]::UtcNow - (Get-Item -LiteralPath $stamp).LastWriteTimeUtc).TotalHours -lt $script:SyncHours
-    $recentlyFailed = (Test-Path -LiteralPath $failed) -and ([DateTime]::UtcNow - (Get-Item -LiteralPath $failed).LastWriteTimeUtc).TotalMinutes -lt $script:RetryMinutes
     if ($Refresh -or (-not $fresh -and -not $recentlyFailed)) {
-        Initialize-SquadLearningFolder $Context.LearningRoot
-        $null = [IO.Directory]::CreateDirectory($cacheRoot)
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $cache))
         try {
-            $null = Sync-SquadLearningStore -Store $Store -CacheRoot $cacheRoot
+            $null = Sync-SquadLearningStore -Store $Store -CachePath $cache
+            $recentlyFailed = $false
             if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Force }
         }
         catch {
@@ -238,6 +257,7 @@ function Get-SquadLessons {
         }
         try {
             $directory = Get-SquadStoreDirectory -Context $Context -Store $store -Refresh:$Refresh -Notes $notes
+            if (-not $directory) { continue }
             foreach ($lesson in Read-SquadLessonDirectory -Directory $directory -Source $store.Id) { $lessons.Add($lesson) }
         }
         catch { $notes.Add("$($store.Id): unreadable ($($_.Exception.Message))") }
@@ -246,7 +266,9 @@ function Get-SquadLessons {
         foreach ($lesson in Read-SquadLessonDirectory -Directory (Join-Path $skill 'learnings/entries') -Source 'organization') { $lessons.Add($lesson) }
         $table = Join-Path $skill 'tenant-learnings.md'
         if (Test-Path -LiteralPath $table -PathType Leaf) {
-            foreach ($lesson in ConvertFrom-SquadLegacyTable -Text ([IO.File]::ReadAllText($table)) -Source 'organization') { $lessons.Add($lesson) }
+            foreach ($lesson in ConvertFrom-SquadLegacyTable -Text ([IO.File]::ReadAllText($table)) -Source 'organization') {
+                if ((Test-SquadLearningText -Text "$($lesson.Id) $($lesson.When) $($lesson.Do) $($lesson.Why)" -MaxBytes 16384).safe) { $lessons.Add($lesson) }
+            }
         }
     }
     $shipped = Join-Path $script:SkillRoot 'learnings'
@@ -594,6 +616,7 @@ function Save-SquadLearnings {
     param([Parameter(Mandatory)]$Context, [Parameter(Mandatory)][Collections.IDictionary]$Request, [switch]$Confirmed)
     if (Test-SquadUnattended) { throw 'Unattended runs never save or share lessons.' }
     if (-not $Confirmed) { throw 'Ask the user first, then rerun with -Confirmed.' }
+    if (-not (Test-SquadSetUp -Context $Context)) { throw 'This squad is not set up yet. Run Squad Init first.' }
     $factById = @{}
     foreach ($fact in Get-SquadLearningFacts -Context $Context) { $factById[$fact.id] = $fact }
     $choices = Get-SquadLearningChoices -Context $Context
@@ -636,7 +659,7 @@ function Save-SquadLearnings {
                     try {
                         $published = Publish-SquadLearningDocument -Store $store -Name "$id.md" -Content $content -RepoRoot $Context.RepoRoot
                         if ($store.Type -ne 'folder') {
-                            $cache = Join-Path $Context.LearningRoot "cache/$($store.Id)"
+                            $cache = Get-SquadStoreCachePath -Store $store
                             $null = [IO.Directory]::CreateDirectory($cache)
                             [IO.File]::WriteAllText((Join-Path $cache "$id.md"), $content, $script:Utf8)
                         }
@@ -676,6 +699,6 @@ function Save-SquadLearnings {
     }
 }
 
-Export-ModuleMember -Function Get-SquadLearningContext, Initialize-SquadLearningFolder, Get-SquadTextFingerprint, ConvertFrom-SquadLessonMarkdown,
+Export-ModuleMember -Function Get-SquadLearningContext, Test-SquadSetUp, Initialize-SquadLearningFolder, Get-SquadTextFingerprint, ConvertFrom-SquadLessonMarkdown,
     Get-SquadLessons, Select-SquadLessons, Format-SquadLessonBlock, Get-SquadTeamPacks, Get-SquadLearningBlock, Add-SquadLearningFact, Get-SquadLearningFacts,
     Get-SquadLearningChoices, Get-SquadLearningDestinations, Get-SquadLearningReview, Save-SquadLearnings, Test-SquadUnattended

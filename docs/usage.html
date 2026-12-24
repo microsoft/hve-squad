@@ -1326,8 +1326,8 @@ flowchart TD
         </li>
         <li>
           <strong>Folders are read directly.</strong> Azure Blob and SharePoint are copied to your
-          computer and refreshed at most every 12 hours. If a store cannot be reached, the last copy is
-          used and the run continues.
+          computer and refreshed at most every 12 hours. If a store cannot be reached, the run
+          continues (Azure Blob and SharePoint use the last copy).
         </li>
       </ol>
 
@@ -1369,7 +1369,7 @@ pwsh "$squad/Set-SquadLearningStore.ps1" -Action remove -Id team-blob -Confirmed
       <p data-release-change="20261223-squad-team-learnings">
         <code>-Use read</code> (the default) only reads; <code>read,write</code> also lets you save lessons
         there. <code>-Scope user</code> connects all your projects, <code>repo</code> is committed for the
-        team and <code>squad</code> (the default) applies to this squad or federation. A store that comes
+                team and <code>squad</code> (the default, once the squad is set up) applies to this squad or federation. A store that comes
         from a repository or squad file is used only after you trust it once with
         <code>-Action trust</code>, so a repository cannot send your lessons or sign-in somewhere
         unexpected.

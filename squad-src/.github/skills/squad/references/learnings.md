@@ -138,7 +138,8 @@ uses `az login` or an environment variable that you name.
 
 Choose a scope: `user` (all your projects), `repo`
 (`.github/squad-learnings/stores.json`, committed for the team) or `squad` (this
-squad or federation). Add `-Confirmed` after checking the preview.
+squad or federation, once it is set up). Add `-Confirmed` after checking the
+preview.
 
 | Type | Best for | Example |
 |------|----------|---------|
@@ -162,9 +163,10 @@ your machine (`-Action trust -Id <id> -Confirmed`), so a repository cannot silen
 point the squad, or your sign-in token, somewhere else. Stores you add yourself are
 trusted. `-Action remove -Id <id> -Scope <scope> -Confirmed` disconnects one.
 
-Remote stores are copied to a local cache and refreshed at most every 12 hours
-(`-Action sync` refreshes now). If a store is unreachable the last copy is used and
-the brief says so; a run never fails because of a store.
+Remote stores are copied to a cache in your user profile and refreshed at most
+every 12 hours (`-Action sync` refreshes now). If a store cannot be reached, the
+last copy is used (a folder is skipped and tried again after 15 minutes) and the
+brief says so; a run never fails because of a store.
 
 ## Safety
 

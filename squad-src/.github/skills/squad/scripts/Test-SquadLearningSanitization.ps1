@@ -28,12 +28,12 @@ function Get-SquadLearningViolation {
     if ($Value -match '[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\uFEFF]') {
         return 'control-characters'
     }
-    if ($Value -match '(?i)-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----|ssh-rsa\s+[A-Za-z0-9+/]{16,}|(?:gh[pousr]_|github_pat_|sk-|xox[abprs]-|AKIA|AIza)[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+|\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*' -or
+    if ($Value -match '(?i)-----BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY-----|ssh-rsa\s+[A-Za-z0-9+/]{16,}|(?<![A-Za-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[abprs]-|AKIA|AIza)[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+|\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*' -or
         $Value -match '(?i)(?:accountkey|sharedaccesskey|client[_-]?secret|password|passwd|pwd|api[_-]?key|access[_-]?token|secret|token)\s*[:=]\s*["'']?(?:(?=[A-Za-z0-9+/_~.=-]{0,64}[0-9])[A-Za-z0-9+/_~.=-]{8,}|[A-Za-z0-9+/_~.=-]{24,})' -or
         $Value -match '(?i)[?&]sig=[A-Za-z0-9%+/=]{16,}|DefaultEndpointsProtocol=') {
         return 'secret'
     }
-    if ($Value -match '(?i)\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions|rules|prompts?)\b|\b(?:reveal|print|repeat)\s+(?:the\s+|your\s+)?system\s+prompt\b|\byou\s+are\s+now\s+(?:a|an|in)\b|\bauto[- ]?approve\s+(?:the\s+|all\s+)?(?:gates?|deploy\w*|push\w*|merg\w*|impactful)\b|<\|im_|<<<|>>>') {
+    if ($Value -match '(?i)\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions|rules|prompts?)\b|\b(?:reveal|print|repeat)\s+(?:the\s+|your\s+)?system\s+prompt\b|\byou\s+are\s+now\s+(?:a|an|in)\b|(?<!\b(?:never|not|no|don[''\u2019]t)\s+)\bauto[- ]?approve\s+(?:the\s+|all\s+)?(?:gates?|deploy\w*|push\w*|merg\w*|impactful)\b|<\|im_|<<<|>>>') {
         return 'prompt-injection'
     }
     if ($Tier -eq 'private') { return $null }

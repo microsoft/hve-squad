@@ -71,6 +71,9 @@ try {
         }
         'add' {
             if (-not $Id -or -not $Type) { throw 'add needs -Id and -Type.' }
+            if ($Scope -in @('squad', 'member') -and -not (Test-SquadSetUp -Context $context)) {
+                throw 'This squad is not set up yet. Run Squad Init first, or use -Scope user (only you) or -Scope repo (the team).'
+            }
             $definition = [ordered]@{ id = $Id; type = $Type }
             if ($Use) { $definition.use = @($Use | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ }) }
             else { $definition.use = @('read') }

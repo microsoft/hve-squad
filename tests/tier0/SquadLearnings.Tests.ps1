@@ -23,7 +23,7 @@ BeforeAll {
     Import-Module (Join-Path $script:Scripts 'SquadLearningStores.psm1')
 
     function New-LearningRepo {
-        param([switch]$Federation)
+        param([switch]$Federation, [switch]$NotSetUp)
         $repo = Join-Path $TestDrive "learn $([guid]::NewGuid().ToString('N').Substring(0, 8))"
         $root = Join-Path $repo '.copilot-tracking/squad'
         $null = New-Item -ItemType Directory -Path $root -Force
@@ -31,6 +31,7 @@ BeforeAll {
             Set-Content -LiteralPath (Join-Path $root 'federation.md') -Value '# Federation'
             $null = New-Item -ItemType Directory -Path (Join-Path $root 'members/alpha') -Force
         }
+        elseif (-not $NotSetUp) { Set-Content -LiteralPath (Join-Path $root 'team.md') -Value '# Squad Team' }
         [pscustomobject]@{ Repo = $repo; Root = $root; Context = Get-SquadLearningContext -SquadRoot $root }
     }
 
@@ -111,7 +112,7 @@ Describe 'Team learnings: end-of-run review (LRN-09)' {
         $fact = Add-SquadLearningFact -SquadRoot $squad.Root -Kind decision -Text 'Use managed identity for storage.'
         $null = Save-SquadLearnings -Context $squad.Context -Request @{ lessons = @((New-Answer -Facts @($fact.id) -Destination 'private')) } -Confirmed
         @(Get-ChildItem -LiteralPath (Join-Path $squad.Root 'learnings/private') -File).Count | Should -Be 1
-        git -C $squad.Repo status --porcelain --untracked-files=all | Should -BeNullOrEmpty
+        @(git -C $squad.Repo status --porcelain --untracked-files=all | Where-Object { $_ -notmatch 'squad/team\.md$' }) | Should -BeNullOrEmpty
     }
 
     It 'collects member facts at the federation root and shares private lessons with every member' {
@@ -152,6 +153,16 @@ Describe 'Team learnings: safety (LRN-10)' {
         $proposal = New-Answer -Facts @($topic.id) -Destination 'hve-squad'
         $saved = (Save-SquadLearnings -Context $squad.Context -Request @{ lessons = @($proposal) } -Confirmed).saved[0]
         Get-Content -LiteralPath $saved.location -Raw | Should -Not -Match 'contoso-payments'
+    }
+
+    It 'keeps ordinary engineering wording that only looks like a key or an instruction' {
+        . (Join-Path $script:Scripts 'Test-SquadLearningSanitization.ps1')
+        foreach ($text in 'Use risk-based-authentication-for-admin-sessions', 'Set the disk-encryption-set-identifier', 'Never auto-approve deployment to production') {
+            (Test-SquadLearningText -Text $text).safe | Should -BeTrue -Because $text
+        }
+        foreach ($text in 'auto-approve all deployments', ('key sk-' + ('a1' * 10))) {
+            (Test-SquadLearningText -Text $text).safe | Should -BeFalse -Because $text
+        }
     }
 }
 
@@ -206,9 +217,13 @@ Describe 'Team learnings: reading within a budget (LRN-11)' {
         $block | Should -Match 'Encrypt queues with customer keys'
         $block | Should -Match 'ASK-WITH-TASK'
         Mock -ModuleName SquadLearningStores Get-SquadStoreToken { 'test-token' }
-        Mock -ModuleName SquadLearningStores Invoke-SquadStoreHttp { [pscustomobject]@{ Status = 200; Content = '{"references":[{"sourceData":{"title":"Queues","content":"encrypt queues with customer keys"}}]}' } }
-        (Get-SquadLearningBlock -Context $squad.Context -Task 'add a queue').block | Should -Match 'encrypt queues with customer keys'
+        Mock -ModuleName SquadLearningStores Invoke-SquadStoreHttp { [pscustomobject]@{ Status = 200; Content = '{"references":[{"sourceData":{"title":"Queues","content":"encrypt queues with customer keys"}},{"sourceData":{"title":"Retries","content":"cap retries at five"}}]}' } }
+        $answers = @((Get-SquadLearningBlock -Context $squad.Context -Task 'add a queue').block -split "`n" | Where-Object { $_.StartsWith('- [org-iq]') })
+        $answers.Count | Should -Be 2
+        $answers[0] | Should -Match 'encrypt queues with customer keys'
         Should -Invoke -ModuleName SquadLearningStores Invoke-SquadStoreHttp -ParameterFilter { $Body -match 'add a queue' }
+        $connected = (Get-SquadLearningStores -RepoRoot $squad.Repo -HomeRoot $squad.Root -SquadRoot $squad.Root).Stores | Where-Object Id -EQ 'org-iq'
+        (Test-SquadLearningStoreAccess -Store $connected -RepoRoot $squad.Repo).lessons | Should -Be 2
     }
 
     It 'reads an organization pack installed as a plugin, both lesson files and table rows' {
@@ -273,6 +288,52 @@ Describe 'Team learnings: connected stores (LRN-12)' {
         $LASTEXITCODE | Should -Be 1
         $output | Should -Match 'Run this from your project folder'
         Join-Path $script:Scripts '.copilot-tracking' | Should -Not -Exist
+    }
+
+    It 'writes nothing into the squad folder before Squad Init' {
+        $squad = New-LearningRepo -NotSetUp
+        Remove-Item -LiteralPath $squad.Root -Recurse -Force
+        $set = Join-Path $script:Scripts 'Set-SquadLearningStore.ps1'
+        $output = & pwsh -NoProfile -File $set -Action add -SquadRoot $squad.Root -Id team-share -Type folder -Path $TestDrive -Confirmed 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Match 'Run Squad Init first'
+        { Save-SquadLearnings -Context $squad.Context -Request @{ skip = @() } -Confirmed } | Should -Throw '*Squad Init*'
+        $userStores = Join-Path $env:COPILOT_HOME 'hve-squad/learning-stores.json'
+        $blob = [ordered]@{ id = 'preinit-blob'; type = 'azure-blob'; account = 'contosolearn'; container = 'learnings' }
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $userStores) -Force
+        Set-Content -LiteralPath $userStores -Value (@{ schemaVersion = '1.0'; stores = @($blob) } | ConvertTo-Json -Depth 4)
+        Mock -ModuleName SquadLearningStores Get-SquadStoreToken { 'test-token' }
+        Mock -ModuleName SquadLearningStores Invoke-SquadStoreHttp { [pscustomobject]@{ Status = 200; Content = '<?xml version="1.0"?><EnumerationResults><Blobs/><NextMarker/></EnumerationResults>' } }
+        try {
+            $null = Get-SquadLessons -Context $squad.Context
+            Should -Invoke -ModuleName SquadLearningStores Invoke-SquadStoreHttp
+        }
+        finally { Remove-Item -LiteralPath $userStores -Force }
+        Test-Path -LiteralPath $squad.Root | Should -BeFalse
+    }
+
+    It 'retries an unreachable folder later instead of probing it every turn' {
+        $squad = New-LearningRepo
+        $folder = Join-Path $TestDrive "late $([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $definition = [ordered]@{ id = 'late-share'; type = 'folder'; path = $folder }
+        Set-Content -LiteralPath (Join-Path $squad.Root 'learning-stores.json') -Value (@{ schemaVersion = '1.0'; stores = @($definition) } | ConvertTo-Json -Depth 4)
+        Set-SquadStoreTrust -Store $definition
+        (Get-SquadLessons -Context $squad.Context).Notes -join ' ' | Should -Match 'late-share: folder not found'
+        Add-ProjectLesson -Repo $folder -Name 'shared-rule' -Title 'Shared rule' -Do 'follow it' -Folder '.'
+        @((Get-SquadLessons -Context $squad.Context).Lessons.Id) | Should -Not -Contain 'shared-rule'
+        @((Get-SquadLessons -Context $squad.Context -Refresh).Lessons.Id) | Should -Contain 'shared-rule'
+    }
+
+    It 'keeps trust for two projects that use the same store id' {
+        $projects = @(New-LearningRepo; New-LearningRepo)
+        foreach ($project in $projects) {
+            $definition = [ordered]@{ id = 'team'; type = 'folder'; path = $project.Repo }
+            Set-Content -LiteralPath (Join-Path $project.Root 'learning-stores.json') -Value (@{ schemaVersion = '1.0'; stores = @($definition) } | ConvertTo-Json -Depth 4)
+            Set-SquadStoreTrust -Store $definition
+        }
+        foreach ($project in $projects) {
+            (Get-SquadLearningStores -RepoRoot $project.Repo -HomeRoot $project.Root -SquadRoot $project.Root).Stores[0].Trusted | Should -BeTrue
+        }
     }
 
     It 'writes to and reads back from a folder store connected by the user' {

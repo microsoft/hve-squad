@@ -1318,8 +1318,8 @@ flowchart TD
         </li>
         <li>
           <strong>Les dossiers sont lus directement.</strong> Azure Blob et SharePoint sont copiés sur votre ordinateur
-          et actualisés au plus toutes les 12 heures. Si un magasin est injoignable, la dernière copie est utilisée et
-          l'exécution continue.
+          et actualisés au plus toutes les 12 heures. Si un magasin est injoignable, l'exécution continue (Azure Blob
+          et SharePoint utilisent la dernière copie).
         </li>
       </ol>
 
@@ -1361,7 +1361,7 @@ pwsh "$squad/Set-SquadLearningStore.ps1" -Action remove -Id team-blob -Confirmed
       <p data-release-change="20261223-squad-team-learnings">
         <code>-Use read</code> (la valeur par défaut) permet seulement de lire ; <code>read,write</code> permet aussi d'y
         enregistrer des leçons. <code>-Scope user</code> connecte tous vos projets, <code>repo</code> est validé dans le
-        dépôt pour l'équipe et <code>squad</code> (par défaut) s'applique à cette squad ou fédération. Un magasin issu
+                dépôt pour l'équipe et <code>squad</code> (par défaut, une fois la squad initialisée) s'applique à cette squad ou fédération. Un magasin issu
         d'un fichier de dépôt ou de squad n'est utilisé qu'après que vous l'avez approuvé une fois avec
         <code>-Action trust</code>, de sorte qu'un dépôt ne peut pas envoyer vos leçons ou votre connexion vers un endroit
         inattendu.

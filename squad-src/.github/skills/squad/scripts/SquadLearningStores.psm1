@@ -149,9 +149,11 @@ function Get-SquadStoreTrust {
 }
 
 function Set-SquadStoreTrust {
+    <# Keeps every approved definition: two projects may use the same id for different stores. #>
     param([Parameter(Mandatory)][Collections.IDictionary]$Store)
     $trust = Get-SquadStoreTrust
-    $trust[[string]$Store['id']] = Get-SquadStoreHash $Store
+    $id = [string]$Store['id']
+    $trust[$id] = @(@(if ($trust.Contains($id)) { $trust[$id] }) + (Get-SquadStoreHash $Store) | Select-Object -Unique)
     $directory = Get-SquadLearningHome
     $null = [IO.Directory]::CreateDirectory($directory)
     [IO.File]::WriteAllText((Join-Path $directory 'trusted-learning-stores.json'), (ConvertTo-Json -InputObject $trust -Depth 3), $script:Utf8)
@@ -186,7 +188,7 @@ function Get-SquadLearningStores {
             Scope      = $scope
             Label      = [string](Get-SquadStoreValue $definition 'label' $id)
             Definition = $definition
-            Trusted    = $scope -eq 'user' -or ($trust.Contains($id) -and $trust[$id] -ceq (Get-SquadStoreHash $definition))
+            Trusted    = $scope -eq 'user' -or ($trust.Contains($id) -and @($trust[$id]) -ccontains (Get-SquadStoreHash $definition))
         }
     }
     [pscustomobject]@{ Stores = @($list); Problems = $problems.ToArray() }
@@ -230,7 +232,7 @@ function Invoke-SquadStoreHttp {
         [Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Uri,
         [hashtable]$Headers = @{}, $Body, [string]$ContentType, [int]$TimeoutSeconds = 20
     )
-    $request = @{ Method = $Method; Uri = $Uri; Headers = $Headers; TimeoutSec = $TimeoutSeconds; SkipHttpErrorCheck = $true; ErrorAction = 'Stop' }
+    $request = @{ Method = $Method; Uri = $Uri; Headers = $Headers; TimeoutSec = $TimeoutSeconds; OperationTimeoutSeconds = $TimeoutSeconds; SkipHttpErrorCheck = $true; ErrorAction = 'Stop' }
     if ($null -ne $Body) { $request.Body = $Body }
     if ($ContentType) { $request.ContentType = $ContentType }
     $response = Invoke-WebRequest @request
@@ -350,22 +352,38 @@ function Get-SquadStoreDocuments {
         }
     }
     else { throw "Store type $($Store.Type) has no downloadable lesson files." }
-    , $documents.ToArray()
+    $documents.ToArray()
+}
+
+function Get-SquadStoreCachePath {
+    <# Outside the repository, so reading a store never creates squad files; keyed by the exact definition. #>
+    param([Parameter(Mandatory)]$Store)
+    Join-Path (Get-SquadLearningHome) "cache/$($Store.Id)-$((Get-SquadStoreHash $Store.Definition).Substring(0, 12))"
+}
+
+function Test-SquadFolderReachable {
+    <# A dead network share can block for a minute or more; give it a few seconds. #>
+    param([Parameter(Mandatory)][string]$Path, [int]$TimeoutMilliseconds = 5000)
+    $probe = [Delegate]::CreateDelegate([Func[bool]], $Path, [IO.Directory].GetMethod('Exists', [type[]]@([string])))
+    $task = [Threading.Tasks.Task[bool]]::Run($probe)
+    $task.Wait($TimeoutMilliseconds) -and $task.Result
 }
 
 function Sync-SquadLearningStore {
     <# Refreshes the local copy of a remote store. A failure keeps the previous copy. #>
-    param([Parameter(Mandatory)]$Store, [Parameter(Mandatory)][string]$CacheRoot)
-    $cache = Join-Path $CacheRoot $Store.Id
-    $documents = Get-SquadStoreDocuments -Store $Store
-    $staging = "$cache.new"
-    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    param([Parameter(Mandatory)]$Store, [Parameter(Mandatory)][string]$CachePath)
+    $documents = @(Get-SquadStoreDocuments -Store $Store)
+    # Parallel squads can refresh the same store, so each uses its own staging folder.
+    $staging = "$CachePath.new-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     $null = [IO.Directory]::CreateDirectory($staging)
-    foreach ($document in $documents) { [IO.File]::WriteAllText((Join-Path $staging $document.name), $document.content, $script:Utf8) }
-    [IO.File]::WriteAllText((Join-Path $staging '.synced'), [DateTime]::UtcNow.ToString('o'), $script:Utf8)
-    if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force }
-    Move-Item -LiteralPath $staging -Destination $cache
-    $cache
+    try {
+        foreach ($document in $documents) { [IO.File]::WriteAllText((Join-Path $staging $document.name), $document.content, $script:Utf8) }
+        [IO.File]::WriteAllText((Join-Path $staging '.synced'), [DateTime]::UtcNow.ToString('o'), $script:Utf8)
+        if (Test-Path -LiteralPath $CachePath) { Remove-Item -LiteralPath $CachePath -Recurse -Force }
+        [IO.Directory]::Move($staging, $CachePath)
+    }
+    finally { if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force } }
+    $CachePath
 }
 
 function Publish-SquadLearningDocument {
@@ -450,7 +468,7 @@ function Search-SquadFoundryStore {
             foreach ($part in @($message['content'])) { if ($part.Contains('text') -and $part['text']) { $snippets.Add([string]$part['text']) } }
         }
     }
-    , @($snippets | Select-Object -First $Top)
+    $snippets | Select-Object -First $Top
 }
 
 function Test-SquadLearningStoreAccess {
@@ -483,4 +501,4 @@ function Test-SquadLearningStoreAccess {
 
 Export-ModuleMember -Function Get-SquadLearningHome, Get-SquadStoreValue, Get-SquadStoreConfigPaths, Read-SquadStoreConfig, Test-SquadStoreDefinition,
     Get-SquadStoreHash, Set-SquadStoreTrust, Get-SquadLearningStores, Resolve-SquadStorePath, Get-SquadStoreLocation, Get-SquadStoreToken,
-    Invoke-SquadStoreHttp, Get-SquadStoreDocuments, Sync-SquadLearningStore, Publish-SquadLearningDocument, Search-SquadFoundryStore, Test-SquadLearningStoreAccess
+    Invoke-SquadStoreHttp, Get-SquadStoreDocuments, Get-SquadStoreCachePath, Test-SquadFolderReachable, Sync-SquadLearningStore, Publish-SquadLearningDocument, Search-SquadFoundryStore, Test-SquadLearningStoreAccess

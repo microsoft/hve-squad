@@ -296,6 +296,23 @@ Describe 'Get-SquadDispatchBrief.ps1' {
         finally { $env:COPILOT_HOME = $saved }
     }
 
+    It 'does not ask a federation hand-off for learningNotes, which its writer rejects (LRN-13)' {
+        $repo = New-BriefRepo -Uninitialized
+        $squad = Join-Path $repo '.copilot-tracking/squad'
+        Write-Text (Join-Path $squad 'federation.md') "# Squad Federation`n`n| Sub-squad | Profile | Owner | Description | Location | Kind |`n| --- | --- | --- | --- | --- | --- |`n| alpha | lean | Dev | Alpha work | members/alpha | in-repo |`n"
+        Write-Text (Join-Path $squad 'meta-routing.md') "# Meta Routing`n`n| Sub-squad | Parallel-Eligible |`n| --- | --- |`n| alpha | yes |`n"
+        Write-Text (Join-Path $squad 'state.json') '{"activeSquads":["alpha"]}'
+        $saved = $env:COPILOT_HOME
+        $env:COPILOT_HOME = Join-Path $TestDrive 'learning-home'
+        try {
+            $result = Invoke-Brief -Repo $repo -Extra @('-AsJson')
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $result.Output | Should -Match 'Get-SquadLearningReview\.ps1'
+            $result.Output | Should -Not -Match 'learningNotes'
+        }
+        finally { $env:COPILOT_HOME = $saved }
+    }
+
     It 'stays under the host inline output limit' {
         $result = Invoke-Brief -Repo (New-BriefRepo) -Extra @('-SessionModel', 'claude-sonnet-5.5')
         [System.Text.Encoding]::UTF8.GetByteCount($result.Output) | Should -BeLessThan 20480
