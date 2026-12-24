@@ -26,6 +26,14 @@
     and compatibility-fit views, and writes
     `squad-src/.github/skills/squad/references/model-benchmarks.md`.
 
+    Online runs (no -ArchivePath or -VerificationPath) verify exact records
+    against their original publisher: SciCode against Artificial Analysis;
+    Epoch-run evaluations (GPQA diamond, FrontierMath, OTIS Mock AIME,
+    SimpleQA Verified, SWE-Bench verified) against their native record files in
+    the archive downloaded from https://epoch.ai; HLE against the Scale AI
+    leaderboard; and GDP.pdf against the Surge AI leaderboard. Every other
+    evaluation, including mixed-agent Terminal-Bench results, stays unverified.
+
     To avoid daily commit churn when upstream scores have not changed, the
     script computes a SHA-256 content digest over normalized source metadata,
     scores, acquisition/verification facts and assignment panels (excluding
@@ -310,6 +318,7 @@ function Get-SourceDetailLocal {
         'cognition-frontiercode' = 'Cognition FrontierCode'
         'terminal-bench' = 'Terminal-Bench'
         'surge-gdp-pdf' = 'Surge AI GDP.pdf'
+        'scale-hle' = 'Scale AI Humanity''s Last Exam'
         'deepswe-datacurve-ai' = 'deepswe.datacurve.ai'
         'evals-futuresearch-ai' = 'evals.futuresearch.ai'
         'frontierswe-com' = 'frontierswe.com'
@@ -382,6 +391,7 @@ function Get-SourceDetailLocal {
             'cognition-frontiercode' { 'https://cognition.com/frontiercode' }
             'terminal-bench' { 'https://www.tbench.ai' }
             'surge-gdp-pdf' { 'https://surgehq.ai/leaderboards/gdp-pdf' }
+            'scale-hle' { 'https://labs.scale.com/leaderboard/humanitys_last_exam' }
             default { '' }
         }
     }
@@ -559,7 +569,7 @@ function Get-ExplicitVerificationRowsLocal {
     }
 }
 
-function Get-ArtificialAnalysisModelRecordsLocal {
+function Get-NextFlightObjectLocal {
     param([Parameter(Mandatory)][string]$Html)
 
     $flight = [System.Text.StringBuilder]::new()
@@ -581,25 +591,209 @@ function Get-ArtificialAnalysisModelRecordsLocal {
     while ($queue.Count) {
         $value = $queue.Dequeue()
         if ($value.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
-            $slug = [System.Text.Json.JsonElement]::new()
-            $name = [System.Text.Json.JsonElement]::new()
-            $score = [System.Text.Json.JsonElement]::new()
-            if ($value.TryGetProperty('slug', [ref]$slug) -and $value.TryGetProperty('name', [ref]$name) -and
-                $value.TryGetProperty('scicode', [ref]$score) -and
-                $slug.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
-                $name.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
-                $score.ValueKind -eq [System.Text.Json.JsonValueKind]::Number) {
-                [pscustomobject]@{
-                    Slug = $slug.GetString(); Name = $name.GetString()
-                    Score = ConvertTo-SquadBenchmarkDecimal -Value $score.GetRawText()
-                }
-            }
+            $value
             foreach ($property in $value.EnumerateObject()) { $queue.Enqueue($property.Value) }
         }
         elseif ($value.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
             foreach ($item in $value.EnumerateArray()) { $queue.Enqueue($item) }
         }
     }
+}
+
+function Get-ArtificialAnalysisModelRecordsLocal {
+    param([Parameter(Mandatory)][string]$Html)
+
+    foreach ($value in (Get-NextFlightObjectLocal -Html $Html)) {
+        $slug = [System.Text.Json.JsonElement]::new()
+        $name = [System.Text.Json.JsonElement]::new()
+        $score = [System.Text.Json.JsonElement]::new()
+        if ($value.TryGetProperty('slug', [ref]$slug) -and $value.TryGetProperty('name', [ref]$name) -and
+            $value.TryGetProperty('scicode', [ref]$score) -and
+            $slug.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
+            $name.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
+            $score.ValueKind -eq [System.Text.Json.JsonValueKind]::Number) {
+            [pscustomobject]@{
+                Slug = $slug.GetString(); Name = $name.GetString()
+                Score = ConvertTo-SquadBenchmarkDecimal -Value $score.GetRawText()
+            }
+        }
+    }
+}
+
+# Publisher records carry the displayed percentage, not a 0..1 fraction.
+function Get-ScaleLeaderboardRecordsLocal {
+    param([Parameter(Mandatory)][string]$Html)
+
+    foreach ($value in (Get-NextFlightObjectLocal -Html $Html)) {
+        $model = [System.Text.Json.JsonElement]::new()
+        $score = [System.Text.Json.JsonElement]::new()
+        $deprecated = [System.Text.Json.JsonElement]::new()
+        if ($value.TryGetProperty('model', [ref]$model) -and $value.TryGetProperty('score', [ref]$score) -and
+            $model.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
+            $score.ValueKind -eq [System.Text.Json.JsonValueKind]::Number -and
+            -not ($value.TryGetProperty('deprecated', [ref]$deprecated) -and $deprecated.ValueKind -eq [System.Text.Json.JsonValueKind]::True)) {
+            [pscustomobject]@{ Name = $model.GetString().Trim(); Score = ConvertTo-SquadBenchmarkDecimal -Value $score.GetRawText() }
+        }
+    }
+}
+
+function Get-SurgeLeaderboardRecordsLocal {
+    param([Parameter(Mandatory)][string]$Html)
+
+    $row = '(?s)data-leaderboard-item=""(?:(?!data-leaderboard-item="").)*?head-rank-table-brand"><div[^>]*>(?<brand>[^<]*)</div></div>' +
+    '<div class="head-rank-table-name"><div[^>]*>(?<name>[^<]*)</div>(?:(?!data-leaderboard-item="").)*?' +
+    'data-score="(?<score>\d+(\.\d+)?)" fs-list-field="foundational-score"'
+    foreach ($match in [regex]::Matches($Html, $row)) {
+        [pscustomobject]@{
+            Name  = [System.Net.WebUtility]::HtmlDecode("$($match.Groups['brand'].Value) $($match.Groups['name'].Value)").Trim()
+            Score = ConvertTo-SquadBenchmarkDecimal -Value $match.Groups['score'].Value
+        }
+    }
+}
+
+function Get-OnlineEpochRunVerificationLocal {
+    param(
+        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Specs,
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter(Mandatory)][string]$ArchiveHash,
+        [Parameter(Mandatory)][string]$ArchiveUri
+    )
+
+    $date = [datetime]::UtcNow.ToString('yyyy-MM-dd')
+    $metadataPath = Join-Path $ArchiveRoot 'benchmark_metadata.csv'
+    $metadata = @(if (Test-Path -LiteralPath $metadataPath -PathType Leaf) { Import-Csv -LiteralPath $metadataPath })
+    $sources = @{}
+    foreach ($row in $Rows) {
+        if ($row.SourceId -ne 'epoch-ai' -or -not $Specs.Contains($row.Evaluation)) { continue }
+        $spec = $Specs[$row.Evaluation]
+        if (-not $sources.ContainsKey($row.Evaluation)) {
+            $path = Join-Path $ArchiveRoot $spec.File
+            $declared = @($metadata | Where-Object { $_.benchmark -ceq $spec.Benchmark })
+            $sources[$row.Evaluation] = [pscustomobject]@{
+                Supported = (Test-Path -LiteralPath $path -PathType Leaf) -and $declared.Count -eq 1 -and
+                -not $declared[0].superseded_by -and (-not $declared[0].score_column -or $declared[0].score_column -ceq $spec.ScoreColumn)
+                Rows      = @(if (Test-Path -LiteralPath $path -PathType Leaf) { Import-Csv -LiteralPath $path })
+                Hash      = if (Test-Path -LiteralPath $path -PathType Leaf) { 'sha256:' + (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+            }
+        }
+        $source = $sources[$row.Evaluation]
+        if (-not $source.Supported) {
+            $row.VerificationReason = 'Epoch benchmark metadata no longer supports this record file and score column; retrieval is not verification'
+            continue
+        }
+        $rowScore = ConvertTo-SquadBenchmarkDecimal -Value $row.NumericScore
+        $runs = @($source.Rows | Where-Object {
+                $_.'Model version' -ceq $row.ModelVersion -and $_.'Started at' -and
+                [string]$_.($spec.ScoreColumn) -match '^-?\d+(\.\d+)?([eE][+-]?\d+)?$' -and
+                (ConvertTo-SquadBenchmarkDecimal -Value ([string]$_.($spec.ScoreColumn))) -eq $rowScore
+            } | Sort-Object 'Started at', id)
+        if (-not $runs.Count) {
+            $row.VerificationReason = 'no Epoch AI run record reproduces this exact model variant and score'
+            continue
+        }
+        $row.Retrieved = $date
+        $row.Configuration = $spec.Configuration
+        $row.ResultDate = [datetimeoffset]::Parse($runs[0].'Started at', [System.Globalization.CultureInfo]::InvariantCulture,
+            [System.Globalization.DateTimeStyles]::AssumeUniversal).UtcDateTime.ToString('yyyy-MM-dd')
+        $row.SourceUrl = $ArchiveUri
+        $row.VerificationBasis = "$ArchiveHash+$($source.Hash)"
+        if ($row.ModelVersion -match '(?i)fallback|_unknown$') {
+            $row.Verification = 'incomparable'
+            $row.VerificationReason = "single-model/configuration attribution unproven: measured $($row.ModelVersion)"
+            continue
+        }
+        $row.Verified = $date
+        $row.Verification = 'verified'
+        $row.VerificationReason = "exact Epoch AI run record $($runs[0].id) matched in $($spec.File); measured configuration $($row.ModelVersion), not a host execution claim"
+    }
+    $Rows
+}
+
+function Get-OnlinePublisherVerificationLocal {
+    param(
+        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][string]$ArchiveRoot,
+        [Parameter(Mandatory)][string]$ArchiveHash
+    )
+
+    # Benchmarks Epoch AI republishes; only the original leaderboard can verify them.
+    $publishers = @{
+        'HLE'     = @{
+            SourceId = 'scale-hle'; File = 'hle_external.csv'; ScoreColumn = 'Accuracy'; Decimals = 2
+            Uri = 'https://labs.scale.com/leaderboard/humanitys_last_exam'
+            MethodUri = 'https://labs.scale.com/leaderboard/humanitys_last_exam'
+            MethodPhrases = @('finalized to 2,500 questions', 'temperature 0.0', 'o3-mini-2025-01-31')
+            Configuration = 'scale-hle-2500q-temperature0-o3mini-judge-v1'
+        }
+        'GDP.pdf' = @{
+            SourceId = 'surge-gdp-pdf'; File = 'gdp_pdf_external.csv'; ScoreColumn = 'GDP.pdf score'; Decimals = 1
+            Uri = 'https://surgehq.ai/benchmarks/gdp-pdf'
+            MethodUri = 'https://surgehq.ai/blog/gdp-pdf-can-100b-ai-models-master-the-documents-that-run-the-world'
+            MethodPhrases = @('100 real-world prompts', '100% rubrics')
+            Configuration = 'surge-gdp-pdf-100prompt-all-rubric-pass-v1'
+        }
+    }
+    $date = [datetime]::UtcNow.ToString('yyyy-MM-dd')
+    $sources = @{}
+    foreach ($row in $Rows) {
+        if (-not $publishers.ContainsKey($row.Evaluation)) { continue }
+        $publisher = $publishers[$row.Evaluation]
+        if ($row.SourceId -ne $publisher.SourceId) { continue }
+        if (-not $sources.ContainsKey($row.Evaluation)) {
+            $pages = @(foreach ($uri in @($publisher.Uri, $publisher.MethodUri) | Select-Object -Unique) {
+                    $response = Invoke-WebRequest -Uri $uri -UseBasicParsing
+                    $actual = $response.BaseResponse.RequestMessage.RequestUri
+                    [pscustomobject]@{
+                        Html     = [string]$response.Content
+                        Original = $actual.Host -eq ([uri]$uri).Host -and $actual.AbsolutePath.TrimEnd('/') -ceq ([uri]$uri).AbsolutePath
+                    }
+                })
+            $method = $pages[-1].Html -replace '(?is)<(script|style)\b.*?</\1>', ' ' -replace '<[^>]+>', ' '
+            $method = [System.Net.WebUtility]::HtmlDecode($method) -replace '\s+', ' '
+            $supported = @($pages | Where-Object { -not $_.Original }).Count -eq 0 -and
+            @($publisher.MethodPhrases | Where-Object { $method -notmatch [regex]::Escape($_) }).Count -eq 0
+            $path = Join-Path $ArchiveRoot $publisher.File
+            $sources[$row.Evaluation] = [pscustomobject]@{
+                Supported = $supported -and (Test-Path -LiteralPath $path -PathType Leaf)
+                Bundle    = @(if (Test-Path -LiteralPath $path -PathType Leaf) { Import-Csv -LiteralPath $path })
+                Records   = @(if ($supported -and $row.Evaluation -eq 'HLE') { Get-ScaleLeaderboardRecordsLocal -Html $pages[0].Html }
+                    elseif ($supported) { Get-SurgeLeaderboardRecordsLocal -Html $pages[0].Html })
+                Basis     = (@($pages | ForEach-Object { Get-SquadBenchmarkTextHash -Text $_.Html }) + $ArchiveHash) -join '+'
+            }
+        }
+        $source = $sources[$row.Evaluation]
+        $row.Retrieved = $date
+        if (-not $source.Supported) {
+            $row.VerificationReason = "original $($row.Evaluation) publisher page or methodology is unrecognized; retrieval is not verification"
+            continue
+        }
+        $rowScore = ConvertTo-SquadBenchmarkDecimal -Value $row.NumericScore
+        $names = @($source.Bundle | Where-Object {
+                $_.'Model version' -ceq $row.ModelVersion -and
+                [string]$_.($publisher.ScoreColumn) -match '^-?\d+(\.\d+)?([eE][+-]?\d+)?$' -and
+                (ConvertTo-SquadBenchmarkDecimal -Value ([string]$_.($publisher.ScoreColumn))) -eq $rowScore
+            } | ForEach-Object { ([string]$_.Name).Trim() } | Sort-Object -Unique -CaseSensitive)
+        $published = @(if ($names.Count -eq 1) { $source.Records | Where-Object { $_.Name -ceq $names[0] } })
+        if ($published.Count -ne 1 -or
+            [decimal]::Round($rowScore * 100, $publisher.Decimals, [System.MidpointRounding]::AwayFromZero) -ne $published[0].Score) {
+            $row.VerificationReason = 'original publisher does not reproduce this exact model variant and score; result may have been superseded'
+            continue
+        }
+        $row.NumericScore = ($published[0].Score / 100).ToString('0.000#########################', [System.Globalization.CultureInfo]::InvariantCulture)
+        $row.Configuration = $publisher.Configuration
+        $row.SourceUrl = $publisher.Uri
+        $row.VerificationBasis = $source.Basis
+        if ($names[0] -match '(?i)fallback' -or $row.ModelVersion -match '(?i)fallback|_unknown$') {
+            $row.Verification = 'incomparable'
+            $row.VerificationReason = "single-model/configuration attribution unproven: $($names[0]); measured $($row.ModelVersion)"
+            continue
+        }
+        $row.Verified = $date
+        $row.Verification = 'verified'
+        $row.VerificationReason = "original publisher entry '$($names[0])' reproduces this exact score and methodology; not a host execution claim"
+    }
+    $Rows
 }
 
 function Get-OnlineSciCodeVerificationLocal {
@@ -802,6 +996,8 @@ New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
     $extractRoot = $null
+    # Only bytes downloaded from Epoch itself can support verification.
+    $officialArchiveHash = $null
     if ($ArchivePath) {
         $resolvedArchive = (Resolve-Path -LiteralPath $ArchivePath).Path
         if (Test-Path -LiteralPath $resolvedArchive -PathType Container) {
@@ -815,7 +1011,11 @@ try {
     else {
         $zipFile = Join-Path $tempDir 'benchmark_data.zip'
         Write-Host "Downloading Epoch AI benchmark archive from $ArchiveUri..." -ForegroundColor Cyan
-        Invoke-WebRequest -Uri $ArchiveUri -OutFile $zipFile -UseBasicParsing
+        $download = Invoke-WebRequest -Uri $ArchiveUri -OutFile $zipFile -UseBasicParsing -PassThru
+        $origin = $download.BaseResponse.RequestMessage.RequestUri
+        if ($origin.Scheme -eq 'https' -and $origin.Host -eq 'epoch.ai') {
+            $officialArchiveHash = 'sha256:' + (Get-FileHash -LiteralPath $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
         $extractRoot = Join-Path $tempDir 'extracted'
         Expand-Archive -LiteralPath $zipFile -DestinationPath $extractRoot -Force
     }
@@ -881,6 +1081,22 @@ try {
             Import-Csv -LiteralPath $terminalBenchPath
         })
 
+    # Benchmarks Epoch AI runs itself, so its run record is the original publisher record.
+    # processed_data_for_eci.csv rescales these for the ECI fit; the native record is used instead.
+    $epochRunSpecs = [ordered]@{
+        'GPQA diamond'              = @{ Benchmark = 'GPQA diamond'; File = 'gpqa_diamond.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-gpqa-diamond-best-scorer-v1' }
+        'FrontierMath-Tiers-1-3-v2' = @{ Benchmark = 'FrontierMath-Tiers-1-3-v2-Private'; File = 'frontiermath_tiers_1_3_v2.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-frontiermath-tiers-1-3-v2-best-scorer-v1' }
+        'FrontierMath-Tier-4-v2'    = @{ Benchmark = 'FrontierMath-Tier-4-v2-Private'; File = 'frontiermath_tier_4_v2.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-frontiermath-tier-4-v2-best-scorer-v1' }
+        'OTIS Mock AIME'            = @{ Benchmark = 'OTIS Mock AIME 2024-2025'; File = 'otis_mock_aime_2024_2025.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-otis-mock-aime-2024-2025-best-scorer-v1' }
+        'SimpleQA Verified'         = @{ Benchmark = 'SimpleQA Verified'; File = 'simpleqa_verified.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-simpleqa-verified-best-scorer-v1' }
+        'SWE-Bench verified'        = @{ Benchmark = 'SWE-Bench verified'; File = 'swe_bench_verified.csv'; ScoreColumn = 'mean_score'; Configuration = 'epoch-swe-bench-verified-mean-score-v1' }
+    }
+    $epochRunRows = [ordered]@{}
+    foreach ($evaluation in $epochRunSpecs.Keys) {
+        $path = Join-Path $extractRoot $epochRunSpecs[$evaluation].File
+        if (Test-Path -LiteralPath $path -PathType Leaf) { $epochRunRows[$evaluation] = @(Import-Csv -LiteralPath $path) }
+    }
+
     if (-not $EpochVersion) {
         $semanticDataSets = [ordered]@{
             processed = $procRows
@@ -893,6 +1109,11 @@ try {
         if ($hleRows.Count -gt 0) { $semanticDataSets['hle'] = $hleRows }
         if ($sweBenchRows.Count -gt 0) { $semanticDataSets['sweBench'] = $sweBenchRows }
         if ($terminalBenchRows.Count -gt 0) { $semanticDataSets['terminalBench'] = $terminalBenchRows }
+        # Only recorded fields, so upstream metadata edits (e.g. Country) do not churn the version.
+        foreach ($evaluation in $epochRunRows.Keys) {
+            $semanticDataSets["epochRun:$evaluation"] = @($epochRunRows[$evaluation] |
+                    Select-Object 'Model version', $epochRunSpecs[$evaluation].ScoreColumn, 'Started at', 'id')
+        }
         $semanticLines = Get-NormalizedDataSetRecord -DataSets $semanticDataSets
         $semanticHash = Get-StringSha256 -Text ($semanticLines -join "`n")
         $EpochVersion = "archive-$($semanticHash.Substring(0, 16))"
@@ -989,6 +1210,16 @@ try {
             $matchRow = Get-UniqueProcessedEvaluationRow -Rows $matchRows -CatalogId $catalogId -Evaluation $evalSpec.EvalName
             if ($matchRow) {
                 $scoreVal = ConvertTo-SquadBenchmarkDecimal -Value ([string]$matchRow.performance)
+                if ($epochRunRows.Contains($evalSpec.EvalName)) {
+                    $column = $epochRunSpecs[$evalSpec.EvalName].ScoreColumn
+                    $native = @($epochRunRows[$evalSpec.EvalName] | Where-Object {
+                            $_.'Model version' -ceq $matchRow.model_version -and [string]$_.$column -match '^-?\d+(\.\d+)?([eE][+-]?\d+)?$'
+                        } | ForEach-Object { ConvertTo-SquadBenchmarkDecimal -Value ([string]$_.$column) } | Sort-Object -Unique)
+                    if ($native.Count -gt 1) {
+                        throw "Conflicting native records for '$catalogId' / '$($evalSpec.EvalName)'; refusing row-order-dependent selection."
+                    }
+                    if ($native.Count -eq 1) { $scoreVal = $native[0] }
+                }
                 $source = Get-SourceDetailLocal `
                     -RawSource ([string]$matchRow.source) `
                     -DefaultId 'epoch-ai' `
@@ -1092,8 +1323,8 @@ try {
                 $scoreVal = [decimal]$hleBest.Score
                 $source = Get-SourceDetailLocal `
                     -RawSource '' `
-                    -DefaultId 'epoch-ai' `
-                    -DefaultName 'Epoch AI Benchmarking Hub' `
+                    -DefaultId 'scale-hle' `
+                    -DefaultName 'Scale AI Humanity''s Last Exam' `
                     -DefaultVersion $EpochVersion `
                     -VersionHint $EpochVersion `
                     -RetrievedHint ([string]$hleBest.Row.'Release date')
@@ -1356,22 +1587,24 @@ try {
 
     # Add informational self-reported row for mai-code-1.1-flash (vendor documentation only;
     # never used by Resolve-SquadModelRoute.ps1 to rank or pick a model).
-    $scoreRows.Add([pscustomobject][ordered]@{
-            CatalogId     = 'mai-code-1.1-flash'
-            Evaluation    = 'Vendor Task-Area Declaration'
-            Category      = 'coding'
-            Score         = '0.500'
-            NumericScore  = 0.500
-            SourceId      = 'vendor-model-card'
-            SourceName    = 'Vendor Model Cards and GitHub Comparison Guide'
-            SourceVersion = '2026-10'
-            SourceUrl     = 'https://docs.github.com/en/copilot/reference/ai-models/model-comparison'
-            Retrieved     = '2026-10-15'
-            Provenance    = 'self-reported'
-            License       = 'Public vendor documentation'
-            Redistribution = 'informational-only'
-            Status        = 'self-reported-only'
-        })
+    if ($catalogModelSpecs.Contains('mai-code-1.1-flash')) {
+        $scoreRows.Add([pscustomobject][ordered]@{
+                CatalogId     = 'mai-code-1.1-flash'
+                Evaluation    = 'Vendor Task-Area Declaration'
+                Category      = 'coding'
+                Score         = '0.500'
+                NumericScore  = 0.500
+                SourceId      = 'vendor-model-card'
+                SourceName    = 'Vendor Model Cards and GitHub Comparison Guide'
+                SourceVersion = '2026-10'
+                SourceUrl     = 'https://docs.github.com/en/copilot/reference/ai-models/model-comparison'
+                Retrieved     = '2026-10-15'
+                Provenance    = 'self-reported'
+                License       = 'Public vendor documentation'
+                Redistribution = 'informational-only'
+                Status        = 'self-reported-only'
+            })
+    }
 
     $evidenceRows = @(Get-ExplicitVerificationRowsLocal -Rows $scoreRows.ToArray() -Path $VerificationPath)
     foreach ($row in $evidenceRows) {
@@ -1385,6 +1618,11 @@ try {
     }
     if (-not $ArchivePath -and -not $VerificationPath) {
         $evidenceRows = @(Get-OnlineSciCodeVerificationLocal -Rows $evidenceRows -SciCodeRows $scicodeRows)
+        if ($officialArchiveHash) {
+            $evidenceRows = @(Get-OnlineEpochRunVerificationLocal -Rows $evidenceRows -Specs $epochRunSpecs -ArchiveRoot $extractRoot `
+                    -ArchiveHash $officialArchiveHash -ArchiveUri $ArchiveUri)
+            $evidenceRows = @(Get-OnlinePublisherVerificationLocal -Rows $evidenceRows -ArchiveRoot $extractRoot -ArchiveHash $officialArchiveHash)
+        }
         if (-not $Force -and (Test-Path -LiteralPath $OutputPath -PathType Leaf)) {
             $priorRows = @{}
             foreach ($prior in (Get-SquadBenchmarkRowsFromMarkdown -Content (Get-Content -LiteralPath $OutputPath -Raw))) {
@@ -1399,7 +1637,11 @@ try {
                     $row.ResultDate -ceq $prior.ResultDate -and $row.SourceUrl -ceq $prior.SourceUrl -and
                     $prior.Retrieved -ne 'unknown') {
                     $acquired = [datetime]::ParseExact($prior.Retrieved, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
-                    if (($AsOf.Date - $acquired.Date).TotalDays -lt $RefreshThresholdDays) { $row.Retrieved = $prior.Retrieved }
+                    if (($AsOf.Date - $acquired.Date).TotalDays -lt $RefreshThresholdDays) {
+                        $row.Retrieved = $prior.Retrieved
+                        # Publisher pages differ on every fetch; an identical finding keeps its basis.
+                        if ($row.VerificationReason -ceq $prior.VerificationReason) { $row.VerificationBasis = $prior.VerificationBasis }
+                    }
                 }
                 if ($prior.Verification -ne 'verified' -or $row.Verification -ne 'verified' -or
                     $row.ModelVersion -cne $prior.ModelVersion -or $row.Configuration -cne $prior.Configuration -or
@@ -1497,6 +1739,8 @@ try {
         ''
         '* **Epoch AI Benchmarking Hub (`epoch-ai`, CC BY 4.0)**: Data is licensed under the [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/). Attribution: *Epoch AI, "Capabilities & benchmarking". Published online at epoch.ai. Retrieved from `https://epoch.ai/benchmarks/use-this-data` (archive `https://epoch.ai/data/benchmark_data.zip`).*'
         "* **Artificial Analysis (``artificial-analysis``, Intelligence Index $ArtificialAnalysisVersion)**: Artificial Analysis API indices plus its ``SciCode`` and ``CritPt`` evaluations are attributed to [Artificial Analysis](https://artificialanalysis.ai/methodology/intelligence-benchmarking). Scores published by Cognition, Terminal-Bench, Surge AI, or another upstream publisher retain that publisher's source ID and version instead of being relabeled as Artificial Analysis."
+        '* **Scale AI Humanity''s Last Exam (`scale-hle`)**: `HLE` values arrive through the Epoch AI bundle, are attributed to the [Scale AI leaderboard](https://labs.scale.com/leaderboard/humanitys_last_exam), and are verified only when it reproduces the exact entry.'
+        '* **Surge AI GDP.pdf (`surge-gdp-pdf`)**: `GDP.pdf` values arrive through the Epoch AI bundle, are attributed to the [Surge AI leaderboard](https://surgehq.ai/benchmarks/gdp-pdf), and are verified only when it reproduces the exact entry.'
         '* **LLM Stats (`llm-stats`, excluded from snapshot)**: ZeroEval / `llm-stats.com` developer terms state that redistributing the dataset requires a commercial contract license and that the aggregator blends vendor self-reported figures with verified ones. No `llm-stats.com` data is copied into this repository.'
         '* **Arena (`lmarena`, excluded from snapshot)**: Crowd-sourced chat preference votes measure general conversational preference rather than task-specific coding, mathematical, or long-document capability, and are never used to rank squad roles.'
     )

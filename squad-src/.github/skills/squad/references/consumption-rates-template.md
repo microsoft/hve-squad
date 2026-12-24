@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-12-18"
+  last_updated: "2026-12-24"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -26,10 +26,10 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 # Consumption Rates (verify against the current GitHub Copilot "Models and pricing" docs)
 
 * Billing model: usage-based billing (UBB), token-metered, effective 2026-06-01.
-* Observed-on: 2026-12-18. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
+* Observed-on: 2026-12-24. Source: <https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing>
 * Credit conversion: 1 AI credit = $0.01 USD (fixed).
 * All rates are USD per 1M tokens. Anthropic and GPT-5.6+/GPT-6+ models bill a separate cache-write rate on top of cached input; models without one leave the column at 0.
-* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-12-18` as of this snapshot; a future re-verification that updates one must update the other in the same change.
+* `Observed-on:` above must equal `model-catalog.md`'s `Retrieved:` date exactly, not merely "close" — both are `2026-12-24` as of this snapshot; a future re-verification that updates one must update the other in the same change.
 
 ## Per-model token rates in USD per 1M tokens (volatile, verify before commit)
 
@@ -44,17 +44,18 @@ description: "Per-model token rates, dispatch-size estimator, and calibration fa
 | Claude Haiku 5.5 | `claude-haiku-5.5` | fast | 0.10 | 0.01 | 0.125 | 0.50 | \<=100K / >100K | 0.50 | 0.05 | 0.625 | 2.50 | lightweight |
 | Claude Opus 4.8 | `claude-opus-4.8` | extended | 5.00 | 0.50 | 6.25 | 25.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
 | Claude Opus 5.5 | `claude-opus-5.5` | extended | 4.00 | 0.20 | 5.00 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
+| Claude Opus 5.6 | `claude-opus-5.6` | extended | 4.00 | 0.20 | 5.00 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
 | Claude Sonnet 4 | `claude-sonnet-4` | default | 3.00 | 0.30 | 3.75 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | priced in billing docs; prefer Sonnet 5.5 |
 | Claude Sonnet 4.6 | `claude-sonnet-4.6` | default | 3.00 | 0.30 | 3.75 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | Claude Sonnet 5 | `claude-sonnet-5` | default | 2.00 | 0.20 | 2.50 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | Claude Sonnet 5.5 | `claude-sonnet-5.5` | default | 2.00 | 0.10 | 2.50 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
+| Claude Sonnet 5.6 | `claude-sonnet-5.6` | default | 2.00 | 0.10 | 2.50 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | Gemini 4 Carbon | `gemini-4-carbon` | default | 4.00 | 0.20 | 0 | 20.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
 | Gemini 4 Hydrogen | `gemini-4-hydrogen` | default | 1.50 | 0.075 | 0 | 7.50 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
 | Gemini 4 Neon | `gemini-4-neon` | default | 3.00 | 0.15 | 0 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | frontier reasoning; promo rate to 2026-12-01 |
-| MAI-Code-1.1-Flash | `mai-code-1.1-flash` | fast | 0.20 | 0.02 | 0 | 1.20 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight; continuously improving |
+| Gemini Helium | `gemini-helium` | default | 1.50 | 0.075 | 0 | 7.50 | none (flat rate) | n/a | n/a | n/a | n/a | versatile |
 | MAI Code 2 | `mai-code-2` | fast | 0.50 | 0.025 | 0 | 2.50 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight; continuously improving |
 | MAI Code 2 Flash | `mai-code-2-flash` | fast | 0.05 | 0.005 | 0 | 0.25 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight; continuously improving |
-| Kimi K3 | `kimi-k3` | default | 3.00 | 0.30 | 0 | 15.00 | none (flat rate) | n/a | n/a | n/a | n/a | long-context agentic; safeguards noted |
 | Kimi K3.1 Pro | `kimi-k3.1-pro` | default | 2.00 | 0.20 | 0 | 10.00 | none (flat rate) | n/a | n/a | n/a | n/a | high-capability reasoning |
 | GPT-5.3-Codex | `gpt-5.3-codex` | fast | 1.75 | 0.175 | 0 | 14.00 | none (flat rate) | n/a | n/a | n/a | n/a | code-specialized; Auto LTS fallback |
 | GPT-5.4 nano | `gpt-5.4-nano` | fast | 0.20 | 0.02 | 0 | 1.25 | none (flat rate) | n/a | n/a | n/a | n/a | lightweight |

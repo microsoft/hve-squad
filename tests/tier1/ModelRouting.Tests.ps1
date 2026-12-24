@@ -1173,6 +1173,15 @@ Describe 'model-benchmarks.md knowledge base and provenance contract (#166, case
         }
     }
 
+    It 'keeps at least one complete model in every core assignment class of the shipped snapshot (#400)' {
+        $date = Get-SnapshotEvaluationDate -Content $script:BenchmarksRaw
+        $scoring = Get-SquadBenchmarkScore -Rows @(Get-SquadBenchmarkRowsFromMarkdown -Content $script:BenchmarksRaw) `
+            -AsOf ([datetime]$date) -ModelIds @((Get-SquadBenchmarkModelSpec).Keys)
+        foreach ($class in 'research', 'planning', 'implementation', 'review', 'council', 'intake') {
+            $scoring.Panels[$class].populationCount | Should -BeGreaterThan 0 -Because "$class would rank every model on declared fit alone"
+        }
+    }
+
     Describe 'Sync-ModelBenchmarks produces evidence-derived, source-faithful snapshots (#166)' {
         BeforeAll {
             $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -1822,6 +1831,7 @@ Describe 'model-benchmarks.md knowledge base and provenance contract (#166, case
             '| `gpt-5.6-sol` | GPQA diamond | `scientific-reasoning` | 0.891 | `epoch-ai` | `2026-10-18` | `2026-10-18` | `independent` |'
             '| `gpt-5.6-luna` | FrontierMath-Tiers-1-3-v2 | `math` | 0.100 | `epoch-ai` | `2026-10-18` | `2026-10-18` | `independent` |'
             '| `gpt-5.6-luna` | GPQA diamond | `scientific-reasoning` | 0.100 | `epoch-ai` | `2026-10-18` | `2026-10-18` | `independent` |'
+            '| `mai-code-1.1-flash` | SciCode | `coding` | 0.999 | `vendor-model-card` | `2026-10` | `2026-10-18` | `self-reported` |'
         ) -join "`n"
         Set-Content -LiteralPath $selfReportBench -Value $selfReportContent -Encoding utf8NoBOM
         ConvertTo-VerifiedFixtureSnapshot -Path $selfReportBench
@@ -1833,12 +1843,11 @@ Describe 'model-benchmarks.md knowledge base and provenance contract (#166, case
         $res.roles[0].rationale | Should -Match 'epoch-ai@2026-10-18@.* \[FrontierMath-Tiers-1-3-v2, GPQA diamond\]'
 
         # When only a self-reported model (mai-code-1.1-flash) is available, it falls back to declared fit and logs a warning.
-        $currentSnapshotDate = Get-SnapshotEvaluationDate -Content $script:BenchmarksRaw
-        $onlySelfReported = & $script:Resolver -SquadRoot $root -AvailableModels @('mai-code-1.1-flash') -Mode ranked -Role @('technical-writer') -AsOf ([datetime]$currentSnapshotDate) | ConvertFrom-Json
+        $onlySelfReported = & $script:Resolver -SquadRoot $root -AvailableModels @('mai-code-1.1-flash') -Mode ranked -Role @('technical-writer') -AsOf ([datetime]'2026-10-18') -BenchmarksPath $selfReportBench -CatalogPath $script:RoutingCatalogPath | ConvertFrom-Json
         $onlySelfReported.roles[0].suggested | Should -Be 'mai-code-1.1-flash'
         $onlySelfReported.roles[0].rationale | Should -Match '\(declared-fit fallback\)'
         $onlySelfReported.warnings.Count | Should -Be 1
-        $onlySelfReported.warnings[0] | Should -Match 'No supported implementation benchmark comparison for mai-code-1\.1-flash.*missing-evaluation'
+        $onlySelfReported.warnings[0] | Should -Match 'No supported implementation benchmark comparison for mai-code-1\.1-flash: SciCode: unverified \(self-reported'
     }
 
     It 'falls back when the snapshot is missing but never expires verified rows from the envelope retrieval stamp alone' {
@@ -2730,7 +2739,9 @@ Describe 'Sync original-source verification is a real check, not a new timestamp
         $parseErrors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($sync, [ref]$tokens, [ref]$parseErrors)
         if ($parseErrors.Count) { throw 'Sync source did not parse.' }
-        foreach ($name in 'Get-ArtificialAnalysisModelRecordsLocal', 'Get-OnlineSciCodeVerificationLocal') {
+        foreach ($name in 'Get-NextFlightObjectLocal', 'Get-ArtificialAnalysisModelRecordsLocal', 'Get-OnlineSciCodeVerificationLocal',
+            'Get-ScaleLeaderboardRecordsLocal', 'Get-SurgeLeaderboardRecordsLocal', 'Get-OnlineEpochRunVerificationLocal',
+            'Get-OnlinePublisherVerificationLocal') {
             $function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
             . ([scriptblock]::Create($function.Extent.Text))
         }
@@ -2823,6 +2834,88 @@ Describe 'Sync original-source verification is a real check, not a new timestamp
         @($rows | Where-Object Verification -eq 'verified').Count | Should -Be 2
         $rows[0].Configuration | Should -Be 'aa-scicode-v1.0.1-background-subproblem-pass1-r3-t300-v1'
     }
+
+    It 'verifies Epoch-run records only when the native run record reproduces the exact variant and score (#400)' {
+        $dir = Join-Path $TestDrive 'epoch-run'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        @('benchmark,score_column,superseded_by', 'GPQA diamond,Best score (across scorers),') |
+            Set-Content -LiteralPath (Join-Path $dir 'benchmark_metadata.csv') -Encoding utf8NoBOM
+        @('Model version,Best score (across scorers),Started at,id', 'gpt-5.6-sol_max,0.9,2026-10-01T23:30:00.000Z,run-1',
+            'gpt-5.6-terra_max,0.8,2026-10-01T10:00:00.000Z,run-2') |
+            Set-Content -LiteralPath (Join-Path $dir 'gpqa_diamond.csv') -Encoding utf8NoBOM
+        $specs = @{ 'GPQA diamond' = @{ Benchmark = 'GPQA diamond'; File = 'gpqa_diamond.csv'; ScoreColumn = 'Best score (across scorers)'; Configuration = 'epoch-test-v1' } }
+        $arguments = @{ Specs = $specs; ArchiveRoot = $dir; ArchiveHash = 'sha256:' + ('b' * 64); ArchiveUri = 'https://epoch.ai/data/benchmark_data.zip' }
+        $newRows = {
+            New-FixtureEvidenceRow -Id gpt-5.6-sol -Evaluation 'GPQA diamond' -Score 0.9 -ModelVersion gpt-5.6-sol_max -Verification unverified
+            New-FixtureEvidenceRow -Id gpt-5.6-terra -Evaluation 'GPQA diamond' -Score 0.81 -ModelVersion gpt-5.6-terra_max -Verification unverified
+        }
+
+        $rows = @(Get-OnlineEpochRunVerificationLocal -Rows @(& $newRows) @arguments)
+        $rows[0].Verification | Should -Be 'verified'
+        $rows[0].Configuration | Should -Be 'epoch-test-v1'
+        $rows[0].ResultDate | Should -Be '2026-10-01'
+        $rows[0].VerificationBasis | Should -Match '^sha256:b{64}\+sha256:[0-9a-f]{64}$'
+        $rows[1].Verification | Should -Be 'unverified'
+        $rows[1].VerificationReason | Should -Match 'no Epoch AI run record reproduces'
+
+        @('benchmark,score_column,superseded_by', 'GPQA diamond,mean_score,') |
+            Set-Content -LiteralPath (Join-Path $dir 'benchmark_metadata.csv') -Encoding utf8NoBOM
+        $rows = @(Get-OnlineEpochRunVerificationLocal -Rows @(& $newRows) @arguments)
+        @($rows | Where-Object Verification -eq 'verified') | Should -BeNullOrEmpty
+        $rows[0].VerificationReason | Should -Match 'metadata no longer supports'
+    }
+
+    It 'verifies HLE and GDP.pdf only against the original publisher entry and documented methodology (#400)' {
+        $dir = Join-Path $TestDrive 'publishers'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        @('Model version,Accuracy,Name', 'claude-sonnet-5-5_xhigh,0.4612,Sonnet 5.5 (xhigh)',
+            'gpt-6-astra_unknown,0.5479999999999999,GPT 6 Astra', 'claude-fable-5-1_xhigh,0.465,Fable 5.1 (xhigh)') |
+            Set-Content -LiteralPath (Join-Path $dir 'hle_external.csv') -Encoding utf8NoBOM
+        @('Model version,GDP.pdf score,Name', 'claude-sonnet-5-5_max,0.512,Claude Sonnet 5.5 (Adaptive/Max)') |
+            Set-Content -LiteralPath (Join-Path $dir 'gdp_pdf_external.csv') -Encoding utf8NoBOM
+        $entries = @{ entries = @(
+                @{ model = 'Sonnet 5.5 (xhigh)'; score = 46.12d }
+                @{ model = 'GPT 6 Astra'; score = 54.8d }
+                @{ model = 'Fable 5.1 (xhigh)'; score = 40.0d }
+            ) } | ConvertTo-Json -Depth 4 -Compress
+        $script:ScaleMethod = '<p>HLE has been finalized to 2,500 questions, temperature 0.0, judged by o3-mini-2025-01-31.</p>'
+        $script:ScaleData = '<script>self.__next_f.push({0})</script>' -f (ConvertTo-Json -InputObject @(1, "a:$entries`n") -Compress)
+        $script:SurgePage = '<div data-leaderboard-item=""><div class="head-rank-table-brand"><div>Claude</div></div>' +
+        '<div class="head-rank-table-name"><div>Sonnet 5.5 (Adaptive/Max)</div></div>' +
+        '<div data-score="51.2" fs-list-field="foundational-score">51.2</div></div>'
+        Mock Invoke-WebRequest {
+            param($Uri)
+            $content = switch -Wildcard ([string]$Uri) {
+                '*scale.com*' { $script:ScaleMethod + $script:ScaleData }
+                '*surgehq.ai/blog/*' { '<p>100 real-world prompts</p><th>Score (100% rubrics)</th>' }
+                '*surgehq.ai*' { $script:SurgePage }
+            }
+            [pscustomobject]@{ Content = $content; BaseResponse = [pscustomobject]@{ RequestMessage = [pscustomobject]@{ RequestUri = [uri]$Uri } } }
+        }
+        $newRows = {
+            foreach ($case in @(
+                    @('claude-sonnet-5.5', 'HLE', '0.4612', 'scale-hle', 'claude-sonnet-5-5_xhigh'),
+                    @('gpt-6-astra', 'HLE', '0.5479999999999999', 'scale-hle', 'gpt-6-astra_unknown'),
+                    @('claude-fable-5.1', 'HLE', '0.465', 'scale-hle', 'claude-fable-5-1_xhigh'),
+                    @('claude-sonnet-5.5', 'GDP.pdf', '0.512', 'surge-gdp-pdf', 'claude-sonnet-5-5_max'))) {
+                New-FixtureEvidenceRow -Id $case[0] -Evaluation $case[1] -Score $case[2] -SourceId $case[3] -ModelVersion $case[4] -Verification unverified
+            }
+        }
+        $arguments = @{ ArchiveRoot = $dir; ArchiveHash = 'sha256:' + ('c' * 64) }
+
+        $rows = @(Get-OnlinePublisherVerificationLocal -Rows @(& $newRows) @arguments)
+        $rows.Verification | Should -Be @('verified', 'incomparable', 'unverified', 'verified')
+        $rows[0].Configuration | Should -Be 'scale-hle-2500q-temperature0-o3mini-judge-v1'
+        $rows[2].VerificationReason | Should -Match 'does not reproduce'
+        $rows[3].Configuration | Should -Be 'surge-gdp-pdf-100prompt-all-rubric-pass-v1'
+        $rows[3].VerificationBasis | Should -Match '^(sha256:[0-9a-f]{64}\+){2}sha256:c{64}$'
+
+        $script:ScaleMethod = '<p>HLE has been finalized to 2,500 questions, judged by a newer model.</p>'
+        $rows = @(Get-OnlinePublisherVerificationLocal -Rows @(& $newRows) @arguments)
+        $rows[0].Verification | Should -Be 'unverified'
+        $rows[0].VerificationReason | Should -Match 'methodology is unrecognized'
+        $rows[3].Verification | Should -Be 'verified'
+    }
 }
 
 Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
@@ -2868,7 +2961,10 @@ Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
 <h2>Model retirement history</h2>
 <table>
 <tr><th>Model name</th><th>Retirement date</th><th>Suggested alternative</th></tr>
+<tr><td>Claude Opus 4.1</td><td>2026-02-17</td><td>Latest Claude Opus model</td></tr>
 <tr><td>GPT-5.4</td><td>2026-10-19</td><td>Latest GPT Sol model</td></tr>
+<tr><td>GPT-5.1</td><td>2026-04-15</td><td>Latest GPT Sol model</td></tr>
+<tr><td>Claude Haiku 4.5</td><td>2026-12-14</td><td>Claude Haiku 5.5</td></tr>
 </table>
 </main>
 '@
@@ -2952,6 +3048,7 @@ Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
         $catContent | Should -Match '\| `fusion-standard` \|'
         $catContent | Should -Match '\| `hydrafusion` \|'
         $catContent | Should -Match '\| `hydrafusion-max` \|'
+        $catContent | Should -Match 'including GPT-5\.4 \(2026-10-19\), GPT-5\.1 \(2026-04-15\), Claude Opus 4\.1 \(2026-02-17\) —' -Because 'newest first, never listing a model still offered'
         $catContent | Should -Not -Match '\| `gpt-5\.3-codex` \|'
         $ratesContent | Should -Match '\| Frontier Next 9\.0 \| `frontier-next-9\.0` \|'
 
@@ -2978,6 +3075,9 @@ Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
             Set-Content -LiteralPath (Join-Path $dir 'swe_bench_verified.csv') -Encoding utf8NoBOM
         @('Model version,Accuracy mean,Release date,Source', 'gpt-5.3-codex,0.784,2026-02-05,https://www.tbench.ai/leaderboard/terminal-bench/2.0') |
             Set-Content -LiteralPath (Join-Path $dir 'terminalbench_external.csv') -Encoding utf8NoBOM
+        # The ECI file rescales Epoch-run scores; the snapshot must record the native value.
+        @('Model version,Best score (across scorers)', 'gpt-5.6-sol,0.898') |
+            Set-Content -LiteralPath (Join-Path $dir 'gpqa_diamond.csv') -Encoding utf8NoBOM
 
         $outBench = Join-Path $dir 'benchmarks.md'
         # Seed a prior snapshot with a retired model (`gpt-5.4`) to verify retiring it in model-catalog.md does not trip coverage reduction
@@ -3003,6 +3103,7 @@ Describe 'Sync-ModelCatalog.ps1 and standalone benchmark dataset fallbacks' {
         $raw | Should -Match '\| `gemini-4-argon` \| HLE \|'
         $raw | Should -Match '\| `gemini-4-carbon` \| SWE-Bench verified \|'
         $raw | Should -Match '\| `gpt-5\.3-codex` \| Terminal-Bench \|'
+        $raw | Should -Match '\| `gpt-5\.6-sol` \| GPQA diamond \| `scientific-reasoning` \| 0\.898 \|'
         $raw | Should -Not -Match '\| `gpt-5\.4` \|'
     }
 }

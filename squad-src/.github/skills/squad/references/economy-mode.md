@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-11-06"
+  last_updated: "2026-12-24"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -51,7 +51,7 @@ Roles that touch live resources or a live backlog (`deployer`, `iac-author`, `re
 
 For every routed role, build `model-routing.md` *Ranking Algorithm* step 2's eligible set under the role's own floor and remove unpriced candidates. Prefer the subset qualified by what its class has:
 
-* **Verified evidence.** When any catalog row has verified, comparable independent evidence for the class (today the implementation class), apply [model-scoring.md](model-scoring.md)'s versioned selected-panel minimum: under `implementation-full-midpoint-v1`, each primary percentile must be at least `0.50`; under the explicitly reduced `implementation-scicode-upper-quartile-v1`, SciCode must reach `0.75`. Every selected primary needs verified, comparable independent evidence. Publication age alone never expires a result; genuine verification expires after 90 days.
+* **Verified evidence.** When the class has a defensible panel, meaning at least two catalog rows with verified, comparable independent evidence (the pinned snapshot's *Comparison Panels* table shows which), apply [model-scoring.md](model-scoring.md)'s versioned selected-panel minimum: under `<class>-full-midpoint-v1`, each primary percentile must be at least `0.50`; under the explicitly reduced `implementation-scicode-upper-quartile-v1`, SciCode must reach `0.75`. Every selected primary needs verified, comparable independent evidence. Publication age alone never expires a result; genuine verification expires after 90 days.
 * **Declared fit.** When no row has verified evidence for the class, the candidate needs a declared `Assignment Fit` of 2 or more on the catalog's 0..3 scale (`declared-fit-minimum-2-v1`). The Route rationale says `declared-fit`; a class moves to verified evidence on its own once its benchmark panel is verified, with no policy change.
 * **Price.** In both cases Blended price must be known and nonnegative. An unpriced model is never free.
 

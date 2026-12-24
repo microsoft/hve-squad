@@ -1912,19 +1912,28 @@ Describe 'Write-SquadHandoff.ps1 derives omitted payload fields' {
 
     It 'keeps the state mode, prices the orchestration at the session model, and derives a passedModel as cli-pinned' {
         $root = New-Root
+        # A synthetic rate row, so catalog retirements in the shipped template cannot break this case.
+        $seed = & pwsh -NoProfile -File $script:Seeder -SquadRoot $root *>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $seed
+        $ratesPath = Join-Path $root 'consumption-rates.md'
+        $rates = (Get-Content -LiteralPath $ratesPath -Raw) -replace "`r`n", "`n"
+        $row = '| Fixture Flash | `fixture-flash-1` | fast | 0.20 | 0.02 | 0 | 1.20 | none (flat rate) | n/a | n/a | n/a | n/a | synthetic |'
+        $edited = $rates -replace '(?m)^\| \(additional\)', ($row + "`n| (additional)")
+        $edited | Should -Not -Be $rates
+        [System.IO.File]::WriteAllText($ratesPath, $edited, [System.Text.UTF8Encoding]::new($false))
         $statePath = Join-Path $root 'state.json'
         ((Get-Content -LiteralPath $statePath -Raw) -replace '"mode": "interactive"', '"mode": "autopilot"') | Set-Content -LiteralPath $statePath -Encoding utf8NoBOM -NoNewline
         $payload = New-MinimalPayload
-        $payload.historyRecords[0].passedModel = 'mai-code-1.1-flash'
+        $payload.historyRecords[0].passedModel = 'fixture-flash-1'
         $payload.stateAdvance.sessionModel = 'Claude Haiku 4.5'
         $result = Invoke-Writer -Root $root -Payload $payload
         $result.ExitCode | Should -Be 0 -Because $result.Output
         (Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).mode | Should -Be 'autopilot'
 
         $block = Get-Block -Root $root -Agent 'Squad Researcher'
-        $block.model | Should -Be 'mai-code-1.1-flash'
+        $block.model | Should -Be 'fixture-flash-1'
         $block.model_source | Should -Be 'cli-pinned'
-        $block.priced_as | Should -Be 'MAI-Code-1.1-Flash'
+        $block.priced_as | Should -Be 'Fixture Flash'
         $block.model_tier | Should -Be 'fast'
         $block.cache_write_tokens | Should -Be 0
 

@@ -1154,9 +1154,11 @@ function Format-CatalogMarkdownLocal {
         $lines.Add("* $c")
     }
     $lines.Add('* **Copilot Fusion effort levels (`fusion-standard`, `hydrafusion`, `hydrafusion-max`).** Copilot Fusion dynamically selects models and execution patterns (`Single`, `Cascade`, `Critique`) across three user-selectable effort levels (`Standard`, `High`, `Max`) and bills each underlying model at its standard rate. The catalog records all three effort levels distinctly instead of collapsing `hydrafusion` (High) into `hydrafusion-max` (Max).')
-    if ($retiredFromDocs.Count -gt 0) {
+    $prunedRetired = @($retiredFromDocs.GetEnumerator() | Where-Object { $_.Key -notin $currentIds } | ForEach-Object Value)
+    if ($prunedRetired.Count -gt 0) {
         $recentRetired = @(
-            $retiredFromDocs.Values |
+            $prunedRetired |
+                Sort-Object -Property @{ Expression = 'Date'; Descending = $true }, Name |
                 Select-Object -First 10 |
                 ForEach-Object { "$($_.Name) ($($_.Date))" }
         ) -join ', '
