@@ -1,0 +1,105 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT license.
+name: Copilot Code Package
+
+# Builds the Copilot Code (Microsoft 365 Copilot) package from each published
+# plugin branch and runs its tests: generator, helper, Node state writers, squad
+# store, and the parity test that compares the Node writers with the PowerShell
+# writers they port (pwsh is preinstalled on ubuntu-latest). Each run uploads the
+# built zip, so a reviewer can install it in Copilot Code before the change merges.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'copilot-code/**'
+      - 'scripts/build-copilot-code-package.mjs'
+      - 'tests/copilot-code/**'
+      - '.github/workflows/copilot-code.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'copilot-code/**'
+      - 'scripts/build-copilot-code-package.mjs'
+      - 'tests/copilot-code/**'
+      - '.github/workflows/copilot-code.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build and test (${{ matrix.channel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: stable
+            branch: plugin
+          - channel: preview
+            branch: plugin-preview
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the published ${{ matrix.channel }} plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+          path: plugin-build
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test generator, helper, writers, store and PowerShell parity
+        env:
+          HVE_SQUAD_PLUGIN_DIR: plugin-build
+        run: |
+          pwsh -NoProfile -Command 'Write-Output "pwsh $($PSVersionTable.PSVersion)"'
+          node --test tests/copilot-code/*.test.mjs
+
+      - name: Build the ${{ matrix.channel }} package
+        id: build
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          OUT_DIR: ${{ runner.temp }}/copilot-code
+        run: |
+          set -euo pipefail
+          node scripts/build-copilot-code-package.mjs --plugin-dir plugin-build --channel "$CHANNEL" --out-dir "$OUT_DIR"
+          REPORT="$OUT_DIR/build-report.json"
+          {
+            echo "zip=$(jq -r '.zip.path' "$REPORT")"
+            echo "name=$(jq -r '.zip.name' "$REPORT")"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Copilot Code package ($CHANNEL)"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            jq -r '"| Zip | `\(.zip.name)` |", "| Version | `\(.version)` |", "| App ID | `\(.appId)` |", "| Built from | `\(.upstream.repo)@\(.upstream.ref)` |", "| SHA-256 | `\(.zip.sha256)` |"' "$REPORT"
+            echo
+            echo "Install: download the artifact (it is the package zip), then in Copilot Code use **Customize > Plugins > Upload plugin** and start a new session."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # One file, uploaded as-is: the artifact is the package zip, named after it.
+          path: ${{ steps.build.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

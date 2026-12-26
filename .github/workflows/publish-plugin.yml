@@ -10,6 +10,10 @@ name: Publish Plugin
 # Each branch is a self-contained marketplace with one hve-squad plugin. The
 # plugin bundles the exact microsoft/hve-core commit pinned by the selected
 # hve-squad ref and contains no MCP server configuration.
+#
+# The copilot-code job then builds the Copilot Code (Microsoft 365 Copilot)
+# package of the same channel from the branch just published, with the build
+# scripts of the same source ref, and attaches it to that ref's GitHub release.
 on:
   workflow_dispatch:
     # checkov:skip=CKV_GHA_7:Manual publication intentionally writes a generated distribution branch after validating the selected ref.
@@ -40,6 +44,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      source_ref: ${{ steps.release.outputs.source_ref }}
+      source_sha: ${{ steps.release.outputs.source_sha }}
+      target_branch: ${{ steps.release.outputs.target_branch }}
     steps:
       - name: Checkout hve-squad source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -220,4 +228,117 @@ jobs:
             echo "copilot plugin marketplace add microsoft/hve-squad#$TARGET_BRANCH"
             echo "copilot plugin install hve-squad@$MARKETPLACE_NAME"
             echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  copilot-code:
+    name: Attach the ${{ inputs.channel }} Copilot Code package
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the published source ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.publish.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Check that the source ref has the Copilot Code build
+        id: present
+        shell: bash
+        env:
+          SOURCE_REF: ${{ needs.publish.outputs.source_ref }}
+        run: |
+          if [[ -f scripts/build-copilot-code-package.mjs && -f copilot-code/build.config.json ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$SOURCE_REF predates the Copilot Code build; no Copilot Code package is attached."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout the published plugin
+        if: steps.present.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.publish.outputs.target_branch }}
+          path: plugin-build
+          persist-credentials: false
+
+      - name: Set up Node
+        if: steps.present.outputs.present == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test against the published plugin
+        if: steps.present.outputs.present == 'true'
+        env:
+          HVE_SQUAD_PLUGIN_DIR: plugin-build
+        run: node --test tests/copilot-code/*.test.mjs
+
+      - name: Build the Copilot Code package
+        if: steps.present.outputs.present == 'true'
+        id: build
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          OUT_DIR: ${{ runner.temp }}/copilot-code
+        run: |
+          set -euo pipefail
+          node scripts/build-copilot-code-package.mjs --plugin-dir plugin-build --channel "$CHANNEL" --out-dir "$OUT_DIR"
+          REPORT="$OUT_DIR/build-report.json"
+          {
+            echo "zip=$(jq -r '.zip.path' "$REPORT")"
+            echo "name=$(jq -r '.zip.name' "$REPORT")"
+            echo "version=$(jq -r '.version' "$REPORT")"
+            echo "sha256=$(jq -r '.zip.sha256' "$REPORT")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attach the package to the release
+        if: steps.present.outputs.present == 'true'
+        id: attach
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_REF: ${{ needs.publish.outputs.source_ref }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          set -euo pipefail
+          if gh release view "$SOURCE_REF" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$SOURCE_REF" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+            echo "release=$SOURCE_REF" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No GitHub release named $SOURCE_REF; the package is kept as a run artifact only."
+            echo "release=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the package as a run artifact
+        if: steps.present.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # One file, uploaded as-is: the artifact is the package zip, named after it.
+          path: ${{ steps.build.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Write installation summary
+        if: steps.present.outputs.present == 'true'
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          NAME: ${{ steps.build.outputs.name }}
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+          RELEASE: ${{ steps.attach.outputs.release }}
+        run: |
+          {
+            echo "## Published Copilot Code package ($CHANNEL)"
+            echo
+            echo "- Zip: \`$NAME\` (SHA-256 \`$SHA256\`)"
+            echo "- Package version: \`$VERSION\`"
+            if [[ -n "$RELEASE" ]]; then echo "- Attached to release \`$RELEASE\`"; fi
+            echo
+            echo "Install in Copilot Code: **Customize > Plugins > Upload plugin**, then start a new session."
           } >> "$GITHUB_STEP_SUMMARY"
