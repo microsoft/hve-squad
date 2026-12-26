@@ -98,6 +98,7 @@ function Get-Tier0TestPlan {
                 'SquadBuilder.Tests.ps1'
                 'SquadStudioCanvas.Tests.ps1'
                 'PortableSquadBundle.Tests.ps1'
+                'SquadLearnings.Tests.ps1'
             )
         }
         @{

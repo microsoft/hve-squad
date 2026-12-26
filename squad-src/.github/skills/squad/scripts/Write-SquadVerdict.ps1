@@ -588,6 +588,22 @@ $receipt = [ordered]@{
     decisionRef = $decisionRef
     timestamp = $timestamp
 }
+# Best effort, after the commit: the council's own words wait for the end-of-run review.
+try {
+    $noteCouncil = $kind -eq 'council' -and ($blockingAll.Count -or $conditionsAll.Count)
+    if ($noteCouncil -or (Test-Path -LiteralPath (Join-Path $SquadRoot 'learnings/inbox.jsonl'))) {
+        Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1') -ErrorAction Stop
+        if ($noteCouncil) {
+            foreach ($finding in $findings) {
+                foreach ($item in $finding.Blocking) { $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind blocker -Role $finding.Role -Text $item -Source "Council $label on $topic" }
+                foreach ($item in $finding.Conditions) { $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind condition -Role $finding.Role -Text $item -Source "Council $label on $topic" }
+            }
+        }
+        $pending = @(Get-SquadLearningFacts -Context (Get-SquadLearningContext -SquadRoot $SquadRoot)).Count
+        if ($pending) { $receipt['learningsPending'] = $pending }
+    }
+}
+catch { [Console]::Error.WriteLine("WARN learnings: not noted ($($_.Exception.Message)); the verdict is saved.") }
 if (-not $Quiet) { Write-Output "WROTE $decisionPath (+1 $kind verdict)" }
 $receipt | ConvertTo-Json -Compress
 exit 0

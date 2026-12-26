@@ -1,0 +1,16 @@
+{
+  "name": "squad-learnings-tenant",
+  "version": "0.1.0",
+  "description": "Optional, reviewed tenant Squad learnings; no service or storage setup.",
+  "author": {
+    "name": "Tenant operator"
+  },
+  "license": "MIT",
+  "keywords": [
+    "hve-squad",
+    "tenant-learnings"
+  ],
+  "skills": [
+    "squad-src/.github/skills/squad-learnings-tenant"
+  ]
+}

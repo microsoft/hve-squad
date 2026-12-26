@@ -681,12 +681,13 @@ Describe 'GATE-45 Coordinator progress presentation contract' -Tag 'Unit' {
         }
     }
 
-    It 'preserves shared-learning read order, conditional tenant loading, and single-writer promotion boundaries' {
+    It 'preserves shared-learning read order, budgeted loading, and single-writer promotion boundaries' {
         $decide = [regex]::Match($script:ProgressProcedure, '(?ms)^## Decide\r?\n(?<Body>.*?)(?=^## |\z)').Groups['Body'].Value
         $decide | Should -Match 'Persist durable, role-scoped learnings to `/memories/repo/squad-<agent>\.md` through the Squad Scribe and the memory tool'
-        $decide | Should -Match 'Read learnings in order: local memory, shipped `learnings/shared-learnings\.md` \(skill-root-relative within the deployed `squad` skill\), then `\.agents/skills/squad-learnings-tenant/tenant-learnings\.md` only when the organization configured the tenant-internal APM dependency'
-        $decide | Should -Match 'Both playbooks are read-only, authoritative context; apply entries matching the current scenario and never write either from a run'
-        $decide | Should -Match 'promotion to shared playbooks uses only the human-reviewed fork-and-PR paths in `CONTRIBUTING\.md`'
+        $decide | Should -Match 'Read local memory, then the brief''s `learnings` block and each unit''s `learnings`'
+        $decide | Should -Match 'ranked within a size budget \(`references/learnings\.md`\)'
+        $decide | Should -Match 'never edit a shipped or organization playbook from a run, and promote only through the human-reviewed fork-and-PR paths in `CONTRIBUTING\.md`'
+        $decide | Should -Match 'At run end, review noted facts once with the user'
         $script:ProgressProcedure | Should -Match '\| `squad_memory`.*Write durable per-agent notes with the memory tool to `/memories/repo/squad-<agent>\.md`'
     }
 }

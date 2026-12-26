@@ -1106,6 +1106,13 @@ try {
 }
 catch { Write-Verbose "state.json pre-read failed; the state validation below reports it: $($_.Exception.Message)" }
 
+# Learning notes are kept aside: they are checked and noted after the commit and never affect the hand-off.
+$learningNotes = $null
+if ((Get-Kind $payload) -eq 'Object' -and $payload.ContainsKey('learningNotes')) {
+    $learningNotes = $payload['learningNotes']
+    $null = $payload.Remove('learningNotes')
+}
+
 # --- Payload validation ------------------------------------------------------------------------
 Test-NodeStrings -Node $payload -Where 'payload'
 $null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath') -Where 'payload'
@@ -2333,16 +2340,37 @@ if (Test-Path -LiteralPath $studioReviewProducer -PathType Leaf) {
     }
 }
 
+
+# Best effort, after the commit: facts worth learning wait for the end-of-run review.
+$learningsPending = 0
+try {
+    if ($null -ne $learningNotes -or (Test-Path -LiteralPath (Join-Path $SquadRoot 'learnings/inbox.jsonl'))) {
+        Import-Module (Join-Path $scriptsRoot 'SquadLearnings.psm1') -ErrorAction Stop
+        if ($null -ne $learningNotes) {
+            foreach ($note in @($learningNotes.ToJsonString() | ConvertFrom-Json -AsHashtable)) {
+                if ($note -is [Collections.IDictionary] -and "$($note['kind'])" -cin @('fix', 'correction', 'decision') -and $note['text']) {
+                    $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind "$($note['kind'])" -Role "$($note['role'])" -Text "$($note['text'])" -Source "hand-off turn $turn"
+                }
+                else { $handoffWarnings.Add('WARN learnings: ignored a learningNotes item (it needs kind fix, correction or decision, and text).') }
+            }
+        }
+        $learningsPending = @(Get-SquadLearningFacts -Context (Get-SquadLearningContext -SquadRoot $SquadRoot)).Count
+    }
+}
+catch { $handoffWarnings.Add("WARN learnings: not noted ($($_.Exception.Message)); the hand-off is committed.") }
+
 if ($Quiet) {
     foreach ($warning in $handoffWarnings) { [Console]::Error.WriteLine($warning) }
     if ($ledgerOnly) { [Console]::Error.WriteLine($ledgerOnly) }
-    [ordered]@{
+    $receipt = [ordered]@{
         status          = 'written'
         turn            = $turn
         dispatchEntries = $entryPlans.Count
         historyCounts   = $expectedCounts
         ledgerCheck     = $(if ($ledgerOnly) { 'ledger-only' } else { 'PASS' })
-    } | ConvertTo-Json -Depth 4 -Compress
+    }
+    if ($learningsPending) { $receipt['learningsPending'] = $learningsPending }
+    $receipt | ConvertTo-Json -Depth 4 -Compress
     exit 0
 }
 

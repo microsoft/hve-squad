@@ -132,6 +132,17 @@ Describe 'Write-SquadVerdict.ps1 deterministic verdict persistence' {
         $text | Should -Match '(?m)^\* Conditions Outstanding: 1\r?$'
     }
 
+    It 'notes council conditions word for word for the end-of-run review (LRN-13)' {
+        $root = New-VerdictRoot
+        $result = Invoke-VerdictWriter -Root $root -Payload (New-CouncilPayload)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        ($result.Output | ConvertFrom-Json).learningsPending | Should -Be 1
+        $fact = Get-Content -LiteralPath (Join-Path $root 'learnings/inbox.jsonl') -Raw | ConvertFrom-Json
+        $fact.text | Should -BeExactly 'validate the allowlist'
+        $fact.kind | Should -Be 'condition'
+        $fact.role | Should -Be 'security'
+    }
+
     It 'writes Intake and Discovery Verdicts without dispatching Scribe' {
         $intakeRoot = New-VerdictRoot
         $intake = Invoke-VerdictWriter -Root $intakeRoot -Payload (New-IntakePayload)

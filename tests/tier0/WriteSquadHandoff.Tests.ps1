@@ -607,6 +607,23 @@ Describe 'Write-SquadHandoff.ps1 derives priced_as and checks the closing review
 }
 
 Describe 'Write-SquadHandoff.ps1 quiet direct execution (WRT-02, WRT-03)' -Tag 'Unit' {
+    It 'notes learning notes after the commit without letting them change or fail the hand-off (LRN-13)' {
+        $root = New-Root
+        $notes = @(
+            @{ kind = 'fix'; role = 'developer'; text = 'test_login failed because expiry used local time; compare in UTC.' }
+            @{ kind = 'correction'; text = 'Set password: Sup3rSecretValue99 in the config.' }
+        )
+        $result = Invoke-Writer -Root $root -Payload (New-Payload -Override @{ learningNotes = $notes }) -Quiet
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $status = $result.Stdout | ConvertFrom-Json
+        $status.status | Should -Be 'written'
+        $status.learningsPending | Should -Be 1
+        $inbox = Get-Content -LiteralPath (Join-Path $root 'learnings/inbox.jsonl') -Raw
+        $inbox | Should -Match 'compare in UTC'
+        $inbox | Should -Not -Match 'Sup3rSecretValue99'
+        Get-Content -LiteralPath (Join-Path $root 'history/Squad Researcher.md') -Raw | Should -Not -Match 'learningNotes|compare in UTC'
+    }
+
     It 'returns exactly one verified JSON status line under <Mode>' -ForEach @(
         @{ Mode = 'off' }
         @{ Mode = 'ranked' }

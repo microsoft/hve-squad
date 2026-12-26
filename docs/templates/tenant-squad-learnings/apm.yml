@@ -1,0 +1,8 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT license.
+name: squad-learnings-tenant
+version: 0.1.0
+description: Optional private tenant Squad learnings skill; no services or dependencies.
+author: Tenant operator
+targets:
+  - copilot

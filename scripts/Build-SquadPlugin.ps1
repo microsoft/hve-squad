@@ -1177,7 +1177,7 @@ metadata:
 ## Flow
 
 1. Hand this turn to the Squad Learn agent and let its required steps discover candidates, draft and sanitize the entry, resolve the target repository, and prepare the pull request.
-2. Pass **target** and **learning** through as-is. The agent owns candidate discovery, the sanitization checklist, and the `SL-` versus `TL-` id convention.
+2. Pass **target** and **learning** through as-is. The agent owns candidate discovery, the sanitization checklist, and the one-file-per-lesson format.
 3. Let the agent own its guardrails: live agent memory is read-only, nothing is forked, pushed, or opened without explicit user approval at the impactful-action gate, and unsanitized content stops the run.
 
 ## Invocation

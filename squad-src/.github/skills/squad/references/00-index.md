@@ -43,6 +43,7 @@ load only references that contract conditionally requires.
 | [federation.md](federation.md) | Federation lifecycle/layout |
 | [economy-scribe.md](economy-scribe.md) | Ordinary writes, all routing modes |
 | [verdict-writer.md](verdict-writer.md) | Supported Council, Intake Readiness and Discovery Verdicts |
+| [learnings.md](learnings.md) | Team learnings |
 | [scribe-cold-charter.md](scribe-cold-charter.md) | Unsupported/cold Scribe work |
 | [scribe-procedure.md](scribe-procedure.md) | Cold rules, step map and checks |
 | [entry-schemas.md](entry-schemas.md) | Decision/history/state schemas |

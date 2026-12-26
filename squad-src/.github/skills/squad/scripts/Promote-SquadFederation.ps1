@@ -382,6 +382,11 @@ try {
         $null = ConvertTo-SquadPromotionConnections -Path $stageWorkspaceConnPath -DestinationPath $targetWorkspaceConnPath -Name $plan.name -RepoRoot $RepoRoot -ExpectedScope 'workspace' -RelocatedDirectories $relocated
         Remove-Item -LiteralPath $stageWorkspaceConnPath -Force
     }
+    # Shared lessons, remembered choices and store settings belong to the federation root, for every member.
+    foreach ($name in @('learnings', 'learning-stores.json')) {
+        $stageItem = Join-Path $stageMember $name
+        if (Test-Path -LiteralPath $stageItem) { Move-Item -LiteralPath $stageItem -Destination (Join-Path $stageRoot $name) }
+    }
     foreach ($relative in Get-SquadPromotionDeliverableDirectory -Roots $team.roots -Name $plan.name) {
         $null = [IO.Directory]::CreateDirectory((Join-Path $stageMember $relative))
     }

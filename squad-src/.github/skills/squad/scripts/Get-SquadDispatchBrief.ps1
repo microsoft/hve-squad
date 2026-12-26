@@ -132,6 +132,45 @@ $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
 $SquadRoot = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $SquadRoot -AllowMissing
 $Roles = @($Roles | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ } | Select-Object -Unique)
 if ($SnapshotPath -and (-not $AsJson -or -not (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')))) { throw 'SnapshotPath requires federation -AsJson output.' }
+
+# Team learnings (references/learnings.md), sized to the remaining inline room; they never fail a brief.
+function Get-BriefLearnings {
+    param([long]$Room, [string]$ProfileName = '')
+    if ($Room -lt 200) { return '' }
+    $scripts = $PSScriptRoot
+    try {
+        if ($Room -lt 900) { return "Team learnings: before planning run $scripts/Get-SquadLearnings.ps1 -SquadRoot '$SquadRoot' -Task '<request>'; at run end run Get-SquadLearningReview.ps1." }
+        Import-Module (Join-Path $scripts 'SquadLearnings.psm1') -Force
+        $context = Get-SquadLearningContext -SquadRoot $SquadRoot -RepoRoot $RepoRoot
+        $ask = 'before your final answer, run Get-SquadLearningReview.ps1 and follow it'
+        $federation = Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md')
+        $endOfRun = if ($federation) { "End of run: $ask (it collects every sub-squad's facts)." }
+        elseif ($SquadRoot -match '[\\/]members[\\/]') { "End of run: if a federation coordinator dispatched you, do not ask; it asks at the end. Otherwise $ask when facts are pending or the user corrected you." }
+        else { "End of run: if a receipt showed learningsPending or the user corrected you, $ask." }
+        # The federation hand-off writer rejects learningNotes; its user corrections are added at the review.
+        $notes = if ($federation) { '' } else { ' When a check failed then passed or the user corrected you, add learningNotes [{kind: fix|correction|decision, role, text}] to the hand-off payload.' }
+        $footer = @(
+            "Open: pwsh -File '$(Join-Path $scripts 'Get-SquadLearnings.ps1')' -SquadRoot '$SquadRoot' -Id <id> (or -Search <words>)."
+            "Pass each dispatch unit's learnings to its worker."
+            "$endOfRun$notes"
+        )
+        $hint = "Before planning, run that script with -Task '<request, a few words>' for the lessons and knowledge-base answers that fit it."
+        (Get-SquadLearningBlock -Context $context -Role $(if ($Roles.Count -eq 1) { $Roles[0] } else { '' }) -ProfileName $ProfileName `
+                -MaxBytes ([int][Math]::Min(3072, $Room)) -Footer $footer -TaskHint $hint).block
+    }
+    catch { "Team learnings unavailable this turn: $($_.Exception.Message)" }
+}
+function ConvertTo-BriefJson {
+    param($Brief, [string]$ProfileName = '')
+    $json = $Brief | ConvertTo-Json -Depth 12 -Compress
+    $room = 20480 - [Text.Encoding]::UTF8.GetByteCount($json)
+    $learnings = Get-BriefLearnings -Room ([long]($room * 0.8) - 100) -ProfileName $ProfileName
+    if (-not $learnings) { return $json }
+    $Brief['learnings'] = $learnings
+    $withLearnings = $Brief | ConvertTo-Json -Depth 12 -Compress
+    if ([Text.Encoding]::UTF8.GetByteCount($withLearnings) + 2 -lt 20480) { return $withLearnings }
+    $json
+}
 if (-not (Test-Path -LiteralPath $SquadRoot -PathType Container)) {
     if ($AsJson) {
         [ordered]@{ status = 'ok'; kind = 'none'; squadRoot = $SquadRoot; requestedModelRouting = $RequestedModelRouting; responsibleUsePath = $responsibleUsePath; sourceDataRule = $sourceDataRule; action = 'initialize'; reference = 'references/coordinator-init.md' } | ConvertTo-Json -Compress
@@ -188,7 +227,7 @@ if ($AsJson -and (Test-Path -LiteralPath (Join-Path $SquadRoot 'federation.md') 
         overrideDisposition        = $(if (-not $RequestedConnectionBinding) { 'none' } elseif ($ConnectionOverrideSource -ceq 'unattended-data' -or ($fedUnattended -and $ConnectionOverrideSource -cne 'workflow')) { 'rejected-unauthorized' } else { 'deferred-to-dispatch-plan' })
     }
     $federationBrief['connectionSummary'] = $fedConnSummary
-    $federationBrief | ConvertTo-Json -Depth 12 -Compress
+    ConvertTo-BriefJson -Brief $federationBrief
     exit 0
 }
 
@@ -687,7 +726,7 @@ if ($AsJson) {
             $squadBrief['modeRule'] = $autopilotRule
         }
     }
-    $squadBrief | ConvertTo-Json -Depth 12 -Compress
+    ConvertTo-BriefJson -Brief $squadBrief -ProfileName (($provenance -split '\s+\+')[0].Trim('`').ToLowerInvariant())
     exit 0
 }
 $out.Add('')
@@ -779,6 +818,13 @@ $text = $out -join "`n"
 # The CLI spills shell output over 20,480 bytes to a temp file, costing extra read turns.
 $limit = 20480
 if ($env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES -match '^\d+$') { $limit = [int]$env:COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES }
+$profileRows = [regex]::Matches($decisionsText, '(?m)^\* (?:Provenance|Profile):[ \t]*(?<value>[^\r\n]+)')
+$activeProfile = if ($profileRows.Count) { ($profileRows[-1].Groups['value'].Value.Trim() -split '\s+\+')[0].Trim('`').ToLowerInvariant() } else { '' }
+# Windows hosts capture CRLF line endings, so count two bytes per line break.
+$measure = { param($value) [Text.Encoding]::UTF8.GetByteCount(($value -replace "`r?`n", "`r`n")) + 2 }
+$learnings = Get-BriefLearnings -Room ($limit - (& $measure $text) - 200) -ProfileName $activeProfile
+if ($learnings -and (& $measure "$text`n`n$learnings") -ge $limit) { $learnings = Get-BriefLearnings -Room 500 }
+if ($learnings -and (& $measure "$text`n`n$learnings") -lt $limit) { $text = "$text`n`n$learnings" }
 if ([Text.Encoding]::UTF8.GetByteCount($text) -gt $limit) {
     [Console]::Error.WriteLine("WARN brief exceeds the $limit-byte inline output limit; the host will save it to a file")
 }

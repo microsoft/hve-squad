@@ -1261,11 +1261,125 @@ flowchart TD
 
       # Or coordinate the work across the federation
       /squad-federation mode=autopilot request="implement the approved cross-squad plan"</code></pre>
+      <h2 id="team-learnings" data-release-change="20261223-squad-team-learnings">Team learnings</h2>
+      <p data-release-change="20261223-squad-team-learnings">
+        A learning is a short lesson from real work: <strong>When</strong> (the situation),
+        <strong>Do</strong> (the action) and <strong>Why</strong> (what happened). The squad learns on
+        its own; you only decide what to keep. Lessons are advice: your request, the rules, gates and
+        verdicts always win.
+      </p>
+      <ol data-release-change="20261223-squad-team-learnings">
+        <li>
+          <strong>During a run, nothing is asked.</strong> The squad notes facts in their own words:
+          Council conditions and blocking issues, a check that failed and then passed, your
+          corrections and lasting decisions. Text that looks like a secret is not noted.
+        </li>
+        <li>
+          <strong>At the end of the run, one question.</strong> This is the same in interactive,
+          autopilot and autonomous runs. Each lesson is shown in full and you can edit it, skip it, or
+          choose where it goes. Your last answer for the same kind of fact is preselected.
+        </li>
+        <li>
+          <strong>The next runs use the lessons.</strong> See
+          <a href="#read-learnings">how the squad reads them</a>.
+        </li>
+      </ol>
+      <div class="table-wrap">
+        <table data-release-change="20261223-squad-team-learnings">
+          <caption>Where a lesson can go</caption>
+          <thead><tr><th>Choice</th><th>Who reads it</th><th>Where it is kept</th></tr></thead>
+          <tbody>
+            <tr><td><code>private</code></td><td>Only you, in this clone</td><td><code>.copilot-tracking/squad/learnings/private/</code>, ignored by Git</td></tr>
+            <tr><td><code>project</code></td><td>Everyone on this repository, after your pull request merges</td><td><code>.github/squad-learnings/</code></td></tr>
+            <tr><td>A connected store</td><td>Everyone connected to that store</td><td>SharePoint, Azure Blob or a shared folder</td></tr>
+            <tr><td><code>hve-squad</code></td><td>Every HVE Squad user, once maintainers accept it</td><td>A file you paste into a <code>[learning]</code> issue; nothing is sent for you</td></tr>
+            <tr><td><code>skip</code></td><td>Nobody</td><td>The same fact is not asked about again</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p data-release-change="20261223-squad-team-learnings">
+        Unattended runs (Watch, Cloud, CI) ask nothing, save nothing and share nothing. Ask the squad
+        or the <strong>Squad Coach</strong> at any time, for example "show the pending lessons" or
+        "connect our SharePoint library". The full guide is
+        <a href="https://github.com/microsoft/hve-squad/blob/main/squad-src/.github/skills/squad/references/learnings.md">Team Learnings</a>.
+      </p>
+
+      <h3 id="read-learnings" data-release-change="20261223-squad-team-learnings">How the squad reads lessons</h3>
+      <ol data-release-change="20261223-squad-team-learnings">
+        <li>
+          <strong>At the start of each turn</strong>, the squad collects lessons from this project, your
+          private lessons, your connected stores, your organization's pack and the lessons shipped with
+          HVE Squad.
+        </li>
+        <li>
+          <strong>Only what fits is shown.</strong> A few lessons appear in full and the others as one line
+          each, so hundreds of lessons do not fill the conversation. Project lessons come first, then your
+          private ones, newest first.
+        </li>
+        <li>
+          <strong>Then it looks up your request.</strong> When not every lesson fits, or a Foundry IQ
+          knowledge base is connected, the squad searches with a few words about your request. Knowledge
+          base answers are shown with the matching lessons.
+        </li>
+        <li>
+          <strong>Specialists get only the lessons for their role</strong>, together with their task.
+        </li>
+        <li>
+          <strong>Folders are read directly.</strong> Azure Blob and SharePoint are copied to your
+          computer and refreshed at most every 12 hours. If a store cannot be reached, the run
+          continues (Azure Blob and SharePoint use the last copy).
+        </li>
+      </ol>
+
+      <h3 id="connect-learning-stores" data-release-change="20261223-squad-team-learnings">Connect SharePoint, Azure Blob, a folder or Foundry IQ</h3>
+      <p data-release-change="20261223-squad-team-learnings">
+        Use a store your team has already prepared and given you access to. HVE Squad installs,
+        creates and deploys nothing, and never saves a secret: sign-in uses <code>az login</code> or an
+        environment variable that you name. The easiest way is to ask the Squad Coach, which gives you
+        the exact commands:
+      </p>
+      <pre data-release-change="20261223-squad-team-learnings"><code>/squad-coach request="connect our blob container for team learnings"</code></pre>
+      <ul data-release-change="20261223-squad-team-learnings">
+        <li><strong>Folder</strong> (easiest for SharePoint and Teams): click <strong>Sync</strong> on the library so it appears as a folder on your computer. A network share or a cloned lessons repository works the same way.</li>
+        <li><strong>Azure Blob</strong>: you need the Storage Blob Data Contributor role on the container, or a SAS token in an environment variable.</li>
+        <li><strong>SharePoint without sync</strong> (servers and VMs): your IT team registers an app with <code>Sites.Selected</code> access to the site. The Azure CLI sign-in normally cannot write SharePoint files.</li>
+        <li><strong>Foundry IQ</strong> (read only): a prepared knowledge base; you need Search Index Data Reader or a key.</li>
+      </ul>
+      <p data-release-change="20261223-squad-team-learnings">To run the commands yourself you need PowerShell 7.4 or later.</p>
+      <pre data-release-change="20261223-squad-team-learnings"><code># Open a terminal in your project folder. This finds the installed squad scripts (APM or plugin):
+$squad = (Resolve-Path ".agents/skills/squad/scripts", "$HOME/.copilot/installed-plugins/*/hve-squad/skills/squad/scripts" -ErrorAction SilentlyContinue)[0].Path
+
+# Connect a store. Without -Confirmed you only see a preview.
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Scope user -Id company-sharepoint -Type folder -Path "$env:OneDriveCommercial\Engineering\Learnings" -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id team-blob -Type azure-blob -Account contosolearn -Container learnings -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id eng-site -Type sharepoint -SiteUrl https://contoso.sharepoint.com/sites/eng -TenantId &lt;tenant-id&gt; -ClientId &lt;app-id&gt; -ClientSecretEnv SQUAD_SP_SECRET -Use read,write -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action add -Id org-iq -Type foundry-iq -Endpoint https://contoso.search.windows.net -KnowledgeBase engineering -Confirmed
+
+# Check access, including a temporary write and delete
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action test -Id team-blob -TestWrite
+
+# See what is connected and what the squad can read, or refresh now
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action list
+pwsh "$squad/Get-SquadLearnings.ps1" -Search "upload"
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action sync
+
+# Trust a store that came with the repository, or remove one (add -Scope user if you added it that way)
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action trust -Id &lt;id&gt; -Confirmed
+pwsh "$squad/Set-SquadLearningStore.ps1" -Action remove -Id team-blob -Confirmed</code></pre>
+      <p data-release-change="20261223-squad-team-learnings">
+        <code>-Use read</code> (the default) only reads; <code>read,write</code> also lets you save lessons
+        there. <code>-Scope user</code> connects all your projects, <code>repo</code> is committed for the
+                team and <code>squad</code> (the default, once the squad is set up) applies to this squad or federation. A store that comes
+        from a repository or squad file is used only after you trust it once with
+        <code>-Action trust</code>, so a repository cannot send your lessons or sign-in somewhere
+        unexpected.
+      </p>
+
       <h2>Promote a learning (<code>/squad-learn</code>)</h2>
       <p>
-        Live agent memory always stays local to each consumer. When a squad run surfaces a durable,
-        broadly applicable learning, <code>/squad-learn</code> drafts a sanitized candidate from
-        consumer-local memory and opens a pull request to promote it. It never modifies live memory and
+        Live agent memory always stays local to each consumer. When a lesson is broadly applicable,
+        <code>/squad-learn</code> drafts a sanitized lesson file from your saved lessons and local
+        memory and opens a pull request to promote it. It never modifies live memory and
         never pushes without your explicit approval.
       </p>
       <pre><code>/squad-learn

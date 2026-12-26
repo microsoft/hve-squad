@@ -71,7 +71,7 @@ When `team.md` `Packs:` includes `sovereign-cloud`, read `references/sovereign-c
 
 ### Step 3: Validate What Can Be Validated
 
-Run the repository's own build, test, and lint commands for the code touched. Record what passed, what failed, and what could not be validated in this environment. A failing validation is a reportable outcome, not a reason to alter the plan.
+Run the repository's own build, test, and lint commands for the code touched. Record what passed, what failed, and what could not be validated in this environment. A failing validation is a reportable outcome, not a reason to alter the plan. When a check failed and your change made it pass, say which check, the error it showed and what fixed it, in one line each, so it can be noted as a learning.
 
 Before review, use the existing self-check to reconcile literal source/plan/schema/error clauses, including title handling, duplicate-key rejection and integer ranges when the actual contract requires them. Do not silently normalize contradictions or invent requirements.
 
