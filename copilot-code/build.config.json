@@ -1,0 +1,274 @@
+{
+  "$comment": "Copilot Code (Microsoft 365 Copilot) package for HVE Squad. Consumed by scripts/build-copilot-code-package.mjs with --plugin-dir pointing at the GitHub Copilot plugin build output. Every upstream skills/squad/references file must be copied, bundled or excluded here; the build fails otherwise.",
+  "package": {
+    "baseName": "hve-squad-copilot-code",
+    "manifestVersion": "1.28",
+    "upstreamRepo": "microsoft/hve-squad",
+    "channels": {
+      "stable": {
+        "appId": "bffd9e57-3acf-5b4f-af7e-176dc73474db",
+        "sourceBranch": "plugin",
+        "name": {
+          "short": "HVE Squad",
+          "full": "HVE Squad for Copilot Code"
+        },
+        "zipName": "hve-squad-copilot-code-{{UPSTREAM_VERSION}}.zip"
+      },
+      "preview": {
+        "appId": "e892efaf-6ed4-5be9-934b-18246ca5d87e",
+        "sourceBranch": "plugin-preview",
+        "name": {
+          "short": "HVE Squad (Preview)",
+          "full": "HVE Squad for Copilot Code (preview)"
+        },
+        "zipName": "hve-squad-copilot-code-preview-{{UPSTREAM_VERSION}}.zip"
+      }
+    },
+    "$comment_channels": "App IDs are uuidv5(6ba7b811-9dad-11d1-80b4-00c04fd430c8, 'https://github.com/microsoft/hve-squad/copilot-code#<channel>'). Never change them: Copilot keeps updates of one app ID together, and two IDs let stable and preview be switched without a version downgrade."
+  },
+  "limits": {
+    "maxSkills": 20,
+    "maxCompanions": 20,
+    "maxCompanionBytes": 5242880,
+    "maxCompanionTotalBytes": 10485760
+  },
+  "manifest": {
+    "packageName": "com.microsoft.hvesquad.copilotcode",
+    "developer": {
+      "name": "microsoft/hve-squad",
+      "websiteUrl": "https://github.com/microsoft/hve-squad",
+      "privacyUrl": "https://go.microsoft.com/fwlink/?LinkId=521839",
+      "termsOfUseUrl": "https://github.com/microsoft/hve-squad/blob/main/LICENSE.TXT"
+    },
+    "description": {
+      "short": "Run an HVE Squad of planning, build and review roles in Copilot Code",
+      "full": "HVE Squad coordinates a squad of HVE Core and Squad agent roles (researcher, lead, implementor, reviewer, architect, security, responsible AI and more) on your project in Copilot Code. It proposes a roster, routes each request to the roles that own it, runs the research, plan, implement and review stages as subagents, applies the discovery, intake, council and impactful-action gates, and records decisions, history and the cost ledger with deterministic writers. You choose where the squad lives: this session (download), your OneDrive, or a SharePoint library your teams share. Includes an advisory coach and a read-only doctor. {{CHANNEL}} build {{PACKAGE_VERSION}} of microsoft/hve-squad {{UPSTREAM_REF}} (plugin {{UPSTREAM_VERSION}}); federation, watch mode, connectors and model routing are not included."
+    },
+    "accentColor": "#2563EB",
+    "$comment_icons": "icons/color.png and icons/outline.png are rendered from the official marks in docs/assets (logo.svg, favicon.svg) by icons/render-icons.mjs. accentColor is the brand blue (site.css --blue-600), the colour of the micro mark."
+  },
+  "skills": [
+    {
+      "name": "hve-squad",
+      "authored": [
+        "SKILL.md",
+        "references/code-host-adapter.md",
+        "references/code-persistence.md"
+      ],
+      "runtime": true,
+      "coordinatorAgentFile": "agents/squad/squad-coordinator.agent.md",
+      "accountFor": [
+        "skills/squad/references/**"
+      ],
+      "copy": [
+        {
+          "from": "skills/squad/references/responsible-use.md",
+          "to": "references/responsible-use.md"
+        },
+        {
+          "from": "skills/squad/references/coordinator-legacy.md",
+          "to": "references/coordinator-legacy.md"
+        },
+        {
+          "from": "skills/squad/references/00-index.md",
+          "to": "references/00-index.md"
+        },
+        {
+          "from": "skills/squad/references/profiles-and-packs.md",
+          "to": "references/profiles-and-packs.md"
+        },
+        {
+          "from": "skills/squad/references/operating-procedure.md",
+          "to": "references/operating-procedure.md"
+        },
+        {
+          "from": "skills/squad/references/gates-and-modes.md",
+          "to": "references/gates-and-modes.md"
+        },
+        {
+          "from": "skills/squad/references/rules/squad-floor.md",
+          "to": "references/rules/squad-floor.md"
+        }
+      ],
+      "bundles": [
+        {
+          "to": "references/bundle-rules.md",
+          "title": "HVE Squad rules (bundled)",
+          "intro": "The squad rule files other than squad-floor.md, verbatim. Upstream path rules/<name>.md is the section with that path.",
+          "include": [
+            "skills/squad/references/rules/*.md"
+          ],
+          "exclude": [
+            "skills/squad/references/rules/squad-floor.md",
+            "skills/squad/references/rules/squad-federation.md",
+            "skills/squad/references/rules/squad-federation-autopilot.md",
+            "skills/squad/references/rules/squad-watch-mode.md"
+          ]
+        },
+        {
+          "to": "references/bundle-scribe.md",
+          "title": "HVE Squad writer, Scribe, state and consumption references (bundled)",
+          "intro": "Contracts the deterministic writers implement (scripted Init, ordinary hand-off, verdicts, ledger) and the cold Scribe procedure for everything else. Verbatim upstream files; in Copilot Code each PowerShell command maps to a hve-squad.mjs command (code-host-adapter.md section 5).",
+          "files": [
+            "skills/squad/references/coordinator-init.md",
+            "skills/squad/references/scribe-cold-charter.md",
+            "skills/squad/references/scribe-procedure.md",
+            "skills/squad/references/scribe-payload-template.md",
+            "skills/squad/references/scribe-init.md",
+            "skills/squad/references/scribe-cold-init-and-seeding.md",
+            "skills/squad/references/scribe-cold-gates-and-verdicts.md",
+            "skills/squad/references/scribe-tools.md",
+            "skills/squad/references/economy-scribe.md",
+            "skills/squad/references/entry-schemas.md",
+            "skills/squad/references/seed-templates.md",
+            "skills/squad/references/state-write-contract.md",
+            "skills/squad/references/verdict-writer.md",
+            "skills/squad/references/consumption.md",
+            "skills/squad/references/consumption-rates-template.md"
+          ]
+        },
+        {
+          "to": "references/bundle-planning.md",
+          "title": "HVE Squad roster, requirements and depth references (bundled)",
+          "intro": "Cast catalog, roster expansion, agent discovery, requirements quality and quick depth. Verbatim upstream files.",
+          "files": [
+            "skills/squad/references/roster-catalog.md",
+            "skills/squad/references/roster-expansion.md",
+            "skills/squad/references/agent-discovery.md",
+            "skills/squad/references/requirements-quality.md",
+            "skills/squad/references/quick-depth.md",
+            "skills/squad/learnings/shared-learnings.md",
+            "skills/squad/SECURITY.md"
+          ]
+        },
+        {
+          "to": "references/bundle-packs.md",
+          "title": "HVE Squad pack guidance (bundled)",
+          "intro": "Blueprints and platform options that packs add to a profile. Verbatim upstream files.",
+          "include": [
+            "skills/squad/references/*-blueprint.md",
+            "skills/squad/references/*-platform-options.md",
+            "skills/squad/references/power-platform-official-resources.md"
+          ]
+        }
+      ],
+      "roleBundles": [
+        {
+          "to": "roles/squad-agents.md",
+          "title": "HVE Squad agent charters (bundled)",
+          "intro": "The 38 Squad agents from agents/squad/, verbatim.",
+          "include": [
+            "agents/squad/*.agent.md"
+          ]
+        },
+        {
+          "to": "roles/hve-core-agents.md",
+          "title": "HVE Core agent charters (bundled)",
+          "intro": "The pinned HVE Core cast that the upstream plugin ships, verbatim.",
+          "include": [
+            ".github/**/*.agent.md"
+          ]
+        }
+      ],
+      "skillBundle": {
+        "to": "roles/hve-core-skills.md",
+        "title": "HVE Core skills named by the charters (bundled SKILL.md only)",
+        "exclude": {
+          "python-diagrams": "Needs its bundled Python scripts and the diagrams package, which the Copilot Code build does not ship."
+        }
+      },
+      "excluded": {
+        "skills/squad/references/coordinator-runtime.md": "Scripted-runtime coordinator (PowerShell dispatch planning and briefs). Copilot Code runs coordinator-legacy.md and maps the deterministic writer commands to hve-squad.mjs.",
+        "skills/squad/references/federation.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/federation-init.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/federation-runtime.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/federation-templates.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/federation-coordinator-legacy.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/scribe-cold-federation.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/rules/squad-federation.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/rules/squad-federation-autopilot.md": "Federation is not available in the Copilot Code build.",
+        "skills/squad/references/rules/squad-watch-mode.md": "Watch Mode (unattended, event-triggered runs) is not available in the Copilot Code build.",
+        "skills/squad/references/connector-contract.md": "Connectors are not available in the Copilot Code build; use ordinary roles.",
+        "skills/squad/references/connector-role-modes.md": "Connectors are not available in the Copilot Code build; use ordinary roles.",
+        "skills/squad/references/connection-binding-contract.md": "Connection bindings are not available in the Copilot Code build.",
+        "skills/squad/references/builder-workflows.md": "Connector and external-agent builders are not available in the Copilot Code build.",
+        "skills/squad/references/model-routing.md": "Model routing is not available in the Copilot Code build; routing stays off and the host selects models.",
+        "skills/squad/references/model-catalog.md": "Model routing is not available in the Copilot Code build; routing stays off and the host selects models.",
+        "skills/squad/references/model-benchmarks.md": "Model routing is not available in the Copilot Code build; routing stays off and the host selects models.",
+        "skills/squad/references/model-scoring.md": "Model routing is not available in the Copilot Code build; routing stays off and the host selects models.",
+        "skills/squad/references/economy-mode.md": "Model routing (economy) is not available in the Copilot Code build.",
+        "skills/squad/references/portable-bundle-contract.md": "Squad bundle export and import are not available in the Copilot Code build.",
+        "skills/squad/references/doctor.md": "The upstream Doctor runs Invoke-SquadDoctor.ps1. In Copilot Code use the hve-squad-doctor skill.",
+        "skills/squad/references/coach-discovery.md": "Used by the hve-squad-coach skill, not the coordinator."
+      },
+      "roleClassesFrom": "skills/squad/references/model-routing.md"
+    },
+    {
+      "name": "hve-squad-coach",
+      "authored": [
+        "SKILL.md",
+        "references/code-handoffs.md"
+      ],
+      "index": true,
+      "bundles": [
+        {
+          "to": "references/bundle-packs.md",
+          "title": "HVE Squad pack guidance (bundled)",
+          "intro": "Blueprints and platform options that packs add to a profile. Verbatim upstream files.",
+          "include": [
+            "skills/squad/references/*-blueprint.md",
+            "skills/squad/references/*-platform-options.md",
+            "skills/squad/references/power-platform-official-resources.md"
+          ]
+        }
+      ],
+      "copy": [
+        {
+          "from": "agents/squad/squad-coach.agent.md",
+          "to": "references/squad-coach.agent.md"
+        },
+        {
+          "from": "skills/squad/references/coach-discovery.md",
+          "to": "references/coach-discovery.md"
+        },
+        {
+          "from": "skills/squad/references/00-index.md",
+          "to": "references/00-index.md"
+        },
+        {
+          "from": "skills/squad/references/profiles-and-packs.md",
+          "to": "references/profiles-and-packs.md"
+        },
+        {
+          "from": "skills/squad/references/roster-catalog.md",
+          "to": "references/roster-catalog.md"
+        },
+        {
+          "from": "skills/squad/references/responsible-use.md",
+          "to": "references/responsible-use.md"
+        }
+      ]
+    },
+    {
+      "name": "hve-squad-doctor",
+      "authored": [
+        "SKILL.md"
+      ],
+      "runtime": true,
+      "siblingSkills": [
+        "hve-squad",
+        "hve-squad-coach"
+      ],
+      "copy": [
+        {
+          "from": "agents/squad/squad-doctor.agent.md",
+          "to": "references/squad-doctor.agent.md"
+        },
+        {
+          "from": "skills/squad/references/responsible-use.md",
+          "to": "references/responsible-use.md"
+        }
+      ]
+    }
+  ]
+}
