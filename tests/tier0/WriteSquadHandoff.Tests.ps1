@@ -606,6 +606,96 @@ Describe 'Write-SquadHandoff.ps1 derives priced_as and checks the closing review
     }
 }
 
+Describe 'Write-SquadHandoff.ps1 records findings-only dispatches against a durable decision' {
+    BeforeAll {
+        function New-FindingsRoot {
+            $root = New-Root
+            $team = Join-Path $root 'team.md'
+            $text = (Get-Content -LiteralPath $team -Raw) -replace "`r`n", "`n"
+            $text = $text -replace '(?m)^(\| scribe .*)$', "`$1`n| challenger | Gamma       | Squad Challenger      | —                  | —              | runSubagent / task | default    | reviews/           |"
+            [System.IO.File]::WriteAllText($team, $text, [System.Text.UTF8Encoding]::new($false))
+            $root
+        }
+
+        function New-FindingsPayload {
+            param([hashtable]$Override = @{})
+            $record = [ordered]@{ agent = 'Squad Challenger'; request = 'Pressure-test the framing.'; outcome = 'Two objections.'; findingsOnly = $true; role = 'challenger'
+                consumption = [ordered]@{ model = 'Claude Sonnet 4.6'; model_source = 'session-inherited'; model_tier = 'default'; internal_turns = 3; input_tokens = 1000; cached_tokens = 2000; cache_write_tokens = 500; output_tokens = 800; basis = 'estimated' } }
+            foreach ($key in $Override.Keys) { $record[$key] = $Override[$key] }
+            $payload = New-Payload
+            $payload.stage = 'discovery'
+            $payload.historyRecords = @($record)
+            $payload.stateAdvance = [ordered]@{ activeRoles = @('challenger') }
+            $payload
+        }
+    }
+
+    It 'anchors to the hand-off decision when no verdict exists yet, and the same payload proves completion' {
+        $root = New-FindingsRoot
+        $repo = (Resolve-Path (Join-Path $root '../..')).Path
+        $payload = New-FindingsPayload
+        $result = Invoke-Writer -Root $root -Payload $payload
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $result.Output | Should -Match 'Measure-SquadLedger -Check: PASS'
+        $history = Get-Content -LiteralPath (Join-Path $root 'history/Squad Challenger.md') -Raw
+        $history | Should -Match '(?m)^\* Deliverable: none\r?$'
+        $history | Should -Match '(?m)^\* Decision Ref: `decisions\.md#2026-09-27t100000z-adopt-the-two-role-fixture`\r?$'
+
+        $proof = Join-Path $TestDrive "proof-$([guid]::NewGuid().ToString('N')).json"
+        Set-Content -LiteralPath $proof -Value ($payload | ConvertTo-Json -Depth 8) -Encoding utf8NoBOM
+        $verifier = Join-Path (Split-Path -Parent $script:Writer) 'Test-SquadTurnCompletion.ps1'
+        $verified = & pwsh -NoProfile -File $verifier -RepoRoot $repo -SquadRoot $root -ProofPath $proof -ExpectedTurn 2 *>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $verified
+    }
+
+    It 'anchors to an existing Discovery Verdict beside a file record, and refuses its replay' {
+        $root = New-FindingsRoot
+        Add-Content -LiteralPath (Join-Path $root 'decisions.md') -Value "`n## Discovery Verdict 2026-09-27T09:50:00+00:00 topic`n`n* Topic: Fixture`n" -Encoding utf8NoBOM
+        $ref = 'decisions.md#discovery-verdict-2026-09-27t0950000000-topic'
+        $payload = New-FindingsPayload -Override @{ decisionRef = $ref }
+        $payload.Remove('decision')
+        $payload.Remove('route')
+        $payload.historyRecords = @((New-Payload).historyRecords[0], $payload.historyRecords[0])
+        $payload.stateAdvance = [ordered]@{ activeRoles = @('Squad Researcher', 'challenger') }
+        $result = Invoke-Writer -Root $root -Payload $payload
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        (Get-Content -LiteralPath (Join-Path $root 'history/Squad Challenger.md') -Raw) | Should -Match ([regex]::Escape("* Decision Ref: ``$ref``"))
+
+        $replay = New-FindingsPayload -Override @{ decisionRef = $ref }
+        $replay.Remove('decision')
+        $replay.Remove('route')
+        $replay.turn = 3
+        $replay.timestamp = '2026-09-27T10:05:00Z'
+        $before = Get-TreeHash $root
+        $again = Invoke-Writer -Root $root -Payload $replay
+        $again.ExitCode | Should -Be 1 -Because $again.Output
+        $again.Output | Should -Match 'already records this findings-only dispatch'
+        Get-TreeHash $root | Should -Be $before
+    }
+
+    It 'refuses findings-only records that are ineligible or unanchored, and writes nothing' {
+        $cases = @(
+            @{ Name = 'discovery role without its stage'; Match = 'needs a deliverable'; Edit = { param($p) $p.Remove('stage') } }
+            @{ Name = 'non-council role in a council'; Match = 'needs a deliverable'; Edit = { param($p) $p.stage = 'council'; $p.historyRecords[0].agent = 'Squad Researcher'; $p.historyRecords[0].role = 'researcher' } }
+            @{ Name = 'no anchor'; Match = 'anchor it with decisionRef'; Edit = { param($p) $p.Remove('decision'); $p.Remove('route') } }
+            @{ Name = 'unknown decision'; Match = 'not a decision in this squad'; Edit = { param($p) $p.historyRecords[0].decisionRef = 'decisions.md#discovery-verdict-missing' } }
+            @{ Name = 'deliverable supplied'; Match = 'names no deliverable'; Edit = { param($p) $p.historyRecords[0].deliverable = 'research/2026-09-27-fixture-topic.md' } }
+            @{ Name = 'role mismatch'; Match = 'does not match the roster role'; Edit = { param($p) $p.historyRecords[0].role = 'designer' } }
+            @{ Name = 'role on a file record'; Match = 'apply only to findingsOnly'; Edit = { param($p) $p.historyRecords = @((New-Payload).historyRecords[0]); $p.historyRecords[0].role = 'researcher' } }
+        )
+        foreach ($case in $cases) {
+            $root = New-FindingsRoot
+            $payload = New-FindingsPayload
+            & $case.Edit $payload
+            $before = Get-TreeHash $root
+            $result = Invoke-Writer -Root $root -Payload $payload
+            $result.ExitCode | Should -Be 1 -Because "$($case.Name): $($result.Output)"
+            $result.Output | Should -Match $case.Match -Because $case.Name
+            Get-TreeHash $root | Should -Be $before -Because "$($case.Name) must write nothing"
+        }
+    }
+}
+
 Describe 'Write-SquadHandoff.ps1 quiet direct execution (WRT-02, WRT-03)' -Tag 'Unit' {
     It 'notes learning notes after the commit without letting them change or fail the hand-off (LRN-13)' {
         $root = New-Root

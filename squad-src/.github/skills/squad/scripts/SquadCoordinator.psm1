@@ -709,6 +709,20 @@ function Get-SquadDispatchReservation {
     }
 }
 
+function Get-SquadDecisionAnchor {
+    param([Parameter(Mandatory)][string]$Heading)
+    ($Heading.ToLowerInvariant() -replace '[^\p{L}\p{Nd}_ -]', '') -replace ' ', '-'
+}
+
+function Test-SquadFindingsOnlyRole {
+    # The dispatches a durable decision can prove instead of a deliverable file; the hand-off writer and the
+    # completion check both use this, so neither accepts a role the other refuses.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Role, [AllowEmptyString()][string]$Stage = '')
+    ($Role -in @('cost-manager', 'deployer', 'fact-checker', 'asbuilt-author', 'azure-diagnose', 'aws-diagnose')) -or
+    ($Stage -eq 'council' -and $Role -in @('architect', 'security', 'cost-manager', 'product-owner', 'rai')) -or
+    ($Stage -eq 'discovery' -and $Role -in @('designer', 'challenger', 'experimenter'))
+}
+
 function Get-SquadDecision {
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
@@ -726,8 +740,7 @@ function Get-SquadDecision {
     }
     $found = @(
         foreach ($section in [regex]::Matches([IO.File]::ReadAllText($resolved), '(?ms)^## (?<heading>[^\r\n]+)\r?\n(?<body>.*?)(?=^## |\z)')) {
-            $slug = ($section.Groups['heading'].Value.ToLowerInvariant() -replace '[^\p{L}\p{Nd}_ -]', '') -replace ' ', '-'
-            if ($slug -ceq $anchor) { $section }
+            if ((Get-SquadDecisionAnchor $section.Groups['heading'].Value) -ceq $anchor) { $section }
         }
     )
     if ($found.Count -ne 1) { throw 'Decision anchor is missing or ambiguous.' }
@@ -1184,4 +1197,4 @@ function Get-SquadDepthPlan {
     $result
 }
 
-Export-ModuleMember -Function Read-SquadTables, Get-SquadReferenceSection, Get-SquadRulePath, Resolve-SquadRepositoryPath, Get-SquadAgentIndex, Get-SquadSkillIndex, Get-SquadRoster, Invoke-SquadLocalScript, Get-SquadInitData, Get-SquadPackResourceInventory, Assert-SquadPackResourceDecisions, New-SquadInitPayload, Resolve-SquadConnectorExecution, Get-SquadConnectorReplacementTarget, Write-SquadTransportJson, Get-SquadFederationSnapshot, New-SquadOrchestrationConsumption, ConvertTo-SquadModelKey, Get-SquadRoleClassMap, Get-SquadDispatchReservation, Get-SquadDecision, Get-SquadPendingConnectors, Get-SquadDepthPlan, Get-SquadDepthStagePolicy, Get-SquadDepthClause, Get-SquadEconomyConsentScope, Test-SquadDeliverableFanOutPlan, Get-SquadDepthStageForUnit
+Export-ModuleMember -Function Read-SquadTables, Get-SquadReferenceSection, Get-SquadRulePath, Resolve-SquadRepositoryPath, Get-SquadAgentIndex, Get-SquadSkillIndex, Get-SquadRoster, Invoke-SquadLocalScript, Get-SquadInitData, Get-SquadPackResourceInventory, Assert-SquadPackResourceDecisions, New-SquadInitPayload, Resolve-SquadConnectorExecution, Get-SquadConnectorReplacementTarget, Write-SquadTransportJson, Get-SquadFederationSnapshot, New-SquadOrchestrationConsumption, ConvertTo-SquadModelKey, Get-SquadRoleClassMap, Get-SquadDispatchReservation, Get-SquadDecision, Get-SquadDecisionAnchor, Test-SquadFindingsOnlyRole, Get-SquadPendingConnectors, Get-SquadDepthPlan, Get-SquadDepthStagePolicy, Get-SquadDepthClause, Get-SquadEconomyConsentScope, Test-SquadDeliverableFanOutPlan, Get-SquadDepthStageForUnit

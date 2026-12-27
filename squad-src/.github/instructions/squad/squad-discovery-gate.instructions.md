@@ -122,7 +122,7 @@ The gate dispatches roles that **already exist in the cast catalog**; it introdu
 4. **A role that cannot reach the user returns the questions instead of inventing the answers.** It stops, hands its outstanding questions back as part of its structured finding, and the coordinator relays them and re-dispatches with the answers. A discovery session that silently substitutes the agent's assumptions for the user's answers has produced exactly the confident brief nobody agreed to that this gate exists to prevent — so an unanswerable session is a stop, never a guess.
 5. **The human settles every material direction.** A discovery dispatch that would pick between real alternatives on the user's behalf presents them and waits. The gate exists to capture the user's choice, not to make it.
 6. Only `analyst` writes a file. Every other role in the gate returns findings; the brief is the single artifact, so the session cannot fragment into four documents nobody reads.
-7. Each dispatch is recorded by `Write-SquadHandoff.ps1` with its own `history/<agent>.md` entry and consumption block, exactly as for any other dispatch.
+7. Each dispatch is recorded by `Write-SquadHandoff.ps1` with its own `history/<agent>.md` entry and consumption block; non-`analyst` records are `findingsOnly` (`stage: discovery`), anchored by the hand-off's `decision`.
 8. The coordinator never authors the brief, the framing, the themes, or the objections itself. A discovery verdict assembled without dispatched roles is invalid and must not clear the squad.
 
 ## The Brief
