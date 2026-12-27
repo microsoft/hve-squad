@@ -68,7 +68,7 @@ code is an impactful action that needs approval.
 ## Available in this build
 
 Single-squad Init and turns, all eleven profiles and the packs in
-`profiles-and-packs.md`, the 89 bundled charters (38 Squad, 51 HVE Core), the
+`profiles-and-packs.md`, the bundled Squad and HVE Core charters, the
 discovery, intake, council and implementation gates, `depth=quick`,
 `mode=autonomous` and `mode=autopilot` with their mandatory stops, and Cost
 Preflight on tier-default estimates.

@@ -88,6 +88,16 @@
         {
           "from": "skills/squad/references/rules/squad-floor.md",
           "to": "references/rules/squad-floor.md"
+        },
+        {
+          "from": "skills/squad/references/skill-routes.md",
+          "to": "references/skill-routes.md",
+          "optional": true
+        },
+        {
+          "from": "skills/squad/references/role-charters.json",
+          "to": "references/role-charters.json",
+          "optional": true
         }
       ],
       "bundles": [
@@ -156,7 +166,7 @@
         {
           "to": "roles/squad-agents.md",
           "title": "HVE Squad agent charters (bundled)",
-          "intro": "The 38 Squad agents from agents/squad/, verbatim.",
+          "intro": "The Squad agents from agents/squad/, verbatim.",
           "include": [
             "agents/squad/*.agent.md"
           ]
@@ -166,6 +176,7 @@
           "title": "HVE Core agent charters (bundled)",
           "intro": "The pinned HVE Core cast that the upstream plugin ships, verbatim.",
           "include": [
+            "plugins/*/agents/**/*.agent.md",
             ".github/**/*.agent.md"
           ]
         }
@@ -199,6 +210,7 @@
         "skills/squad/references/economy-mode.md": "Model routing (economy) is not available in the Copilot Code build.",
         "skills/squad/references/portable-bundle-contract.md": "Squad bundle export and import are not available in the Copilot Code build.",
         "skills/squad/references/doctor.md": "The upstream Doctor runs Invoke-SquadDoctor.ps1. In Copilot Code use the hve-squad-doctor skill.",
+        "skills/squad/references/review-record.schema.json": "Implementation Review records are written by the PowerShell writers and read by Squad Studio; neither is in this build.",
         "skills/squad/references/learnings.md": "The end-of-run learning review and learning stores need the PowerShell learning scripts, which the Copilot Code build does not ship. The bundled shared-learnings playbook still applies.",
         "skills/squad/references/coach-discovery.md": "Used by the hve-squad-coach skill, not the coordinator."
       },
@@ -262,8 +274,11 @@
       ],
       "copy": [
         {
-          "from": "agents/squad/squad-doctor.agent.md",
-          "to": "references/squad-doctor.agent.md"
+          "from": [
+            "skills/squad-doctor/SKILL.md",
+            "agents/squad/squad-doctor.agent.md"
+          ],
+          "to": "references/squad-doctor.md"
         },
         {
           "from": "skills/squad/references/responsible-use.md",

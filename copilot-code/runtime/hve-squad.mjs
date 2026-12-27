@@ -321,20 +321,51 @@ function resolveRoots(args) {
   return { project, squadRoot };
 }
 
-function readMembers(squadRoot) {
+/** Role charters (references/role-charters.json), mirroring scripts/SquadRoleCharters.ps1. */
+function roleCharters(indexes) {
+  const hit = findRef(indexes, "role-charters.json");
+  const data = hit && hit.entry ? JSON.parse(readSection(hit.idx.__dir, hit.entry)) : {};
+  const charters = new Map(Object.entries(data.charters || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const retired = new Map();
+  for (const [agent, charter] of Object.entries(data.charters || {})) {
+    for (const old of Object.keys(charter.legacy || {})) retired.set(old.toLowerCase(), { agent });
+  }
+  for (const [old, entry] of Object.entries(data.legacy || {})) retired.set(old.toLowerCase(), entry);
+  const current = (name, role = "") => {
+    const entry = retired.get(String(name).trim().toLowerCase());
+    return entry ? (entry.byRole?.[String(role).trim().toLowerCase()]?.agent ?? entry.agent) : name;
+  };
+  // Retired names (lowercase) that resolve, for this role, to one of the listed names.
+  const retiredFor = (names, role) => {
+    const listed = new Set(names.map((n) => String(n).toLowerCase()));
+    return new Map([...retired.keys()].filter((old) => !listed.has(old))
+      .map((old) => [old, current(old, role)])
+      .filter(([, replacement]) => listed.has(replacement.toLowerCase())));
+  };
+  return { charters, current, retiredFor };
+}
+
+function readMembers(squadRoot, current = (name) => name) {
   const teamPath = path.join(squadRoot, "team.md");
   const md = fs.readFileSync(teamPath, "utf8");
   const table = parseTables(md).find((t) => t.header.some((h) => /^Agent Name/i.test(h)));
   if (!table) return { members: [], error: "team.md has no members table with an 'Agent Name (Primary)' column" };
   const col = (re) => table.header.findIndex((h) => re.test(h));
   const ci = { role: col(/^Role$/i), member: col(/^Member Name$/i), primary: col(/^Agent Name/i), alts: col(/^Alternate Agents$/i), root: col(/^Deliverable Root$/i) };
-  const members = table.rows.map((r) => ({
-    role: r[ci.role] || "",
-    member: ci.member >= 0 ? r[ci.member] || "" : "",
-    primary: r[ci.primary] || "",
-    alternates: ci.alts >= 0 ? (r[ci.alts] || "").split(",").map((s) => s.trim()).filter((s) => s && !/^[—-]+$/.test(s)) : [],
-    deliverableRoot: ci.root >= 0 ? r[ci.root] || "" : "",
-  }));
+  const members = table.rows.map((r) => {
+    const role = r[ci.role] || "";
+    const named = r[ci.primary] || "";
+    const primary = current(named, role);
+    const alternates = ci.alts >= 0 ? (r[ci.alts] || "").split(",").map((s) => s.trim()).filter((s) => s && !/^[—-]+$/.test(s)) : [];
+    return {
+      role,
+      member: ci.member >= 0 ? r[ci.member] || "" : "",
+      primary,
+      ...(primary !== named ? { replaces: named } : {}),
+      alternates: [...new Set(alternates.map((a) => current(a, role)))].filter((a) => a !== primary),
+      deliverableRoot: ci.root >= 0 ? r[ci.root] || "" : "",
+    };
+  });
   return { members };
 }
 
@@ -350,7 +381,7 @@ function cmdPrecheck(args, indexes) {
     printJson({ ok: false, squadRoot, error: "team.md not found: no squad at this root (Init Mode)" });
     return 1;
   }
-  const { members, error } = readMembers(squadRoot);
+  const { members, error } = readMembers(squadRoot, roleCharters(indexes).current);
   if (error) { printJson({ ok: false, squadRoot, error }); return 1; }
   const rows = [];
   let ok = true;
@@ -359,7 +390,7 @@ function cmdPrecheck(args, indexes) {
     const primaryStatus = blank ? "unselectable (no backing agent)" : agentStatus(indexes, m.primary);
     if (!blank && primaryStatus !== "ok") ok = false;
     rows.push({
-      role: m.role, member: m.member, primary: m.primary, primaryStatus,
+      role: m.role, member: m.member, primary: m.primary, ...(m.replaces ? { replaces: m.replaces } : {}), primaryStatus,
       alternates: m.alternates.map((a) => ({ agent: a, status: agentStatus(indexes, a) })),
     });
   }
@@ -1298,7 +1329,7 @@ function calibrationFactor(content) {
   return m ? Number(m[1]) : 1.0;
 }
 /** Get-RosterLocal without connector bindings (refused upstream of this call). */
-function rosterOf(teamContent) {
+function rosterOf(teamContent, charters) {
   const roster = [];
   for (const t of tablesLedger(teamContent)) {
     if (!t.header.some((h) => ci(h) === "role")) continue;
@@ -1316,9 +1347,16 @@ function rosterOf(teamContent) {
       }
       const role = String(row[col("Role")] || "").trim();
       if (!role) continue;
+      // History written after an upgrade names the replacement charter.
+      for (const n of [...names]) {
+        const replacement = charters.current(n, role);
+        if (!names.includes(replacement)) names.push(replacement);
+      }
       roster.push({
         role,
         agentNames: names,
+        // History written before an upgrade keeps the retired name, even after Doctor rewrites the row.
+        retiredNames: charters.retiredFor(names, role),
         memberName: col("Member Name") ? String(row[col("Member Name")] || "").trim() : "",
         primaryAgent: String(row[col(primaryHeader)] || "").trim(),
         tier: col("Model Tier") ? String(row[col("Model Tier")] || "").trim() : "",
@@ -1333,6 +1371,14 @@ function resolveRoleForAgent(agentName, memberName, roster) {
   const member = String(memberName || "").trim();
   let matches = [];
   roster.forEach((row, i) => { if (row.agentNames.some((n) => ci(n) === ci(agentName))) matches.push({ index: i, row }); });
+  if (!matches.length) {
+    roster.forEach((row, i) => { if (row.retiredNames.has(ci(agentName))) matches.push({ index: i, row }); });
+    // A charter can be listed by several rows; the row it leads is the retired agent's role.
+    if (!member && matches.length > 1) {
+      const leads = matches.filter((m) => ci(m.row.retiredNames.get(ci(agentName))) === ci(m.row.primaryAgent));
+      if (leads.length === 1) matches = leads;
+    }
+  }
   const base = (status, extra = {}) => ({ index: null, role: agentName, classificationRole: agentName, memberName: "", tier: "", aggregateKey: agentName, status, ...extra });
   if (!matches.length) return base(agentName === "Squad Connector" ? "connector-unregistered" : "unmapped");
   if (member) {
@@ -1741,7 +1787,7 @@ export function measureLedger(indexes, squadRoot, { mode = "render", expected = 
     : [];
   const teamContent = readTextFile(path.join(squadRoot, "team.md")) || "";
   if (/^\|.*\bBinding ID\b.*\bConnector ID\b/m.test(teamContent)) throw new WriterExit(2, "Measure-SquadLedger: connector bindings are not supported by the Copilot Code writer; use the cold Scribe path.");
-  const roster = rosterOf(teamContent);
+  const roster = rosterOf(teamContent, roleCharters(indexes));
   const ratesPath = path.join(squadRoot, "consumption-rates.md");
   if (!fs.existsSync(ratesPath)) throw new WriterExit(2, `Measure-SquadLedger: '${ratesPath}' not found. Seed it before running this script.`);
   const ratesContent = readTextFile(ratesPath);
@@ -2785,15 +2831,19 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
     const agentRoles = new CiMap();
     const rowsByAgent = new CiMap();
     const rosterTable = tablesLedger(teamText).find((t) => t.header.includes("Role") && ["Agent Name (Primary)", "Primary Agent", "Primary", "Agent"].some((h) => t.header.includes(h)));
+    const charters = roleCharters(indexes);
     if (rosterTable) {
       const primaryHeader = ["Agent Name (Primary)", "Primary Agent", "Primary", "Agent"].find((h) => rosterTable.header.includes(h));
       for (const row of rosterTable.rows) {
-        const primary = String(row[primaryHeader] || "").trim();
-        if (!primary || ["—", "-"].includes(primary)) continue;
+        const named = String(row[primaryHeader] || "").trim();
+        if (!named || ["—", "-"].includes(named)) continue;
         const roleId = String(row.Role || "").trim().toLowerCase();
         const member = rosterTable.header.includes("Member Name") ? String(row["Member Name"] || "").trim() : "";
-        const alternates = rosterTable.header.includes("Alternate Agents") ? String(row["Alternate Agents"] || "").split(/[,;]|\s\/\s/).map((s) => s.trim()).filter((s) => s && !["—", "-"].includes(s)) : [];
-        const rr = { role: roleId, memberName: member, primaryAgent: primary };
+        const listed = rosterTable.header.includes("Alternate Agents") ? String(row["Alternate Agents"] || "").split(/[,;]|\s\/\s/).map((s) => s.trim()).filter((s) => s && !["—", "-"].includes(s)) : [];
+        const primary = charters.current(named, roleId);
+        // Retired names stay listed so records written before an upgrade still match.
+        const alternates = [...new Set([...listed.map((a) => charters.current(a, roleId)), ...[named, ...listed].filter((a) => charters.current(a, roleId) !== a)])].filter((a) => a !== primary);
+        const rr = { role: roleId, memberName: member, primaryAgent: primary, retiredPrimary: named, selectionCue: String(row["Selection Cue"] || "") };
         rosterAgents.add(primary);
         agentRoles.set(primary, roleId);
         if (!rowsByAgent.has(primary)) rowsByAgent.set(primary, []);
@@ -2816,7 +2866,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
       if (!member && candidates.length > 1) { problems.push(`${where}.memberName is required for agent '${agent}' because it maps to multiple roster rows.`); return null; }
       if (candidates.length > 1) { problems.push(`${where}.memberName '${memberName}' is ambiguous for agent '${agent}'.`); return null; }
       const row = candidates[0];
-      return { row, role: row.role, classRole: row.role, isPrimary: row.primaryAgent === agent };
+      return { row, role: row.role, classRole: row.role, isPrimary: row.primaryAgent === agent || row.retiredPrimary === agent };
     };
     let derivationSession = preState.sessionModel;
     if (kindOf(payload.stateAdvance) === "Object" && kindOf(payload.stateAdvance.sessionModel) === "String") derivationSession = payload.stateAdvance.sessionModel;
@@ -2826,7 +2876,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
       if (mode === "autopilot" && payload.historyRecords.length > 1) problems.push("autopilot records one hand-off per stage: write this stage's record now and verify it before dispatching the next role; never merge stages into one hand-off (squad-autopilot.instructions.md).");
       payload.historyRecords.forEach((node, i) => {
         const where = `historyRecords[${i}]`;
-        if (!objectKeys(node, ["agent", "request", "deliverable", "outcome"], ["consumption", "title", "memberName", "selectionCue", "passedModel", "reportedModel", "internalToolCalls", "costPreflightRef", "costPreflightSlot", "routingIdentity", "externalProvenance", "connectionSnapshot", "connectionProvenance"], where)) return;
+        if (!objectKeys(node, ["agent", "request", "deliverable", "outcome"], ["consumption", "title", "memberName", "selectionCue", "skillMode", "passedModel", "reportedModel", "internalToolCalls", "costPreflightRef", "costPreflightSlot", "routingIdentity", "externalProvenance", "connectionSnapshot", "connectionProvenance"], where)) return;
         const agent = textField(node, "agent", where);
         const request = textField(node, "request", where);
         const deliverable = textField(node, "deliverable", where);
@@ -2834,6 +2884,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
         const title = textField(node, "title", where, { optional: true });
         const memberName = textField(node, "memberName", where, { optional: true });
         const selectionCue = textField(node, "selectionCue", where, { optional: true });
+        const skillMode = textField(node, "skillMode", where, { optional: true });
         const passedModel = textField(node, "passedModel", where, { optional: true });
         const reportedModel = textField(node, "reportedModel", where, { optional: true });
         let internalToolCalls = 0;
@@ -2853,11 +2904,19 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
         if (agent === null || request === null || deliverable === null || outcome === null || (node.consumption !== undefined && node.consumption !== null && consumption === null)) return;
         if (agent === SCRIBE_AGENT) { problems.push(`${where}.agent must not be '${SCRIBE_AGENT}'; its orchestration entry is written from payload.orchestration.`); return; }
         if (/[\\/:*?"<>|=;,]/.test(agent) || /^\./.test(agent)) { problems.push(`${where}.agent '${agent}' is not a valid history file name.`); return; }
-        if (!rosterAgents.has(agent)) { needsScribe.push(`${where}.agent '${agent}' is not an Agent Name (Primary) or Alternate in team.md (history file names are the frontmatter name verbatim).`); return; }
+        if (!rosterAgents.has(agent)) {
+          const replacement = charters.current(agent);
+          const hint = replacement === agent ? "" : ` '${agent}' is retired; record '${replacement}'.`;
+          needsScribe.push(`${where}.agent '${agent}' is not an Agent Name (Primary) or Alternate in team.md (history file names are the frontmatter name verbatim).${hint}`); return;
+        }
         const identity = resolveIdentity(agent, memberName, where);
         if (!identity) return;
+        const charter = charters.charters.get(agent.toLowerCase());
+        if (skillMode && !charter) problems.push(`${where}.skillMode Agent '${agent}' runs no skill route; omit skillMode.`);
+        else if (skillMode && !charter.skillModes.includes(skillMode)) problems.push(`${where}.skillMode '${skillMode}' is not a skill route of '${agent}'. Use one of: ${charter.skillModes.join(", ")}.`);
         if (!identity.isPrimary && !selectionCue) problems.push(`${where}.agent '${agent}' is an Alternate; selectionCue must name the cue that selected it.`);
-        if (identity.isPrimary && selectionCue) problems.push(`${where}.selectionCue is only for an Alternate; '${agent}' is the Primary.`);
+        // A charter Primary may also record the cue that chose its Skill-Mode.
+        if (identity.isPrimary && selectionCue && !(charter && identity.row.selectionCue.toLowerCase().includes(selectionCue.toLowerCase()))) problems.push(`${where}.selectionCue is only for an Alternate; '${agent}' is the Primary.`);
         if (consumption === null) {
           consumption = derivedConsumption({ agent, role: identity.classRole, passedModel, where: `${where}.consumption`, sessionModel: derivationSession, reportedModel, internalToolCalls });
           if (consumption === null) return;
@@ -2866,7 +2925,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
         const deliverablePath = deliverable.replace(/\s+\([^)]*\)\s*$/, "").trim().replace(/^`+|`+$/g, "");
         const sizeMatch = /\s+\(([^)]*)\)\s*$/.exec(deliverable);
         if (/^(n\/?a|none|inline.*|no artifact.*)$/i.test(deliverablePath)) { problems.push(`${where}.deliverable names no artifact; a stage that wrote no file did not run.`); return; }
-        records.push({ agent, title: title || request.slice(0, 80), request, deliverablePath, deliverableSize: sizeMatch ? sizeMatch[1] : null, outcome, memberName, selectionCue, ref, slot, consumption, resolvedRole: identity.role });
+        records.push({ agent, title: title || request.slice(0, 80), request, deliverablePath, deliverableSize: sizeMatch ? sizeMatch[1] : null, outcome, memberName, selectionCue, skillMode, ref, slot, consumption, resolvedRole: identity.role });
       });
     }
     let orchestration = null;
@@ -3018,6 +3077,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
       const lines = [`### ${heading}`, "", `* Turn: ${turn}`, `* Request: ${r.request}`, `* Deliverable: \`${r.deliverablePath}\`${r.deliverableSize ? ` (${r.deliverableSize})` : ""}`, `* Outcome: ${r.outcome}`];
       if (r.memberName) lines.push(`* Member Name: ${r.memberName}`);
       if (r.selectionCue) lines.push(`* Selection Cue: ${r.selectionCue}`);
+      if (r.skillMode) lines.push(`* Skill-Mode: ${r.skillMode}`);
       lines.push("", ...block(r.consumption, false));
       return { agent: r.agent, heading, lines };
     });
@@ -4046,7 +4106,7 @@ function cmdDoctor(args, indexes, missingSiblings) {
     const errs = sf.filter((f) => f.level === "error");
     findings.push({ domain: "state", check: squadRoot, result: errs.length ? "blocked" : "ok", detail: `state: ${kind}`, problems: sf });
     if (kind === "single") {
-      const { members, error } = readMembers(squadRoot);
+      const { members, error } = readMembers(squadRoot, roleCharters(indexes).current);
       const bad = error ? [error] : members.filter((m) => m.primary && !/^[—-]+$/.test(m.primary)).map((m) => [m.role, m.primary, agentStatus(indexes, m.primary)]).filter((r) => r[2] !== "ok").map((r) => `${r[0]} -> ${r[1]}: ${r[2]}`);
       findings.push({ domain: "roster", check: "precheck", result: bad.length ? "blocked" : "ok", detail: `${members.length} roster rows`, problems: bad });
       try {

@@ -135,7 +135,7 @@ continue with what is. Never emulate a missing feature by doing its work inline.
      hand-off receipt is checked before the next.
 
 "squad: check the plan in docs/plans/rate-limit.md for security risks"
-  -> routing.md matches security (confirm tier): confirm, dispatch Security Planner,
+  -> routing.md matches security (confirm tier): confirm, dispatch Squad Security,
      `handoff` records history and state, findings and paths reported.
 
 "continue with the planning, based on the intake validation and the research"   (new session, no squad named)

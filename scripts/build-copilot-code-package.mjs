@@ -217,6 +217,13 @@ export function referencedSkills(texts) {
   return [...out].sort();
 }
 
+/** Skills the role charters route to (references/role-charters.json). */
+export function routedSkills(manifest) {
+  return Object.values(JSON.parse(manifest).charters || {})
+    .flatMap((charter) => [...(charter.skillModes || []), ...(charter.companionSkills || [])])
+    .map((route) => route.split(" ")[0]);
+}
+
 /**
  * Channel identity from the built plugin version, mirroring publish-plugin.yml:
  * stable is a released X.Y.Z; preview is X.Y.Z-pre.run.N or X.Y.Z-preview.run.N.
@@ -317,9 +324,15 @@ export function buildPackage(opts) {
       add(rel, substitute(fs.readFileSync(p, "utf8"), vars));
     }
     for (const c of skill.copy || []) {
-      add(c.to, read(c.from));
-      if (c.from.startsWith("skills/squad/")) index.refs[refKey(c.from)] = { file: c.to };
-      else index.refs[c.to] = { file: c.to, source: c.from };
+      const candidates = [c.from].flat();
+      const from = candidates.find((f) => pluginFiles.includes(f));
+      if (!from) {
+        if (c.optional) continue;
+        throw new Error(`${skill.name}: ${candidates.join(" or ")} is missing from the plugin build`);
+      }
+      add(c.to, read(from));
+      if (from.startsWith("skills/squad/")) index.refs[refKey(from)] = { file: c.to };
+      else index.refs[c.to] = { file: c.to, source: from };
     }
     for (const b of skill.bundles || []) {
       const sources = [...selectFiles(pluginFiles, b.include, b.exclude)];
@@ -359,7 +372,9 @@ export function buildPackage(opts) {
       const sb = skill.skillBundle;
       const shipped = new Map();
       for (const s of upstreamPlugin.skills || []) shipped.set(s.replace(/\/$/, "").split("/").pop(), s.replace(/\/$/, ""));
-      const wanted = referencedSkills(charterTexts);
+      const chartersRel = "skills/squad/references/role-charters.json";
+      const routed = pluginFiles.includes(chartersRel) ? routedSkills(read(chartersRel)) : [];
+      const wanted = [...new Set([...referencedSkills(charterTexts), ...routed])].sort();
       const sections = [];
       for (const name of wanted) {
         if ((sb.exclude || {})[name]) { index.excluded[`skill:${name}`] = sb.exclude[name]; continue; }
@@ -380,7 +395,7 @@ export function buildPackage(opts) {
       for (const a of fm.agents || []) if (!index.roles[a]) index.notShipped.roles.push(a);
     }
     if (skill.accountFor) {
-      const covered = new Set([...(skill.copy || []).map((c) => c.from), ...Object.keys(skill.excluded || {})]);
+      const covered = new Set([...(skill.copy || []).flatMap((c) => c.from), ...Object.keys(skill.excluded || {})]);
       for (const b of skill.bundles || []) for (const f of [...selectFiles(pluginFiles, b.include, b.exclude), ...(b.files || [])]) covered.add(f);
       for (const extra of skill.accountForAlsoCoveredBy || []) for (const f of selectFiles(pluginFiles, [extra])) covered.add(f);
       for (const f of selectFiles(pluginFiles, skill.accountFor)) if (!covered.has(f)) errors.push(`${skill.name}: upstream ${f} is not copied, bundled or excluded in build.config.json`);
