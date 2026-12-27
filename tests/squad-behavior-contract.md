@@ -1090,7 +1090,8 @@ Source: `squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mj
 `squad-src/.github/skills/squad/scripts/Write-SquadReviewRecord.ps1`,
 `squad-src/.github/skills/squad/references/review-record.schema.json`,
 `squad-src/.github/skills/squad/scripts/Get-SquadReviewStatus.ps1`,
-`squad-src/.github/skills/squad/scripts/Install-SquadStudioExtension.ps1`, and
+`squad-src/.github/skills/squad/scripts/Install-SquadStudioExtension.ps1`,
+`squad-src/.github/skills/squad/squad-watch.workflow.yml`, and
 `scripts/Build-SquadPlugin.ps1`.
 
 | ID | Contract | Tier |
@@ -1102,4 +1103,6 @@ Source: `squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mj
 | STUDIO-05 | Mission Control leaves the agent-visible canvas declaration unchanged, projects stages, gates and Needs You only from recorded evidence (missing evidence is never a pass), and sends a native request only after a single-use preview confirmation, without changing the session mode. | 0 |
 | STUDIO-06 | `Write-SquadReviewRecord.ps1` records a `Squad Reviewer` hand-off as `review-record.json` (published schema) without changing the hand-off receipt or verdict, binds diff and coverage only to an explicitly cited HVE Core capture, and marks an area Reviewed only when every reviewer covered every file. Named review inputs set the reviewed range and traceability; a missing verdict line takes the capture outcome, and `Get-SquadReviewStatus.ps1` computes staleness with Studio's rules. | 0 |
 | STUDIO-07 | Findings a review records as fixed, resolved, closed or rejected stay listed but do not count as open or appear in Needs You; hedged wording such as partially resolved stays open. | 0 |
+| STUDIO-08 | Studio ships the HVE Core Code Review, RPI Workflow and Session Log canvases composed from the hash-locked `hve-core.lock.json` at the `apm.yml` pin, with their license, at plugin build or install time; a tampered file is detected and a canvas that fails to load is skipped without blocking Studio. | 0 |
+| STUDIO-09 | For a pull request review, Watch Mode records only a review this run wrote, with the pull request base and head, using the producer from the trusted base checkout, and uploads it as an artifact. | 0 |
 

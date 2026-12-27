@@ -3136,3 +3136,97 @@ $(Format-WatchSelectionMarkdown)
         { Resolve-SquadWatchSkillRoot -TrustedRoot $apmRoot -ExpectedSha $apmSha -SkillRoot 'missing/skills/squad' } | Should -Throw '*missing SquadWatch.psm1*'
     }
 }
+
+Describe 'STUDIO-09 Watch Mode records the pull request review' {
+    BeforeAll {
+        $script:RecordEnvironmentNames = @('RUNNER_TEMP', 'GITHUB_WORKSPACE', 'GITHUB_OUTPUT', 'GITHUB_RUN_ID', 'GITHUB_REPOSITORY', 'SUB_SQUAD', 'PR_NUMBER', 'BASE_SHA', 'HEAD_SHA', 'SQUAD_WATCH_SKILL_ROOT')
+        $script:RecordStepExtractor = @'
+import sys, yaml
+from pathlib import Path
+workflow = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
+sys.stdout.write("".join(s["run"] for s in workflow["jobs"]["interpret"]["steps"] if s.get("name") == "Record Implementation Review"))
+'@
+    }
+
+    It 'records only this run''s review with the pull request base and head (<Workflow>)' -ForEach @(
+        @{ Workflow = 'squad-watch.yml'; Path = '.github/workflows/squad-watch.yml'; SkillRoot = 'squad-src/.github/skills/squad' }
+        @{ Workflow = 'template'; Path = 'squad-src/.github/skills/squad/squad-watch.workflow.yml'; SkillRoot = '.agents/skills/squad' }
+    ) {
+        $step = (& python -c $script:RecordStepExtractor (Join-Path $script:SourceRootResolved $Path)) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or -not $step) { throw "Could not extract the record step from $Path." }
+
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $workspace = Join-Path $root 'workspace'
+        $runnerTemp = Join-Path $root 'temp'
+        New-Item -ItemType Directory -Path $runnerTemp -Force | Out-Null
+        Initialize-WatchModeRepository -Repository $workspace
+        foreach ($relative in 'scripts/SquadWatch.psm1', 'scripts/SquadWatch.Delivery.ps1', 'scripts/Invoke-SquadWatchMarkedBody.ps1',
+            'scripts/SquadRoleCharters.ps1', 'scripts/Write-SquadReviewRecord.ps1', 'scripts/Assert-SquadWatchTrustedCheckout.ps1',
+            'references/role-charters.json', 'references/profiles-and-packs.md') {
+            $target = Join-Path $workspace "$SkillRoot/$relative"
+            New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $script:SourceRootResolved "squad-src/.github/skills/squad/$relative") -Destination $target
+        }
+        Save-WatchModeRepository -Repository $workspace -Message 'base'
+        $base = (Invoke-WatchModeGit -Repository $workspace -Arguments @('rev-parse', 'HEAD')).Output[-1].Trim()
+        Set-WatchModeTestFile -Path (Join-Path $workspace 'app.txt') -Content 'change under review'
+        Save-WatchModeRepository -Repository $workspace -Message 'head'
+        $head = (Invoke-WatchModeGit -Repository $workspace -Arguments @('rev-parse', 'HEAD')).Output[-1].Trim()
+        $trusted = Join-Path $workspace '.squad-trusted'
+        Invoke-WatchModeGit -Repository $workspace -Arguments @('clone', '--quiet', $workspace, $trusted) | Out-Null
+        Invoke-WatchModeGit -Repository $trusted -Arguments @('checkout', '--quiet', $base) | Out-Null
+
+        $baseline = Join-Path $runnerTemp 'squad-watch-baseline.json'
+        Set-WatchModeTestFile -Path $baseline -Content '{}'
+        (Get-Item -LiteralPath $baseline).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-5)
+        $reviews = Join-Path $workspace '.copilot-tracking/squad/members/pr-7/reviews'
+        Set-WatchModeTestFile -Path (Join-Path $reviews 'earlier.md') -Content "# Earlier review`n`nVerdict: Fail`n"
+        (Get-Item -LiteralPath (Join-Path $reviews 'earlier.md')).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-1)
+
+        # GitHub runs pwsh steps with a Stop preference and fails on the last native exit code.
+        $scriptPath = Join-Path $root 'record-step.ps1'
+        Set-WatchModeTestFile -Path $scriptPath -Content ("`$ErrorActionPreference = 'stop'`n$step`nif ((Test-Path -LiteralPath variable:\LASTEXITCODE)) { exit `$LASTEXITCODE }")
+        $outputPath = Join-Path $root 'github-output.txt'
+        $saved = @{}
+        foreach ($name in $script:RecordEnvironmentNames) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+        try {
+            $env:RUNNER_TEMP = $runnerTemp
+            $env:GITHUB_WORKSPACE = $workspace
+            $env:GITHUB_OUTPUT = $outputPath
+            $env:GITHUB_RUN_ID = '123'
+            $env:GITHUB_REPOSITORY = 'microsoft/hve-squad'
+            $env:SUB_SQUAD = 'pr-7'
+            $env:PR_NUMBER = '7'
+            $env:BASE_SHA = $base
+            $env:HEAD_SHA = $head
+            Remove-Item Env:SQUAD_WATCH_SKILL_ROOT -ErrorAction SilentlyContinue
+
+            $output = & pwsh -NoProfile -File $scriptPath 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $output
+            Test-Path -LiteralPath (Join-Path $runnerTemp 'squad-review-record') | Should -BeFalse -Because 'the earlier review predates this run'
+
+            Set-WatchModeTestFile -Path (Join-Path $reviews 'current.md') -Content "# Review`n`nVerdict: Pass-With-Findings`n"
+            $output = & pwsh -NoProfile -File $scriptPath 2>&1 | Out-String
+            $LASTEXITCODE | Should -Be 0 -Because $output
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                if ($null -eq $saved[$name]) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+                else { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+            }
+        }
+
+        Get-Content -LiteralPath $outputPath | Should -Contain 'recorded=true'
+        $uploaded = Join-Path $runnerTemp 'squad-review-record'
+        $record = Get-Content -LiteralPath (Join-Path $uploaded 'review-record.json') -Raw | ConvertFrom-Json
+        $record.runId | Should -BeExactly 'watch-123'
+        $record.verdict | Should -BeExactly 'Pass-With-Findings'
+        $record.target.kind | Should -BeExactly 'pr'
+        $record.target.id | Should -BeExactly '7'
+        $record.target.repositoryId | Should -BeExactly 'microsoft/hve-squad'
+        $record.target.baseSha | Should -BeExactly $base
+        $record.target.headSha | Should -BeExactly $head
+        $record.target.basis | Should -BeExactly 'declared'
+        Get-Content -LiteralPath (Join-Path $uploaded 'review.md') -Raw | Should -Match 'Verdict: Pass-With-Findings'
+    }
+}
