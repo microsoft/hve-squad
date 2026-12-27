@@ -215,7 +215,7 @@ Describe 'Dispatching a roster written before the skills-first charters' {
         $history | Should -Match '(?m)^\* Selection Cue: single security-skill assessment$'
     }
 
-    It 'still attributes history under retired names after Doctor rewrites the roster' {
+    It 'SDOC-07 still attributes history under retired names after Doctor rewrites the roster' {
         $repo = New-RetiredSecuritySquad
         $root = Join-Path $repo '.copilot-tracking/squad'
         # The pre-upgrade install still had the upstream agent; the upgrade removes it.
