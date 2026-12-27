@@ -104,6 +104,11 @@ BeforeAll {
     }
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'plugin.json') `
         -Value (($hveManifest | ConvertTo-Json -Depth 6) + "`n") -Encoding utf8NoBOM
+    $allowlistPath = Join-Path $TestDrive 'd7-allowlist.json'
+    Set-Content -LiteralPath $allowlistPath -Encoding utf8NoBOM -Value ([ordered]@{
+            schemaVersion = 1; repository = 'microsoft/hve-core'
+            include = [ordered]@{ skills = @($hveManifest.skills); agents = @($hveManifest.agents) }
+        } | ConvertTo-Json -Depth 6)
 
     $pwsh = (Get-Process -Id $PID).Path
     $buildOutput = @(
@@ -111,6 +116,7 @@ BeforeAll {
             -SourceRoot $script:SourceRootResolved `
             -OutputRoot $script:PluginOutputRoot `
             -HveCoreRoot $script:HveCoreRoot `
+            -HveCoreAllowlistPath $allowlistPath `
             -AllowUnverifiedHveCoreSource 2>&1
     )
     $script:BuildExitCode = $LASTEXITCODE
@@ -437,7 +443,7 @@ Describe 'D7-2 Plugin output has no dangling instructions/squad path prose' {
         $good = & pwsh -NoProfile -File (Join-Path $scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $repo -InputPath $inputPath 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($good | Out-String)
         $endpoint = (($good | Out-String) | ConvertFrom-Json).units[0].endpoint
-        $endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $endpoint.agent | Should -BeExactly 'Squad Fact Checker'
         $endpoint.findingVerification.claim | Should -BeExactly 'F-001'
 
         $plan.units[0].Remove('findingVerification')

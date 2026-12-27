@@ -97,6 +97,43 @@ Describe 'Selected-source replacement' {
                 Should -Throw '*Not explained by the working copy*'
         }
 
+        It 'tolerates a branch-added skill directory reported as a missing subdirectory' {
+            Write-InstallFixture $script:Source 'squad-src/.github/skills/squad-new/SKILL.md'
+            $diagnostics = @("+- hve-squad-squad-new -- Subdirectory 'squad-src/.github/skills/squad-new' not found in repository")
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }.GetNewClosure()
+            $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
+            Test-Path (Join-Path $result.Root '.agents/skills/squad-new/SKILL.md') | Should -BeTrue
+        }
+
+        It 'installs a source manifest without the self-references the overlay supplies' {
+            Add-Content -LiteralPath (Join-Path $script:Source 'apm.yml') -Value @(
+                'dependencies:'
+                '  apm:'
+                '    - microsoft/hve-core/.github/agents/code-review.agent.md#abcdef1234567890abcdef1234567890abcdef12'
+                "    - microsoft/hve-squad/$script:AgentPath"
+                "    - git: microsoft/hve-squad/$script:PromptPath"
+                '      alias: hve-squad-squad-coach.prompt'
+                '  mcp: []'
+            )
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 0; Output = @() } }
+            $result = Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install
+            $manifest = Get-Content -LiteralPath (Join-Path $result.Root 'apm.yml') -Raw
+            $manifest | Should -Not -Match 'hve-squad/squad-src|alias:'
+            $manifest | Should -Match 'hve-core/\.github/agents/code-review\.agent\.md'
+            $manifest | Should -Match '(?m)^  mcp: \[\]'
+        }
+
+        It 'rejects a self-reference the working copy does not contain' {
+            Add-Content -LiteralPath (Join-Path $script:Source 'apm.yml') -Value @(
+                'dependencies:'
+                '  apm:'
+                '    - microsoft/hve-squad/squad-src/.github/skills/squad-typo'
+            )
+            $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 0; Output = @() } }
+            { Install-SquadPackage -SourceRoot $script:Source -Destination $script:Destination -InstallCommand $install } |
+                Should -Throw '*squad-typo*does not contain*'
+        }
+
         It 'keeps published-ref installation failures fatal' {
             $diagnostics = @("+- hve-squad-squad-coach -- File not found: $script:AgentPath in microsoft/hve-squad")
             $install = { param($InstallArgs, $Target, $Attempt) [pscustomobject]@{ ExitCode = 1; Output = $diagnostics } }.GetNewClosure()

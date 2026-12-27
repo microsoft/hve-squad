@@ -1071,6 +1071,8 @@ print(json.dumps({step["name"]: step["run"] for step in workflow["jobs"]["interp
                 'squad-src/.github/skills/squad/scripts/SquadConnectionBinding.psm1'
                 'squad-src/.github/skills/squad/scripts/Assert-SquadWatchTrustedCheckout.ps1'
                 'squad-src/.github/skills/squad/scripts/Invoke-SquadWatchMarkedBody.ps1'
+                'squad-src/.github/skills/squad/scripts/SquadRoleCharters.ps1'
+                'squad-src/.github/skills/squad/references/role-charters.json'
                 'squad-src/.github/skills/squad/references/profiles-and-packs.md'
                 'scripts/New-ChangeFragment.ps1'
                 'tests/lib/SquadInstall.psm1'
@@ -3110,6 +3112,8 @@ $(Format-WatchSelectionMarkdown)
                 "$layout/scripts/Assert-SquadWatchTrustedCheckout.ps1",
                 "$layout/scripts/Invoke-SquadWatchAppliedPatch.ps1",
                 "$layout/scripts/Invoke-SquadWatchMarkedBody.ps1",
+                "$layout/scripts/SquadRoleCharters.ps1",
+                "$layout/references/role-charters.json",
                 "$layout/references/profiles-and-packs.md"
             )) {
                 $dest = Join-Path $root ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar)

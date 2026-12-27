@@ -133,8 +133,8 @@ test("package and bilingual docs describe opt-in preview-before-confirm connecti
   const packageJson = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   const pullRequestTemplate = readFileSync(
     new URL("../../.github/pull_request_template.md", import.meta.url), "utf8");
-  assert.match(apm, /opt-in Squad Connection Setup agent for preview-before-confirm/i);
-  assert.match(readme, /opt-in Squad Connection Setup agent previews external binding writes/i);
+  assert.match(apm, /opt-in Squad Connection Setup skill for preview-before-confirm/i);
+  assert.match(readme, /opt-in Squad Connection Setup skill previews external binding writes/i);
   assert.match(packageJson.description, /opt-in preview-before-confirm connection setup/i);
   assert.match(pullRequestTemplate,
     /Adding, removing, or regenerating `apm\.yml` dependency entries is valid/i);

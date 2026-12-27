@@ -27,6 +27,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'SquadInstall.psm1') -Force
 $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
 $version = (& apm --version) -join "`n"
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '(?<![\d.])1\.0\.0(?![\d.+-])') {
@@ -109,12 +110,23 @@ if ((Get-Content -LiteralPath $projectAgent -Raw) -cne $projectBytes) { throw 'R
 
 $consumer = Join-Path $Destination 'consumer'
 New-Item -ItemType Directory -Path $consumer | Out-Null
-Invoke-CompatibilityInstall -Stage 'package' -Root $consumer -Packages @("microsoft/hve-squad#$revision")
 # APM 1.0.0 does not carry a package ref into bare self-references; it resolves
 # those from the default branch even when the root package is pinned. The clean
 # and reinstall stages pin the copied manifest, so they provide the exact-byte
 # assertion for candidate content. Here, verify package installation completeness.
-Assert-InstalledSquad -Root $consumer -SkipSourceContentCheck
+$packageInstall = 'passed'
+try {
+    Invoke-CompatibilityInstall -Stage 'package' -Root $consumer -Packages @("microsoft/hve-squad#$revision")
+}
+catch {
+    # A candidate that adds a self-reference cannot install as a package until it merges,
+    # because APM commits nothing. Any other failure still throws here.
+    Assert-TolerableInstallFailure -InstallLog (Join-Path $Destination 'package.log') -SourceRoot $SourceRoot
+    $packageInstall = 'skipped: self-references not yet on the default branch'
+}
+if ($packageInstall -eq 'passed') {
+    Assert-InstalledSquad -Root $consumer -SkipSourceContentCheck
+}
 
 $result = [ordered]@{
     platform = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
@@ -122,7 +134,7 @@ $result = [ordered]@{
     revision = $revision
     clean = 'passed'
     reinstall = 'passed'
-    packageInstall = 'passed'
+    packageInstall = $packageInstall
     projectConfiguration = 'preserved'
 }
 $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destination 'result.json') -Encoding utf8NoBOM

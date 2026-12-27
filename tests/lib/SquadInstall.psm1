@@ -183,9 +183,11 @@ function Assert-TolerableInstallFailure {
     $missing = @(
         foreach ($record in $failed) {
             $errorText = $record.Groups['error'].Value
-            # APM 0.29 uses the second form after its sparse-checkout fallback.
+            # APM 0.29 uses the second form after its sparse-checkout fallback; skill
+            # directories are reported as missing subdirectories.
             $paths = @(@([regex]::Matches($errorText, 'File not found: (?<path>\S+) in ')) +
-                @([regex]::Matches($errorText, "File '(?<path>[^']+)' not found after git sparse checkout")) |
+                @([regex]::Matches($errorText, "File '(?<path>[^']+)' not found after git sparse checkout")) +
+                @([regex]::Matches($errorText, "Subdirectory '(?<path>[^']+)' not found in repository")) |
                 ForEach-Object { $_.Groups['path'].Value } | Sort-Object -Unique)
             if ($paths.Count -ne 1) { throw "$generic Unexplained failure for $($record.Groups['package'].Value)." }
             $paths[0]
@@ -202,6 +204,40 @@ function Assert-TolerableInstallFailure {
     Write-Warning ("apm install reported {0} unresolvable self-reference record(s); every one names content this branch supplies through the overlay: {1}" -f $failed.Count, (($missing | Sort-Object -Unique) -join ', '))
 }
 
+function Remove-SquadSelfReference {
+    <#
+    .SYNOPSIS
+        Drops the self-references the overlay supplies from a scratch copy of apm.yml.
+    .DESCRIPTION
+        Installing them would only add default-branch content that the overlay replaces,
+        and APM commits nothing when a branch-added one is missing there. Each dropped
+        reference must still exist in the working copy.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Manifest,
+
+        [Parameter(Mandatory)]
+        [string]$SourceRoot
+    )
+
+    $pattern = '^(?<indent>\s*)-\s+(?:git:\s+)?microsoft/hve-squad/(?<path>squad-src/\.github/(?:agents|prompts|instructions|skills)/[^\s#]+)(?:#\S+)?\s*$'
+    $itemIndent = -1
+    $kept = foreach ($line in Get-Content -LiteralPath $Manifest) {
+        # Keys such as `alias:` indented under a dropped `- git:` item go with it.
+        if ($itemIndent -ge 0 -and $line -match '^(?<indent>\s*)(?!-)\S' -and $Matches['indent'].Length -gt $itemIndent) { continue }
+        $itemIndent = -1
+        if ($line -notmatch $pattern) { $line; continue }
+        $path = $Matches['path']
+        $itemIndent = $Matches['indent'].Length
+        if ($path -match '(?:^|/)\.\.?(?:/|$)' -or -not (Test-Path -LiteralPath (Join-Path $SourceRoot $path))) {
+            throw "apm.yml references '$path', which the working copy does not contain."
+        }
+    }
+    Set-Content -LiteralPath $Manifest -Value $kept -Encoding utf8NoBOM
+}
+
 function Install-SquadPackage {
     <#
     .SYNOPSIS
@@ -212,8 +248,8 @@ function Install-SquadPackage {
         Source mode exists because a pull request branch cannot be installed: the
         manifest's self-references are bare paths, so APM resolves them against the
         default branch and every file the branch ADDS is reported missing. Source mode
-        installs the manifest normally, then overlays the working copy's squad-src/ on
-        top, which is the tree the branch would deliver once merged.
+        installs the manifest without the self-references, then overlays the working
+        copy's squad-src/ on top, which is the tree the branch would deliver once merged.
     .PARAMETER Destination
         Directory to install into. Created if absent; APM expects it empty.
     .PARAMETER Ref
@@ -264,6 +300,7 @@ function Install-SquadPackage {
     if ($PSCmdlet.ParameterSetName -eq 'Source') {
         $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
         Copy-Item -LiteralPath (Join-Path $SourceRoot 'apm.yml') -Destination $Destination -Force
+        Remove-SquadSelfReference -Manifest (Join-Path $Destination 'apm.yml') -SourceRoot $SourceRoot
         $installArgs = @()
     }
     else {
@@ -336,4 +373,4 @@ function Test-ApmThrottleFailure {
     $Text -match '(?is)(GitHub API throttle|HTTP\s*429|HTTP\s*403.*?(throttl|rate limit)|(throttl|rate limit).*?HTTP\s*403|\brate limit(ed)?\b|too many requests)'
 }
 
-Export-ModuleMember -Function Install-SquadPackage, Copy-SquadSource
+Export-ModuleMember -Function Install-SquadPackage, Copy-SquadSource, Assert-TolerableInstallFailure

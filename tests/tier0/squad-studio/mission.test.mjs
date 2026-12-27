@@ -13,11 +13,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(HERE, '../../../squad-src/.github/skills/squad');
 const STUDIO_ROOT = path.join(SKILL_ROOT, 'extensions/hve-squad-studio');
-const PRODUCER = path.join(SKILL_ROOT, 'scripts/Write-SquadStudioReviewRecord.ps1');
+const PRODUCER = path.join(SKILL_ROOT, 'scripts/Write-SquadReviewRecord.ps1');
+const SCHEMA = path.join(SKILL_ROOT, 'references/review-record.schema.json');
+const STATUS_CLI = path.join(STUDIO_ROOT, 'lib/review-status.mjs');
 const lib = (name) => import(pathToFileURL(path.join(STUDIO_ROOT, 'lib', name)).href);
 
-const { buildMissionView, buildNeedsYou, buildStageRail, listSquadRoots, fingerprintRoot } = await lib('mission-workspace.mjs');
-const { areaStatus, checkFreshness, getCapturedDiff, getReview, listReviews, parseReviewMarkdown, unseenSevereFindings, validateReviewRecord } = await lib('review-reader.mjs');
+const { buildMissionView, buildNeedsYou, buildStageRail, findRosterRow, listSquadRoots, fingerprintRoot, parseRoster } = await lib('mission-workspace.mjs');
+const { joinSession: joinCoreSession, loadCoreCanvases } = await lib('core-canvases.mjs');
+const { areaStatus, checkFreshness, getCapturedDiff, getReview, listReviews, parseReviewMarkdown, RECORD_KEYS, unseenSevereFindings, validateReviewRecord } = await lib('review-reader.mjs');
 const { buildTelemetry, costCeiling, parseLedger } = await lib('telemetry-reader.mjs');
 const { CAPABILITIES, composeNativeRequest, PACKS, PROFILES } = await lib('native-actions.mjs');
 const { createStudioServer } = await lib('server.mjs');
@@ -236,6 +239,75 @@ test('a review without a capture reference reports coverage and diff as unavaila
         assert.deepEqual(record.reasons.map((r) => r.code), ['verdict-ambiguous', 'capture-not-referenced']);
         assert.deepEqual(record.areas.map((a) => a.status), ['not-assessed']);
         assert.deepEqual(record.findings.map((f) => f.severity), ['Critical'], 'severity count rows are not findings');
+    } finally {
+        await removeFixture(repo);
+    }
+});
+
+test('the published review schema and the reader accept the same keys', async () => {
+    const schema = JSON.parse(await fs.readFile(SCHEMA, 'utf8'));
+    const root = schema.properties;
+    const finding = root.findings.items.properties;
+    const nodes = {
+        root: schema, source: root.source, captureRef: root.captureRef, target: root.target, observation: root.observation,
+        trace: schema.$defs.trace, changeReason: root.changeReasons.items, area: root.areas.items, omission: root.omissions.items,
+        finding: root.findings.items, location: finding.location, anchor: finding.anchor, reason: root.reasons.items,
+    };
+    assert.deepEqual(Object.keys(nodes).sort(), Object.keys(RECORD_KEYS).sort());
+    for (const [name, node] of Object.entries(nodes)) assert.deepEqual(Object.keys(node.properties).sort(), [...RECORD_KEYS[name]].sort(), name);
+});
+
+const produce = (repo, review, ...args) => JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', PRODUCER, '-SquadRoot', path.join(repo, SQUAD), '-ReviewPath', `${SQUAD}/reviews/${review}`, ...args], { encoding: 'utf8' }));
+
+test('review inputs name the reviewed range and traceability, and the status CLI reports staleness', { skip: !HAS_PWSH && 'pwsh is not available' }, async () => {
+    const { repo, head: base } = await createFixture();
+    try {
+        await write(repo, 'src/app.js', 'export function add(a, b) {\n    return a + b;\n}\n');
+        await write(repo, 'docs/acceptance.md', '# Criteria\n');
+        git(repo, 'add', '.');
+        git(repo, 'commit', '-qm', 'fix add');
+        const head = git(repo, 'rev-parse', 'HEAD');
+        await write(repo, `${SQUAD}/reviews/inputs.md`, `# Inputs\n\nVerdict: Pass\n\n## Review Inputs\n\n- Base: ${base.slice(0, 12)}\n- **Head:** \`${head}\`\n- Plan: plans/plan.md\n- Changes: changes/changes.md\n- Research: not applicable\n- Acceptance Criteria: docs/acceptance.md, docs/missing.md\n- Council Conditions: none\n`);
+
+        const output = produce(repo, 'inputs.md');
+        const record = JSON.parse(await fs.readFile(path.join(repo, output.path), 'utf8'));
+        assert.deepEqual(validateReviewRecord(record), []);
+        execFileSync('pwsh', ['-NoProfile', '-Command', `if (-not (Test-Json -Json (Get-Content -LiteralPath '${path.join(repo, output.path)}' -Raw) -SchemaFile '${SCHEMA}')) { exit 1 }`]);
+        assert.deepEqual([record.target.basis, record.target.kind, record.target.baseSha, record.target.headSha], ['declared', 'branch', base, head]);
+        assert.deepEqual(record.trace.planRefs, [`${SQUAD}/plans/plan.md`]);
+        assert.deepEqual(record.trace.researchRefs, []);
+        assert.deepEqual(record.trace.acceptanceRefs, ['docs/acceptance.md']);
+        assert.match(record.reasons.find((reason) => reason.code === 'input-missing').message, /docs\/missing\.md/);
+
+        const status = () => spawnSync(process.execPath, [STATUS_CLI, '--repo', repo, '--record', output.path], { encoding: 'utf8' });
+        const fresh = status();
+        assert.equal(fresh.status, 0, fresh.stderr);
+        assert.equal(JSON.parse(fresh.stdout).state, 'fresh');
+        await write(repo, 'src/app.js', 'export const add = (a, b) => a + b;\n');
+        assert.equal(status().status, 3, 'uncommitted edits cannot be checked without a captured diff');
+        git(repo, 'commit', '-qam', 'rewrite add');
+        const stale = status();
+        assert.equal(stale.status, 2, stale.stderr);
+        assert.match(JSON.parse(stale.stdout).detail, /1 commit\(s\) past the declared reviewed commit/);
+    } finally {
+        await removeFixture(repo);
+    }
+});
+
+test('a missing verdict comes from the capture outcome and a pull request names the target', { skip: !HAS_PWSH && 'pwsh is not available' }, async () => {
+    const { repo, head } = await createFixture();
+    try {
+        const statePath = path.join(repo, `${CAPTURE}/review-state.json`);
+        const state = JSON.parse(await fs.readFile(statePath, 'utf8'));
+        await fs.writeFile(statePath, JSON.stringify({ ...state, outcome: 'approve_with_comments' }));
+        await write(repo, `${SQUAD}/reviews/quiet.md`, `# Quiet\n\nCapture: ${CAPTURE}/review.md\n`);
+
+        const output = produce(repo, 'quiet.md', '-PullRequest', '12', '-Repository', 'owner/repo', '-HeadSha', 'b'.repeat(40));
+        assert.equal(output.verdict, 'Pass-With-Findings');
+        const record = JSON.parse(await fs.readFile(path.join(repo, output.path), 'utf8'));
+        assert.deepEqual(validateReviewRecord(record), []);
+        assert.deepEqual([record.target.basis, record.target.kind, record.target.id, record.target.repositoryId, record.target.headSha], ['captured', 'pr', '12', 'owner/repo', head]);
+        assert.deepEqual(record.reasons.map((reason) => reason.code), ['verdict-from-capture', 'capture-head-differs']);
     } finally {
         await removeFixture(repo);
     }
@@ -461,6 +533,8 @@ test('mission routes require the token, confine reads, keep marks private and co
         assert.equal(sent.length, 1);
         assert.match(sent[0].prompt, /^Use the Squad Federation Coordinator agent\.\nResearch only/, 'a federation root is routed by the federation coordinator');
         assert.equal((await post('api/mission/action', { op: 'confirm', ticket: previewRequest.body.ticket })).status, 409);
+        assert.equal((await post('api/mission/action', { op: 'open-review', stateRef: `${CAPTURE}/review-state.json` })).status, 409, 'no Code Review canvas in this Studio');
+        assert.equal((await post('api/mission/action', { op: 'open-review', stateRef: `${CAPTURE}/../../../../secrets/review-state.json` })).status, 400);
 
         await write(repo, 'docs/squad-governance-report-2026-01-05.html', '<h1>Report</h1><script>alert(1)</script>');
         const ticket = await post('api/mission/report', { path: 'docs/squad-governance-report-2026-01-05.html' });
@@ -476,6 +550,75 @@ test('mission routes require the token, confine reads, keep marks private and co
         await removeFixture(repo);
         await fs.rm(home, { recursive: true, force: true });
     }
+});
+
+test('composed core canvases join once through Studio and a broken one is skipped', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-core-'));
+    try {
+        for (const name of ['code-review', 'rpi-workflow']) await write(dir, `${name}/canvas.mjs`, '// composed at install time\n');
+        const connected = [];
+        const logs = [];
+        const loaded = await loadCoreCanvases(pathToFileURL(`${dir}${path.sep}`), {
+            log: (message) => logs.push(message),
+            load: async (url) => {
+                if (url.includes('rpi-workflow')) throw new Error('boom');
+                connected.push(await joinCoreSession({ canvases: [{ id: 'hve-core-code-review' }] }));
+            },
+        });
+        assert.deepEqual(loaded.names, ['code-review']);
+        assert.deepEqual(loaded.canvases, [{ id: 'hve-core-code-review' }]);
+        assert.match(logs.join('\n'), /rpi-workflow canvas is unavailable: boom/);
+        loaded.connect('session');
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(connected, ['session']);
+        await assert.rejects(joinCoreSession(), /only through loadCoreCanvases/);
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('utility skills run as slash commands and core canvases open directly', async () => {
+    const calls = [];
+    let queued = true;
+    const session = {
+        send: async (options) => { calls.push(['send', options.prompt]); return 'id'; },
+        rpc: {
+            commands: { enqueue: async ({ command }) => { calls.push(['command', command]); return { queued }; } },
+            canvas: { open: async (input) => calls.push(['canvas', input]) },
+        },
+    };
+    const bridge = createSessionBridge({
+        getSession: () => session, onStateChanged: () => {}, log: () => {},
+        getCoreCanvas: (name) => (name === 'code-review' ? { canvasId: 'hve-core-code-review', extensionId: 'studio' } : null),
+    });
+    await bridge.sendNativeRequest({ skill: 'squad-doctor', prompt: 'Check the squad.', displayPrompt: 'Doctor' });
+    queued = false;
+    const manual = await bridge.sendNativeRequest({ skill: 'squad-learn', userOnly: true, prompt: 'Draft it.', displayPrompt: 'Learn' });
+    await bridge.sendNativeRequest({ skill: 'squad-doctor', prompt: 'Check the squad.', displayPrompt: 'Doctor' });
+    assert.equal(manual.manualCommand, '/squad-learn');
+    assert.deepEqual(calls.map((call) => call.slice(0, 2)), [
+        ['command', '/squad-doctor Check the squad.'],
+        ['command', '/squad-learn Draft it.'],
+        ['command', '/squad-doctor Check the squad.'],
+        ['send', 'Use the `squad-doctor` skill.\nCheck the squad.'],
+    ]);
+
+    calls.length = 0;
+    assert.deepEqual(await bridge.openCoreCanvas('code-review', { state: '.copilot-tracking/reviews/code-reviews/2026-01-05/a/review-state.json' }), { canvasId: 'hve-core-code-review' });
+    assert.match(calls[0][1].instanceId, /^studio-code-review-[0-9a-f]{8}$/);
+    assert.equal(await bridge.openCoreCanvas('session-log'), null);
+});
+
+test('rosters that name retired agents still match the replacement charters', () => {
+    const roster = parseRoster('| Role | Member Name | Agent Name (Primary) | Alternate Agents |\n| --- | --- | --- | --- |\n| privacy | | Privacy Planner | — |\n| security | | Security Planner | Skill Assessor |\n');
+    assert.equal(findRosterRow(roster, 'Squad Privacy')?.role, 'privacy');
+    assert.equal(findRosterRow(roster, 'Squad Security')?.role, 'security');
+    assert.equal(findRosterRow(roster, 'Security Planner')?.role, 'security');
+
+    // History written before Doctor rewrote the roster keeps the retired name.
+    const repaired = parseRoster('| Role | Member Name | Agent Name (Primary) | Alternate Agents |\n| --- | --- | --- | --- |\n| security | | Squad Security | Squad Fact Checker |\n| fact-checker | | Squad Fact Checker | — |\n');
+    assert.equal(findRosterRow(repaired, 'Security Planner')?.role, 'security');
+    assert.equal(findRosterRow(repaired, 'Finding Deep Verifier')?.role, 'fact-checker');
 });
 
 test('session bridge records subagent metadata only and selects the owning agent without changing mode', async () => {

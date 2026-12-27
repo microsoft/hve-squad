@@ -275,8 +275,8 @@ Describe 'Registered pack consistency' -Tag 'Unit' {
         }
         $script:RosterCatalogBody | Should -Match '#### Origin Preference'
         $script:RosterCatalogBody | Should -Not -Match 'Azure/ai-gateway'
-        $script:RosterCatalogBody | Should -Not -Match '(?<!hve-core/)\.github/instructions/licensing-posture\.instructions\.md'
-        $script:RosterCatalogBody | Should -Match '\.github/instructions/hve-core/licensing-posture\.instructions\.md'
+        $script:RosterCatalogBody | Should -Not -Match '\.github/instructions/hve-core/licensing-posture\.instructions\.md'
+        $script:RosterCatalogBody | Should -Match '\.github/instructions/licensing-posture\.instructions\.md'
         $gateway = @($rows | Where-Object { $_[3].Trim() -eq '`use-ai-gateway`' })
         $gateway | Should -HaveCount 1
         $gateway[0][5].Trim() | Should -BeExactly '`Azure/aigateway` (`vendor-official`), `skills/use-ai-gateway/SKILL.md`'

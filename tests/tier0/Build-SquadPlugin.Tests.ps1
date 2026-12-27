@@ -33,13 +33,21 @@ BeforeAll {
     $hveRule = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
     $hveSkill = Join-Path $script:HveCoreRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
     $hveExtension = Join-Path $script:HveCoreRoot '.github/plugins/base/extensions/hve-core/extension.json'
-    foreach ($path in @($hveAgent, $hveRule, $hveSkill, $hveExtension)) {
+    $canvasEntry = Join-Path $script:HveCoreRoot 'plugins/base/extensions/code-review/extension.mjs'
+    $canvasSkill = Join-Path $script:HveCoreRoot 'plugins/base/skills/code-review/scripts/lib/model.mjs'
+    foreach ($path in @($hveAgent, $hveRule, $hveSkill, $hveExtension, $canvasEntry, $canvasSkill)) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
     }
     Set-Content -LiteralPath $hveAgent -Value "---`nname: Security Planner`nmodel: claude-sonnet-5.5`n---`n# Security Planner`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveRule -Value "---`ndescription: Fixture rule`napplyTo: '**'`n---`n# Security rule`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveSkill -Value "---`nname: secure-by-design`ndescription: Fixture skill`n---`n# Secure by design`n" -Encoding utf8NoBOM
     Set-Content -LiteralPath $hveExtension -Value '{"name":"hve-core-fixture"}' -Encoding utf8NoBOM
+    Set-Content -LiteralPath $canvasEntry -Encoding utf8NoBOM -Value @'
+import { createCanvas, joinSession } from '@github/copilot-sdk/extension';
+import { model } from '../../skills/code-review/scripts/lib/model.mjs';
+await joinSession({ canvases: [createCanvas({ id: model })] });
+'@
+    Set-Content -LiteralPath $canvasSkill -Value "export const model = 'hve-core-code-review';" -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'LICENSE') -Value 'MIT fixture' -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'NOTICE') -Value 'Upstream notice fixture' -Encoding utf8NoBOM
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'THIRD-PARTY-NOTICES') -Value 'Upstream third-party fixture' -Encoding utf8NoBOM
@@ -49,10 +57,25 @@ BeforeAll {
         commands = @()
         rules = @('.github/plugins/sdlc-security/instructions/security/identity.instructions.md')
         skills = @('.github/plugins/sdlc-security/skills/security/secure-by-design')
-        extensions = @('.github/plugins/base/extensions/hve-core')
+        extensions = @('.github/plugins/base/extensions/hve-core', 'plugins/base/extensions')
     }
     Set-Content -LiteralPath (Join-Path $script:HveCoreRoot 'plugin.json') `
         -Value (($hveManifest | ConvertTo-Json -Depth 6) + "`n") -Encoding utf8NoBOM
+
+    $script:FixtureAllowlist = Join-Path $TestDrive 'hve-core-allowlist.json'
+    Set-Content -LiteralPath $script:FixtureAllowlist -Encoding utf8NoBOM -Value ([ordered]@{
+            schemaVersion = 1; repository = 'microsoft/hve-core'
+            include = [ordered]@{
+                skills = @($hveManifest.skills); agents = @($hveManifest.agents); instructions = @($hveManifest.rules)
+                extensions = @('plugins/base/extensions/code-review')
+            }
+        } | ConvertTo-Json -Depth 6)
+    Import-Module (Join-Path $SourceRoot 'squad-src/.github/skills/squad/scripts/SquadStudioCore.psm1') -Force
+    $pin = [regex]::Match((Get-Content -LiteralPath (Join-Path $SourceRoot 'apm.yml') -Raw), 'microsoft/hve-core/[^\s#]+#([0-9a-f]{40})').Groups[1].Value
+    $script:FixtureCanvasLock = Join-Path $TestDrive 'hve-core.lock.json'
+    Set-Content -LiteralPath $script:FixtureCanvasLock -Encoding utf8NoBOM -Value (
+        New-SquadCoreCanvasLock -HveCoreRoot $script:HveCoreRoot -Commit $pin -Extensions 'plugins/base/extensions/code-review' | ConvertTo-Json -Depth 6)
+    $script:FixtureArguments = @('-HveCoreAllowlistPath', $script:FixtureAllowlist, '-HveCoreCanvasLockPath', $script:FixtureCanvasLock)
 
     function New-HveCoreGitFixture {
         param([Parameter(Mandatory)][string]$Name)
@@ -93,7 +116,7 @@ BeforeAll {
             -SourceRoot $SourceRoot `
             -OutputRoot $script:OutputRoot `
             -HveCoreRoot $script:HveCoreRoot `
-            -AllowUnverifiedHveCoreSource 2>&1
+            -AllowUnverifiedHveCoreSource @script:FixtureArguments 2>&1
     )
     $script:BuildExitCode = $LASTEXITCODE
 
@@ -142,7 +165,7 @@ Describe 'PKG-14 Plugin host discovery and hook commands' -Tag 'Unit' {
         New-Item -ItemType Directory -Path (Split-Path -Parent $oldAgent) -Force | Out-Null
         Set-Content -LiteralPath $oldAgent -Value '# Pre-policy coordinator' -Encoding utf8NoBOM
         $build = & pwsh -NoProfile -File $script:BuildScript -SourceRoot $script:SourceRootResolved `
-            -OutputRoot $upgrade -HveCoreRoot $script:HveCoreRoot -AllowUnverifiedHveCoreSource 2>&1 | Out-String
+            -OutputRoot $upgrade -HveCoreRoot $script:HveCoreRoot -AllowUnverifiedHveCoreSource @script:FixtureArguments 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $build
         foreach ($installed in @($script:OutputRoot, $upgrade)) {
             $briefText = & pwsh -NoProfile -File (Join-Path $installed 'skills/squad/scripts/Get-SquadDispatchBrief.ps1') `
@@ -224,68 +247,37 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         Get-Content -LiteralPath $agentPath -Raw | Should -Match 'disable-model-invocation: true'
     }
 
-    It 'ships the selectable and dispatchable Doctor with its scripted invocation (SDOC-01)' {
-        $agent = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'agents/squad/squad-doctor.agent.md') -Raw
-        $agent | Should -Match '(?m)^user-invocable: true\r?$'
-        $agent | Should -Not -Match '(?m)^disable-model-invocation: true\r?$'
-        $skill = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/invocations/squad-doctor/SKILL.md') -Raw
-        $skill | Should -Match 'Dispatch to \*\*Squad Doctor\*\*'
-        $skill | Should -Not -Match 'perform it directly'
+    It 'ships the Doctor as one user-invocable skill with its scripts (SDOC-01)' {
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot 'agents/squad/squad-doctor.agent.md') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/invocations/squad-doctor/SKILL.md') | Should -BeFalse
+        $skill = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'skills/squad-doctor/SKILL.md') -Raw
+        $skill | Should -Match '(?m)^user-invocable: true\r?$'
+        $skill | Should -Not -Match '(?m)^disable-model-invocation: true\r?$'
         Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/scripts/Invoke-SquadDoctor.ps1') | Should -BeTrue
-        $source = [pscustomobject]@{ Mode = 'Source'; SourceRoot = (Join-Path $TestDrive 'no-doctor') }
-        $skills = New-InvocationSkillContent -Source $source -RepoRoot $script:SourceRootResolved
-        $skills.Contains('squad-doctor') | Should -BeFalse
     }
 
-    It 'ships Squad Connection Setup with deterministic preview and apply scripts' {
-        $agent = Get-Content -LiteralPath (
-            Join-Path $script:OutputRoot 'agents/squad/squad-connection-setup.agent.md'
-        ) -Raw
-        $agent | Should -Match '(?m)^name: Squad Connection Setup\r?$'
-        $agent | Should -Match '(?m)^user-invocable: true\r?$'
-        $agent | Should -Match 'Set-SquadConnectionBinding\.ps1'
-        $agent | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
-        $skill = Get-Content -LiteralPath (
-            Join-Path $script:OutputRoot 'skills/squad/invocations/squad-connection-setup/SKILL.md'
-        ) -Raw
-        $skill | Should -Match 'Dispatch to \*\*Squad Connection Setup\*\*'
-        $skill | Should -Match 'Opt-in Squad Connection Setup'
-        $skill | Should -Match 'preview one validated external binding'
-        $skill | Should -Match 'explicit confirmation'
+    It 'ships Squad Connection Setup as a user-only skill with deterministic preview and apply scripts' {
+        $skill = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'skills/squad-connection-setup/SKILL.md') -Raw
+        $skill | Should -Match '(?m)^user-invocable: true\r?$'
+        $skill | Should -Match '(?m)^disable-model-invocation: true\r?$'
+        $skill | Should -Match 'Set-SquadConnectionBinding\.ps1'
+        $skill | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
         Test-Path -LiteralPath (
             Join-Path $script:OutputRoot 'skills/squad/scripts/Set-SquadConnectionBinding.ps1'
         ) | Should -BeTrue
         $plugin = Get-Content -LiteralPath (Join-Path $script:OutputRoot 'plugin.json') -Raw | ConvertFrom-Json
         $plugin.description | Should -Match 'opt-in Squad Connection Setup'
         $plugin.description | Should -Match 'preview-before-confirm binding writes'
-        $source = [pscustomobject]@{ Mode = 'Source'; SourceRoot = (Join-Path $TestDrive 'no-connection-setup') }
-        $skills = New-InvocationSkillContent -Source $source -RepoRoot $script:SourceRootResolved
-        $skills.Contains('squad-connection-setup') | Should -BeFalse
+        @($plugin.skills) | Should -Contain 'skills/squad-connection-setup/'
     }
 
-    It 'ships both user-invocable builders with their invocation and deterministic runtime' {
-        $expected = @(
-            @{
-                Slug = 'squad-connector-builder'
-                Name = 'Squad Connector Builder'
-            }
-            @{
-                Slug = 'squad-external-agent-builder'
-                Name = 'Squad External Agent Builder'
-            }
-            @{
-                Slug = 'squad-foundry-exporter'
-                Name = 'Squad Foundry Exporter'
-            }
-        )
-        foreach ($builder in $expected) {
-            $agentPath = Join-Path $script:OutputRoot "agents/squad/$($builder.Slug).agent.md"
-            Test-Path -LiteralPath $agentPath -PathType Leaf | Should -BeTrue
-            Get-Content -LiteralPath $agentPath -Raw | Should -Match '(?m)^user-invocable:\s*true\s*$'
-            $invocationPath = Join-Path $script:OutputRoot "skills/squad/invocations/$($builder.Slug)/SKILL.md"
-            Test-Path -LiteralPath $invocationPath -PathType Leaf | Should -BeTrue
-            Get-Content -LiteralPath $invocationPath -Raw |
-                Should -Match "Dispatch this request to the ``$([regex]::Escape($builder.Name))`` agent"
+    It 'ships the builders as user-only skills with their deterministic runtime' {
+        foreach ($slug in 'squad-connector-builder', 'squad-external-agent-builder', 'squad-foundry-exporter') {
+            $skillPath = Join-Path $script:OutputRoot "skills/$slug/SKILL.md"
+            Test-Path -LiteralPath $skillPath -PathType Leaf | Should -BeTrue
+            Get-Content -LiteralPath $skillPath -Raw | Should -Match '(?m)^user-invocable:\s*true\s*$'
+            Test-Path -LiteralPath (Join-Path $script:OutputRoot "agents/squad/$slug.agent.md") | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path $script:OutputRoot "skills/squad/invocations/$slug") | Should -BeFalse
         }
         foreach ($path in @(
                 'skills/squad/scripts/New-SquadConnector.ps1',
@@ -297,6 +289,18 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             )) {
             Test-Path -LiteralPath (Join-Path $script:OutputRoot $path) -PathType Leaf | Should -BeTrue
         }
+    }
+
+    It 'composes the pinned canvases into Studio instead of publishing hve-core extensions' {
+        $studio = Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio'
+        $canvas = Get-Content -LiteralPath (Join-Path $studio 'hve-core/extensions/code-review/canvas.mjs') -Raw
+        $canvas | Should -Match ([regex]::Escape("from '../../../lib/core-canvas-sdk.mjs';"))
+        $canvas | Should -Not -Match 'copilot-sdk'
+        Test-Path -LiteralPath (Join-Path $studio 'hve-core/skills/code-review/scripts/lib/model.mjs') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $studio 'lib/core-canvas-sdk.mjs') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $script:OutputRoot 'plugins/base/extensions') | Should -BeFalse
+        $provenance = Get-Content -LiteralPath $script:HveCoreSourcePath -Raw | ConvertFrom-Json
+        @($provenance.files).source | Should -Contain 'plugins/base/extensions/code-review/extension.mjs'
     }
 
     It 'does not advertise the Coach when the selected source lacks its <Missing> artifact' -ForEach @(
@@ -361,8 +365,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         @($manifest.agents) | Should -Contain '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
         @($manifest.rules) | Should -Contain '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
         @($manifest.skills) | Should -Contain '.github/plugins/sdlc-security/skills/security/secure-by-design'
-        @($manifest.extensions) | Should -Contain '.github/plugins/base/extensions/hve-core'
-        @($manifest.extensions) | Should -Contain 'skills/squad/extensions'
+        @($manifest.extensions) | Should -BeExactly @('skills/squad/extensions')
         Test-Path -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs') -PathType Leaf | Should -BeTrue
         (Get-FileHash -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash |
             Should -BeExactly (Get-FileHash -LiteralPath (Join-Path $script:SourceRootResolved 'squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mjs')).Hash
@@ -370,29 +373,23 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         Test-Path -LiteralPath (Join-Path $script:OutputRoot '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md') | Should -BeTrue
     }
 
-    It 'discovers cast and APM components in focused HVE Core plugin roots' {
-        @(Get-HveCoreCastRoots) | Should -Contain '.github/plugins'
-        $paths = @(
-            '.github/agents/legacy.agent.md'
-            '.github/plugins/base/agents/rpi-agent.agent.md'
-            '.github/plugins/project-planning/instructions/planning.instructions.md'
-            '.github/plugins/sdlc-git/prompts/release.prompt.md'
-            '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
-            '.github/plugins/base/plugin.json'
-        )
+    It 'lists only allowlisted HVE Core components and refuses a missing one' {
+        @(Get-HveCoreCastRoots) | Should -Contain 'plugins'
+        $allowlist = Get-HveCoreAllowlist -Path $script:FixtureAllowlist
         $sha = '6ea1a7e3e6bc83a985006df5bf2696972bb61bd3'
-        $dependencies = @(Build-DependencyList `
-                -Paths $paths `
-                -Repository 'microsoft/hve-core' `
-                -Roots @('.github/agents', '.github/plugins') `
-                -PathFilterRegex '\.md$' `
-                -Ref $sha)
+        $paths = @(
+            '.github/plugins/sdlc-security/agents/security/security-planner.agent.md'
+            '.github/plugins/sdlc-security/instructions/security/identity.instructions.md'
+            '.github/plugins/sdlc-security/skills/security/secure-by-design/SKILL.md'
+            '.github/plugins/base/agents/unlisted.agent.md'
+        )
+        $dependencies = @(Build-HveCoreDependencyList -Allowlist $allowlist -Paths $paths -Repository 'microsoft/hve-core' -Ref $sha)
 
-        $dependencies | Should -HaveCount 5
-        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/base/agents/rpi-agent.agent.md#$sha"
-        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/project-planning/instructions/planning.instructions.md#$sha"
-        $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-git/prompts/release.prompt.md#$sha"
+        $dependencies | Should -HaveCount 3
         $dependencies | Should -Contain "microsoft/hve-core/.github/plugins/sdlc-security/skills/security/secure-by-design#$sha"
+        ($dependencies -join ' ') | Should -Not -Match 'unlisted|extensions'
+        { Build-HveCoreDependencyList -Allowlist $allowlist -Paths $paths[0] -Repository 'microsoft/hve-core' -Ref $sha } |
+            Should -Throw '*no longer has these allowlisted components*'
     }
 
     It 'records the exact HVE Core pin from apm.yml' {
@@ -902,9 +899,10 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $agents = Join-Path $repo '.github/agents'
             foreach ($path in @($runtime, $squad, $agents)) { $null = [IO.Directory]::CreateDirectory($path) }
             Copy-Item -LiteralPath (Join-Path $script:OutputRoot 'hooks/scripts/dispatch-guards.ps1') -Destination $drop
-            foreach ($name in @('SquadCoordinator.psm1', 'Resolve-SquadConnectorDispatch.ps1', 'SquadAgentDiscovery.ps1')) {
+            foreach ($name in @('SquadCoordinator.psm1', 'Resolve-SquadConnectorDispatch.ps1', 'SquadAgentDiscovery.ps1', 'SquadRoleCharters.ps1')) {
                 Copy-Item -LiteralPath (Join-Path $script:OutputRoot "skills/squad/scripts/$name") -Destination $runtime
             }
+            Copy-Item -LiteralPath (Join-Path $script:OutputRoot 'skills/squad/references/role-charters.json') -Destination $runtime
             [IO.File]::WriteAllText((Join-Path $agents 'squad-lead.agent.md'), "---`nname: Squad Lead`n---`n")
             $team = @('# Team', 'Model routing: ranked', '', '| Role | Agent Name (Primary) | Alternate Agents | Model |', '| ---- | -------------------- | ---------------- | ----- |', '| lead | Squad Lead | - | gpt-5.6-sol |') -join "`n"
             [IO.File]::WriteAllText((Join-Path $squad 'team.md'), $team)

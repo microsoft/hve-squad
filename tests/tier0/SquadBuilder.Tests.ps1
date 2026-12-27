@@ -57,30 +57,14 @@ BeforeAll {
 }
 
 Describe 'BUILDER-01 user-invocable builder entrypoints' {
-    It '<Agent> is explicitly user-invocable and bound by <Prompt>' -ForEach @(
-        @{
-            Agent = 'squad-connector-builder.agent.md'
-            Prompt = 'squad-connector-builder.prompt.md'
-            Name = 'Squad Connector Builder'
-        }
-        @{
-            Agent = 'squad-external-agent-builder.agent.md'
-            Prompt = 'squad-external-agent-builder.prompt.md'
-            Name = 'Squad External Agent Builder'
-        }
-        @{
-            Agent = 'squad-foundry-exporter.agent.md'
-            Prompt = 'squad-foundry-exporter.prompt.md'
-            Name = 'Squad Foundry Exporter'
-        }
+    It '<_> is a user-invocable, human-only skill that follows the builder workflows' -ForEach @(
+        'squad-connector-builder', 'squad-external-agent-builder', 'squad-foundry-exporter'
     ) {
-        $agentPath = Join-Path $script:Root "squad-src/.github/agents/squad/$Agent"
-        $promptPath = Join-Path $script:Root "squad-src/.github/prompts/squad/$Prompt"
-        $agentText = Get-Content -LiteralPath $agentPath -Raw
-        $promptText = Get-Content -LiteralPath $promptPath -Raw
-        $agentText | Should -Match '(?m)^user-invocable:\s*true\s*$'
-        $agentText | Should -Match 'references/builder-workflows\.md'
-        $promptText | Should -Match "(?m)^agent:\s*$([regex]::Escape($Name))\s*$"
+        $skill = Get-Content -LiteralPath (Join-Path $script:Root "squad-src/.github/skills/$_/SKILL.md") -Raw
+        $skill | Should -Match "(?m)^name:\s*$_\s*$"
+        $skill | Should -Match '(?m)^user-invocable:\s*true\s*$'
+        $skill | Should -Match '(?m)^disable-model-invocation:\s*true\s*$'
+        $skill | Should -Match 'references/builder-workflows\.md'
     }
 }
 

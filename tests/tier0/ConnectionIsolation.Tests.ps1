@@ -1728,6 +1728,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     '| Role | Member Name | Agent Name (Primary) | Alternate Agents |'
                     '|---|---|---|---|'
                     '| developer | Gamma | Squad Implementor | — |'
+                    '| developer | Epsilon | Security Planner | — |'
                     '| tester | Delta | Squad Reviewer | — |'
                 ) | Set-Content -LiteralPath (Join-Path $fx.SquadRoot 'team.md') -Encoding utf8NoBOM
 
@@ -1735,6 +1736,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 foreach ($case in @(
                         @{ Agent = ''; Push = 'ask'; Read = 'allow'; Reason = '' }
                         @{ Agent = 'hve-squad:squad-implementor'; Push = 'ask'; Read = 'allow'; Reason = '' }
+                        @{ Agent = 'hve-squad:squad-security'; Push = 'ask'; Read = 'allow'; Reason = '' }
                         @{ Agent = 'hve-squad:squad-reviewer'; Push = 'deny'; Read = 'deny'; Reason = $blocked }
                     )) {
                     $push = [ordered]@{

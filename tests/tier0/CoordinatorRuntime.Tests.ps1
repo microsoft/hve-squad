@@ -2310,8 +2310,9 @@ Describe 'Sovereign pack real-dispatch boundaries (issue-375 P05)' {
         function New-SovereignCase {
             $repo = New-FixtureRepo
             foreach ($item in @('.github', '.copilot-tracking')) {
-                Copy-Item -LiteralPath (Join-Path $script:SovereignTemplate.Repo $item) `
-                    -Destination (Join-Path $repo $item) -Recurse -Force
+                $from = Join-Path $script:SovereignTemplate.Repo $item
+                if (-not (Test-Path -LiteralPath $from)) { continue }
+                Copy-Item -LiteralPath $from -Destination (Join-Path $repo $item) -Recurse -Force
             }
             Write-FixtureJson (Join-Path $repo 'qa/findings.json') @(
                 @{ id = 'F-001'; result = 'FAIL'; claim = 'Exact failed finding' }
@@ -2439,7 +2440,7 @@ Describe 'Sovereign pack real-dispatch boundaries (issue-375 P05)' {
         $result = Invoke-SovereignCase $case $unit
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $plan = $result.Output | ConvertFrom-Json
-        $plan.units[0].endpoint.agent | Should -BeExactly 'Finding Deep Verifier'
+        $plan.units[0].endpoint.agent | Should -BeExactly 'Squad Fact Checker'
         $plan.units[0].endpoint.findingVerification.ref | Should -BeExactly 'qa/findings.json'
         $plan.units[0].endpoint.findingVerification.result | Should -BeExactly $FindingStatus
         $plan.units[0].endpoint.findingVerification.claim | Should -BeExactly $Claim

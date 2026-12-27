@@ -17,7 +17,7 @@ BeforeAll {
     $script:ScriptsRoot = Join-Path $PackageRoot '.agents/skills/squad/scripts'
     $script:Cli = Join-Path $script:ScriptsRoot 'New-SquadGovernanceReport.ps1'
     $script:LedgerScript = Join-Path $script:ScriptsRoot 'Measure-SquadLedger.ps1'
-    $script:AgentPath = @(Get-ChildItem -LiteralPath (Join-Path $PackageRoot '.github/agents') -Recurse -Filter 'squad-governance-report.agent.md' | Select-Object -First 1 -ExpandProperty FullName)[0]
+    $script:AgentPath = Join-Path $PackageRoot '.agents/skills/squad-governance-report/SKILL.md'
     $script:FixtureRoot = Join-Path $PSScriptRoot '../fixtures/scribe-benchmark'
     $script:Rates = [IO.File]::ReadAllText((Join-Path $script:FixtureRoot 'applied/consumption-rates.md'))
     $script:AsOf = [datetimeoffset]::new(2026, 11, 2, 0, 0, 0, [TimeSpan]::Zero)

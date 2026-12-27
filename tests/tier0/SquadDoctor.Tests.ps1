@@ -18,8 +18,8 @@ BeforeAll {
     $script:Seeder = Join-Path $script:Skill 'scripts/Initialize-SquadConsumptionRates.ps1'
     Import-Module (Join-Path $PSScriptRoot 'SquadPackage.psm1') -Force
     $script:Model = Get-SquadPackageModel -PackageRoot $PackageRoot
-    $script:Inventory = @('hve-core:security-planner', 'hve-core:rai-planner', 'hve-core:privacy-planner',
-        'hve-core:accessibility-framework-assessor', 'hve-core:prd-builder', 'hve-core:dt-coach')
+    $script:Inventory = @('hve-core:squad-security', 'hve-core:squad-rai', 'hve-core:squad-privacy',
+        'hve-core:squad-accessibility', 'hve-core:squad-analyst', 'hve-core:squad-designer')
 
     function Write-DoctorFile {
         param([string]$Path, [string]$Text)
@@ -59,33 +59,52 @@ BeforeAll {
 AfterAll { $env:COPILOT_HOME = $script:OriginalCopilotHome }
 
 Describe 'Squad Doctor entrypoints and recovery (SDOC-01, SDOC-06)' {
-    It 'ships a user-selectable dispatchable agent and bound prompt' {
-        $agent = @($script:Model.SquadAgents | Where-Object Name -eq 'squad-doctor.agent.md')
-        $prompt = @($script:Model.Prompts | Where-Object Name -eq 'squad-doctor.prompt.md')
-        $agent | Should -HaveCount 1
-        $prompt | Should -HaveCount 1
-        $agent[0].Meta['user-invocable'] | Should -Be 'true'
-        $agent[0].Meta['disable-model-invocation'] | Should -Not -Be 'true'
-        $prompt[0].Meta['agent'] | Should -BeExactly 'Squad Doctor'
-        $agent[0].Body | Should -Match 'No squad state is required'
-        $agent[0].Body | Should -Match 'Only the installed `Invoke-SquadDoctor.ps1` may perform repairs'
+    It 'ships a user-invocable, model-invocable doctor skill' {
+        $skill = [IO.File]::ReadAllText((Join-Path $script:Package '.agents/skills/squad-doctor/SKILL.md'))
+        $skill | Should -Match '(?m)^user-invocable: true\s*$'
+        $skill | Should -Match '(?m)^disable-model-invocation: false\s*$'
+        $skill | Should -Match 'No squad state is required'
+        $skill | Should -Match 'Only the installed `Invoke-SquadDoctor.ps1` may perform repairs'
+        @($script:Model.SquadAgents | Where-Object Name -eq 'squad-doctor.agent.md') | Should -HaveCount 0
+        @($script:Model.Prompts | Where-Object Name -eq 'squad-doctor.prompt.md') | Should -HaveCount 0
     }
 
-    It 'allows both coordinators to dispatch maintenance before a broken roster is planned' {
-        foreach ($name in @('squad-coordinator.agent.md', 'squad-federation-coordinator.agent.md')) {
-            $agent = @($script:Model.SquadAgents | Where-Object Name -eq $name)[0]
-            $agent.Meta['agents'] | Should -Contain 'Squad Doctor'
-        }
+    It 'routes maintenance through the doctor skill before a broken roster is planned' {
         foreach ($name in @('coordinator-runtime.md', 'federation-runtime.md')) {
             $body = [IO.File]::ReadAllText((Join-Path $script:Skill "references/$name"))
             $body | Should -Match 'doctor.md'
             $body | Should -Match 'stop work; use `doctor.md` before Init/planning'
         }
         $contract = [IO.File]::ReadAllText((Join-Path $script:Skill 'references/doctor.md'))
+        $contract | Should -Match 'activate the \*\*squad-doctor\*\* skill'
         $contract | Should -Match 'invoke Doctor once'
         $contract | Should -Match 'all original gates/admission still hold'
         $contract | Should -Match 'rerun the original failing operation once'
         $contract | Should -Match 'unattended run it returns the repair request as a blocker'
+    }
+
+    It 'previews and rewrites retired roster names only after confirmation' {
+        $f = New-DoctorFixture
+        $team = @(
+            '# Squad Roster', '', '## Members', ''
+            '| Role | Member Name | Agent Name (Primary) | Alternate Agents | Selection Cue | Model Tier | Deliverable Root |'
+            '|------|-------------|----------------------|------------------|---------------|------------|------------------|'
+            '| security | Theta | Security Planner | SSSC Planner, Skill Assessor, Finding Deep Verifier | supply-chain posture → SSSC Planner; single assessment → Skill Assessor; verify a finding → Finding Deep Verifier | default | — |'
+            '| lead | Beta | Squad Lead | — | — | default | .copilot-tracking/plans/ |'
+        ) -join "`n"
+        Write-DoctorFile (Join-Path $f.Root 'team.md') $team
+        $preview = Invoke-Doctor $f -Extra @('-Scope', 'security')
+        @($preview.Data.findings | Where-Object id -eq 'legacy-roster')[0].status | Should -Be 'pass'
+        [IO.File]::ReadAllText((Join-Path $f.Root 'team.md')) | Should -BeExactly $team
+
+        $null = Invoke-Doctor $f -Extra @('-Scope', 'security', '-Repair', 'legacy-roster', '-Confirmed')
+        $rewritten = [IO.File]::ReadAllText((Join-Path $f.Root 'team.md'))
+        $rewritten | Should -Match ([regex]::Escape('| security | Theta | Squad Security | Squad Supply Chain, Squad Fact Checker |'))
+        $rewritten | Should -Match ([regex]::Escape('supply-chain posture → Squad Supply Chain (supply-chain mode=planning); single assessment → Squad Security (security mode=review); verify a finding → Squad Fact Checker (security mode=review)'))
+        $rewritten | Should -Match ([regex]::Escape('| lead | Beta | Squad Lead | — |'))
+        $backup = @(Get-ChildItem -LiteralPath $f.Root -Filter 'team.doctor-*.bak')
+        $backup | Should -HaveCount 1
+        [IO.File]::ReadAllText($backup[0].FullName) | Should -BeExactly $team
     }
 }
 
@@ -154,7 +173,7 @@ Describe 'Squad Doctor deterministic checks (SDOC-02)' {
 
     It 'does not accept Squad glue or similar names as a domain representative' {
         $f = New-DoctorFixture
-        Write-DoctorFile (Join-Path $f.Repo 'inventory.json') '["squad:squad-reviewer","custom:security-planner-extra"]'
+        Write-DoctorFile (Join-Path $f.Repo 'inventory.json') '["squad:squad-reviewer","custom:squad-security-extra"]'
         $result = Invoke-Doctor $f -Extra @('-Scope', 'security')
         $result.Code | Should -Be 2
         @($result.Data.findings | Where-Object id -Like 'domain:*') | Should -HaveCount 1

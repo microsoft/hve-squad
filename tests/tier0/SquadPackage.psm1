@@ -16,15 +16,19 @@ $script:AgentBodyCharLimit = 30000
 $script:EntrypointPromptNames = @(
     'squad.prompt.md'
     'squad-coach.prompt.md'
-    'squad-connection-setup.prompt.md'
-    'squad-doctor.prompt.md'
-    'squad-connector-builder.prompt.md'
-    'squad-external-agent-builder.prompt.md'
-    'squad-foundry-exporter.prompt.md'
     'squad-federation.prompt.md'
-    'squad-document.prompt.md'
-    'squad-governance-report.prompt.md'
-    'squad-learn.prompt.md'
+)
+
+# Utilities that are skills of their own, invoked as /<name>.
+$script:UtilitySkillNames = @(
+    'squad-connection-setup'
+    'squad-connector-builder'
+    'squad-doctor'
+    'squad-document'
+    'squad-external-agent-builder'
+    'squad-foundry-exporter'
+    'squad-governance-report'
+    'squad-learn'
 )
 
 # Built-in host modes a prompt may bind to instead of a custom agent.
@@ -235,6 +239,7 @@ function Get-SquadPackageModel {
         PythonDiagramsSkillRoot = $pythonDiagramsSkillRoot
         AgentBodyCharLimit   = $script:AgentBodyCharLimit
         EntrypointPrompts    = @($script:EntrypointPromptNames | ForEach-Object { @{ Expected = $_ } })
+        UtilitySkills        = @($script:UtilitySkillNames | ForEach-Object { @{ Expected = $_ } })
         FloorInstructions    = @($instructions | Where-Object { $_.Name -eq 'squad-floor.instructions.md' })
     }
 }
