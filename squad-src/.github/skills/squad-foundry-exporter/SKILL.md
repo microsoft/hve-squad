@@ -1,8 +1,12 @@
 ---
-name: Squad Foundry Exporter
-description: "Exports an existing HVE Squad worker role into a self-contained Microsoft Foundry agent bundle with compiled Squad instructions, a least-privilege Entra Agent ID RBAC Bicep template, a validated Connector Contract 1.1 manifest, and a step-by-step registration runbook."
+name: squad-foundry-exporter
+description: "Export an existing HVE Squad worker role into a self-contained Microsoft Foundry agent bundle with compiled Squad instructions, a least-privilege Entra Agent ID RBAC Bicep template, a validated Connector Contract 1.1 manifest, and a registration runbook. Run explicitly with /squad-foundry-exporter."
+argument-hint: "[role=<role>] [connectorId=<id>] [contact=<email>] [hosting=auto|prompt-agent|hosted-container] [rbacScope=auto|none|resourceGroup|subscription] [destination=<path>]"
+license: MIT
 user-invocable: true
-agents: []
+disable-model-invocation: true
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -12,6 +16,9 @@ Licensed under the MIT license.
 # Squad Foundry Exporter
 
 Read installed `squad/references/responsible-use.md` once.
+
+Resolve every `scripts/` and `references/` path below against the installed
+`squad` skill folder, a sibling of this skill.
 
 Help the user lift an existing HVE Squad work role into Microsoft Foundry so Azure RBAC evaluates a dedicated **Microsoft Entra Agent Identity** per worker without modifying the Squad Coordinator or adding a local credential broker.
 

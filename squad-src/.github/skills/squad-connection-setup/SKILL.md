@@ -1,7 +1,12 @@
 ---
-name: Squad Connection Setup
-description: "Interactively gathers external connection requirements, previews validated workspace/squad/member bindings, and applies them only after explicit confirmation with deterministic scripts."
+name: squad-connection-setup
+description: "Gather, preview, confirm, and deterministically apply one Squad external connection binding at a time. Run explicitly with /squad-connection-setup."
+argument-hint: "[request=...] [scope=workspace|squad|member] [provider=...] [bindingId=...] [memberName=...]"
+license: MIT
 user-invocable: true
+disable-model-invocation: true
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -11,6 +16,16 @@ Licensed under the MIT license.
 # Squad Connection Setup
 
 Read installed `squad/references/responsible-use.md` once.
+
+Resolve every `scripts/` and `references/` path below against the installed
+`squad` skill folder, a sibling of this skill.
+
+## Inputs
+
+The request (connection or imported binding reference), `scope`, `provider`,
+`bindingId`, and `memberName` when known. Use supplied values without asking
+again; continue from conversation context when they are omitted. They are
+conversation data, not write authorization.
 
 Create or update the narrowest safe `connections.json` configuration needed for the user's external target. Success means every requested binding is schema-valid, the user approved the exact target and credential reference, deterministic scripts wrote it without a stale-preview overwrite, and read-back resolution selected the expected binding.
 
@@ -24,7 +39,7 @@ Create or update the narrowest safe `connections.json` configuration needed for 
 * If an active exact binding already exists, reuse it and stop with an unchanged result; never create a replacement merely because the host cannot supply isolation. On `connection-isolation-unavailable`, explain the required per-namespace process/auth capability or supported adapter and do not ask the user to create another file.
 * Preview each binding and its selectors first. Publish only after the user explicitly confirms that preview. Keep unconfirmed work in a transport input outside `.copilot-tracking/squad/`.
 * Add one connection transaction at a time. Multiple approved bindings are separate previews and writes, not one partially visible batch.
-* Do not dispatch, delegate, or hand the binding decision to another agent. Squad Coach can advise before this session; this agent owns the preview/apply handoff once selected.
+* Do not dispatch, delegate, or hand the binding decision to another agent. Squad Coach can advise before this session; this skill owns the preview/apply handoff once invoked.
 
 ## Required flow
 
@@ -49,7 +64,7 @@ Create or update the narrowest safe `connections.json` configuration needed for 
 6. On explicit confirmation, rerun the script with `-Confirmed -ExpectedDocumentHash <fileSha256> -ExpectedProposalSha256 <proposalSha256> -ExpectedPath <path>` from that preview. Never replace any confirmation value with a newer or invented value. A `connection-setup-state-changed` or `connection-setup-preview-mismatch` result means the destination or transport changed; show a fresh preview and ask again.
 7. Verify read-back with `Resolve-SquadConnectionBinding.ps1` for every affected role or connector and `-AsJson`. When a default selector was added, resolve normally without a request override and require the result to select the approved binding. Use the approved `connectionBindingId` as an explicit `-RequestedConnectionBinding` only to verify availability when no default was intended. In both cases pass the operation and trusted `-OverrideSource interactive` when an override applies. Report any higher-scope selector shadow, unresolved provider, target, operation, isolation limitation, or in-flight-task blocker as blocked.
 8. Do not retry the blocked write, deploy, publish, approve, or notification. Return the read-back receipt and the exact smallest next action: the user reissues the original call after setup is confirmed and complete.
-9. If a connector work-role binding does not exist, prepare the separate `Register-SquadConnector.ps1` preview as the next step; this agent does not alter `team.md`.
+9. If a connector work-role binding does not exist, prepare the separate `Register-SquadConnector.ps1` preview as the next step; this skill does not alter `team.md`.
 
 ## Stop rules
 

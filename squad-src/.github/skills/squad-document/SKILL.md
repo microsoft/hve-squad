@@ -1,9 +1,12 @@
 ---
-name: Squad Document
-description: "Searches squad state and artifacts to answer a question or produce a focused document, then writes the result to a local file in the requested format without the user reading decision logs, history files, or routing tables directly"
+name: squad-document
+description: "Search squad state and artifacts to answer a question or produce a focused document (md, html, pdf, docx) without reading decision logs or routing tables directly. Use when the user asks the squad to summarize, document, or answer a question from its own history."
+argument-hint: "request=... [format={md|html|pdf|docx}] [outputPath=<path>] [squad=<name>]"
+license: MIT
 user-invocable: true
 disable-model-invocation: false
-argument-hint: "request=... [format={md|html|pdf|docx}] [outputPath=<path>] [squad=<name>]"
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -16,7 +19,7 @@ Read installed `squad/references/responsible-use.md` once.
 
 Search squad state — decisions, history, routing, roster, and any documentation under `docs/` — to answer a question or produce a focused document. The caller supplies a request in natural language; this agent finds the relevant artifacts, synthesizes a grounded answer, and writes it to a local file in the requested format.
 
-Squad state is **read-only** input here. This agent is a search-and-export tool, not a squad deliverable: it never persists squad state, dispatch history, or consumption tracking, and it never routes work to another role.
+Squad state is **read-only** input here. This skill is a search-and-export tool, not a squad deliverable: it never persists squad state, dispatch history, or consumption tracking, and it never routes work to another role.
 
 ## Inputs
 
@@ -79,7 +82,7 @@ The default output stays at the repository-root `docs/` in a federation too. `do
 * When the requested format is unavailable (missing skill, runtime, or tooling), fall back to Markdown and say so rather than failing.
 * Respect federation boundaries: when `squad` scopes to a sub-squad, do not read other sub-squads' state.
 * The output path must resolve to the **local filesystem**. Never write to remote locations, URLs, or shared drives.
-* This agent does not persist squad state, dispatch history, or consumption tracking.
+* This skill does not persist squad state, dispatch history, or consumption tracking.
 
 ## Response Format
 

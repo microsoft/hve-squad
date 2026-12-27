@@ -320,7 +320,7 @@ function Get-Roster {
         }
     }
 
-    [pscustomobject]@{ Header = @($membersTable[0].Header); Rows = $membersTable[0].Rows; ConnectorBindings = $connectorBindings.ToArray() }
+    [pscustomobject]@{ Header = @($membersTable[0].Header); Rows = @($membersTable[0].Rows | ForEach-Object { ConvertTo-SquadCurrentRosterRow -Row $_ }); ConnectorBindings = $connectorBindings.ToArray() }
 }
 
 function Get-Cell {

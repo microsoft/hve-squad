@@ -4,7 +4,6 @@ description: "Coordinate sub-squads with scripted metadata, dependency waves and
 user-invocable: true
 disable-model-invocation: true
 agents:
-  - Squad Doctor
   - Squad Scribe
   - Squad Connector
   - Squad Researcher
@@ -14,38 +13,19 @@ agents:
   - Squad Challenger
   - Squad Technical Writer
   - Squad Prompt Engineer
-  - Squad Document
-  - Squad Governance Report
-  - Codebase Profiler
-  - Meeting Analyst
-  - System Architecture Reviewer
-  - ADR Creator
-  - Security Planner
-  - SSSC Planner
-  - Skill Assessor
-  - Supply Chain Skill Assessor
-  - Finding Deep Verifier
-  - Report Generator
-  - Dependency Reviewer
-  - RAI Planner
-  - RAI Skill Assessor
-  - Privacy Planner
-  - Accessibility Framework Assessor
-  - Accessibility Surface Inventory
-  - UX UI Designer
-  - DT Coach
-  - DT Learning Tutor
-  - Functional Planner
-  - Issue Triage Agent
-  - ADO Backlog Executor
-  - GitHub Backlog Executor
-  - Jira Backlog Executor
-  - PRD Builder
-  - BRD Builder
-  - PRD Quality Reviewer
-  - BRD Quality Reviewer
+  - Squad Architect
+  - Squad Security
+  - Squad Supply Chain
+  - Squad RAI
+  - Squad Privacy
+  - Squad Accessibility
+  - Squad Fact Checker
+  - Squad Designer
+  - Squad Product Owner
+  - Squad Analyst
+  - Squad Intake Validator
+  - Squad Experimenter
   - Squad Data Scientist
-  - Experiment Designer
   - Squad Cost Manager
   - Squad Azure Architect
   - Squad IaC Author

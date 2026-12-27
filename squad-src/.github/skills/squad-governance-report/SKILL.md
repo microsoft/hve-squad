@@ -1,9 +1,12 @@
 ---
-name: Squad Governance Report
-description: "Reads squad state artifacts and generates a self-contained HTML governance dashboard with 7 sections covering governance gates, council verdicts, cost, role dispatches, compliance, timeline, and key outcomes"
+name: squad-governance-report
+description: "Generate a self-contained HTML governance dashboard from squad state: governance gates, council verdicts, cost, role dispatches, compliance, timeline, and key outcomes. Use when the user asks for a squad governance report or dashboard."
+argument-hint: "[outputPath=<path>] [squad=<name>] [period={all|30d|7d}]"
+license: MIT
 user-invocable: true
 disable-model-invocation: false
-argument-hint: "[outputPath=<path>] [squad=<name>] [period={all|30d|7d}]"
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -16,7 +19,7 @@ Read installed `squad/references/responsible-use.md` once.
 
 Parse squad state — decisions, history, consumption, and notifications — to produce a self-contained HTML governance dashboard. The dashboard visualizes coordination activity, governance gates, cost distribution, role dispatch patterns, compliance indicators, and key outcomes so a developer or stakeholder can assess squad health at a glance.
 
-Squad state is **read-only** input here. This agent renders a report and nothing else: it never persists squad state, dispatch history, or consumption tracking.
+Squad state is **read-only** input here. This skill renders a report and nothing else: it never persists squad state, dispatch history, or consumption tracking.
 
 Beyond the seven sections, the report mirrors the whole consumption ledger, shows the observed host usage when the ledger records it, and states the run's return on spend (ROI) against the Without HVE Squad comparison, with evidence-backed reasons HVE Squad paid off in cost and in output.
 
@@ -343,7 +346,7 @@ Report to the caller:
 * Respect federation boundaries: when `squad` scopes to a sub-squad, do not read other sub-squads' state.
 * Output path must resolve to the **local filesystem**. Never write to remote locations.
 * When cost data includes uncalibrated turns, annotate the cost figures with calibration state (e.g., "calibrated turns 1–8, turns 9–12 pending calibration"). Do not present uncalibrated totals as precise.
-* Mirror the consumption ledger; do not summarize it. A section or column the ledger gains later has to appear without editing this agent or the renderer. Interpret only the headline figures, and report "not derivable" for an unrecognized header instead of guessing.
+* Mirror the consumption ledger; do not summarize it. A section or column the ledger gains later has to appear without editing this skill or the renderer. Interpret only the headline figures, and report "not derivable" for an unrecognized header instead of guessing.
 * ROI and every "Why HVE Squad" claim come from this run's own records, carry their basis, and read "not shown" or "unavailable" when the records do not support them. The Without HVE Squad figure is a modeled counterfactual, not an observed alternate run.
 * Do not add, convert, or reconcile figures across bases (`exact-native`, `estimated`, `modeled`, `host-billed`), and do not repair a ledger: report stale summaries, unresolved models, fallback prices, and mismatched totals as data-quality notes.
 * Prefer the deterministic renderer over hand-written HTML. The same inputs produce the same bytes, so add no timestamps, random ids, or model-written prose to the output.

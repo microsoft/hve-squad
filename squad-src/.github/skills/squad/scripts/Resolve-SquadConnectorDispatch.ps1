@@ -50,6 +50,7 @@ $connBindingModulePath = Join-Path $PSScriptRoot 'SquadConnectionBinding.psm1'
 if (-not (Get-Module -Name 'SquadConnectionBinding') -and (Test-Path -LiteralPath $connBindingModulePath -PathType Leaf)) {
     Import-Module $connBindingModulePath -Global -Force
 }
+. (Join-Path $PSScriptRoot 'SquadRoleCharters.ps1')
 
 function Get-ConnectorBoolLocal {
     param(
@@ -301,7 +302,7 @@ function Get-SquadConnectorRosterState {
     $rows = [System.Collections.Generic.List[pscustomobject]]::new()
     foreach ($row in $membersTable[0].Rows) {
         $role = ([string]$row['Role']).Trim().ToLowerInvariant()
-        $agent = ([string]$row[$primaryHeader]).Trim()
+        $agent = (Resolve-SquadAgentName -Name ([string]$row[$primaryHeader]) -Role $role).Name.Trim()
         if (-not $role -or -not $agent -or $agent -in '—', '-') { continue }
         $member = if ($memberHeader) { ([string]$row[$memberHeader]).Trim() } else { '' }
         $rows.Add([pscustomobject]@{

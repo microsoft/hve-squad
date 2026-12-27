@@ -355,7 +355,7 @@ try {
     $activeExpected = @($proof.stateAdvance.activeRoles)
     $activeActual = @($state.activeRoles)
     if ($activeActual.Count -ne $activeExpected.Count -or @($activeActual | Where-Object { $_ -cnotin $activeExpected }).Count) { throw 'state.json activeRoles does not match the handoff.' }
-    $roster = @(Get-SquadRoster $SquadRoot)
+    $roster = @(Get-SquadRoster $SquadRoot -KeepRetired)
     $recordedActiveIdentities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $allHistory = @(
         Get-ChildItem -LiteralPath (Join-Path $SquadRoot 'history') -File -Filter '*.md' |

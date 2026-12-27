@@ -454,6 +454,12 @@ function Resolve-SqAgentRole {
             if ((Get-SqKey $alternate) -eq $key) { return [string]$member.Role }
         }
     }
+    # History written after an upgrade names the replacement charter.
+    foreach ($member in $Roster) {
+        foreach ($name in @($member.Primary) + @($member.Alternates)) {
+            if ((Get-SqKey (Resolve-SquadAgentName -Name $name -Role $member.Role).Name) -eq $key) { return [string]$member.Role }
+        }
+    }
     if ($key -eq 'squadscribe') { return 'scribe' }
     $Agent
 }

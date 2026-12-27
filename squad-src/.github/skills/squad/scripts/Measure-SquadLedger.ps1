@@ -349,6 +349,7 @@ Set-StrictMode -Version Latest
 # comma-decimal culture would both mis-format this script's own output and
 # mis-parse the numbers it reads back out of consumption.md under -Check.
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
+. (Join-Path $PSScriptRoot 'SquadRoleCharters.ps1')
 
 # ---------------------------------------------------------------------------
 # Generic markdown/number parsing (self-contained: this script ships to
@@ -714,6 +715,16 @@ function Get-RosterLocal {
             }
             $role = ([string]$row['Role']).Trim()
             if (-not $role) { continue }
+            # History written after an upgrade names the replacement charter.
+            foreach ($name in @($names)) {
+                $current = Resolve-SquadAgentName -Name $name -Role $role.ToLowerInvariant()
+                if ($current.Legacy -and $current.Name -notin $names) { $names.Add($current.Name) }
+            }
+            # History written before an upgrade keeps the retired name, even after Doctor rewrites the row.
+            $retired = [System.Collections.Generic.List[string]]::new()
+            foreach ($old in (Get-SquadRoleCharterData).Legacy.Keys) {
+                if ($old -notin $names -and (Resolve-SquadAgentName -Name $old -Role $role.ToLowerInvariant()).Name -in $names) { $retired.Add($old) }
+            }
             $memberName = if ('Member Name' -in $table.Header) { ([string]$row['Member Name']).Trim() } else { '' }
             $primaryAgent = ([string]$row[$primaryHeader]).Trim()
             $tier = if ('Model Tier' -in $table.Header) { ([string]$row['Model Tier']).Trim() } else { '' }
@@ -726,6 +737,7 @@ function Get-RosterLocal {
             $roster.Add([pscustomobject]@{
                     Role         = $role
                     AgentNames   = $names
+                    RetiredNames = $retired
                     MemberName   = $memberName
                     PrimaryAgent = $primaryAgent
                     Tier         = $tier
@@ -802,6 +814,7 @@ function Get-RosterLocal {
             $roster.Add([pscustomobject]@{
                     Role         = $role
                     AgentNames   = $agentNames
+                    RetiredNames = @()
                     MemberName   = $binding.MemberName
                     PrimaryAgent = 'Squad Connector'
                     Tier         = $tier
@@ -844,6 +857,16 @@ function Resolve-RoleForAgentLocal {
     $matches = [System.Collections.Generic.List[pscustomobject]]::new()
     for ($i = 0; $i -lt $Roster.Count; $i++) {
         if ($AgentName -in $Roster[$i].AgentNames) { $matches.Add([pscustomobject]@{ Index = $i; Row = $Roster[$i] }) }
+    }
+    if ($matches.Count -eq 0) {
+        for ($i = 0; $i -lt $Roster.Count; $i++) {
+            if ($AgentName -in $Roster[$i].RetiredNames) { $matches.Add([pscustomobject]@{ Index = $i; Row = $Roster[$i] }) }
+        }
+        # A charter can be listed by several rows; the row it leads is the retired agent's role.
+        if (-not $member -and $matches.Count -gt 1) {
+            $leads = @($matches | Where-Object { (Resolve-SquadAgentName -Name $AgentName -Role $_.Row.Role.ToLowerInvariant()).Name -eq $_.Row.PrimaryAgent })
+            if ($leads.Count -eq 1) { $matches = $leads }
+        }
     }
 
     $provMatch = [regex]::Match($ExternalProvenance, '^(?i)connector=[^;]+;\s*binding=(?:legacy-1\.0|none\s*\(legacy-1\.0\));\s*endpoint=agent;\s*mode=replace;\s*target=role:(?<role>[a-z0-9-]+)(?:/(?<targetMember>[^\r\n;]+))?\s*$')
@@ -4364,7 +4387,7 @@ function Resolve-ExactJournalLocal {
     $entryByKey = Get-HistoryEntryMapLocal -HistoryEntries $HistoryEntries
     $knownAgents = [Collections.Generic.List[string]]::new()
     foreach ($fileName in $HistoryCoverage.Keys) { $knownAgents.Add([IO.Path]::GetFileNameWithoutExtension([string]$fileName)) }
-    foreach ($row in @($Roster)) { foreach ($name in @($row.AgentNames)) { if ($name) { $knownAgents.Add([string]$name) } } }
+    foreach ($row in @($Roster)) { foreach ($name in @($row.AgentNames) + @($row.RetiredNames)) { if ($name) { $knownAgents.Add([string]$name) } } }
     $known = @($knownAgents | Select-Object -Unique)
     $meteredAgents = @($OrderedAggregates | ForEach-Object AgentName)
 

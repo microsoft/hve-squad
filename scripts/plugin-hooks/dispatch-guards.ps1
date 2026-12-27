@@ -294,7 +294,7 @@ function Stop-GuardForConnectionSetup {
         "Preview the scope, $targetHint, credential reference, and minimum allowedOperations=[$Operation] in Squad Connection Setup."
         "Save only after the user confirms that exact preview, recheck binding resolution, then return to the normal approval flow."
         "Do not retry or transform this original tool call."
-        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the operation remains blocked.' } else { 'This call was not run; offer Squad Connection Setup now.' })
+        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the operation remains blocked.' } else { 'This call was not run; offer Squad Connection Setup now by asking the user to run /squad-connection-setup.' })
     ) -join ' '
     # Always deny: approving an ask prompt would run the write with no binding and no isolation.
     Deny-Dispatch $message
@@ -638,6 +638,36 @@ function Get-GuardHostRole {
     return (($identity -replace '^(?i)hve-squad:', '' -replace '^(?i)squad-', '').Trim().ToLowerInvariant() -replace '[ _]+', '-')
 }
 
+$script:GuardCharterAlias = $null
+function Get-GuardCharterName {
+    # Retired agent name -> replacement charter (role-charters.json); other names are unchanged.
+    param([string]$Name, [string]$Role)
+    if ($null -eq $script:GuardCharterAlias) {
+        $script:GuardCharterAlias = @{}
+        foreach ($relative in @('../../skills/squad/references', '../../squad-src/.github/skills/squad/references', 'runtime')) {
+            $path = Join-Path (Join-Path $PSScriptRoot $relative) 'role-charters.json'
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            try { $data = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { continue }
+            foreach ($charter in $data.charters.PSObject.Properties) {
+                if (-not $charter.Value.PSObject.Properties['legacy']) { continue }
+                foreach ($old in $charter.Value.legacy.PSObject.Properties) { $script:GuardCharterAlias[$old.Name] = @{ agent = $charter.Name } }
+            }
+            foreach ($old in $data.legacy.PSObject.Properties) {
+                $entry = @{ agent = [string]$old.Value.agent }
+                if ($old.Value.PSObject.Properties['byRole']) {
+                    foreach ($byRole in $old.Value.byRole.PSObject.Properties) { $entry[$byRole.Name] = [string]$byRole.Value.agent }
+                }
+                $script:GuardCharterAlias[$old.Name] = $entry
+            }
+            break
+        }
+    }
+    $entry = $script:GuardCharterAlias[$Name.Trim()]
+    if ($null -eq $entry) { return $Name }
+    if ($Role -and $entry.ContainsKey($Role)) { return $entry[$Role] }
+    $entry.agent
+}
+
 function Get-GuardRosterRole {
     # Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
     param([string]$Agent, [string]$RepoRoot)
@@ -662,6 +692,7 @@ function Get-GuardRosterRole {
             if ($role -lt 0 -or $primary -lt 0 -or $cells.Count -le [Math]::Max($role, $primary)) { continue }
             $names = @($cells[$primary])
             if ($alternate -ge 0 -and $cells.Count -gt $alternate) { $names += $cells[$alternate] -split ',' }
+            $names += @($names | ForEach-Object { Get-GuardCharterName -Name $_ -Role $cells[$role] })
             if (@($names | ForEach-Object { & $toSlug $_ }) -ccontains $slug) { $cells[$role] }
         }
     }
@@ -1529,7 +1560,6 @@ try {
             -not (Test-GuardSquadManagedContext -RepoRoot $repo -HookObj $hook)) {
             continue
         }
-        if ($agentName -ceq 'Squad Connection Setup') { continue }
         $squadDispatchEvaluated = $true
         $raw = $dispatch | ConvertTo-Json -Depth 20 -Compress
         $squadBase = Join-Path -Path $repo -ChildPath '.copilot-tracking' -AdditionalChildPath 'squad'
@@ -1569,7 +1599,7 @@ try {
             $roles = @()
             if ($agents.ContainsKey($agentName) -and $agents[$agentName].dispatchable -and
                 (Test-Path -LiteralPath (Join-Path $root 'team.md') -PathType Leaf)) {
-                $roster = @(Get-SquadRoster $root)
+                $roster = @(Get-SquadRoster $root -KeepRetired)
                 $rows = @(Get-DispatchRosterRow -Roster $roster -AgentName $agentName)
                 $roles = @($rows | ForEach-Object Role | Sort-Object -Unique -CaseSensitive)
             }
@@ -1838,7 +1868,7 @@ try {
         $team = [IO.File]::ReadAllText($teamPath)
         if ($team -notmatch '(?m)^Model routing:\s*`?(ranked|economy|manual)`?\s*$') { continue }
         if ($null -eq $roster) {
-            $roster = @(Get-SquadRoster $root)
+            $roster = @(Get-SquadRoster $root -KeepRetired)
             $rows = @(Get-DispatchRosterRow -Roster $roster -AgentName $agentName)
         }
         if ($agentName -ceq 'Squad Connector') {

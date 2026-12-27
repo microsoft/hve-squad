@@ -193,7 +193,7 @@ where missing native-host skills must be installed.
 
 ## Foundry worker identity exporter
 
-`Squad Foundry Exporter` (`/squad-foundry-exporter`) lifts an existing HVE Squad
+The `squad-foundry-exporter` skill (`/squad-foundry-exporter`) lifts an existing HVE Squad
 work role into Microsoft Foundry without modifying `Squad Coordinator` or
 requiring a local credential broker:
 

@@ -1,8 +1,12 @@
 ---
-name: Squad External Agent Builder
-description: "Creates a standalone external agent or multi-agent orchestrator, or adapts an existing implementation, with skills, connector artifacts, a runnable example, and an integration runbook."
+name: squad-external-agent-builder
+description: "Create a standalone external agent or multi-agent orchestrator, or adapt an existing implementation, with skills, connector artifacts, a runnable example, and an integration runbook. Run explicitly with /squad-external-agent-builder."
+argument-hint: "[request=...] [action=create|adapt] [kind=agent|orchestrator] [destination=<path>]"
+license: MIT
 user-invocable: true
-agents: []
+disable-model-invocation: true
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -15,6 +19,16 @@ Read installed `squad/references/responsible-use.md` once.
 
 Help the user keep ownership of an external endpoint while making it compatible
 with HVE Squad.
+
+Resolve every `scripts/` and `references/` path below against the installed
+`squad` skill folder, a sibling of this skill.
+
+## Inputs
+
+The request (capabilities, environment, responsibilities, skills, integration
+details), `action` (`create` or `adapt`), `kind` (`agent` or `orchestrator`), and
+`destination` (repository root, confirmed before writing). Ask only for missing
+decisions and never pass credentials.
 
 ## Required flow
 

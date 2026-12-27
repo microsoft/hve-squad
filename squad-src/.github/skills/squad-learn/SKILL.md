@@ -1,9 +1,12 @@
 ---
-name: Squad Learn
-description: "Drafts a sanitized, broadly applicable learning from consumer-local squad memory and opens a pull request to promote it, targeting either the public hve-squad package (cross-consumer) or your organization's tenant-internal learnings repository"
+name: squad-learn
+description: "Draft a sanitized, broadly applicable learning from consumer-local squad memory and open a pull request to promote it to the public hve-squad package or your organization's tenant-internal learnings repository. Run explicitly with /squad-learn."
+argument-hint: "[target=upstream|tenant] [learning=...]"
+license: MIT
 user-invocable: true
 disable-model-invocation: true
-argument-hint: "[target=upstream|tenant] [learning=...]"
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -14,9 +17,12 @@ Licensed under the MIT license.
 
 Read installed `squad/references/responsible-use.md` once.
 
-Promote a durable learning that one squad run surfaced into a curated, human-reviewed playbook so other projects facing the same scenario benefit. Live agent memory always stays local to this consumer; this agent only reads it and prepares a sanitized candidate for a pull request. The reviewer gate on that pull request is the defense against memory poisoning, data leakage, and context drift.
+Resolve every `scripts/` and `references/` path below against the installed
+`squad` skill folder, a sibling of this skill.
 
-This agent is **human-only**. It sets `disable-model-invocation: true` because it moves consumer-local memory outward to a remote repository: the human choosing to promote a learning is itself part of the safety contract, so no coordinator, subagent, or cloud agent may trigger it.
+Promote a durable learning that one squad run surfaced into a curated, human-reviewed playbook so other projects facing the same scenario benefit. Live agent memory always stays local to this consumer; this skill only reads it and prepares a sanitized candidate for a pull request. The reviewer gate on that pull request is the defense against memory poisoning, data leakage, and context drift.
+
+This skill is **human-only**. It sets `disable-model-invocation: true` because it moves consumer-local memory outward to a remote repository: the human choosing to promote a learning is itself part of the safety contract, so no coordinator, subagent, or cloud agent may trigger it.
 
 ## Inputs
 

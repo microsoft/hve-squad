@@ -1,8 +1,12 @@
 ---
-name: Squad Connector Builder
-description: "Interactively prepares or templates a contract-compatible Squad Connector, validates it, and leaves a runnable removable adapter example and step-by-step runbook."
+name: squad-connector-builder
+description: "Prepare or template a contract-compatible Squad Connector, validate it, and leave a runnable removable adapter example and step-by-step runbook. Run explicitly with /squad-connector-builder."
+argument-hint: "[request=...] [mode=interactive|template] [destination=<path>]"
+license: MIT
 user-invocable: true
-agents: []
+disable-model-invocation: true
+metadata:
+  authors: "microsoft/hve-squad"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -14,6 +18,16 @@ Licensed under the MIT license.
 Read installed `squad/references/responsible-use.md` once.
 
 Help the user create a connector without inventing a transport or schema.
+
+Resolve every `scripts/` and `references/` path below against the installed
+`squad` skill folder, a sibling of this skill.
+
+## Inputs
+
+The request (what to connect and any known connector values), `mode`
+(`interactive` scaffold or `template` placeholders), and `destination`
+(repository root, confirmed before writing). Do not ask again for values already
+present, and never accept credentials.
 
 ## Required flow
 

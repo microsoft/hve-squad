@@ -45,12 +45,12 @@ When neither trigger holds, the coordinator follows the normal routing table and
 
 The gate dispatches exactly one role — `intake-validator` — resolved to its concrete agent through the roster's *Resolving a Role to an Agent* rules in `.github/instructions/squad/squad-roster.instructions.md`. The role is **seeded into the `product` and `full` profiles** (where requirement and input artifacts are most central) and can be added to any roster. When the gate would fire in a squad that does not carry `intake-validator`, the coordinator offers to add the role (or name a substitute) rather than skipping the check — the same absent-role escalation the roster defines.
 
-The `intake-validator` role reuses existing HVE Core agents by input type via the roster Selection Cue:
+The `intake-validator` role is filled by `Squad Intake Validator`, which selects its `Skill-Mode` by input type:
 
-* A PRD-shaped input → the PRD-quality reviewer.
-* A BRD-shaped input → the BRD-quality reviewer.
+* A PRD-shaped input → `requirements mode=prd` (quality review).
+* A BRD-shaped input → `requirements mode=brd` (quality review).
 * An assumption-, scope-, or ambiguity-pressure-test of any input → the challenger.
-* Any other requirement/input artifact → the requirements advisor (the role's Primary).
+* Any other requirement/input artifact → `requirements mode=prd`, the role's default.
 
 When the resolved validator agent is absent from the active roster or not installed, the coordinator escalates rather than dispatching a partial gate or substituting its own reasoning — an intake verdict assembled without a dispatched validator is invalid and must not clear the squad.
 
