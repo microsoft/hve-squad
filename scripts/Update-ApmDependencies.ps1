@@ -9,10 +9,11 @@
     Regenerates dependencies.apm entries in apm.yml from microsoft/hve-core and
     the local squad source tree.
 .DESCRIPTION
-    Clones the hve-core repository for a ref, filters files under selected
-    .github folders, then enumerates the locally authored squad source tree, and
-    rewrites only the dependencies.apm list. hve-core entries are listed first,
-    external cast entries next, and squad entries last.
+    Clones the hve-core repository for a ref, checks that every component listed
+    in the hve-core allowlist still exists there, then enumerates the locally
+    authored squad source tree, and rewrites only the dependencies.apm list.
+    hve-core entries are listed first, external cast entries next, and squad
+    entries last. hve-core content that is not allowlisted never reaches apm.yml.
 
     Every hve-core entry is pinned to the exact commit SHA that the requested ref
     resolves to (appended as '#<sha>'), so the generated manifest stays
@@ -38,10 +39,11 @@
     sync workflow passes -Ref explicitly and runs Get-HveCoreCastDelta.ps1 first,
     because a SHA move can silently break roster rows. Falls back to 'main' when
     ApmFile holds no pin yet.
+.PARAMETER AllowlistPath
+    JSON file naming the hve-core skills, agents and instructions to ship.
+    Defaults to hve-core-allowlist.json next to this script.
 .PARAMETER IncludeRoots
-    Repository-relative roots under which files are discovered.
-.PARAMETER IncludeRegex
-    Regex used to keep matching file paths.
+    Squad-source roots under which files are discovered.
 .PARAMETER SquadSourceRoot
     Local path to the squad source tree containing .github/{agents,prompts,
     instructions,skills,plugins}. Enumerated from the local filesystem (not cloned).
@@ -97,18 +99,16 @@ param(
     [string]$Ref,
 
     [Parameter(Mandatory = $false)]
+    [string]$AllowlistPath,
+
+    [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
     [string[]]$IncludeRoots = @(
         '.github/agents',
         '.github/prompts',
         '.github/skills',
-        '.github/instructions',
-        '.github/plugins'
+        '.github/instructions'
     ),
-
-    [Parameter(Mandatory = $false)]
-    [ValidateNotNullOrEmpty()]
-    [string]$IncludeRegex = '\.md$',
 
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
@@ -146,6 +146,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+Import-Module (Join-Path $PSScriptRoot 'HveCoreAllowlist.psm1')
 
 #region Functions
 function Get-LeadingSpaceCount {
@@ -242,62 +244,49 @@ function Get-RepoTreePaths {
     }
 }
 
-function Build-DependencyList {
+function Build-HveCoreDependencyList {
+    <#
+    .SYNOPSIS
+        Emits one pinned APM entry per allowlisted hve-core component.
+    .DESCRIPTION
+        Every allowlisted path must exist at the ref; a missing one means upstream
+        renamed or removed something the package ships, which needs a review rather
+        than a silently smaller package. APM does not deploy extensions, so those
+        are skipped here and bundled only by the plugin build.
+    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
         [Parameter(Mandatory = $true)]
+        [pscustomobject]$Allowlist,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
         [string[]]$Paths,
 
         [Parameter(Mandatory = $true)]
         [string]$Repository,
 
-        [Parameter(Mandatory = $true)]
-        [string[]]$Roots,
-
-        [Parameter(Mandatory = $true)]
-        [string]$PathFilterRegex,
-
         [Parameter(Mandatory = $false)]
         [string]$Ref
     )
 
-    # APM accepts only these file package extensions:
-    # .agent.md, .prompt.md, .instructions.md, .chatmode.md
-    # Skills should be referenced as subdirectory packages (no file extension).
-    $agentDeps = @(
-        $Paths | Where-Object {
-            ($_ -match '^\.github/(?:plugins/[^/]+/)?agents/') -and
-            ($_ -match '\.agent\.md$')
-        }
-    )
+    $tree = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $Paths) { $null = $tree.Add($path.Replace('\', '/')) }
 
-    $promptDeps = @(
-        $Paths | Where-Object {
-            ($_ -match '^\.github/(?:plugins/[^/]+/)?prompts/') -and
-            (($_ -match '\.prompt\.md$') -or ($_ -match '\.chatmode\.md$'))
-        }
-    )
-
-    $instructionDeps = @(
-        $Paths | Where-Object {
-            ($_ -match '^\.github/(?:plugins/[^/]+/)?instructions/') -and
-            ($_ -match '\.instructions\.md$')
-        }
-    )
-
-    $skillDeps = @(
-        $Paths |
-            Where-Object {
-                ($_ -match '^\.github/(?:plugins/[^/]+/)?skills/') -and
-                ([string]::Equals([System.IO.Path]::GetFileName($_), 'SKILL.md', [StringComparison]::OrdinalIgnoreCase))
-            } |
-            ForEach-Object { (Split-Path -Path $_ -Parent).Replace('\', '/') } |
-            Sort-Object -Unique
-    )
+    $selected = [System.Collections.Generic.List[string]]::new()
+    $missing = [System.Collections.Generic.List[string]]::new()
+    foreach ($skill in $Allowlist.Skills) {
+        if ($tree.Contains("$skill/SKILL.md")) { $selected.Add($skill) } else { $missing.Add($skill) }
+    }
+    foreach ($file in @($Allowlist.Agents) + @($Allowlist.Instructions) + @($Allowlist.ApmOnlyInstructions)) {
+        if ($tree.Contains($file)) { $selected.Add($file) } else { $missing.Add($file) }
+    }
+    if ($missing.Count -gt 0) {
+        throw "hve-core $Ref no longer has these allowlisted components: $($missing -join ', '). Review scripts/hve-core-allowlist.json before moving the pin."
+    }
 
     $refSuffix = if ([string]::IsNullOrWhiteSpace($Ref)) { '' } else { "#$Ref" }
-    $selected = @($agentDeps + $promptDeps + $instructionDeps + $skillDeps)
     return @($selected | Sort-Object -Unique | ForEach-Object { "$Repository/$_$refSuffix" })
 }
 
@@ -356,8 +345,9 @@ function Build-SquadDependencyList {
     )
 
     # Squad paths are repo-relative and retain the squad source prefix, e.g.
-    # squad-src/.github/agents/squad/squad-coordinator.agent.md. Filtering mirrors
-    # Build-DependencyList but matches the prefixed .github roots.
+    # squad-src/.github/agents/squad/squad-coordinator.agent.md. APM accepts only
+    # .agent.md, .prompt.md, .instructions.md and .chatmode.md files, and skills
+    # as folder packages.
     $prefix = $SourcePrefix.Replace('\', '/').TrimEnd('/')
 
     $agentDeps = @(
@@ -559,17 +549,16 @@ if ($MyInvocation.InvocationName -ne '.') {
             Write-Host "No -Ref supplied; staying on the pin already in $ApmFile ($Ref)." -ForegroundColor DarkGray
         }
 
+        if (-not $AllowlistPath) { $AllowlistPath = Join-Path $PSScriptRoot 'hve-core-allowlist.json' }
+        $allowlist = Get-HveCoreAllowlist -Path $AllowlistPath -Repository $RepoSlug
+
         Write-Host "Reading repository tree from $RepoSlug@$Ref..." -ForegroundColor Cyan
-        $tree = Get-RepoTreePaths -Repository $RepoSlug -GitRef $Ref -Roots $IncludeRoots
-        $paths = $tree.Paths
+        $tree = Get-RepoTreePaths -Repository $RepoSlug -GitRef $Ref -Roots @('plugins', '.github/instructions')
         $resolvedCommit = $tree.ResolvedCommit
         Write-Host "Resolved $RepoSlug@$Ref to $resolvedCommit; pinning hve-core dependencies to that commit." -ForegroundColor Green
 
-        $deps = Build-DependencyList -Paths $paths -Repository $RepoSlug -Roots $IncludeRoots -PathFilterRegex $IncludeRegex -Ref $resolvedCommit
-        if ($null -eq $deps) {
-            $deps = @()
-        }
-        Write-Host "Found $($deps.Count) dependencies." -ForegroundColor Green
+        $deps = @(Build-HveCoreDependencyList -Allowlist $allowlist -Paths $tree.Paths -Repository $RepoSlug -Ref $resolvedCommit)
+        Write-Host "Found $($deps.Count) allowlisted hve-core dependencies." -ForegroundColor Green
 
         $squadDeps = @()
         if (Test-Path -LiteralPath $SquadSourceRoot) {
@@ -622,6 +611,16 @@ if ($MyInvocation.InvocationName -ne '.') {
             Write-Host "squad dependencies ($($squadDeps.Count)):" -ForegroundColor Cyan
             $squadDeps | ForEach-Object { Write-Host "- $_" }
             exit 0
+        }
+
+        $lockPath = Join-Path $SquadSourceRoot '.github/skills/squad/extensions/hve-squad-studio/hve-core.lock.json'
+        if ($allowlist.Extensions.Count -gt 0 -and (Test-Path -LiteralPath $lockPath)) {
+            $lockPath = (Resolve-Path -LiteralPath $lockPath).ProviderPath
+            $locked = [regex]::Match([IO.File]::ReadAllText($lockPath), '"commit":\s*"([0-9a-f]{40})"').Groups[1].Value
+            if ($locked -cne $resolvedCommit) {
+                # Written first: a failure here must not leave apm.yml ahead of the canvas lock.
+                & (Join-Path $PSScriptRoot 'Update-HveCoreCanvasLock.ps1') -Ref $resolvedCommit -AllowlistPath $AllowlistPath -LockPath $lockPath | Write-Host
+            }
         }
 
         Update-ApmDependencyList -Path $ApmFile -Dependencies $allDeps

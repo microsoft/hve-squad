@@ -20,18 +20,22 @@
     same way and just as silently, so the script covers all three surfaces.
 
     For each ref the script collects:
-      - agents under the legacy `.github/agents/` tree and focused plugin roots: their
+      - agents under the legacy `.github/agents/` tree and the `plugins/` roots: their
         exact `name:` values, and whether they are dispatchable (they are NOT when
         `disable-model-invocation: true`)
-      - skills under the legacy `.github/skills/` tree and focused plugin roots: their
-        skill ids, and whether a model may invoke them (it may NOT when
-        `disable-model-invocation: true`)
-      - prompts under the legacy `.github/prompts/` tree and focused plugin roots:
+      - skills under the legacy `.github/skills/` tree and the `plugins/` roots: their
+        skill ids, argument hints, and whether a model may invoke them
+      - prompts under the legacy `.github/prompts/` tree and the `plugins/` roots:
         their prompt ids
 
     It then reports what was added, removed, or flipped, and cross-checks each removed or
-    newly-uninvocable id against the local squad source tree. An id the squad still
-    references is a BREAKING delta: the package must be adapted before its hve-core pin moves.
+    newly-uninvocable id against the local squad source tree. It also checks the candidate
+    ref against scripts/hve-core-allowlist.json and the role-charter skill routes. Any of
+    these is a BREAKING delta, so the package is adapted before its hve-core pin moves:
+      - a referenced id that no longer resolves
+      - an allowlisted component that no longer exists
+      - a new component that is neither included nor excluded by the allowlist
+      - a charter route missing from its skill's argument-hint
 .PARAMETER FromRef
     The baseline hve-core ref. Defaults to the SHA currently pinned in the apm file.
 .PARAMETER ToRef
@@ -42,6 +46,8 @@
     The hve-core repository slug.
 .PARAMETER SquadSourceRoot
     The local squad source tree cross-checked for references to removed ids.
+.PARAMETER AllowlistPath
+    The hve-core allowlist the candidate ref is checked against.
 .PARAMETER MarkdownPath
     Optional path to write a human-readable delta brief. This is the file handed to the
     squad as the adaptation task description.
@@ -82,6 +88,9 @@ param(
     [string]$SquadSourceRoot = (Join-Path (Split-Path -Parent $PSScriptRoot) 'squad-src'),
 
     [Parameter(Mandatory = $false)]
+    [string]$AllowlistPath = (Join-Path $PSScriptRoot 'hve-core-allowlist.json'),
+
+    [Parameter(Mandatory = $false)]
     [string]$MarkdownPath,
 
     [Parameter(Mandatory = $false)]
@@ -105,6 +114,7 @@ function Get-HveCoreCastRoots {
         '.github/prompts'
         '.github/skills'
         '.github/plugins'
+        'plugins'
     )
 }
 
@@ -163,9 +173,13 @@ function Get-AgentCastAtRef {
                 throw "git could not resolve a commit for '$Repository@$GitRef'."
             }
 
+            $allPaths = @(& git -c core.quotepath=off ls-tree -r --name-only FETCH_HEAD 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for '$Repository@$GitRef'." }
             $surfaceRoots = @(Get-HveCoreCastRoots)
-            $paths = & git ls-tree -r --name-only FETCH_HEAD -- @surfaceRoots 2>&1
-            if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for the hve-core surface paths." }
+            $paths = @($allPaths | Where-Object {
+                    $path = $_
+                    @($surfaceRoots | Where-Object { $path.StartsWith("$_/", [StringComparison]::Ordinal) }).Count -gt 0
+                })
 
             $agents = [System.Collections.Generic.List[pscustomobject]]::new()
             $skills = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -207,10 +221,12 @@ function Get-AgentCastAtRef {
                     else {
                         Split-Path -Path (Split-Path -Path $trimmed -Parent) -Leaf
                     }
+                    $hint = [regex]::Match($content, '(?m)^argument-hint:\s*(.+?)\s*$').Groups[1].Value
                     $skills.Add([pscustomobject]@{
                             Name         = $id
                             Path         = $trimmed
                             Dispatchable = -not $noInvoke
+                            ArgumentHint = $hint
                         })
                     continue
                 }
@@ -231,6 +247,8 @@ function Get-AgentCastAtRef {
                 Agents         = @($agents)
                 Skills         = @($skills)
                 Prompts        = @($prompts)
+                Paths          = @($allPaths)
+                Canvases       = @(Get-CanvasSurface -Paths $allPaths)
             }
         }
         finally {
@@ -289,12 +307,184 @@ function Get-SquadReferenceCount {
         throw "Squad source root '$Root' contains no .md or .yml files. Refusing to report zero references from an empty scan."
     }
 
-    $hits = $files | Select-String -Pattern $pattern -AllMatches
+    $hits = $files | Select-String -Pattern $pattern -AllMatches -CaseSensitive
 
     $matchedFiles = @($hits | ForEach-Object { $_.Path } | Sort-Object -Unique)
     return [pscustomobject]@{
         Count = @($hits).Count
         Files = $matchedFiles
+    }
+}
+
+function Get-CanvasSurface {
+    <#
+    .SYNOPSIS
+        Reads each canvas extension's ids, agent actions, HTTP routes and file hashes
+        from the fetched tree without running any upstream code.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Paths)
+
+    # Shipped plugin canvases only; upstream also keeps development copies under .github/extensions.
+    $folders = @($Paths | Where-Object { $_ -cmatch '^(\.github/)?plugins/[^/]+/extensions/([^/]+/)?[^/]+/extension\.mjs$|^plugins/[^/]+/extensions/[^/]+/extension\.mjs$' } |
+            Sort-Object -Unique | ForEach-Object { $_ -replace '/extension\.mjs$', '' })
+    foreach ($folder in $folders) {
+        $entries = @(& git -c core.quotepath=off ls-tree -r FETCH_HEAD -- "$folder/" 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw "git ls-tree failed for '$folder'." }
+        $files = [ordered]@{}
+        $ids = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+        $actions = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+        $routes = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($entry in $entries) {
+            $blob, $path = ($entry -split "`t", 2)
+            $relative = $path.Substring($folder.Length + 1)
+            if ($relative -match '(^|/)tests?/' -or $relative -match '\.md$') { continue }
+            $files[$relative] = ($blob -split ' ')[2]
+            if ($relative -notmatch '\.mjs$') { continue }
+            $content = (& git show "FETCH_HEAD:$path" 2>&1) -join "`n"
+            foreach ($match in [regex]::Matches($content, "'(hve-core-[a-z0-9-]+)'")) { $null = $ids.Add($match.Groups[1].Value) }
+            if ((Split-Path -Leaf $relative) -ceq 'actions.mjs') {
+                foreach ($match in [regex]::Matches($content, "\bname:\s*'([a-z][a-z0-9_]*)'")) { $null = $actions.Add($match.Groups[1].Value) }
+            }
+            foreach ($match in [regex]::Matches($content, "'(/(?:api|events)[A-Za-z0-9/_-]*)'")) { $null = $routes.Add($match.Groups[1].Value) }
+        }
+        [pscustomobject]@{
+            Name    = Split-Path -Leaf $folder
+            Path    = $folder
+            Ids     = @($ids)
+            Actions = @($actions)
+            Routes  = @($routes)
+            Files   = $files
+        }
+    }
+}
+
+function Get-CanvasDelta {
+    <#
+    .SYNOPSIS
+        Compares the canvases of two refs by extension folder name.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Before,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$After
+    )
+
+    $names = @(@($Before) + @($After) | ForEach-Object Name | Sort-Object -Unique)
+    foreach ($name in $names) {
+        $old = @($Before | Where-Object Name -CEQ $name)[0]
+        $new = @($After | Where-Object Name -CEQ $name)[0]
+        $change = if (-not $old) { 'added' } elseif (-not $new) { 'removed' } else { 'changed' }
+        $added = @{}
+        $removed = @{}
+        foreach ($kind in 'Ids', 'Actions', 'Routes') {
+            $from = if ($old) { @($old.$kind) } else { @() }
+            $to = if ($new) { @($new.$kind) } else { @() }
+            $added[$kind] = @($to | Where-Object { $_ -cnotin $from })
+            $removed[$kind] = @($from | Where-Object { $_ -cnotin $to })
+        }
+        $filesChanged = 0
+        if ($old -and $new) {
+            $all = @(@($old.Files.Keys) + @($new.Files.Keys) | Sort-Object -Unique)
+            $filesChanged = @($all | Where-Object { $old.Files[$_] -cne $new.Files[$_] }).Count
+            if (-not $filesChanged) { continue }
+        }
+        [pscustomobject]@{
+            Name         = $name
+            Change       = $change
+            Added        = $added
+            Removed      = $removed
+            FilesChanged = $filesChanged
+        }
+    }
+}
+
+function Get-AllowlistFinding {
+    <#
+    .SYNOPSIS
+        Lists allowlisted components a tree no longer has, and components it has that
+        the allowlist neither includes nor excludes.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Allowlist,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [string[]]$Paths
+    )
+
+    $tree = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $Paths) { $null = $tree.Add($path) }
+
+    $missing = @(
+        foreach ($skill in $Allowlist.Skills) { if (-not $tree.Contains("$skill/SKILL.md")) { $skill } }
+        foreach ($file in @($Allowlist.Agents) + @($Allowlist.Instructions) + @($Allowlist.ApmOnlyInstructions)) {
+            if (-not $tree.Contains($file)) { $file }
+        }
+        foreach ($extension in $Allowlist.Extensions) { if (-not $tree.Contains("$extension/extension.mjs")) { $extension } }
+    )
+
+    $untriaged = @(
+        foreach ($path in $Paths) {
+            $component = switch -Regex ($path) {
+                '^(.+)/SKILL\.md$' { $Matches[1] }
+                '^(plugins/[^/]+/extensions/[^/]+)/extension\.mjs$' { $Matches[1] }
+                '\.(agent|prompt|instructions)\.md$' { $path }
+            }
+            if (-not $component -or $path -cnotmatch '^(plugins|\.github)/') { continue }
+            if ($component -cin @($Allowlist.Skills) -or $component -cin @($Allowlist.Extensions)) { continue }
+            if (Test-HveCoreAllowlisted -Allowlist $Allowlist -Path $path) { continue }
+            if (Test-HveCoreExcluded -Allowlist $Allowlist -Path $path) { continue }
+            $component
+        }
+    )
+
+    return [pscustomobject]@{
+        Missing   = @($missing | Sort-Object -Unique)
+        Untriaged = @($untriaged | Sort-Object -Unique)
+    }
+}
+
+function Get-SkillRouteFailure {
+    <#
+    .SYNOPSIS
+        Returns each role-charter skill route the candidate tree can no longer run.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$Manifest,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]]$Skills
+    )
+
+    $byName = @{}
+    foreach ($skill in $Skills) { $byName[$skill.Name] = $skill }
+    foreach ($charter in $Manifest.charters.GetEnumerator()) {
+        $entry = $charter.Value
+        $routes = @($entry['skillModes']) + @($entry['companionSkills']) + @($entry['council']) + @($entry['default'])
+        foreach ($route in @($routes | Where-Object { $_ } | Sort-Object -Unique)) {
+            $name, $argument = $route -split ' ', 2
+            $key, $value = $argument -split '=', 2
+            $reason = if (-not $byName.ContainsKey($name)) {
+                "skill '$name' is missing"
+            }
+            else {
+                $values = [regex]::Match($byName[$name].ArgumentHint, "\[$([regex]::Escape($key))=\{?(?<v>[^\]\}]+)\}?\]").Groups['v'].Value -split '\|'
+                if ($value -cnotin $values) { "'$value' is not a $key value in its argument-hint" }
+            }
+            if ($reason) {
+                [pscustomobject]@{ Charter = $charter.Key; Route = $route; Reason = $reason }
+            }
+        }
     }
 }
 
@@ -354,6 +544,16 @@ if ([string]::IsNullOrWhiteSpace($FromRef)) {
 
 Write-Host "Comparing $RepoSlug surface: $FromRef -> $ToRef"
 
+Import-Module (Join-Path $PSScriptRoot 'HveCoreAllowlist.psm1') -Force
+$allowlist = Get-HveCoreAllowlist -Path $AllowlistPath -Repository $RepoSlug
+$manifestPath = Join-Path $SquadSourceRoot '.github/skills/squad/references/role-charters.json'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "Role-charter manifest '$manifestPath' not found. A guard that cannot read what it guards must not report a non-breaking verdict."
+}
+$manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+# Retired names stay in squad-src on purpose: older rosters are translated from them.
+$retiredNames = @($manifest.legacy.Keys) + @($manifest.charters.Values | ForEach-Object { if ($_.ContainsKey('legacy')) { $_.legacy.Keys } })
+
 $before = Get-AgentCastAtRef -Repository $RepoSlug -GitRef $FromRef
 $after = Get-AgentCastAtRef -Repository $RepoSlug -GitRef $ToRef
 
@@ -382,6 +582,8 @@ $surfaces = @(
 
 foreach ($surface in $surfaces) {
     foreach ($item in $surface.Delta.Removed) {
+        if ($surface.Kind -eq 'agent' -and $item.Name -cin $retiredNames) { continue }
+        if ($surface.Kind -eq 'skill' -and $item.Name -cin @($allowlist.NotSkillReferences)) { continue }
         $refs = Get-SquadReferenceCount -AgentName $item.Name -Root $SquadSourceRoot -Kind $surface.Kind
         if ($refs.Count -gt 0) {
             $atRisk.Add([pscustomobject]@{
@@ -408,10 +610,16 @@ foreach ($surface in $surfaces) {
     }
 }
 
+$allowlistFinding = Get-AllowlistFinding -Allowlist $allowlist -Paths $after.Paths
+$shippedSkills = @($after.Skills | Where-Object { Test-HveCoreAllowlisted -Allowlist $allowlist -Path $_.Path })
+$routeFailures = @(Get-SkillRouteFailure -Manifest $manifest -Skills $shippedSkills)
+$canvasDelta = @(Get-CanvasDelta -Before $before.Canvases -After $after.Canvases)
+
 $skillDeltaCount = $skillDelta.Added.Count + $skillDelta.Removed.Count + $skillDelta.Flipped.Count
 $promptDeltaCount = $promptDelta.Added.Count + $promptDelta.Removed.Count + $promptDelta.Flipped.Count
 $hasDelta = ($added.Count + $removed.Count + $flipped.Count + $skillDeltaCount + $promptDeltaCount) -gt 0
-$isBreaking = $atRisk.Count -gt 0
+$isBreaking = $atRisk.Count -gt 0 -or $allowlistFinding.Missing.Count -gt 0 -or
+    $allowlistFinding.Untriaged.Count -gt 0 -or $routeFailures.Count -gt 0
 
 $result = [pscustomobject]@{
     repo           = $RepoSlug
@@ -430,6 +638,10 @@ $result = [pscustomobject]@{
     promptsAdded   = @($promptDelta.Added | Select-Object Name, Path)
     promptsRemoved = @($promptDelta.Removed | Select-Object Name, Path)
     squadAtRisk    = @($atRisk)
+    missing        = @($allowlistFinding.Missing)
+    untriaged      = @($allowlistFinding.Untriaged)
+    routeFailures  = @($routeFailures)
+    canvasDelta    = @($canvasDelta)
 }
 
 #region Reporting
@@ -440,8 +652,33 @@ $lines.Add("- Repository: ``$RepoSlug``")
 $lines.Add("- From: ``$($before.ResolvedCommit)`` (currently pinned)")
 $lines.Add("- To: ``$($after.ResolvedCommit)`` (``$ToRef``)")
 $lines.Add("- Surfaces compared: agents, skills, prompts")
-$lines.Add("- Verdict: " + $(if ($isBreaking) { '**BREAKING** - the squad references agents, skills, or prompts this ref no longer exposes' } elseif ($hasDelta) { 'non-breaking surface change' } else { 'no surface change' }))
+$lines.Add("- Verdict: " + $(if ($isBreaking) { '**BREAKING** - adapt the package before moving the pin (details below)' } elseif ($hasDelta) { 'non-breaking surface change' } else { 'no surface change' }))
 $lines.Add('')
+
+if ($allowlistFinding.Missing.Count -gt 0) {
+    $lines.Add('## Allowlisted components that no longer exist')
+    $lines.Add('')
+    foreach ($path in $allowlistFinding.Missing) { $lines.Add("- ``$path``") }
+    $lines.Add('')
+}
+
+if ($allowlistFinding.Untriaged.Count -gt 0) {
+    $lines.Add('## New components to triage')
+    $lines.Add('')
+    $lines.Add('Add each one to `include` or `exclude` in `scripts/hve-core-allowlist.json`.')
+    $lines.Add('')
+    foreach ($path in $allowlistFinding.Untriaged) { $lines.Add("- ``$path``") }
+    $lines.Add('')
+}
+
+if ($routeFailures.Count -gt 0) {
+    $lines.Add('## Role-charter skill routes that stop working')
+    $lines.Add('')
+    $lines.Add('Update `references/role-charters.json` and the charter that names the route.')
+    $lines.Add('')
+    foreach ($failure in $routeFailures) { $lines.Add("- $($failure.Charter): ``$($failure.Route)`` - $($failure.Reason)") }
+    $lines.Add('')
+}
 
 if ($atRisk.Count -gt 0) {
     $lines.Add('## Squad references that will stop resolving')
@@ -512,6 +749,22 @@ if (-not $hasDelta) {
     $lines.Add('')
 }
 
+if ($canvasDelta.Count -gt 0) {
+    $lines.Add('## Canvases')
+    $lines.Add('')
+    $lines.Add('HVE Squad Studio composes these canvases at the new pin. Check new features and removals before merging.')
+    $lines.Add('')
+    foreach ($canvas in $canvasDelta) {
+        $lines.Add("### $($canvas.Name) ($($canvas.Change)$(if ($canvas.FilesChanged) { ", $($canvas.FilesChanged) files changed" }))")
+        $lines.Add('')
+        foreach ($kind in @(@('Ids', 'Canvas id'), @('Actions', 'Agent action'), @('Routes', 'HTTP route'))) {
+            foreach ($value in $canvas.Added[$kind[0]]) { $lines.Add("- Added $($kind[1].ToLowerInvariant()): ``$value``") }
+            foreach ($value in $canvas.Removed[$kind[0]]) { $lines.Add("- Removed $($kind[1].ToLowerInvariant()): ``$value``") }
+        }
+        $lines.Add('')
+    }
+}
+
 $markdown = $lines -join [Environment]::NewLine
 
 if ($MarkdownPath) {
@@ -532,6 +785,8 @@ if ($GitHubOutput -and $env:GITHUB_OUTPUT) {
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "flipped_count=$($flipped.Count)"
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "skill_delta_count=$skillDeltaCount"
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "prompt_delta_count=$promptDeltaCount"
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "untriaged_count=$($allowlistFinding.Untriaged.Count)"
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "has_canvas_delta=$(($canvasDelta.Count -gt 0).ToString().ToLowerInvariant())"
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "from_commit=$($before.ResolvedCommit)"
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "to_commit=$($after.ResolvedCommit)"
 }

@@ -119,10 +119,12 @@ foreach ($entry in $files) {
         $verified++
         continue
     }
-    $normalized = [System.Text.Encoding]::UTF8.GetBytes(
-        ([System.Text.Encoding]::UTF8.GetString($bytes) -replace "`r`n", "`n")
-    )
-    if ((Get-GitBlobSha $normalized) -eq $expected[$sourceRelative]) {
+    $text = [System.Text.Encoding]::UTF8.GetString($bytes) -replace "`r`n", "`n"
+    # Studio's composed canvas entry points differ only by their SDK import (SquadStudioCore.psm1).
+    if ($targetRelative -cmatch '^skills/squad/extensions/hve-squad-studio/hve-core/extensions/[^/]+/canvas\.mjs$') {
+        $text = $text.Replace("from '../../../lib/core-canvas-sdk.mjs';", "from '@github/copilot-sdk/extension';")
+    }
+    if ((Get-GitBlobSha ([System.Text.Encoding]::UTF8.GetBytes($text))) -eq $expected[$sourceRelative]) {
         $verified++
         continue
     }

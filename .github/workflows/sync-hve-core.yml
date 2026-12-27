@@ -232,16 +232,17 @@ jobs:
               marker,
               '',
               '> Raised automatically by **Sync and Adapt**. The mechanical SHA bump was',
-              '> refused because this hve-core revision changes the deployable agent cast.',
+              '> refused because this hve-core revision changes what the squad depends on.',
               '',
               '## What happened',
               '',
-              `microsoft/hve-core moved from \`${from}\` to \`${to}\`, and that revision renames,`,
-              'removes, or un-dispatches at least one agent this package still binds a squad role to.',
-              'A roster row that names a missing agent does not fail loudly: the dispatch returns',
-              'nothing, and a coordinator that receives nothing tends to author the deliverable',
-              'inline instead — no per-role history, no consumption ledger, no intake gate.',
-              'That is why this is an issue and not an automatic version bump.',
+              `microsoft/hve-core moved from \`${from}\` to \`${to}\`, and the delta below reports at least one of:`,
+              'an agent or skill the squad names that no longer resolves, an allowlisted component that was',
+              'removed, a new component that `scripts/hve-core-allowlist.json` neither includes nor excludes,',
+              'or a role-charter skill route its skill no longer accepts. A roster row or charter that names',
+              'a missing target does not fail loudly: the dispatch returns nothing, and a coordinator that',
+              'receives nothing tends to author the deliverable inline instead — no per-role history, no',
+              'consumption ledger, no intake gate. That is why this is an issue and not an automatic version bump.',
               '',
               '## Squad Composition and Full RPI Lifecycle (Required)',
               '',
@@ -295,6 +296,8 @@ jobs:
               '   `squad-federation-coordinator.agent.md` so both list only real, dispatchable names.',
               '5. Update the seed templates in `squad-src/.github/skills/squad/SKILL.md` and the',
               '   default routing table in `squad-routing.instructions.md` to match.',
+              '   Triage every new component into `scripts/hve-core-allowlist.json`, and fix every failing',
+              '   route in `squad-src/.github/skills/squad/references/role-charters.json` and its charter.',
               `6. Run \`pwsh scripts/Update-ApmDependencies.ps1 -Ref ${to}\` so \`apm.yml\` pins the`,
               '   new SHA and picks up any new charter files.',
               '7. Record the change as a **fragment**, not as an edit to `apm.yml` `version:` or',
@@ -454,6 +457,7 @@ jobs:
           CURRENT_SHA: ${{ steps.current.outputs.sha }}
           LATEST_SHA: ${{ steps.latest.outputs.sha }}
           LATEST_SHORT: ${{ steps.latest.outputs.short_sha }}
+          HAS_CANVAS_DELTA: ${{ steps.castguard.outputs.has_canvas_delta }}
         run: |
           BRANCH="chore/sync-hve-core"
           git config user.name  "github-actions[bot]"
@@ -461,7 +465,7 @@ jobs:
           git remote set-url origin \
             "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
           git checkout -B "$BRANCH"
-          git add apm.yml .changes/unreleased
+          git add apm.yml .changes/unreleased squad-src/.github/skills/squad/extensions/hve-squad-studio/hve-core.lock.json
           if ! git diff --cached --quiet; then
             # Deliberately not a `chore(release):` message: that prefix is how
             # preview.yml recognises the release commit and skips it, and merging
@@ -484,6 +488,9 @@ jobs:
           Merging queues this pin move under \`.changes/unreleased/\` so **Rolling Preview** refreshes within minutes.
           EOF
             sed -i 's/^          //' "$BODY_FILE"
+            if [[ "$HAS_CANVAS_DELTA" == "true" ]]; then
+              { echo; sed -n '/^## Canvases/,/^## /{/^## Canvases/p;/^## /!p}' hve-core-cast-delta.md; } >> "$BODY_FILE"
+            fi
 
             EXISTING_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
             if [[ -n "$EXISTING_PR" ]]; then
