@@ -110,15 +110,16 @@ copilot</code></pre>
         <pre><code>copilot plugin marketplace update hve-squad
 copilot plugin update hve-squad</code></pre>
         <h3>Vérifier la disponibilité des agents</h3>
-        <p data-release-change="20261106-squad-doctor">Après chaque mise à jour, sélectionnez directement <strong>Squad Doctor</strong> dans une nouvelle session ; demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections prises en charge. Aucune initialisation n'est requise. Le Doctor exécute des scripts déterministes, vérifie le runtime, six domaines HVE Core, l'état des squads et membres ainsi que les bundles portables facultatifs (<code>-BundlePath</code>), puis répare les tables de tarifs absentes ou invalides ou les migrations de schéma autorisées (<code>-PreviewMigration</code> / <code>-Repair template-migration</code>) avec sauvegarde et nouvelle vérification. Les défauts non pris en charge restent bloquants ; il n'invente pas d'historique et ne réinstalle pas de plugins. Les coordinateurs peuvent invoquer ce même agent après un échec du runtime.</p>
+        <p data-release-change="20261106-squad-doctor">Après chaque mise à jour, lancez la compétence <strong>Squad Doctor</strong> (<code>/squad-doctor</code>) dans une nouvelle session ; demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections prises en charge. Aucune initialisation n'est requise. Le Doctor exécute des scripts déterministes, vérifie le runtime, six domaines HVE Core, l'état des squads et membres ainsi que les bundles portables facultatifs (<code>-BundlePath</code>), puis répare les tables de tarifs absentes ou invalides ou les migrations de schéma autorisées (<code>-PreviewMigration</code> / <code>-Repair template-migration</code>) avec sauvegarde et nouvelle vérification. Les défauts non pris en charge restent bloquants ; il n'invente pas d'historique et ne réinstalle pas de plugins. Les coordinateurs chargent cette même compétence après un échec du runtime.</p>
         <pre data-release-change="20261106-squad-doctor"><code>/squad-doctor check</code></pre>
         <p>Des domaines HVE Core absents indiquent une installation <code>hve-squad</code> obsolète, désactivée ou incomplète : mettez à jour ou réinstallez ce plugin unique, puis démarrez une nouvelle session. N'installez pas un second plugin <code>hve-core</code>.</p>
+        <p data-release-change="20261228-skills-first-v1"><strong>Mise à niveau depuis 0.x :</strong> la version 1.0.0 remplace la plupart des agents HVE Core par des chartes de rôle Squad qui exécutent des compétences HVE Core, et les utilitaires Squad sont désormais des compétences <code>/squad-&hellip;</code> au lieu d'agents. Les squads existantes continuent de fonctionner : un nom d'agent retiré dans <code>team.md</code> est traduit vers sa charte à chaque lecture. Le Doctor peut aussi réécrire ces noms (<code>repair</code> avec <code>legacy-roster</code>), après votre confirmation et avec une sauvegarde. Le travail enregistré avant la mise à niveau reste sous l'ancien nom d'agent et compte toujours pour son rôle. Conservez la sauvegarde si vous risquez de revenir en arrière : la 0.x ne connaît pas les noms des chartes, recopiez donc d'abord <code>team.doctor-&lt;hash&gt;.bak</code> sur <code>team.md</code>.</p>
       </section>
       <section data-host="app">
         <h2>Copilot App</h2>
         <p data-release-change="20261106-in-repo-self-contained-plugin">Ouvrez votre projet dans l'application GitHub Copilot et connectez-vous. Dans <strong>Customize → Plugins</strong>, ajoutez le marketplace <code>microsoft/hve-squad#plugin</code> et installez <code>hve-squad</code>.</p>
         <p>Vérifiez le plugin dans l'application elle-même. Une installation depuis un terminal peut utiliser un autre <code>COPILOT_HOME</code> et ne prouve pas que l'application dispose de la même installation. Cherchez <strong>Squad Coordinator</strong>, éventuellement répertorié sous le nom <code>hve-squad:squad-coordinator</code>.</p>
-        <p data-release-change="20261106-squad-doctor">Utilisez l'action de mise à jour des plugins de l'application. La mise à jour remplace ensemble HVE Squad et le contenu HVE Core épinglé. Démarrez une nouvelle session, sélectionnez <strong>Squad Doctor</strong> et demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections scriptées. N'installez pas un second plugin <code>hve-core</code>.</p>
+        <p data-release-change="20261106-squad-doctor">Utilisez l'action de mise à jour des plugins de l'application. La mise à jour remplace ensemble HVE Squad et le contenu HVE Core épinglé. Démarrez une nouvelle session, lancez <strong>Squad Doctor</strong> (<code>/squad-doctor</code>) et demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections scriptées. N'installez pas un second plugin <code>hve-core</code>.</p>
       </section>
       <section data-host="vscode">
       <h2>VS Code</h2>
@@ -128,7 +129,7 @@ copilot plugin update hve-squad</code></pre>
       <p>Exécutez <strong>Chat: Manage Plugin Marketplaces</strong>, ajoutez <code>microsoft/hve-squad#plugin</code>, puis ouvrez <strong>Chat: Open Customizations → Plugins</strong> et installez <code>hve-squad</code>. Démarrez une nouvelle session Copilot après l'installation.</p>
       <p>Le plugin installé possède une seule racine et une seule version : les agents HVE Squad et HVE Core, les skills, les règles et les hooks sont mis à jour ensemble. Il ne contient aucun serveur MCP ; l'absence de Node ou de <code>npx</code> ne peut donc pas empêcher son chargement.</p>
       <h3>Mettre à jour</h3>
-      <p data-release-change="20261106-squad-doctor">Ouvrez <strong>Chat: Open Customizations → Plugins</strong> et choisissez <strong>Check for and Apply Updates</strong>. Démarrez une nouvelle session, sélectionnez <strong>Squad Doctor</strong> et demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections scriptées. N'installez pas le plugin officiel <code>hve-core</code> à côté de HVE Squad.</p>
+      <p data-release-change="20261106-squad-doctor">Ouvrez <strong>Chat: Open Customizations → Plugins</strong> et choisissez <strong>Check for and Apply Updates</strong>. Démarrez une nouvelle session, lancez <strong>Squad Doctor</strong> (<code>/squad-doctor</code>) et demandez <code>check</code>, puis <code>repair</code> pour confirmer les corrections scriptées. N'installez pas le plugin officiel <code>hve-core</code> à côté de HVE Squad.</p>
 
       <h3>Solution de repli — installer le package dans le dépôt avec APM</h3>
       <p>Utilisez cette méthode uniquement lorsque les personnalisations doivent être copiées dans le dépôt plutôt qu'installées comme plugin utilisateur ou d'espace de travail.</p>
@@ -229,7 +230,7 @@ targets:
         Copilot. Cela rend également reproductibles les prochaines exécutions de <code>apm install</code> / <code>apm update</code>.
       </p>
       <p>
-        Dans les deux cas, les agents, prompts, instructions et skills HVE Core inclus —
+        Dans les deux cas, les compétences, agents et instructions HVE Core inclus —
         ainsi que la squad — sont déployés dans l'arborescence <code>.github/</code> de votre projet. Les utilisateurs n'ont <strong>pas</strong>
         besoin de <code>sync-deps</code> ni d'<code>install-sync</code> ; ces scripts sont réservés aux mainteneurs.
       </p>
@@ -471,8 +472,15 @@ targets:
         <li><strong>Workflow &amp; Governance :</strong> une frise d'étapes de la découverte au résultat, des cartes d'Intake, de Council et de Cost Preflight, les livrables, les membres de fédération et les racines Watch Mode, le tout lu dans <code>.copilot-tracking/squad/</code>. Toute preuve absente est signalée comme non enregistrée.</li>
         <li><strong>Implementation Review :</strong> <code>review-record.json</code> alimente la couverture, la traçabilité au plan, les constats groupés par gravité, les diffs capturés et l'alerte de tête obsolète. Vos marques <strong>Seen</strong> et <strong>Bookmark</strong> restent locales.</li>
         <li><strong>Execution &amp; Telemetry :</strong> jetons, modèles et progression du plafond de coût par rôle issus du registre de la squad, une chronologie par tour et les rapports de gouvernance existants.</li>
-        <li><strong>Capabilities :</strong> prévisualisez la demande exacte de n'importe quel workflow de squad, puis envoyez-la à l'agent responsable. Les contrôles et les approbations restent dans la conversation.</li>
+        <li><strong>Capabilities :</strong> prévisualisez la demande exacte de n'importe quel workflow de squad, puis envoyez-la à l'agent ou à la compétence responsable. Les contrôles et les approbations restent dans la conversation.</li>
       </ul>
+      <p data-release-change="20261228-skills-first-v1">
+        Studio enregistre aussi les canvas <strong>Code Review</strong>, <strong>RPI Workflow</strong> et
+        <strong>Session Log</strong> de HVE Core, issus du commit HVE Core épinglé, et une revue capturée
+        s'ouvre directement dans Code Review. Session Log affiche vos sessions Copilot locales, pas
+        seulement ce projet. Si vous installez aussi HVE Core vous-même, ne gardez qu'une copie pour
+        éviter les canvas en double.
+      </p>
       <p>
         Appuyez sur <code>n</code> pour passer au prochain élément qui vous attend et sur <code>Esc</code> pour fermer un panneau ou une boîte de dialogue. Studio ne modifie jamais les fichiers sources, ne publie aucun commentaire, n'approuve ni ne fusionne rien.
       </p>
@@ -669,8 +677,8 @@ copilot plugin install hve-squad@hve-squad-preview</code></pre>
 
       <h3 id="squad-connection-setup">Configuration guidée avec Squad Connection Setup</h3>
       <p>
-        Sélectionnez l'agent opt-in <strong>Squad Connection Setup</strong> lorsque vous souhaitez
-        que HVE Squad recueille et applique les détails de connexion manquants. L'agent demande la
+        Lancez la compétence opt-in <strong>Squad Connection Setup</strong> (<code>/squad-connection-setup</code>)
+        lorsque vous souhaitez que HVE Squad recueille et applique les détails de connexion manquants. La compétence demande la
         portée, l'alias du serveur MCP, la cible du fournisseur, l'<code>authRef</code> non secret,
         les rôles et opérations autorisés ainsi que les sélecteurs par défaut. Il exécute
         <code>Set-SquadConnectionBinding.ps1</code> en mode aperçu, affiche la destination exacte et

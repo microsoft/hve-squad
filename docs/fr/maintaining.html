@@ -54,7 +54,9 @@ Licensed under the MIT license.
         <li><code>apm.yml</code> : métadonnées du package, liste des dépendances et scripts</li>
         <li><code>apm.lock.yaml</code> : fichier de verrouillage des dépendances résolues</li>
         <li><code>scripts/Update-ApmDependencies.ps1</code> : générateur de dépendances</li>
-        <li><code>scripts/Get-HveCoreCastDelta.ps1</code> : compare les agents déployables entre deux références hve-core</li>
+        <li><code>scripts/Get-HveCoreCastDelta.ps1</code> : compare les éléments HVE Core utilisés par la squad entre deux références hve-core</li>
+        <li><code>scripts/hve-core-allowlist.json</code> : les éléments HVE Core que la squad livre ou a écartés</li>
+        <li><code>scripts/Update-HveCoreCanvasLock.ps1</code> : épingle et hache les fichiers de canvas HVE Core que Studio assemble</li>
         <li><code>scripts/New-ChangeFragment.ps1</code> : écrit un fragment de changement pour une pull request</li>
         <li><code>scripts/Invoke-ReleasePrep.ps1</code> : assemble les fragments en attente dans une section CHANGELOG et incrémente <code>apm.yml</code></li>
         <li><code>.changes/unreleased/</code> : fragments de changement en attente ; vide entre les publications</li>
@@ -147,12 +149,15 @@ apm run install-sync</code></pre>
         amont épinglée comme hve-core ou enregistrées depuis une autre source de référence. Une mise
         à jour de hve-core suit donc deux voies différentes, dont une seule peut être automatisée de
         bout en bout sans risque. La distinction repose sur une question : <em>cette révision de
-        hve-core déplace-t-elle un agent que la squad désigne encore ?</em>
+        hve-core déplace-t-elle un élément dont la squad dépend ?</em> La comparaison répond oui
+        lorsqu'une compétence, un agent ou une règle que la squad référence ou autorise a disparu,
+        lorsqu'un nouvel élément n'a pas été trié dans <code>hve-core-allowlist.json</code>, ou
+        lorsqu'une chartre de rôle nomme une voie <code>Skill-Mode</code> que la compétence ne propose plus.
       </p>
       <div class="mermaid">
 flowchart TD
     A["Cron 06:00 UTC<br/>sync-hve-core.yml"] --> B["Get-HveCoreCastDelta.ps1<br/>pinned SHA vs hve-core main"]
-    B --> C{"Does squad-src still reference<br/>a removed or un-dispatched agent?"}
+    B --> C{"Lost references, untriaged<br/>components or missing routes?"}
 
     C -- "no (mechanical)" --> D["Bump pin + change fragment<br/>propose sync PR"]
     D --> E["Merge PR -> preview.yml<br/>rolling pre-release"]
@@ -176,8 +181,8 @@ flowchart TD
 
       <h3>Voie 1 &mdash; mécanique (aucun changement des agents fournis)</h3>
       <p>
-        <code>sync-hve-core.yml</code> déplace le SHA épinglé, valide la conformité Tier 0, enregistre ce
-        déplacement dans un fragment de changement, et ouvre ou met à jour une pull request sur
+        <code>sync-hve-core.yml</code> déplace le SHA épinglé, régénère le verrou des canvas HVE Core, valide la
+        conformité Tier 0, enregistre ce déplacement dans un fragment de changement, et ouvre ou met à jour une pull request sur
         <code>chore/sync-hve-core</code> &mdash; la modification de la référence épinglée est ainsi relue comme toute contribution,
         rejoint les changements fusionnés ce jour-là et est livrée avec la prochaine version préparée par quelqu’un, au lieu de produire
         sa propre version chaque matin. Une nouveauté par rapport au comportement antérieur : il exécute

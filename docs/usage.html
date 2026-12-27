@@ -599,8 +599,8 @@ admission cost USD = projected cost USD × 3.0</code></pre>
       </p>
       <p>
         When the input is a brief the discovery gate just produced, the validator is resolved to a
-        <strong>different</strong> agent than the one that wrote it &mdash; the PRD Quality Reviewer
-        checking a PRD Builder brief, for instance. A gate that validates its own output is a
+        <strong>different</strong> agent than the one that wrote it &mdash; the Squad Intake Validator
+        checking a Squad Analyst brief, for instance. A gate that validates its own output is a
         formality, not a check.
       </p>
 
@@ -940,6 +940,16 @@ dispatch-9911223344         # a free-form manual dispatch (workflow run id)</cod
         These sub-squads are <strong>kept</strong> &mdash; they are the audit trail, so nothing prunes
         them automatically. Archiving or removing one is a deliberate thing you ask for.
       </p>
+
+      <p data-release-change="20261228-skills-first-v1">
+        Each implementation review also writes a <code>review-record.json</code> (contract:
+        <code>references/review-record.schema.json</code>) naming the reviewed base and head, plan,
+        research, changes, acceptance criteria and Council conditions. To check whether a review is
+        still fresh after more work, run this from your project; it exits 0 when fresh, 2 when stale
+        and 3 when it cannot tell. Pull request runs upload the record as
+        <code>squad-watch-review-record-&lt;run&gt;</code>.
+      </p>
+      <pre data-release-change="20261228-skills-first-v1"><code>pwsh -File .agents/skills/squad/scripts/Get-SquadReviewStatus.ps1</code></pre>
 
       <h3>What every Watch run does</h3>
       <p>
@@ -3773,8 +3783,8 @@ layouts:
 
       <h2>Running on other hosts</h2>
       <p>
-        The squad ships both prompts and agents. <strong>VS Code Copilot Harness, GitHub Copilot CLI,
-        and the GitHub Copilot app all run HVE Squad workflows through user-invocable agents.</strong>
+        The squad ships prompts, agents and utility skills. <strong>VS Code Copilot Harness, GitHub Copilot CLI,
+        and the GitHub Copilot app all run HVE Squad workflows through user-invocable agents and skills.</strong>
         Prompt files remain an alternative in VS Code, but selecting the mapped agent avoids an
         intermediary call and is the invocation model that works everywhere.
       </p>
@@ -3796,18 +3806,18 @@ layouts:
           </tr>
           <tr>
             <td>Search and export</td>
-            <td>select the <strong>Squad Document</strong> agent</td>
-            <td>select the <strong>Squad Document</strong> agent</td>
+            <td>run the <code>/squad-document</code> skill</td>
+            <td>run the <code>/squad-document</code> skill</td>
           </tr>
           <tr>
             <td>Governance dashboard</td>
-            <td>select the <strong>Squad Governance Report</strong> agent</td>
-            <td>select the <strong>Squad Governance Report</strong> agent</td>
+            <td>run the <code>/squad-governance-report</code> skill</td>
+            <td>run the <code>/squad-governance-report</code> skill</td>
           </tr>
           <tr>
             <td>Promote a learning</td>
-            <td>select the <strong>Squad Learn</strong> agent</td>
-            <td>select the <strong>Squad Learn</strong> agent</td>
+            <td>run the <code>/squad-learn</code> skill</td>
+            <td>run the <code>/squad-learn</code> skill</td>
           </tr>
         </tbody>
       </table>

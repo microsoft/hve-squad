@@ -38,7 +38,7 @@ const french = {
   maintaining: [[
     ['Cron 06:00 UTC', 'Planification 06:00 UTC'],
     ['pinned SHA vs hve-core main', 'SHA épinglé comparé à main de hve-core'],
-    ['Does squad-src still reference<br/>a removed or un-dispatched agent?', 'squad-src référence-t-il encore<br/>un agent supprimé ou non invocable ?'],
+    ['Lost references, untriaged<br/>components or missing routes?', 'Références perdues, éléments non triés<br/>ou voies manquantes ?'],
     ['no (mechanical)', 'non (mécanique)'],
     ['Bump pin + change fragment<br/>propose sync PR', 'Mettre à jour la version épinglée + fragment<br/>ouvrir une PR de synchronisation'],
     ['Merge PR -> preview.yml<br/>rolling pre-release', 'Fusion de la PR -> preview.yml<br/>préversion glissante'],

@@ -92,10 +92,10 @@ Licensed under the MIT license.
           <tr><th>Capacité</th><th>Rôle de la squad</th><th>Remarques</th></tr>
         </thead>
         <tbody>
-          <tr><td>Découverte (personas, carte du parcours)</td><td>designer (DT Coach)</td><td>Animation Design Thinking — empathie et définition, entièrement non technique.</td></tr>
-          <tr><td>Exigences (BRD / PRD)</td><td>analyst (BRD Builder)</td><td>Transforme la découverte en un document d'exigences métier prêt à être approuvé.</td></tr>
-          <tr><td>Feuille de route + backlog</td><td>product-owner (Functional Planner)</td><td>Organise le travail en une hiérarchie validée d'éléments de travail orientés objectifs.</td></tr>
-          <tr><td>Validation peu coûteuse</td><td>experimenter (Experiment Designer)</td><td>Conçoit une expérimentation minimale viable pour l'hypothèse la plus risquée avant toute réalisation.</td></tr>
+          <tr><td>Découverte (personas, carte du parcours)</td><td>designer (Squad Designer)</td><td>Animation Design Thinking — empathie et définition, entièrement non technique.</td></tr>
+          <tr><td>Exigences (BRD / PRD)</td><td>analyst (Squad Analyst)</td><td>Transforme la découverte en un document d'exigences métier prêt à être approuvé.</td></tr>
+          <tr><td>Feuille de route + backlog</td><td>product-owner (Squad Product Owner)</td><td>Organise le travail en une hiérarchie validée d'éléments de travail orientés objectifs.</td></tr>
+          <tr><td>Validation peu coûteuse</td><td>experimenter (Squad Experimenter)</td><td>Conçoit une expérimentation minimale viable pour l'hypothèse la plus risquée avant toute réalisation.</td></tr>
                     <tr><td>Recherche → Planification → Implémentation → Revue</td><td>researcher, lead, developer, tester</td><td>L'ossature méthodologique, intégrée au profil <code>product</code> aux côtés des spécialistes.</td></tr>
         </tbody>
       </table>
@@ -158,7 +158,7 @@ Licensed under the MIT license.
       <h2>Étape 1 — Découverte</h2>
       <pre><code>/squad request="Explore the problem of {{CLIENT_PROCESS}}. Map the people involved, their journey today, and where it hurts — produce personas and a journey map."</code></pre>
       <p>
-        Le <code>researcher</code> rassemble le contexte et le <code>designer</code> (DT Coach) mène
+        Le <code>researcher</code> rassemble le contexte et le <code>designer</code> (Squad Designer) mène
         les phases d'empathie et de définition du Design Thinking — personas et carte du parcours.
         Cette étape est manifestement non technique : elle porte sur les personnes et le processus,
         pas sur les systèmes. <strong>Conseil pour le direct :</strong> demandez au client de fournir
@@ -168,7 +168,7 @@ Licensed under the MIT license.
       <h2>Étape 2 — Exigences (BRD)</h2>
       <pre><code>/squad request="Turn the discovery into a Business Requirements Document for {{CLIENT_PROCESS}} — goals, scope, stakeholders, business requirements, and success measures."</code></pre>
       <p>
-        L'<code>analyst</code> (BRD Builder) produit un document d'exigences prêt à être approuvé.
+        L'<code>analyst</code> (Squad Analyst) produit un document d'exigences prêt à être approuvé.
         <strong>C'est ici que la méthodologie devient visible :</strong> la rédaction du BRD est une
         étape de niveau <code>confirm</code> : la squad effectue donc les recherches et planifie le
         document avant de le rédiger, puis le revoit — le livrable métier est planifié et revu, pas improvisé.
@@ -177,7 +177,7 @@ Licensed under the MIT license.
       <h2>Étape 3 — Feuille de route et backlog</h2>
       <pre><code>/squad request="Sequence the requirements into a phased roadmap and a refined backlog of goal-oriented stories with acceptance criteria."</code></pre>
       <p>
-        Le <code>lead</code> planifie les phases et le <code>product-owner</code> (Functional Planner)
+        Le <code>lead</code> planifie les phases et le <code>product-owner</code> (Squad Product Owner)
         organise le backlog en une hiérarchie validée d'éléments de travail orientés résultats, avec
         critères d'acceptation. Le client termine l'étape avec une feuille de route et un backlog prêt
         à être mis en œuvre — le lien entre l'idée et la livraison.
@@ -186,7 +186,7 @@ Licensed under the MIT license.
       <h2>Étape 4 — Valider à moindre coût</h2>
       <pre><code>/squad request="Design a Minimum Viable Experiment to test the riskiest assumption behind {{CLIENT_PROCESS}} before we build anything."</code></pre>
       <p>
-        L'<code>experimenter</code> (Experiment Designer) formule une hypothèse et conçoit
+        L'<code>experimenter</code> (Squad Experimenter) formule une hypothèse et conçoit
         l'expérimentation la moins coûteuse qui pourrait la confirmer ou l'infirmer.
         <strong>À expliquer :</strong> « Avant de dépenser un dollar pour construire, la squad nous
         indique le plus petit test capable de réduire le risque lié à l'idée. »

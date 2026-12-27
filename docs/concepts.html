@@ -122,30 +122,31 @@ flowchart LR
         implementation and review procedures published by an upstream source.
       </p>
       <p>
-        A roster can combine several shapes. A Squad-prefixed worker such as Squad Researcher, Squad
-        Lead, Squad Implementor or Squad Reviewer is a thin HVE Squad-owned agent that loads a skill
-        from its authoritative source. Other roles, such as the BRD Builder or UX UI Designer, resolve
-        directly to an upstream agent. Additional registered upstream resources can be enabled
-        explicitly. Every mapping is recorded in the team's roster (<code>team.md</code>); the model
-        does not decide it on the fly.
+        A roster can combine several shapes. A Squad-prefixed worker such as Squad Researcher,
+        Squad Analyst or Squad Security is a thin HVE Squad-owned role charter that loads an HVE Core
+        skill. The dispatch names the route on one line, for example
+        <code>Skill-Mode: architecture mode=adr</code>, so one charter can plan, review or write a
+        decision record. Other roles are Squad's own agents, or additional registered upstream
+        resources that you enable explicitly. Every mapping is recorded in the team's roster
+        (<code>team.md</code>); the model does not decide it on the fly.
       </p>
       <p>You only ever select a few agents yourself. The rest are dispatched for you:</p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Agent you select</th><th>Use it to</th><th>Does it change anything?</th></tr>
+            <tr><th>What you select</th><th>Use it to</th><th>Does it change anything?</th></tr>
           </thead>
           <tbody>
             <tr><td><strong>Squad Coach</strong></td><td>Understand HVE Squad, choose a setup, and get the next messages to send.</td><td>No. It is advice only and works before anything is initialized.</td></tr>
-            <tr><td><strong>Squad Connection Setup</strong></td><td>Opt in to create or update validated workspace, squad, or federation-member external connections.</td><td>Preview only until you confirm the exact target; it then has bounded script-based mutation authority.</td></tr>
+            <tr><td><strong>Squad Connection Setup</strong> (<code>/squad-connection-setup</code> skill)</td><td>Opt in to create or update validated workspace, squad, or federation-member external connections.</td><td>Preview only until you confirm the exact target; it then has bounded script-based mutation authority.</td></tr>
             <tr><td><strong>Squad Coordinator</strong></td><td>Create a team (<code>init</code>) and send it work requests.</td><td>Yes: it dispatches the team and writes its state.</td></tr>
             <tr><td><strong>Squad Federation Coordinator</strong></td><td>Create or grow a federation, promote a single team, and send work to one of its teams.</td><td>Yes, at federation level and inside each team.</td></tr>
           </tbody>
         </table>
       </div>
       <p>
-        More specialist agents, such as the governance report, document search and shared-learning
-        agents, are listed in <a href="usage.html">Usage</a>. Researcher, Lead, Implementor, Reviewer and the
+        Utility skills, such as the governance report, document search and shared learning, are
+        listed in <a href="usage.html">Usage</a>. Researcher, Lead, Implementor, Reviewer and the
         other roles are never selected by you: the coordinator dispatches them.
       </p>
 
