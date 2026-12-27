@@ -5,7 +5,7 @@ license: MIT
 metadata:
   authors: "microsoft/hve-squad"
   spec_version: "1.0"
-  last_updated: "2026-11-06"
+  last_updated: "2026-12-24"
 ---
 <!--
 Copyright (c) Microsoft Corporation.
@@ -208,11 +208,21 @@ All ordinary review and safety gates remain required.
 
 Runtime is offline. Sync owns source acquisition and verification. Local archive
 inputs alone are not newly verified: `-VerificationPath` supplies explicit
-record-digest-bound evidence checks. Online SciCode refresh cross-checks the
-original publisher's exact variant/value and versioned methodology; unknown
-configurations, mixed/fallback attribution and source changes fail closed with
-reasons. Other sources need equally explicit verification, not guessed harnesses.
-Offline `-SnapshotPath` preserves acquisition and verification facts.
+record-digest-bound evidence checks. An online sync verifies an exact record only
+against its original publisher:
+
+| Evaluation | Original publisher | Check |
+| --- | --- | --- |
+| SciCode | Artificial Analysis | Exact variant and value on the model page, and the versioned methodology |
+| GPQA diamond, FrontierMath (Tiers 1-3 v2, Tier 4 v2), OTIS Mock AIME, SimpleQA Verified, SWE-Bench verified | Epoch AI, which runs them | Native run record in the archive downloaded from `epoch.ai`, never the rescaled ECI input |
+| HLE | Scale AI leaderboard | Exact entry name and value, and the stated protocol |
+| GDP.pdf | Surge AI leaderboard | Exact entry name and value, and the stated protocol |
+
+Every other evaluation, including mixed-agent Terminal-Bench results, stays
+unverified. Unknown or fallback model settings are incomparable. A publisher
+page, entry, methodology or source change that no longer matches fails closed
+with a reason; other sources need equally explicit verification, not guessed
+harnesses. Offline `-SnapshotPath` preserves acquisition and verification facts.
 
 The content digest includes policy/panels, scores, identities, configurations,
 result/acquisition dates, verification state/date/basis and legacy facts.

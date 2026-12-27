@@ -139,7 +139,7 @@ For cold Scribe dispatches only, pipeline per references/gates-and-modes.md.
 Validate the writer's exit, JSON status, turn/counts and warnings. Then run
 `Test-SquadTurnCompletion.ps1 -RepoRoot <repo> -SquadRoot <root>
 -ProofPath <actual handoff JSON> -ExpectedTurn <receipt turn>`.
-Cold consultative proofs include `role`, `findingsOnly` and `decisionRef`.
+Findings-only proofs: `role`, `findingsOnly`; cold adds `decisionRef`.
 It checks files, turn/member history, consumption, admission, ledger and state;
 no second audit or model verifier.
 

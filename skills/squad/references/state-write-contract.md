@@ -118,6 +118,8 @@ The `Deliverable Root` cell of the role's `team.md` row is where that role's art
 
 Exception: read-only BRD/PRD reviewers return full payloads for coordinator capture at their roster root; that verified, attributed capture plus history/consumption satisfies the artifact gate. Forward this exception in their briefs.
 
+Exception: a findings-only dispatch (a council member; the discovery `designer`, `challenger` or `experimenter`; or a `cost-manager`, `deployer`, `fact-checker`, `asbuilt-author`, `azure-diagnose` or `aws-diagnose` role that wrote no file) is recorded by the ordinary writer with `findingsOnly`, as `Deliverable: none` plus a `Decision Ref:` to the `decisions.md` section that keeps its findings. Watch Mode stage evidence still needs a deliverable file.
+
 A promotion rebases the roster's roots but **cannot rebase the entries**. History is append-only, so a `Deliverable:` path recorded before a promotion still names the pre-promotion location while the file now sits under `members/<name>/`. Resolve it through the relocation the promotion recorded; never edit the entry to match. An edited history file has broken a stronger rule than the one it repaired.
 
 Reconcile both directions before reporting a run complete: every `Deliverable:` path names a file that exists, and every file under a role's Deliverable Root is claimed by some history entry. **An unclaimed artifact is a dispatch nobody recorded** — stop and escalate rather than reporting the run complete, because that stage is missing from the ledger, from `activeRoles`, and from every cost figure derived from them.

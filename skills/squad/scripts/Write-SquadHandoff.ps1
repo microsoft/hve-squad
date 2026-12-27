@@ -60,13 +60,14 @@
     required; everything marked "derived" is filled in when omitted and strictly validated
     when supplied:
       runId, handoff (optional, only `script`: the deterministic hand-off marker),
-      route (optional, requires decision),
+      route (optional, requires decision), stage? (`discovery` or `council`),
       turn (derived: state turn + 1), timestamp (derived: the current UTC time),
       mode (derived: the state.json mode), connectionAdmissionPath? (independent
       New-SquadDispatchPlan output retained for completion verification),
       since (optional ISO time: the dispatch start; a parallel wave passes it),
       decision {title, rationale, adrNoted} (optional),
       historyRecords [ {agent, title?, request, deliverable, outcome, memberName?,
+        findingsOnly?, role?, decisionRef?,
         selectionCue? (required for an Alternate agent), reportedModel? (actual host/
         worker identity), internalToolCalls? (nonnegative reported count), passedModel? (required with
         cli-pinned and must equal model), costPreflightRef?/costPreflightSlot? (required
@@ -75,6 +76,17 @@
       orchestration? {request?, outcome?, passedModel?, consumption? {ten fields}},
       stateAdvance {activeRoles[], openEscalationsRaised[]?, openEscalationsResolved[]?,
         sessionModel?, modelOverrides?}.
+
+    Findings-only records (`findingsOnly: true`) name no deliverable. They are limited to
+    the consultative roles (cost-manager, deployer, fact-checker, asbuilt-author,
+    azure-diagnose, aws-diagnose), council members (`stage: council`: architect, security,
+    cost-manager, product-owner, rai) and discovery designer, challenger or experimenter
+    (`stage: discovery`); a connector is refused. `role` is the agent's roster role. A
+    durable decision anchors the entry: `decisionRef` (an existing `## ` section of this
+    root's decisions.md, for example the Discovery Verdict) or, when omitted, the payload
+    `decision` this hand-off appends. The entry records `Deliverable: none` and
+    `Decision Ref:`; the same anchor, request and outcome is written once. The same
+    payload is the completion proof for Test-SquadTurnCompletion.ps1.
 
     Actual reportedModel outranks the requested model and predicted pin. Internal
     tool-call facts raise estimator turns without model arithmetic; supplied blocks
@@ -1106,11 +1118,23 @@ try {
 }
 catch { Write-Verbose "state.json pre-read failed; the state validation below reports it: $($_.Exception.Message)" }
 
+# Learning notes are kept aside: they are checked and noted after the commit and never affect the hand-off.
+$learningNotes = $null
+if ((Get-Kind $payload) -eq 'Object' -and $payload.ContainsKey('learningNotes')) {
+    $learningNotes = $payload['learningNotes']
+    $null = $payload.Remove('learningNotes')
+}
+
 # --- Payload validation ------------------------------------------------------------------------
 Test-NodeStrings -Node $payload -Where 'payload'
-$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath') -Where 'payload'
+$null = Test-ObjectKeys -Node $payload -Required @('runId', 'historyRecords', 'stateAdvance') -Optional @('handoff', 'turn', 'mode', 'timestamp', 'route', 'decision', 'since', 'orchestration', 'connectionAdmissionPath', 'stage') -Where 'payload'
 if ($problems.Count -gt 0) { Stop-Handoff 1 ("invalid payload: " + ($problems -join ' ')) }
 if ($null -ne $payload['handoff'] -and (Get-NodeString $payload['handoff']) -ne 'script') { $problems.Add("payload.handoff must be 'script' (economy-mode.md) when present.") }
+$stage = ''
+if ($null -ne $payload['stage']) {
+    $stage = Get-NodeString $payload['stage']
+    if ($stage -cnotin @('discovery', 'council')) { $problems.Add("payload.stage must be 'discovery' or 'council' when present.") }
+}
 
 $runId = Get-NodeString $payload['runId']
 if ($null -eq $runId -or $runId -notmatch '^[A-Za-z0-9._:-]+$') { $problems.Add("payload.runId must match [A-Za-z0-9._:-]+.") }
@@ -1582,10 +1606,16 @@ else {
     foreach ($node in $recordNodes) {
         $where = "historyRecords[$index]"
         $index++
-        if (-not (Test-ObjectKeys -Node $node -Required @('agent', 'request', 'deliverable', 'outcome') -Optional @('consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'connectionSnapshot', 'connectionProvenance') -Where $where)) { continue }
+        $findingsOnly = (Get-Kind $node) -eq 'Object' -and (Get-Kind $node['findingsOnly']) -eq 'True'
+        if (-not (Test-ObjectKeys -Node $node -Required (@('agent', 'request', 'outcome') + $(if (-not $findingsOnly) { 'deliverable' })) -Optional @('deliverable', 'findingsOnly', 'role', 'decisionRef', 'consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'connectionSnapshot', 'connectionProvenance') -Where $where)) { continue }
+        if ($null -ne $node['findingsOnly'] -and (Get-Kind $node['findingsOnly']) -notin @('True', 'False')) { $problems.Add("$where.findingsOnly must be true or false."); continue }
+        $role = Get-TextField -Node $node -Key 'role' -Where $where -Optional:(-not $findingsOnly)
+        $decisionRef = Get-TextField -Node $node -Key 'decisionRef' -Where $where -Optional
+        if ($findingsOnly -and $null -ne $node['deliverable']) { $problems.Add("$where is findingsOnly, so it names no deliverable; a role that wrote a file is recorded as an ordinary dispatch.") }
+        if (-not $findingsOnly -and ($role -or $decisionRef)) { $problems.Add("$where.role and $where.decisionRef apply only to findingsOnly records.") }
         $agent = Get-TextField -Node $node -Key 'agent' -Where $where
         $request = Get-TextField -Node $node -Key 'request' -Where $where
-        $deliverable = Get-TextField -Node $node -Key 'deliverable' -Where $where
+        $deliverable = if ($findingsOnly) { '' } else { Get-TextField -Node $node -Key 'deliverable' -Where $where }
         $outcome = Get-TextField -Node $node -Key 'outcome' -Where $where
         $title = Get-TextField -Node $node -Key 'title' -Where $where -Optional
         $memberName = Get-TextField -Node $node -Key 'memberName' -Where $where -Optional
@@ -1742,9 +1772,27 @@ else {
             if ($null -eq $consumption) { continue }
         }
         Test-Attribution -Map $consumption -Where "$where.consumption" -PinAgent $agent -PassedModel $passedModel
-        $deliverablePath = ($deliverable -replace '\s+\([^)]*\)\s*$', '').Trim().Trim('`')
-        $deliverableSize = if ($deliverable -match '\s+\(([^)]*)\)\s*$') { $Matches[1] } else { $null }
-        if ($deliverablePath -match '^(?i)(n/?a|none|inline.*|no artifact.*)$') { $problems.Add("$where.deliverable names no artifact; a stage that wrote no file did not run."); continue }
+        $deliverablePath = $null
+        $deliverableSize = $null
+        if ($findingsOnly) {
+            if ($agent -eq 'Squad Connector') { $problems.Add("$where cannot be findingsOnly; record an external result with its captured report as the deliverable."); continue }
+            if (-not $role) { continue }
+            if ($role -cne $identity.Role) { $problems.Add("$where.role '$role' does not match the roster role '$($identity.Role)' of '$agent'."); continue }
+            if (-not (Test-SquadFindingsOnlyRole -Role $role -Stage $stage)) {
+                $problems.Add("$where.findingsOnly is limited to consultative roles, council members (payload.stage council) and discovery designer, challenger or experimenter (payload.stage discovery); '$role' needs a deliverable.")
+                continue
+            }
+            if ($decisionRef) {
+                try { $null = Get-SquadDecision -RepoRoot $(if ($RepoBase) { $RepoBase } else { $SquadRoot }) -SquadRoot $SquadRoot -Reference $decisionRef }
+                catch { $problems.Add("$where.decisionRef '$decisionRef' is not a decision in this squad's decisions.md: $($_.Exception.Message)") }
+            }
+            elseif ($null -eq $payload['decision']) { $problems.Add("$where is findingsOnly; anchor it with decisionRef or a payload decision."); continue }
+        }
+        else {
+            $deliverablePath = ($deliverable -replace '\s+\([^)]*\)\s*$', '').Trim().Trim('`')
+            $deliverableSize = if ($deliverable -match '\s+\(([^)]*)\)\s*$') { $Matches[1] } else { $null }
+            if ($deliverablePath -match '^(?i)(n/?a|none|inline.*|no artifact.*)$') { $problems.Add("$where.deliverable names no artifact; a stage that wrote no file did not run."); continue }
+        }
         $trustedProvenance = $null
         if ($agent -eq 'Squad Connector' -and $identity.Binding) {
             $trustedProvenance = [ordered]@{
@@ -1778,6 +1826,10 @@ else {
                 ExternalProvenance = $trustedProvenance
                 ConnectionLine     = $connectionLine
                 ResolvedRole       = $identity.Role
+                FindingsOnly       = $findingsOnly
+                DecisionRef        = $decisionRef
+                Modified           = $null
+                ResolvedPath       = $null
             })
     }
 }
@@ -1974,7 +2026,7 @@ if ($landedWhileWaiting) {
     }
 }
 $deliverableBase = if ($RepoBase) { $RepoBase } else { ConvertTo-NormalPath $SquadRoot }
-foreach ($record in $records) {
+foreach ($record in $records | Where-Object { -not $_.FindingsOnly }) {
     $resolved = $null
     foreach ($base in @($RepoBase, $SquadRoot) | Where-Object { $_ }) {
         $candidate = ConvertTo-NormalPath ([System.IO.Path]::Combine($base, $record.DeliverablePath))
@@ -2120,6 +2172,9 @@ $ledgerBefore = Get-FileText $consumptionPath
 $markersPresent = @($ledgerMarkers | Where-Object { $ledgerBefore -match $_ }).Count
 if ($markersPresent -gt 0 -and $markersPresent -lt $ledgerMarkers.Count) { Stop-Handoff 2 'consumption.md has some but not all of its ledger headings (Attribution, Usage & Cost, Derivation); the Squad Scribe repairs it. Nothing was written.' }
 $reseedLedger = ($markersPresent -eq 0)
+# A findings-only record without its own decisionRef is anchored to the decision this hand-off writes. The
+# root-relative form, as Cost Preflight refs use, stays valid when federation promotion moves the root.
+$ownDecisionRef = if ($decision) { "decisions.md#$(Get-SquadDecisionAnchor "$timestamp $($decision.Title)")" }
 $entryPlans = [System.Collections.Generic.List[hashtable]]::new()
 foreach ($record in $records) {
     $heading = "$timestamp $($record.Title)"
@@ -2127,9 +2182,17 @@ foreach ($record in $records) {
     $lines.Add("### $heading"); $lines.Add('')
     $lines.Add("* Turn: $turn")
     $lines.Add("* Request: $($record.Request)")
-    $deliverableLine = '`' + $record.DeliverablePath + '`'
-    if ($record.DeliverableSize) { $deliverableLine += " ($($record.DeliverableSize))" }
-    $lines.Add("* Deliverable: $deliverableLine")
+    $replayKey = $null
+    if ($record.FindingsOnly) {
+        $lines.Add('* Deliverable: none')
+        $lines.Add('* Decision Ref: `' + $(if ($record.DecisionRef) { $record.DecisionRef } else { $ownDecisionRef }) + '`')
+        if ($record.DecisionRef) { $replayKey = @{ 'Decision Ref' = $record.DecisionRef.Trim('`'); Request = $record.Request.Trim('`'); Outcome = $record.Outcome.Trim('`') } }
+    }
+    else {
+        $deliverableLine = '`' + $record.DeliverablePath + '`'
+        if ($record.DeliverableSize) { $deliverableLine += " ($($record.DeliverableSize))" }
+        $lines.Add("* Deliverable: $deliverableLine")
+    }
     $lines.Add("* Outcome: $($record.Outcome)")
     if ($record.MemberName) { $lines.Add("* Member Name: $($record.MemberName)") }
     if ($record.SelectionCue) { $lines.Add("* Selection Cue: $($record.SelectionCue)") }
@@ -2150,7 +2213,7 @@ foreach ($record in $records) {
         $lines.Add('* Verification: external, unverified')
         $lines.Add("* External-unmetered: connector=$($record.ExternalProvenance['connectorId'])")
     }
-    $entryPlans.Add(@{ Agent = $record.Agent; Heading = $heading; Lines = $lines })
+    $entryPlans.Add(@{ Agent = $record.Agent; Heading = $heading; Lines = $lines; ReplayKey = $replayKey })
 }
 
 $decisionHeading = $null
@@ -2197,6 +2260,15 @@ foreach ($agent in $historyTargets.Keys) {
     foreach ($plan in $historyTargets[$agent]) {
         if ($null -ne $existing -and [regex]::IsMatch($existing, '(?m)^###[ \t]+' + [regex]::Escape($plan.Heading) + '[ \t]*\r?$')) {
             Stop-Handoff 1 "history/$agent.md already holds '### $($plan.Heading)'; a replayed payload writes nothing."
+        }
+        # Findings-only entries have no file freshness to stop a replay: one anchor, request and outcome is one dispatch.
+        $replayKey = $plan['ReplayKey']
+        if ($replayKey -and $null -ne $existing) {
+            foreach ($chunk in [regex]::Split($existing, '(?m)^(?=###[ \t])')) {
+                if (@($replayKey.Keys | Where-Object { (Get-EntryFieldLocal $chunk $_) -cne $replayKey[$_] }).Count -eq 0) {
+                    Stop-Handoff 1 "history/$agent.md already records this findings-only dispatch (same decisionRef, request and outcome); a replayed payload writes nothing."
+                }
+            }
         }
     }
 }
@@ -2324,16 +2396,46 @@ catch {
     Stop-WithRollback 3 "write failed: $($_.Exception.Message)"
 }
 
+# Local, optional evidence for the Studio review canvas. It never changes the hand-off result or output.
+$studioReviewProducer = Join-Path $scriptsRoot 'Write-SquadStudioReviewRecord.ps1'
+if (Test-Path -LiteralPath $studioReviewProducer -PathType Leaf) {
+    foreach ($record in @($records | Where-Object { $_.Agent -eq 'Squad Reviewer' -and $_.ResolvedPath -and $_.ResolvedPath.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) })) {
+        try { $null = & $studioReviewProducer -SquadRoot $SquadRoot -ReviewPath $record.ResolvedPath -RunId $runId -Turn $turn -RepoRoot ([string]$RepoBase) *>&1 }
+        catch { Write-Verbose "Studio review record skipped: $($_.Exception.Message)" }
+    }
+}
+
+
+# Best effort, after the commit: facts worth learning wait for the end-of-run review.
+$learningsPending = 0
+try {
+    if ($null -ne $learningNotes -or (Test-Path -LiteralPath (Join-Path $SquadRoot 'learnings/inbox.jsonl'))) {
+        Import-Module (Join-Path $scriptsRoot 'SquadLearnings.psm1') -ErrorAction Stop
+        if ($null -ne $learningNotes) {
+            foreach ($note in @($learningNotes.ToJsonString() | ConvertFrom-Json -AsHashtable)) {
+                if ($note -is [Collections.IDictionary] -and "$($note['kind'])" -cin @('fix', 'correction', 'decision') -and $note['text']) {
+                    $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind "$($note['kind'])" -Role "$($note['role'])" -Text "$($note['text'])" -Source "hand-off turn $turn"
+                }
+                else { $handoffWarnings.Add('WARN learnings: ignored a learningNotes item (it needs kind fix, correction or decision, and text).') }
+            }
+        }
+        $learningsPending = @(Get-SquadLearningFacts -Context (Get-SquadLearningContext -SquadRoot $SquadRoot)).Count
+    }
+}
+catch { $handoffWarnings.Add("WARN learnings: not noted ($($_.Exception.Message)); the hand-off is committed.") }
+
 if ($Quiet) {
     foreach ($warning in $handoffWarnings) { [Console]::Error.WriteLine($warning) }
     if ($ledgerOnly) { [Console]::Error.WriteLine($ledgerOnly) }
-    [ordered]@{
+    $receipt = [ordered]@{
         status          = 'written'
         turn            = $turn
         dispatchEntries = $entryPlans.Count
         historyCounts   = $expectedCounts
         ledgerCheck     = $(if ($ledgerOnly) { 'ledger-only' } else { 'PASS' })
-    } | ConvertTo-Json -Depth 4 -Compress
+    }
+    if ($learningsPending) { $receipt['learningsPending'] = $learningsPending }
+    $receipt | ConvertTo-Json -Depth 4 -Compress
     exit 0
 }
 

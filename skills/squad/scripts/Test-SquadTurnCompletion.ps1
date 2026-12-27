@@ -11,7 +11,8 @@
     AI cost: none. A single/member proof reuses the ordinary writer payload
     (runId, historyRecords, stateAdvance.activeRoles). Each record may additionally
     specify role, turn, findingsOnly and decisionRef for documented consultative
-    stages. ExpectedTurn is the actual writer receipt's turn, never inferred from
+    stages (a findings-only record without decisionRef takes the reference the
+    ordinary writer recorded in its history entry). ExpectedTurn is the actual writer receipt's turn, never inferred from
     an old history file. Artifact existence, roster roots, exact history entries,
     consumption, active agents, admission links and the ledger are read from disk.
     A federation proof has subSquads [{name, proofPath, turn, decisionRefs: []}],
@@ -388,15 +389,17 @@ try {
         )
         $findingsOnly = $record.Contains('findingsOnly') -and $record.findingsOnly -is [bool] -and $record.findingsOnly
         if ($findingsOnly) {
-            $consultative = @('cost-manager', 'deployer', 'fact-checker', 'asbuilt-author', 'azure-diagnose', 'aws-diagnose')
+            # The writer anchors such entries to a durable decision, so the reference can be read back from disk.
+            $findingsRef = if ($record.Contains('decisionRef')) { [string]$record.decisionRef } else {
+                $anchored = @($candidates | ForEach-Object { Get-EntryField $_.Groups['body'].Value 'Decision Ref' } | Where-Object { $_ })
+                if ($anchored.Count -ne 1) { throw 'Findings-only proof requires its durable decision reference.' }
+                $anchored[0]
+            }
             $stage = if ($proof.Contains('stage')) { $proof.stage } else { '' }
-            if (-not $record.Contains('role') -or
-                ($record.role -notin $consultative -and $stage -ne 'council' -and
-                -not ($stage -eq 'discovery' -and $record.role -in @('designer', 'challenger', 'experimenter')))) { throw 'This role/stage requires a domain artifact.' }
-            if (-not $record.Contains('decisionRef')) { throw 'Findings-only proof requires its durable decision reference.' }
-            $null = Get-Decision -Root $SquadRoot -Reference $record.decisionRef
-            $candidates = @($candidates | Where-Object { $_.Groups['body'].Value.Contains($record.decisionRef) })
-            $artifact = $record.decisionRef
+            if (-not $record.Contains('role') -or -not (Test-SquadFindingsOnlyRole -Role $record.role -Stage $stage)) { throw 'This role/stage requires a domain artifact.' }
+            $null = Get-Decision -Root $SquadRoot -Reference $findingsRef
+            $candidates = @($candidates | Where-Object { $_.Groups['body'].Value.Contains($findingsRef) })
+            $artifact = $findingsRef
         }
         else {
             if (-not $record.Contains('deliverable') -or $record.deliverable -isnot [string] -or -not $record.deliverable) { throw 'Dispatch proof requires an exact deliverable file.' }

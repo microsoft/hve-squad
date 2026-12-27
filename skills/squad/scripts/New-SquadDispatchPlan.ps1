@@ -2330,6 +2330,31 @@ try {
             }
         }
     }
+    # Each specialist unit carries the lessons for its role and task (references/learnings.md).
+    if (-not $federation) {
+        try {
+            Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1')
+            $learningContext = Get-SquadLearningContext -SquadRoot $root -RepoRoot $RepoRoot
+            $lessonData = Get-SquadLessons -Context $learningContext
+            $teamPacks = @(Get-SquadTeamPacks -SquadRoot $learningContext.SquadRoot)
+            # Units share what is left of the 20 KB inline output limit, at most 2 KB each.
+            $room = 20000 - [Text.Encoding]::UTF8.GetByteCount(($result | ConvertTo-Json -Depth 30 -Compress))
+            $perUnit = [int][Math]::Min(2048, [Math]::Floor($room * 0.85 / [Math]::Max(1, @($result.units).Count)))
+            if ($perUnit -ge 600) {
+                foreach ($outUnit in $result.units) {
+                    $source = @($inputData.units | Where-Object { $_.id -ceq $outUnit.id })
+                    if (-not $source.Count) { continue }
+                    $task = "$($outUnit.id) $(@($outUnit.writePaths | ForEach-Object { Split-Path -Leaf $_ }) -join ' ')"
+                    $lessons = @(Select-SquadLessons -Lessons $lessonData.Lessons -Role ([string]$source[0].role) -Task $task -Packs $teamPacks)
+                    if ($lessons.Count) { $outUnit['learnings'] = Format-SquadLessonBlock -Lessons $lessons -All $lessons -MaxBytes $perUnit }
+                }
+                if ([Text.Encoding]::UTF8.GetByteCount(($result | ConvertTo-Json -Depth 30 -Compress)) + 2 -ge 20480) {
+                    foreach ($outUnit in $result.units) { $outUnit.Remove('learnings') }
+                }
+            }
+        }
+        catch { [Console]::Error.WriteLine("WARN learnings: not attached to units ($($_.Exception.Message)).") }
+    }
     $result | ConvertTo-Json -Depth 30 -Compress
 }
 catch {

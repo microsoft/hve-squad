@@ -29,10 +29,10 @@
       },
       {
         "type": "command",
-        "matcher": "task|azure-devops.*|github-mcp-server.*|mcp.*|jira.*|azure.*|webhook.*|create_issue|create_pull_request|update_pull_request|reply_to_review_thread|reply_and_resolve_review_thread",
+        "matcher": "^(?!(?:view|create|edit|str_replace_editor|apply_patch|bash|read_bash|write_bash|stop_bash|list_bash|powershell|read_powershell|write_powershell|stop_powershell|list_powershell|glob|grep|rg|web_fetch|web_search|ask_user|update_todo|report_intent|skill|run_program|fetch_copilot_cli_documentation)$).*",
         "cwd": "${PLUGIN_ROOT}",
         "bash": "bash \"hooks/scripts/dispatch-guards.sh\"",
-        "powershell": "pwsh -NoProfile -ExecutionPolicy Bypass -File \"hooks/scripts/dispatch-guards.ps1\"",
+        "powershell": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"hooks/scripts/dispatch-guards-entry.ps1\"",
         "timeoutSec": 10
       }
     ],

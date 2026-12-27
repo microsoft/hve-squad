@@ -20,7 +20,10 @@ function ConvertFrom-VerbatimWindowsPath {
     return $Path
 }
 
-$input_raw = [Console]::In.ReadToEnd()
+$stdinBuffer = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($stdinBuffer)
+# Decode the host's UTF-8 ourselves: [Console]::In would garble non-ASCII paths on Windows.
+$input_raw = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
 $cwd = ''
 try {
     $payload = $input_raw | ConvertFrom-Json
@@ -56,5 +59,6 @@ if (Test-Path -LiteralPath (Join-Path $cwd '.copilot-tracking/squad/federation.m
     $context = 'No squad state detected at this cwd (neither team.md nor federation.md). Init Mode would run on the first squad dispatch.'
 }
 
+$context = "$context Squad state presence alone does not claim this session or an external tool call; connection and autonomous hooks require trusted Squad agent/snapshot/lease context."
 $out = @{ additionalContext = $context } | ConvertTo-Json -Compress
 Write-Output $out

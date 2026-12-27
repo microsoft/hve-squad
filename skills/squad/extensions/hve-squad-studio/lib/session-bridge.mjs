@@ -35,6 +35,16 @@ export function findCoordinatorAgentName(agents) {
     return exact ? exact.name : null;
 }
 
+/** Matches an agent by display name across plugin-qualified, slug and title forms. */
+export function findAgentName(agents, wanted) {
+    const normalize = (value) => String(value ?? '').toLowerCase().split(/[:/]/).at(-1).replace(/[\s_]+/g, '-');
+    const target = normalize(wanted);
+    if (!Array.isArray(agents) || !target) return null;
+    const match = agents.find((agent) => agent && typeof agent.name === 'string'
+        && (normalize(agent.name) === target || normalize(agent.displayName) === target));
+    return match ? match.name : null;
+}
+
 /**
  * Finds the recommended option in a list of choices if one is marked `(Recommended)`
  * or falls back to the first choice when present.
@@ -108,6 +118,36 @@ export function createSessionBridge(deps) {
         latestAssistantSummary: null,
         lastError: null,
     };
+    // Metadata only: names, timing, models and token totals. Never prompts, arguments or results.
+    const executionRuns = new Map();
+    const compactions = new Set();
+
+    function recordExecutionEvent(event) {
+        const data = event?.data ?? {};
+        const id = String(data.toolCallId ?? event?.agentId ?? '');
+        if (event?.type === 'session.compaction_complete') {
+            compactions.add(String(event.id ?? event.timestamp));
+            return true;
+        }
+        if (!id || !String(event?.type).startsWith('subagent.')) return false;
+        const run = executionRuns.get(id) ?? { id, parentId: data.parentId ?? null };
+        run.agent = sanitizeUserText(data.agentDisplayName || data.agentName || run.agent || 'Specialist', 80);
+        run.model = data.model ?? run.model ?? null;
+        if (event.type === 'subagent.started') {
+            run.startedAt = event.timestamp ?? null;
+            run.status = run.status ?? 'running';
+        } else if (event.type === 'subagent.completed' || event.type === 'subagent.failed') {
+            run.endedAt = event.timestamp ?? null;
+            run.durationMs = data.durationMs ?? null;
+            run.totalTokens = data.totalTokens ?? null;
+            run.status = event.type === 'subagent.failed' ? 'failed' : data.cancelled ? 'cancelled' : 'completed';
+        } else {
+            return false;
+        }
+        executionRuns.set(id, run);
+        if (executionRuns.size > 200) executionRuns.delete(executionRuns.keys().next().value);
+        return true;
+    }
 
     function pushLiveMilestone(id, status, title, detail) {
         const existingIdx = liveRuntime.liveMilestones.findIndex((m) => m.id === id);
@@ -125,8 +165,19 @@ export function createSessionBridge(deps) {
     function attachSessionListeners(session) {
         if (!session || typeof session.on !== 'function') return;
 
+        if (typeof session.getEvents === 'function') {
+            Promise.resolve(session.getEvents())
+                .then((events) => {
+                    for (const event of Array.isArray(events) ? events : []) recordExecutionEvent(event);
+                })
+                .catch(() => {});
+        }
+
         session.on((event) => {
             if (!event || typeof event.type !== 'string') return;
+            if (recordExecutionEvent(event) && !['subagent.started', 'subagent.completed'].includes(event.type)) {
+                deps.onStateChanged();
+            }
 
             switch (event.type) {
                 case 'assistant.turn_start': {
@@ -412,6 +463,44 @@ export function createSessionBridge(deps) {
         };
     }
 
+    /**
+     * Hands a previewed Mission Control request to its owning agent. It never changes the
+     * session mode and never answers a gate or permission on the user's behalf.
+     */
+    async function sendNativeRequest({ agent, prompt, displayPrompt }) {
+        const session = deps.getSession();
+        if (!session) throw new Error('HVE Squad Studio is not connected to an active Copilot session.');
+        if (typeof session.send !== 'function') {
+            throw new Error('This host does not allow extensions to send messages into the conversation.');
+        }
+        let selectedAgent = null;
+        if (agent && typeof session.rpc?.agent?.list === 'function' && typeof session.rpc?.agent?.select === 'function') {
+            try {
+                const listed = await session.rpc.agent.list({});
+                const agents = Array.isArray(listed?.agents) ? listed.agents : (Array.isArray(listed) ? listed : []);
+                const match = findAgentName(agents, agent);
+                if (match) {
+                    await session.rpc.agent.select({ name: match });
+                    selectedAgent = match;
+                }
+            } catch (err) {
+                deps.log(`Agent selection unavailable: ${err instanceof Error ? err.message : 'error'}`, 'warning');
+            }
+        }
+        const text = agent && !selectedAgent ? `Use the ${agent} agent.\n${prompt}` : prompt;
+        liveRuntime.busy = true;
+        deps.onStateChanged();
+        const messageId = await session.send({ prompt: text, displayPrompt, mode: 'enqueue' });
+        return { messageId: typeof messageId === 'string' ? messageId : null, agent: selectedAgent };
+    }
+
+    function getExecutionSnapshot() {
+        return {
+            runs: [...executionRuns.values()].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt))).slice(0, 100),
+            compactions: compactions.size,
+        };
+    }
+
     async function answerPendingQuestion({ requestId, answer, wasFreeform }) {
         const session = deps.getSession();
         if (!session) throw new Error('Not connected to an active session.');
@@ -472,5 +561,7 @@ export function createSessionBridge(deps) {
         sendRefinement,
         answerPendingQuestion,
         getLiveOverlay,
+        sendNativeRequest,
+        getExecutionSnapshot,
     };
 }
