@@ -6,13 +6,15 @@
 
 <#
 .SYNOPSIS
-    Writes the local review-record.json that HVE Squad Studio renders for a Squad Reviewer record.
+    Writes the local review-record.json for a Squad Reviewer record (references/review-record.schema.json).
 .DESCRIPTION
     AI cost: none. Reads the reviewer's Markdown record and, when it references exactly one HVE Core
     code-review capture, binds the record to that immutable snapshot (areas, coverage, findings and
     captured anchors). Without such a reference the record states that coverage and the captured diff
-    are unavailable; a replacement diff is never captured after the review. The record is local
-    workspace state: nothing is published, and the reviewer's verdict is copied, never re-graded.
+    are unavailable; a replacement diff is never captured after the review. Reviewed inputs come from
+    the parameters or the review's "## Review Inputs" section. The record is local workspace state:
+    nothing is published, and the reviewer's verdict is copied, never re-graded. A missing verdict
+    line is filled from the capture outcome.
 .PARAMETER SquadRoot
     Squad root that owns the review, for example .copilot-tracking/squad or a member root.
 .PARAMETER ReviewPath
@@ -23,8 +25,26 @@
     Hand-off turn number.
 .PARAMETER RepoRoot
     Repository root. Defaults to the folder that holds the squad root's .copilot-tracking directory.
+.PARAMETER BaseSha
+    Base commit (or ref) of the reviewed range. Overrides the "Base" review input.
+.PARAMETER HeadSha
+    Head commit (or ref) of the reviewed range. Overrides the "Head" review input.
+.PARAMETER PlanPath
+    Implementation plan(s). Overrides the "Plan" review input.
+.PARAMETER ResearchPath
+    Research record(s). Overrides the "Research" review input.
+.PARAMETER ChangesPath
+    Implementation change record(s). Overrides the "Changes" review input.
+.PARAMETER AcceptancePath
+    Acceptance criteria document(s). Overrides the "Acceptance Criteria" review input.
+.PARAMETER ConditionPath
+    Council condition record(s). Overrides the "Council Conditions" review input.
+.PARAMETER PullRequest
+    Pull request number when the review targets a pull request.
+.PARAMETER Repository
+    owner/name of the pull request's repository.
 .EXAMPLE
-    ./Write-SquadStudioReviewRecord.ps1 -SquadRoot .copilot-tracking/squad -ReviewPath .copilot-tracking/squad/reviews/review.md -RunId r1
+    ./Write-SquadReviewRecord.ps1 -SquadRoot .copilot-tracking/squad -ReviewPath .copilot-tracking/squad/reviews/review.md -RunId r1
 #>
 [CmdletBinding()]
 param(
@@ -32,7 +52,16 @@ param(
     [Parameter(Mandatory)][string]$ReviewPath,
     [string]$RunId = 'run',
     [int]$Turn = 0,
-    [string]$RepoRoot = ''
+    [string]$RepoRoot = '',
+    [string]$BaseSha = '',
+    [string]$HeadSha = '',
+    [string[]]$PlanPath = @(),
+    [string[]]$ResearchPath = @(),
+    [string[]]$ChangesPath = @(),
+    [string[]]$AcceptancePath = @(),
+    [string[]]$ConditionPath = @(),
+    [int]$PullRequest = 0,
+    [string]$Repository = ''
 )
 
 Set-StrictMode -Version Latest
@@ -199,6 +228,46 @@ function Get-CitedReference {
     , $refs.ToArray()
 }
 
+# "## Review Inputs" lines such as "- Base: <sha>" or "- Plan: path/to/plan.md, path/to/other.md".
+function Get-ReviewInput {
+    param([Parameter(Mandatory)][string]$Markdown)
+    $values = @{}
+    $section = [regex]::Match($Markdown, '(?ms)^##[ \t]+Review Inputs[ \t]*\r?$(?<body>.*?)(?=^#{1,2}[ \t]|\z)')
+    if (-not $section.Success) { return $values }
+    foreach ($line in ($section.Groups['body'].Value -split "`r?`n")) {
+        if ($line -notmatch '^\s*[-*]\s+(?:\*\*)?(Base|Head|Plan|Research|Changes|Acceptance Criteria|Council Conditions)(?:\*\*)?\s*:(?:\*\*)?(.*)$') { continue }
+        $key = $Matches[1]
+        $items = @((ConvertTo-PlainText $Matches[2]) -split '\s*[,;]\s*' |
+                Where-Object { $_ -and $_ -notmatch '^(?:not applicable|n/?a|none|unknown)\b' })
+        if ($items.Count) { $values[$key] = $items }
+    }
+    $values
+}
+
+function Resolve-Commit {
+    param([string]$Value)
+    $token = [string]@($Value.Trim() -split '\s+')[0]
+    if ($token -match '^[0-9a-fA-F]{40}$') { return $token.ToLowerInvariant() }
+    if (-not $token -or $token.StartsWith('-') -or -not (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue)) { return $null }
+    $resolved = & git -C $script:Root rev-parse --verify --quiet --end-of-options "$token^{commit}" 2>$null
+    if ($LASTEXITCODE -eq 0 -and $resolved) { return Get-Sha ([string]$resolved).Trim() }
+    $null
+}
+
+function Resolve-InputPath {
+    param([string[]]$Values, [string[]]$Bases)
+    foreach ($value in @($Values | Where-Object { $_ })) {
+        $candidates = if ([System.IO.Path]::IsPathRooted($value)) { @($value) } else { @($Bases | ForEach-Object { Join-Path $_ $value }) }
+        $found = $null
+        foreach ($candidate in $candidates) {
+            $relative = ConvertTo-RelativePath -Root $script:Root -FullPath ([System.IO.Path]::GetFullPath($candidate))
+            if ($relative -and (Get-ConfinedFile -Root $script:Root -Relative $relative)) { $found = $relative; break }
+        }
+        if ($found) { $found }
+        else { $script:MissingInputs.Add($value) }
+    }
+}
+
 function Get-AreaStatus {
     # Mirrors areaStatus in lib/review-reader.mjs (HVE Core's rule): every reviewer must cover every file.
     param([Parameter(Mandatory)][string]$AreaId, [string[]]$FileIds, [object[]]$WorkItems)
@@ -303,26 +372,68 @@ else {
     $reasons.Add([ordered]@{ code = 'capture-not-referenced'; message = 'The review did not record a Code Review capture, so the diff and coverage are not assessed.' })
 }
 
+$captureVerdicts = @{ approve = 'Pass'; approve_with_comments = 'Pass-With-Findings'; request_changes = 'Fail' }
+$captureVerdict = if ($capture) { $captureVerdicts[[string]$capture.State['outcome']] }
+if ($captureVerdict) {
+    if (-not $verdict -and $verdictMatches.Count -eq 0) {
+        $verdict = $captureVerdict
+        [void]$reasons.RemoveAll({ param($item) $item.code -eq 'verdict-missing' })
+        $reasons.Add([ordered]@{ code = 'verdict-from-capture'; message = 'The review has no Verdict line, so the captured Code Review outcome is shown.' })
+    }
+    elseif ($verdict -and $verdict -ne $captureVerdict) {
+        $reasons.Add([ordered]@{ code = 'verdict-differs-from-capture'; message = "The captured Code Review outcome ($captureVerdict) differs from the review verdict." })
+    }
+}
+
 $reviewDirectory = Split-Path -Parent $reviewFull
 $bases = @($reviewDirectory, $squadFull, $script:Root)
+$inputs = Get-ReviewInput -Markdown $markdown
+$script:MissingInputs = [System.Collections.Generic.List[string]]::new()
+$explicitInputs = @{ Plan = $PlanPath; Research = $ResearchPath; Changes = $ChangesPath; 'Acceptance Criteria' = $AcceptancePath; 'Council Conditions' = $ConditionPath }
 $token = '(?<![A-Za-z0-9_])(?:\.\./)*(?:\.copilot-tracking/)?(?:[A-Za-z0-9._-]+/)*'
-$researchRefs = Get-CitedReference -Markdown $markdown -Pattern "$token(?<=/|^|[\s(``])research/[A-Za-z0-9._/-]+\.md" -Bases $bases
-$planRefs = Get-CitedReference -Markdown $markdown -Pattern "$token(?<=/|^|[\s(``])plans/[A-Za-z0-9._/-]+\.md" -Bases $bases
-$implementationRefs = Get-CitedReference -Markdown $markdown -Pattern "$token(?<=/|^|[\s(``])changes/[A-Za-z0-9._/-]+\.md" -Bases $bases
-$conditionRefs = @()
-if ($markdown -match '(?i)council') {
-    $conditionRefs = Get-CitedReference -Markdown $markdown -Pattern "${token}decisions\.md" -Bases $bases
+$patterns = @{
+    Plan     = "$token(?<=/|^|[\s(``])plans/[A-Za-z0-9._/-]+\.md"
+    Research = "$token(?<=/|^|[\s(``])research/[A-Za-z0-9._/-]+\.md"
+    Changes  = "$token(?<=/|^|[\s(``])changes/[A-Za-z0-9._/-]+\.md"
 }
-$traceStatus = if ($planRefs.Count -gt 0 -and $implementationRefs.Count -gt 0) { 'linked' }
-elseif ($planRefs.Count -gt 0 -or $implementationRefs.Count -gt 0 -or $researchRefs.Count -gt 0) { 'partial' }
+if ($markdown -match '(?i)council') { $patterns['Council Conditions'] = "${token}decisions\.md" }
+# Named inputs win; cited paths only fill the categories nobody named.
+$refs = @{}
+foreach ($key in $explicitInputs.Keys) {
+    $named = if (@($explicitInputs[$key] | Where-Object { $_ }).Count) { $explicitInputs[$key] } else { $inputs[$key] }
+    # Statement assignments: an if-expression would unroll a single reference into a string.
+    if ($named) { $refs[$key] = [string[]]@(Resolve-InputPath -Values $named -Bases $bases | Select-Object -Unique -First 5) }
+    elseif ($patterns.ContainsKey($key)) { $refs[$key] = Get-CitedReference -Markdown $markdown -Pattern $patterns[$key] -Bases $bases }
+    else { $refs[$key] = [string[]]@() }
+}
+if ($script:MissingInputs.Count) {
+    $reasons.Add([ordered]@{ code = 'input-missing'; message = (ConvertTo-Text "Named review inputs were not found: $($script:MissingInputs -join ', ')" 300) })
+}
+$traceStatus = if ($refs.Plan.Count -gt 0 -and $refs.Changes.Count -gt 0) { 'linked' }
+elseif (@($refs.Values | Where-Object { $_.Count -gt 0 }).Count -gt 0) { 'partial' }
 else { 'not-assessed' }
 $trace = [ordered]@{
-    status = $traceStatus; researchRefs = @($researchRefs); planRefs = @($planRefs)
-    conditionRefs = @($conditionRefs); implementationRefs = @($implementationRefs)
+    status = $traceStatus; researchRefs = @($refs.Research); planRefs = @($refs.Plan)
+    conditionRefs = @($refs.'Council Conditions'); implementationRefs = @($refs.Changes); acceptanceRefs = @($refs.'Acceptance Criteria')
+}
+
+$head = $null
+if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
+    $gitHead = & git -C $script:Root rev-parse --verify HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $gitHead) { $head = Get-Sha ([string]$gitHead).Trim() }
+}
+$declared = @{}
+foreach ($entry in @(@{ Name = 'Base'; Value = $BaseSha }, @{ Name = 'Head'; Value = $HeadSha })) {
+    $value = if ($entry.Value) { $entry.Value } elseif ($inputs[$entry.Name]) { [string]@($inputs[$entry.Name])[0] } else { '' }
+    if (-not $value) { continue }
+    $declared[$entry.Name] = Resolve-Commit $value
+    if (-not $declared[$entry.Name]) {
+        $reasons.Add([ordered]@{ code = 'input-missing'; message = (ConvertTo-Text "The $($entry.Name.ToLowerInvariant()) commit could not be resolved: $value" 300) })
+    }
 }
 
 $repositoryId = Split-Path -Leaf $script:Root
-$target = [ordered]@{ kind = 'unknown'; id = $repositoryId; repositoryId = $repositoryId; baseSha = $null; headSha = $null; mergeBaseSha = $null; selectionFingerprint = $null }
+$target = [ordered]@{ kind = 'unknown'; id = $repositoryId; repositoryId = $repositoryId; baseSha = $null; headSha = $null; mergeBaseSha = $null; selectionFingerprint = $null; basis = 'hand-off' }
 $areas = [System.Collections.Generic.List[object]]::new()
 $findings = @()
 $omissions = [System.Collections.Generic.List[object]]::new()
@@ -353,6 +464,7 @@ if ($capture) {
         if ($provider -is [System.Collections.IDictionary] -and $provider['repository']) { $target.repositoryId = ConvertTo-Text $provider['repository'] 200 }
         $providerId = if ($provider -is [System.Collections.IDictionary]) { @($provider['id'], $provider['number']) | Where-Object { $_ } | Select-Object -First 1 }
         $target.id = ConvertTo-Text ($(if ($providerId) { $providerId } elseif ($target.headSha) { $target.headSha } else { $target.kind })) 200
+        $target.basis = 'captured'
     }
 
     foreach ($reason in @($coreState['reasons']) | Where-Object { $_ } | Select-Object -First 9) {
@@ -425,10 +537,23 @@ else {
     }
 }
 
-$head = $null
-if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
-    $gitHead = & git -C $script:Root rev-parse --verify HEAD 2>$null
-    if ($LASTEXITCODE -eq 0 -and $gitHead) { $head = Get-Sha ([string]$gitHead).Trim() }
+if (-not $capture) {
+    if ($declared['Head']) {
+        $target.headSha = $declared['Head']
+        if ($declared['Base'] -and $declared['Base'] -ne $declared['Head']) { $target.kind = 'branch' }
+        $target.id = $declared['Head']
+        $target.basis = 'declared'
+    }
+    else { $target.headSha = $head }
+    $target.baseSha = $declared['Base']
+}
+elseif ($declared['Head'] -and $target.headSha -and $declared['Head'] -ne $target.headSha) {
+    $reasons.Add([ordered]@{ code = 'capture-head-differs'; message = 'The captured diff is not of the declared head commit.' })
+}
+if ($PullRequest -gt 0) {
+    $target.kind = 'pr'
+    $target.id = "$PullRequest"
+    if ($Repository) { $target.repositoryId = ConvertTo-Text $Repository 200 }
 }
 $observation = $null
 if ($head) {
@@ -455,30 +580,12 @@ $recordFull = Join-Path $squadFull "reviews/$runSlug/$reviewId/review-record.jso
 $recordRelative = ConvertTo-RelativePath -Root $script:Root -FullPath $recordFull
 $digest = "sha256:$(Get-Sha256 $markdownBytes)"
 
-$revision = 1
-if (Test-Path -LiteralPath $recordFull -PathType Leaf) {
-    try {
-        $previous = Get-Content -LiteralPath $recordFull -Raw | ConvertFrom-Json -AsHashtable -Depth 32
-        $previousCapture = $previous['captureRef']
-        $previousKey = if ($previousCapture) { "$($previousCapture['manifestDigest'])|$($previousCapture['stateRevision'])" } else { '' }
-        $currentKey = if ($captureRef) { "$($captureRef['manifestDigest'])|$($captureRef['stateRevision'])" } else { '' }
-        if ($previous['source']['markdownDigest'] -eq $digest -and $previousKey -eq $currentKey) {
-            Write-Output ([ordered]@{ status = 'unchanged'; path = $recordRelative } | ConvertTo-Json -Compress)
-            return
-        }
-        $revision = [int]$previous['revision'] + 1
-    }
-    catch {
-        throw "Existing record at $recordRelative is unreadable; refusing to replace it. $($_.Exception.Message)"
-    }
-}
-
 $record = [ordered]@{
     schemaVersion = 1
     runId = $RunId
     topicId = $null
     reviewId = $reviewId
-    revision = $revision
+    revision = 1
     origin = $origin
     createdAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     source = [ordered]@{
@@ -500,6 +607,35 @@ $record = [ordered]@{
     findings = @($findings)
 }
 
+# A hand-off head moves with the checkout, so only inputs that were named or captured refresh a record.
+function Get-RecordKey {
+    param($Value)
+    $previousCapture = $Value['captureRef']
+    $previousTarget = $Value['target']
+    $previousTrace = $Value['trace']
+    @(
+        $Value['source']['markdownDigest']
+        if ($previousCapture) { "$($previousCapture['manifestDigest'])|$($previousCapture['stateRevision'])" }
+        if ($previousTarget -and $previousTarget['basis'] -eq 'declared') { "$($previousTarget['baseSha'])..$($previousTarget['headSha'])" }
+        if ($previousTarget -and $previousTarget['kind'] -eq 'pr') { "pr:$($previousTarget['id'])" }
+        if ($previousTrace) { foreach ($name in 'researchRefs', 'planRefs', 'conditionRefs', 'implementationRefs', 'acceptanceRefs') { @($previousTrace[$name]) -join ',' } }
+    ) -join '|'
+}
+
+if (Test-Path -LiteralPath $recordFull -PathType Leaf) {
+    try {
+        $previous = Get-Content -LiteralPath $recordFull -Raw | ConvertFrom-Json -AsHashtable -Depth 32
+        if ((Get-RecordKey $previous) -eq (Get-RecordKey $record)) {
+            Write-Output ([ordered]@{ status = 'unchanged'; path = $recordRelative } | ConvertTo-Json -Compress)
+            return
+        }
+        $record.revision = [int]$previous['revision'] + 1
+    }
+    catch {
+        throw "Existing record at $recordRelative is unreadable; refusing to replace it. $($_.Exception.Message)"
+    }
+}
+
 $recordDirectory = Split-Path -Parent $recordFull
 [void](New-Item -ItemType Directory -Path $recordDirectory -Force)
 if (-not (Test-LinkFree -Root $script:Root -FullPath $recordDirectory)) { throw 'Refusing to write a review record through a link.' }
@@ -512,4 +648,4 @@ finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
 }
 
-Write-Output ([ordered]@{ status = 'written'; path = $recordRelative; revision = $revision; verdict = $verdict; captureBound = [bool]$captureRef } | ConvertTo-Json -Compress)
+Write-Output ([ordered]@{ status = 'written'; path = $recordRelative; revision = $record.revision; verdict = $verdict; captureBound = [bool]$captureRef } | ConvertTo-Json -Compress)

@@ -19,6 +19,7 @@ import {
     TIMESTAMP_PATTERN,
     truncate,
 } from './markdown.mjs';
+import { currentAgent } from './retired-agents.mjs';
 import {
     CORE_REVIEW_ROOT,
     listConfinedDir,
@@ -76,6 +77,7 @@ const AGENT_STAGE = Object.freeze({
     'Squad Reviewer': 'review',
     'PRD Quality Reviewer': 'intake',
     'BRD Quality Reviewer': 'intake',
+    'Squad Intake Validator': 'intake',
 });
 
 const COUNCIL_ROLES = new Set([
@@ -182,7 +184,21 @@ export function parseRoster(teamMarkdown) {
             model: stripMarkdown(row.model),
             deliverableRoot: stripMarkdown(row['deliverable root']),
         }))
-        .filter((row) => row.role && !/^-+$/.test(row.role));
+        .filter((row) => row.role && !/^-+$/.test(row.role))
+        .map((row) => ({
+            ...row,
+            current: [...new Set([row.agent, ...row.alternates].map((name) => currentAgent(name, row.role)))]
+                .filter((name) => name && name !== row.agent && !row.alternates.includes(name)),
+        }));
+}
+
+/** Exact roster names win; replacements cover pre-charter rosters and pre-upgrade history. */
+export function findRosterRow(roster, agent) {
+    return roster.find((row) => row.agent === agent || row.alternates.includes(agent))
+        ?? roster.find((row) => row.current?.includes(agent))
+        ?? roster.find((row) => row.agent === currentAgent(agent, row.role))
+        ?? roster.find((row) => row.alternates.includes(currentAgent(agent, row.role)))
+        ?? null;
 }
 
 export function parseTeamHeader(teamMarkdown) {
@@ -511,13 +527,7 @@ export async function buildMissionView(repoRoot, { rootId, busy = false } = {}) 
         readConfinedText(repoRoot, `${root.path}/consumption.md`),
     ]);
     const roster = parseRoster(teamText);
-    const rosterByAgent = new Map();
-    for (const row of roster) {
-        for (const name of [row.agent, ...row.alternates]) {
-            if (name && !rosterByAgent.has(name)) rosterByAgent.set(name, row);
-        }
-    }
-    const roleFor = (agent) => rosterByAgent.get(agent)?.role ?? null;
+    const roleFor = (agent) => findRosterRow(roster, agent)?.role ?? null;
     const decisions = parseDecisions(decisionsText);
     const history = await readRootHistory(repoRoot, root.path);
     const runOutcome = await readRunOutcome(repoRoot, root.path);
@@ -594,8 +604,10 @@ export async function buildMissionView(repoRoot, { rootId, busy = false } = {}) 
         discovery: [...decisions].reverse().find((item) => item.kind === 'discovery') ?? null,
         costPreflights: decisions.filter((item) => item.kind === 'cost').slice(-4).reverse(),
         decisions: decisions.filter((item) => item.kind === 'decision').slice(-15).reverse(),
-        roster: roster.map((row) => {
-            const last = [row.agent, ...row.alternates].map((name) => lastByAgent.get(name)).filter(Boolean)
+        roster: roster.map(({ current, ...row }) => {
+            const names = new Set([row.agent, ...row.alternates, ...current]);
+            const last = [...lastByAgent].filter(([agent]) => names.has(agent) || names.has(currentAgent(agent, row.role)))
+                .map(([, entry]) => entry)
                 .sort((a, b) => (b.turn ?? 0) - (a.turn ?? 0))[0];
             return { ...row, lastTurn: last?.turn ?? null, lastOutcome: last ? truncate(last.outcome, 160) : null };
         }),

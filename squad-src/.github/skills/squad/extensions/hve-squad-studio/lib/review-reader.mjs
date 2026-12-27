@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 // Squad Implementation Review projection. Reads the versioned review-record.json produced by
-// Write-SquadStudioReviewRecord.ps1, legacy Markdown verdicts, and HVE Core snapshot-backed
-// reviews. Never writes to source, never publishes, never substitutes a live diff for a capture.
+// Write-SquadReviewRecord.ps1 (references/review-record.schema.json), legacy Markdown verdicts, and
+// HVE Core snapshot-backed reviews. Never writes to source, never publishes, never substitutes a
+// live diff for a capture.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -30,13 +31,13 @@ const MAX_REVIEW_BYTES = 2 * 1024 * 1024;
 const MAX_DIFF_LINES = 4000;
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 
-const RECORD_KEYS = Object.freeze({
+export const RECORD_KEYS = Object.freeze({
     root: ['schemaVersion', 'runId', 'topicId', 'reviewId', 'revision', 'origin', 'createdAt', 'source', 'captureRef', 'target', 'observation', 'verdict', 'status', 'reasons', 'trace', 'changeReasons', 'areas', 'omissions', 'findings'],
     source: ['markdownRef', 'markdownDigest', 'historyRef', 'captureRef'],
     captureRef: ['schemaVersion', 'captureId', 'reviewId', 'fingerprint', 'manifestDigest', 'capturedAt', 'manifestRef', 'stateRef', 'stateRevision'],
-    target: ['kind', 'id', 'repositoryId', 'baseSha', 'headSha', 'mergeBaseSha', 'selectionFingerprint'],
+    target: ['kind', 'id', 'repositoryId', 'baseSha', 'headSha', 'mergeBaseSha', 'selectionFingerprint', 'basis'],
     observation: ['sameTargetId', 'headSha', 'observedAt', 'basis'],
-    trace: ['status', 'researchRefs', 'planRefs', 'conditionRefs', 'implementationRefs'],
+    trace: ['status', 'researchRefs', 'planRefs', 'conditionRefs', 'implementationRefs', 'acceptanceRefs'],
     changeReason: ['id', 'title', 'why', 'fileIds'],
     area: ['id', 'label', 'fileIds', 'paths', 'reason', 'status', 'trace'],
     omission: ['fileId', 'path', 'kind'],
@@ -89,7 +90,7 @@ export function validateReviewRecord(record) {
     const trace = (value, where) => {
         if (!closed(value, RECORD_KEYS.trace, where)) return;
         oneOf(value.status, ['linked', 'partial', 'not-assessed'], `${where}.status`);
-        for (const key of ['researchRefs', 'planRefs', 'conditionRefs', 'implementationRefs']) strList(value[key] ?? [], `${where}.${key}`);
+        for (const key of ['researchRefs', 'planRefs', 'conditionRefs', 'implementationRefs', 'acceptanceRefs']) strList(value[key] ?? [], `${where}.${key}`);
     };
 
     if (!isObject(record)) return ['record must be an object'];
@@ -114,6 +115,7 @@ export function validateReviewRecord(record) {
         sha(record.target.baseSha, 'target.baseSha');
         optStr(record.target.id, 'target.id');
         optStr(record.target.repositoryId, 'target.repositoryId');
+        if (record.target.basis !== undefined) oneOf(record.target.basis, ['captured', 'declared', 'hand-off'], 'target.basis');
     }
     if (record.observation) {
         closed(record.observation, RECORD_KEYS.observation, 'observation');
@@ -400,7 +402,10 @@ async function localChanges(repoRoot, capture, git) {
 export async function checkFreshness(repoRoot, view, capture, git = runGit) {
     const kind = view.target?.kind;
     const sha = view.target?.headSha ?? view.observation?.headSha ?? null;
-    const basis = view.target?.headSha ? 'reviewed commit' : 'HEAD recorded at hand-off';
+    const declared = view.target?.basis === 'declared';
+    const basis = !view.target?.headSha || view.target.basis === 'hand-off'
+        ? 'HEAD recorded at hand-off'
+        : declared ? 'declared reviewed commit' : 'reviewed commit';
     const checkedAt = new Date().toISOString();
     const result = (state, detail) => ({ state, detail, checkedAt, sha });
     if (!sha || !SHA_PATTERN.test(sha)) return result('unknown', 'No reviewed head was recorded.');
@@ -414,6 +419,11 @@ export async function checkFreshness(repoRoot, view, capture, git = runGit) {
         return result('stale', `The repository moved ${count.stdout || 'some'} commit(s) past the ${basis}.`);
     }
     if (!capture) {
+        // A declared commit range is only unchanged when nothing is left uncommitted on top of it.
+        if (declared && view.target.baseSha && view.target.baseSha !== sha) {
+            const uncommitted = await uncommittedPaths(repoRoot, git);
+            if (uncommitted?.length === 0) return result('fresh', `HEAD matches the ${basis} and the working tree is clean.`);
+        }
         return result('unknown', `HEAD matches the ${basis}, but without an intact captured diff Studio cannot tell whether the reviewed files changed.`);
     }
     if (kind === 'worktree' || kind === 'selection') {
@@ -624,6 +634,7 @@ export async function getReview(repoRoot, rootPath, key, { marks = {}, git = run
         : await checkFreshness(repoRoot, view, capture, git);
     view.areas = areaFiles(view.areas, capture);
     view.diffAvailable = Boolean(capture);
+    view.coreStateRef = capture ? `${capture.directory}/review-state.json` : null;
     view.discussion = (capture?.snapshot.discussion?.items ?? []).slice(0, 40).map((entry) => ({
         author: truncate(entry.author, 80),
         body: truncate(entry.body, 600),

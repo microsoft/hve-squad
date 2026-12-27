@@ -6,7 +6,7 @@
 // Exposes metadata, counts, durations, models and artifact links only; no prompts or payloads.
 
 import { parseTables, splitSections, stripMarkdown, tableRecords } from './markdown.mjs';
-import { parseRoster, readRootHistory, resolveDeliverable } from './mission-workspace.mjs';
+import { findRosterRow, parseRoster, readRootHistory, resolveDeliverable } from './mission-workspace.mjs';
 import { listConfinedDir, readConfinedJson, readConfinedText } from './workspace-files.mjs';
 
 function toNumber(value) {
@@ -106,7 +106,7 @@ export async function buildTelemetry(repoRoot, root, { execution = null } = {}) 
         readRootHistory(repoRoot, root.path),
     ]);
     const roster = parseRoster(teamText);
-    const roleFor = (agent) => roster.find((row) => row.agent === agent || row.alternates.includes(agent))?.role ?? null;
+    const roleFor = (agent) => findRosterRow(roster, agent)?.role ?? null;
 
     const agents = new Map();
     const timeline = [];

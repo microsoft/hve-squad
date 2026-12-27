@@ -16,9 +16,15 @@ import { buildMissionView, buildNeedsYou, fingerprintRoot, listSquadRoots, pickD
 import { composeNativeRequest, describeCapabilities } from './native-actions.mjs';
 import { getCapturedDiff, getReview, listReviews, unseenSevereFindings } from './review-reader.mjs';
 import { buildTelemetry, listGovernanceReports } from './telemetry-reader.mjs';
-import { readConfinedText, statConfined } from './workspace-files.mjs';
+import { CORE_REVIEW_ROOT, readConfinedText, statConfined } from './workspace-files.mjs';
 
 const PREVIEW_EXTENSIONS = new Set(['.md', '.txt', '.json', '.yml', '.yaml', '.csv']);
+// What a Studio button asks each composed hve-core canvas to show first.
+const CORE_CANVAS_INPUT = Object.freeze({
+    'code-review': {},
+    'rpi-workflow': { task: 'current' },
+    'session-log': { sessionId: 'current' },
+});
 const PREVIEW_BYTES = 256 * 1024;
 const TICKET_TTL_MS = 120000;
 
@@ -201,8 +207,21 @@ export function createMissionRouter({ getRepoRoot, store, bridge, openInEditor =
         if (body.op === 'confirm') {
             const request = redeemTicket(body.ticket, 'action');
             if (!request) throw fail(409, 'This preview expired or was already sent. Preview the request again.');
+            if (request.canvas) {
+                const opened = await bridge.openCoreCanvas?.(request.canvas, CORE_CANVAS_INPUT[request.canvas] ?? {});
+                if (opened) return { status: 'opened', ...opened };
+            }
             const sent = await bridge.sendNativeRequest(request);
-            return { status: 'handed-off', ...sent };
+            return { status: sent?.manualCommand ? 'manual' : 'handed-off', ...sent };
+        }
+        if (body.op === 'open-review') {
+            const stateRef = String(body.stateRef ?? '');
+            if (!stateRef.startsWith(`${CORE_REVIEW_ROOT}/`) || !stateRef.endsWith('/review-state.json') || stateRef.includes('..')) {
+                throw fail(400, 'Unknown review state.');
+            }
+            const opened = await bridge.openCoreCanvas?.('code-review', { state: stateRef });
+            if (!opened) throw fail(409, 'This Studio has no Code Review canvas; ask HVE Squad to open the review.');
+            return { status: 'opened', ...opened };
         }
         throw fail(400, 'Unknown action.');
     }
