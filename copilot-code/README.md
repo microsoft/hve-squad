@@ -221,8 +221,8 @@ other side's tree. Without pwsh it is skipped.
 ## Not in this build
 
 Federation, Watch Mode and unattended runs, connectors and Squad Connection
-Setup, model routing other than `off`, the governance report, Squad Studio,
-Foundry export, bundle export/import and repository memory. The twelve
+Setup, model routing other than `off`, team learnings, the governance report,
+Squad Studio, Foundry export, bundle export/import and repository memory. The twelve
 external-cast agents are not shipped (as upstream). HVE Core skills are present
 as SKILL.md only, without their own references and scripts, and pack skills that
 upstream installs with `Install-SquadPackResources.ps1` are not installed.

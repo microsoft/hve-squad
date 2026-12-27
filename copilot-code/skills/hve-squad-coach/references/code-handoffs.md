@@ -76,10 +76,11 @@ Preflight on tier-default estimates.
 ## Not available in this build
 
 Federation, Watch Mode and other unattended runs, connectors and Squad
-Connection Setup, model routing other than `off` (and `tier=`), the governance
-report, Squad Studio, Foundry export, squad bundle export or import, repository
-memory, and the PowerShell dispatch-planning runtime (the state writers are
-available as Node ports). The twelve external-cast agents
+Connection Setup, model routing other than `off` (and `tier=`), team learnings
+(end-of-run review and learning stores), the governance report, Squad Studio,
+Foundry export, squad bundle export or import, repository memory, and the
+PowerShell dispatch-planning runtime (the state writers are available as Node
+ports). The twelve external-cast agents
 (for example `QA`, `GitHub Actions Expert`, the AWS and Power Platform experts)
 are not shipped. HVE Core skills are present as their SKILL.md only, without
 their own reference files and scripts. Pack skills that upstream installs from

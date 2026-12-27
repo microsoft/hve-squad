@@ -110,10 +110,10 @@ refuse any archive that is not a squad project.
 ## Not in this build
 
 Federation, Watch Mode and other unattended runs, connectors and Squad
-Connection Setup, model routing other than `off`, the governance report, Squad
-Studio, Foundry export, and squad bundle export or import. When a request needs
-one of them, say it is not available in the Copilot Code build and continue
-with what is. Never emulate a missing feature by doing its work inline.
+Connection Setup, model routing other than `off`, team learnings, the governance
+report, Squad Studio, Foundry export, and squad bundle export or import. When a
+request needs one of them, say it is not available in the Copilot Code build and
+continue with what is. Never emulate a missing feature by doing its work inline.
 
 ## When NOT to Use
 

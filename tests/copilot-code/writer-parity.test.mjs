@@ -109,6 +109,8 @@ function tree(root) {
 function compareTrees(ref, cand) {
   const a = tree(path.join(ref.project, ".copilot-tracking"));
   const b = tree(path.join(cand.project, ".copilot-tracking"));
+  // Team learnings are not in the Copilot Code build, so only the PowerShell writers note them.
+  for (const k of a.keys()) if (k.startsWith("squad/learnings/")) a.delete(k);
   const report = { onlyReference: [], onlyCandidate: [], differing: [] };
   for (const k of a.keys()) if (!b.has(k)) report.onlyReference.push(k);
   for (const k of b.keys()) if (!a.has(k)) report.onlyCandidate.push(k);
@@ -126,7 +128,9 @@ function compareTrees(ref, cand) {
 const receipt = (side, r) => {
   const line = r.stdout.trim().split(/\r?\n/).filter((l) => l.startsWith("{")).pop();
   assert.ok(line, `${side.impl}: no JSON receipt on stdout\n${r.stdout}`);
-  return JSON.parse(mask(line, [side.project, side.x]));
+  const parsed = JSON.parse(mask(line, [side.project, side.x]));
+  if (side.impl === "pwsh") delete parsed.learningsPending;
+  return parsed;
 };
 
 test("mask hides wall-clock values and keeps everything else", () => {

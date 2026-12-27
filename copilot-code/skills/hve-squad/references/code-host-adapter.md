@@ -338,6 +338,7 @@ derived ledger at any time without writing.
 | Watch Mode and unattended runs | Not available; every run is an interactive Copilot Code session. |
 | Connectors, Squad Connection Setup, `execution=connector:*` | Not available; use the ordinary roles. |
 | Model routing (`routing=ranked|economy|manual`), `tier=` | Keep `off`; mention the request in the response. |
+| Team learnings (end-of-run review, learning stores, `*-SquadLearning*.ps1`) | Skip the end-of-run review; the bundled `shared-learnings.md` playbook still applies. |
 | Governance report, Squad Studio, Foundry export, bundle export or import | Not available. |
 | An HVE Core skill's own references and scripts | Only each referenced skill's SKILL.md is bundled (`hve-squad.mjs skill <name>`). |
 | Pack skills that upstream installs with `Install-SquadPackResources.ps1` | Not installed. A pack still adds its roles and its bundled guidance section; say that its external skills are unavailable. |

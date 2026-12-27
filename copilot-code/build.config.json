@@ -42,7 +42,7 @@
     },
     "description": {
       "short": "Run an HVE Squad of planning, build and review roles in Copilot Code",
-      "full": "HVE Squad coordinates a squad of HVE Core and Squad agent roles (researcher, lead, implementor, reviewer, architect, security, responsible AI and more) on your project in Copilot Code. It proposes a roster, routes each request to the roles that own it, runs the research, plan, implement and review stages as subagents, applies the discovery, intake, council and impactful-action gates, and records decisions, history and the cost ledger with deterministic writers. You choose where the squad lives: this session (download), your OneDrive, or a SharePoint library your teams share. Includes an advisory coach and a read-only doctor. {{CHANNEL}} build {{PACKAGE_VERSION}} of microsoft/hve-squad {{UPSTREAM_REF}} (plugin {{UPSTREAM_VERSION}}); federation, watch mode, connectors and model routing are not included."
+      "full": "HVE Squad coordinates a squad of HVE Core and Squad agent roles (researcher, lead, implementor, reviewer, architect, security, responsible AI and more) on your project in Copilot Code. It proposes a roster, routes each request to the roles that own it, runs the research, plan, implement and review stages as subagents, applies the discovery, intake, council and impactful-action gates, and records decisions, history and the cost ledger with deterministic writers. You choose where the squad lives: this session (download), your OneDrive, or a SharePoint library your teams share. Includes an advisory coach and a read-only doctor. {{CHANNEL}} build {{PACKAGE_VERSION}} of microsoft/hve-squad {{UPSTREAM_REF}} (plugin {{UPSTREAM_VERSION}}); federation, watch mode, connectors, model routing and team learnings are not included."
     },
     "accentColor": "#2563EB",
     "$comment_icons": "icons/color.png and icons/outline.png are rendered from the official marks in docs/assets (logo.svg, favicon.svg) by icons/render-icons.mjs. accentColor is the brand blue (site.css --blue-600), the colour of the micro mark."
@@ -199,6 +199,7 @@
         "skills/squad/references/economy-mode.md": "Model routing (economy) is not available in the Copilot Code build.",
         "skills/squad/references/portable-bundle-contract.md": "Squad bundle export and import are not available in the Copilot Code build.",
         "skills/squad/references/doctor.md": "The upstream Doctor runs Invoke-SquadDoctor.ps1. In Copilot Code use the hve-squad-doctor skill.",
+        "skills/squad/references/learnings.md": "The end-of-run learning review and learning stores need the PowerShell learning scripts, which the Copilot Code build does not ship. The bundled shared-learnings playbook still applies.",
         "skills/squad/references/coach-discovery.md": "Used by the hve-squad-coach skill, not the coordinator."
       },
       "roleClassesFrom": "skills/squad/references/model-routing.md"
