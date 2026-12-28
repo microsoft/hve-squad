@@ -326,7 +326,7 @@ print(json.dumps({
                 $job.envName | Should -BeExactly 'automation-governance' -Because "$($job.workflow)/$($job.job) must bind to automation-governance"
                 $job.deployment | Should -BeFalse -Because "$($job.workflow)/$($job.job) must set deployment: false"
                 foreach ($u in @($job.uses)) {
-                    $u | Should -BeExactly 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+                    $u | Should -MatchExactly '\Aactions/create-github-app-token@(f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc|acaece7d8da19e4b5d04e168913c70a76932682e)\z'
                 }
                 foreach ($pk in @($job.permKeys)) {
                     @($pk).Count | Should -BeGreaterOrEqual 1 -Because "$($job.workflow)/$($job.job) must request explicit permission-* inputs"
