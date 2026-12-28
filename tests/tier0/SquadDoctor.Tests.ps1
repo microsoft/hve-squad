@@ -302,11 +302,11 @@ Describe 'Squad Doctor safety and federation scope (SDOC-04, SDOC-05)' {
         (Invoke-Doctor $f).Code | Should -Be 1
     }
 
-    It 'fails closed on missing installed runtime' {
+    It 'fails closed on a missing installed runtime file <_>' -ForEach @('scripts/Measure-SquadLedger.ps1', 'references/role-charters.json') {
         $f = New-DoctorFixture
         $broken = Join-Path $f.Repo 'broken-skill'
         Copy-Item -LiteralPath $script:Skill -Destination $broken -Recurse
-        Remove-Item -LiteralPath (Join-Path $broken 'scripts/Measure-SquadLedger.ps1')
+        Remove-Item -LiteralPath (Join-Path $broken $_)
         $result = Invoke-Doctor $f -Script (Join-Path $broken 'scripts/Invoke-SquadDoctor.ps1')
         $result.Code | Should -Be 1
         $result.Raw | Should -Match 'Installed runtime file missing'

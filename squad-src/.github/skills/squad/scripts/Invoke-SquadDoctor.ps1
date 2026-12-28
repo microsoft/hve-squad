@@ -46,6 +46,7 @@ $script:RequiredRuntimeRelativePaths = @(
     'Get-SquadImportPlan.ps1', 'Import-SquadBundle.ps1', 'Test-SquadPortableBundle.ps1',
     'SquadConnectionBinding.psm1', 'Resolve-SquadConnectionBinding.ps1',
     'SquadProviderAdapter.psm1', 'Invoke-SquadProviderAdapter.ps1',
+    'SquadRoleCharters.ps1', '../references/role-charters.json',
     '../references/connection-binding-contract.md'
 )
 $findings = [Collections.Generic.List[object]]::new()

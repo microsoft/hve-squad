@@ -1601,7 +1601,7 @@ Describe 'GOV-20 the command writes one local file and reports it' {
         $copy = Join-Path $TestDrive 'incomplete-skill'
         $null = New-Item -ItemType Directory -Path $copy -Force
         Copy-Item -Path (Join-Path $script:ScriptsRoot 'SquadGovernanceReport*.ps*1') -Destination $copy
-        Copy-Item -LiteralPath $script:Cli -Destination $copy
+        Copy-Item -LiteralPath $script:Cli, (Join-Path $script:ScriptsRoot 'SquadRoleCharters.ps1') -Destination $copy
         Remove-Item -LiteralPath (Join-Path $copy 'SquadGovernanceReport.Html.ps1')
         $result = Invoke-GovCli @('-ProjectRoot', $script:Cli1.Project, '-AsOf', '2026-11-02', '-OutputPath', (Join-Path $TestDrive 'never.html')) -Script (Join-Path $copy 'New-SquadGovernanceReport.ps1')
         $result.ExitCode | Should -Be 2

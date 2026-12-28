@@ -1395,6 +1395,9 @@ Describe 'CONN-32 production connector ledger regeneration after confirmed bindi
         [void][System.IO.Directory]::CreateDirectory($directory)
         $standalone = Join-Path $directory 'Measure-SquadLedger.ps1'
         Copy-Item -LiteralPath $script:LedgerScript -Destination $standalone
+        # Role charters are part of every ledger run; the connector helper must not be.
+        $scripts = Split-Path -Parent $script:LedgerScript
+        Copy-Item -LiteralPath (Join-Path $scripts 'SquadRoleCharters.ps1'), (Join-Path $scripts '../references/role-charters.json') -Destination $directory
         $output = & pwsh -NoProfile -File $standalone -SquadRoot (Join-Path $script:FixtureRoot 'applied') -Check 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $output | Should -Match 'PASS'
@@ -3326,6 +3329,7 @@ $heading
                 )
                 $copy = Join-Path $TestDrive ([System.Guid]::NewGuid().ToString('N'))
                 Copy-Item -LiteralPath (Split-Path -Parent $script:LedgerScript) -Destination $copy -Recurse
+                Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:LedgerScript) '../references/role-charters.json') -Destination $copy
                 $path = Join-Path $copy 'Measure-SquadLedger.ps1'
                 $text = [IO.File]::ReadAllText($path)
                 $text.Contains("function $Function {") | Should -BeTrue -Because "the fault replaces $Function"
