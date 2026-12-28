@@ -84,14 +84,21 @@ function Assert-InstalledSquad {
         $installed = Join-Path $Root ".agents/skills/$($skill.Name)/SKILL.md"
         if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Missing installed skill: $installed" }
     }
-    foreach ($relative in @(
-            '.github/agents/experiment-designer.agent.md'
-            '.github/instructions/experiment-designer.instructions.md'
-            '.github/agents/sssc-planner.agent.md'
-            '.github/instructions/sssc-planner.instructions.md'
-        )) {
+    # Every declared dependency must land, including same-named files APM 1.0.0 would collapse
+    # without an alias. Read from the manifest so an HVE Core re-pin cannot leave a stale list here.
+    $declared = @(Select-String -LiteralPath (Join-Path $SourceRoot 'apm.yml') -Pattern '^\s*-\s+(?:git:\s+)?([\w.-]+/[\w.-]+/[^\s#]+)' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value })
+    if (-not $declared.Count) { throw 'The manifest declares no dependencies to verify.' }
+    foreach ($dependency in $declared) {
+        $name = $dependency.Split('/')[-1]
+        $relative = switch -Regex ($name) {
+            '\.agent\.md$' { ".github/agents/$name" }
+            '\.prompt\.md$' { ".github/prompts/$name" }
+            '\.instructions\.md$' { ".github/instructions/$name" }
+            default { ".agents/skills/$name/SKILL.md" }
+        }
         if (-not (Test-Path -LiteralPath (Join-Path $Root $relative) -PathType Leaf)) {
-            throw "Missing colliding HVE Core companion: $relative"
+            throw "Missing installed dependency: $dependency ($relative)"
         }
     }
 }
@@ -123,6 +130,8 @@ catch {
     # because APM commits nothing. Any other failure still throws here.
     Assert-TolerableInstallFailure -InstallLog (Join-Path $Destination 'package.log') -SourceRoot $SourceRoot
     $packageInstall = 'skipped: self-references not yet on the default branch'
+    # GitHub's pwsh steps end with `exit $LASTEXITCODE`, so the tolerated apm code would fail the job.
+    $global:LASTEXITCODE = 0
 }
 if ($packageInstall -eq 'passed') {
     Assert-InstalledSquad -Root $consumer -SkipSourceContentCheck
