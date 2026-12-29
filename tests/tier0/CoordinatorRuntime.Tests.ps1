@@ -148,36 +148,37 @@ BeforeAll {
     }
 
     function New-FederationFixture {
+        param([string[]]$Names = @('product', 'azure'))
         $repo = New-FixtureRepo
         $root = Join-Path $repo '.copilot-tracking/squad'
         $members = [ordered]@{}
-        foreach ($name in @('product', 'azure')) {
+        foreach ($name in $Names) {
             $members[$name] = Initialize-Fixture $repo ".copilot-tracking/squad/members/$name"
         }
-        Write-FixtureText (Join-Path $root 'federation.md') @'
+        $rows = @($Names | ForEach-Object { "| $_ | default | in-repo | members/$_/ | human | $_ |" }) -join "`n"
+        Write-FixtureText (Join-Path $root 'federation.md') @"
 # Squad Federation
 
 | Sub-squad | Profile | Kind | Location | Owner | Description |
 |-----------|---------|------|----------|-------|-------------|
-| product | default | in-repo | members/product/ | human | Product |
-| azure | default | in-repo | members/azure/ | human | Azure |
-'@
-        Write-FixtureText (Join-Path $root 'meta-routing.md') @'
+$rows
+"@
+        $routes = @($Names | ForEach-Object { "| $_ | $_ | yes |" }) -join "`n"
+        Write-FixtureText (Join-Path $root 'meta-routing.md') @"
 # Federation Routing
 
 | Pattern / Domain | Sub-squad | Parallel-Eligible |
 |------------------|-----------|-------------------|
-| product | product | yes |
-| Azure | azure | yes |
-'@
+$routes
+"@
         Write-FixtureText (Join-Path $root 'decisions.md') "# Squad Federation Decisions`n"
         $null = [IO.Directory]::CreateDirectory((Join-Path $root 'history'))
-        [IO.File]::Copy((Join-Path $members.product.Root 'consumption-rates.md'), (Join-Path $root 'consumption-rates.md'))
+        [IO.File]::Copy((Join-Path $members[$Names[0]].Root 'consumption-rates.md'), (Join-Path $root 'consumption-rates.md'))
         $section = Get-SquadReferenceSection -Path (Join-Path $script:References 'federation-templates.md') -Heading '### state.json (federation root)'
         $state = [regex]::Match($section, '(?s)```json\s*\n(?<json>.*?)\n```').Groups['json'].Value | ConvertFrom-Json -AsHashtable
         $state.turn = 1
         $state.updated = [DateTimeOffset]::UtcNow.ToString('o')
-        $state.subSquads = @('product', 'azure')
+        $state.subSquads = @($Names)
         $state.currentRun.sessionModel = 'claude-sonnet-5.5'
         foreach ($name in $members.Keys) {
             $child = Get-Content -LiteralPath (Join-Path $members[$name].Root 'state.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -2068,6 +2069,22 @@ Describe 'Federation scheduling and deterministic persistence (COORD-08, COORD-1
         }
         [Math]::Abs(($after.currentRun.estCostUsd - $memberAfter) - 2 * $overhead) | Should -BeLessOrEqual 0.0001 -Because "root before=$($before.currentRun.estCostUsd), members before=$memberBefore, overhead=$overhead; root after=$($after.currentRun.estCostUsd), members after=$memberAfter"
         $after.activeSubSquads | Should -Be @('product')
+    }
+
+    It 'adds a coordinator estimate only when the sole sub-squad ledger has not counted this turn (<Case>)' -ForEach @(
+        @{ Case = 'counted'; Through = 1; Estimated = $false }
+        @{ Case = 'stale'; Through = -60; Estimated = $true }
+    ) {
+        $fixture = New-FederationFixture -Names 'product'
+        $turn = New-FederationTurn $fixture @('product')
+        Write-FixtureJson (Join-Path $fixture.Members.product.Root 'consumption-sessions.json') @{
+            schemaVersion = 1; sessions = @(@{ sessionId = 'sess-0001'; through = [DateTimeOffset]::UtcNow.AddMinutes($Through).ToString('o') })
+        }
+        $result = Invoke-Local 'Write-SquadFederationHandoff.ps1' $fixture.Repo @('-RepoRoot', $fixture.Repo, '-SquadRoot', $fixture.Root, '-PayloadPath', $turn.Path)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $member = (Get-Content -LiteralPath (Join-Path $fixture.Members.product.Root 'state.json') -Raw | ConvertFrom-Json).currentRun.estCreditsTotal
+        $root = (Get-Content -LiteralPath (Join-Path $fixture.Root 'state.json') -Raw | ConvertFrom-Json).currentRun.estCreditsTotal
+        ($root - $member -gt 0.005) | Should -Be $Estimated -Because "root=$root member=$member"
     }
 }
 

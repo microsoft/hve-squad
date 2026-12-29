@@ -2324,13 +2324,30 @@ function Read-SessionHandoffTimesLocal {
     [pscustomobject]@{ First = $first; Last = $last; HandoffTimes = $handoffTimes.ToArray(); OtherHandoffTimes = $otherTimes.ToArray() }
 }
 
+function Test-SoleSubSquadLocal {
+    <#
+    .SYNOPSIS
+        True when SquadRoot is the only sub-squad its federation registers.
+    #>
+    param([Parameter(Mandatory)][string]$SquadRoot)
+    $match = [regex]::Match($SquadRoot, '^(?<federation>.+?)[\\/]members[\\/](?<name>[^\\/]+)[\\/]?$')
+    if (-not $match.Success) { return $false }
+    $registry = Join-Path $match.Groups['federation'].Value 'federation.md'
+    if (-not (Test-Path -LiteralPath $registry -PathType Leaf)) { return $false }
+    $names = @(Get-MarkdownTableLocal -Content (Get-Content -LiteralPath $registry -Raw) |
+            Where-Object { 'Sub-squad' -in $_.Header } | ForEach-Object { $_.Rows } |
+            ForEach-Object { [string]$_['Sub-squad'] } | Where-Object { $_ })
+    $names.Count -eq 1 -and $names[0] -ieq $match.Groups['name'].Value
+}
+
 function Read-SessionUsageLocal {
     <#
     .SYNOPSIS
         Reads subagent.completed events plus exact native usage records from a host
         session log. A sub-squad root counts only dispatches whose task prompt
-        names its `members/<name>` root. Opened with shared read so a live
-        session can keep writing; an unparseable (partially written) line is skipped.
+        names its `members/<name>` root, unless it is its federation's only
+        sub-squad. Opened with shared read so a live session can keep writing; an
+        unparseable (partially written) line is skipped.
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -2345,6 +2362,9 @@ function Read-SessionUsageLocal {
     }
     $memberMatch = [regex]::Match($SquadRoot, '[\\/]members[\\/](?<name>[^\\/]+)[\\/]?$')
     $memberPattern = if ($memberMatch.Success) { 'members[\\/]+' + [regex]::Escape($memberMatch.Groups['name'].Value) + '([\\/]|\b)' } else { $null }
+    # The only sub-squad (usually the squad that was just promoted) has nobody else who could count the
+    # session: dispatches from before the promotion named the root it had then.
+    $soleSubSquad = $memberMatch.Success -and (Test-SoleSubSquadLocal -SquadRoot $SquadRoot)
 
     $dispatches = [System.Collections.Generic.List[pscustomobject]]::new()
     $fusionSolvers = [System.Collections.Generic.List[string]]::new()
@@ -2399,7 +2419,7 @@ function Read-SessionUsageLocal {
                             [string]::Equals($declaredRoot.Groups['member'].Value, $memberMatch.Groups['name'].Value, [StringComparison]::OrdinalIgnoreCase)
                         }
                         else {
-                            [bool]($arguments -match $memberPattern)
+                            $soleSubSquad -or [bool]($arguments -match $memberPattern)
                         }
                         $prompts[[string]$data['toolCallId']] = $isMemberTask
                         $taskPromptCount++
@@ -2461,10 +2481,10 @@ function Read-SessionUsageLocal {
         MemberName    = if ($memberMatch.Success) { $memberMatch.Groups['name'].Value } else { $null }
         MemberScopeExclusive = [bool](
             $memberMatch.Success -and
-            $taskPromptCount -gt 0 -and
+            ($taskPromptCount -gt 0 -or ($soleSubSquad -and $handoffTimes.Count -gt 0)) -and
             $memberTaskPromptCount -eq $taskPromptCount -and
             $otherHandoffTimes.Count -eq 0 -and
-            -not $memberRootLifecycleWriteSeen
+            ($soleSubSquad -or -not $memberRootLifecycleWriteSeen)
         )
         MemberTaskPromptCount = $memberTaskPromptCount
         SessionTaskPromptCount = $taskPromptCount

@@ -44,6 +44,9 @@ Licensed under the MIT license.
   the coordinator. Council roles return the full finding with its risk label, read-only fact-check
   and intake roles are tool-limited, plans keep their standard critique, and every authored BRD or
   PRD gets an independent `intake-validator` review.
-- **Exact ledgers list usage they cannot price.** Sessions that compacted are now attributed, and
-  dispatches no exact snapshot covers (such as planning after a promotion) appear under *Usage Not
-  in Exact Totals* and in the run total instead of being left out.
+- **Exact ledgers cover promoted squads and compacted sessions.** A federation's only sub-squad now
+  records the whole session exactly, including work from before its promotion, so planning after a
+  promotion appears in its main usage table, and the federation total adds no estimate for usage that
+  ledger already holds. Compaction records no longer force a whole ledger back to estimates. In
+  federations with several sub-squads, dispatches no exact snapshot covers appear under *Usage Not in
+  Exact Totals* and in the run total.

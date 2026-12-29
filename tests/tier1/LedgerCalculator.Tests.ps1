@@ -3069,6 +3069,26 @@ description: "Append-only dispatch history for a single squad agent"
         $json.exact | Should -BeNullOrEmpty
     }
 
+    It 'records the whole session for a federation member only when it is the sole sub-squad (<Basis>)' -ForEach @(
+        @{ SubSquads = @('product'); Basis = 'exact-native' }
+        @{ SubSquads = @('product', 'azure'); Basis = 'estimated' }
+    ) {
+        # Init and research ran while the squad was still at the plain root, then it was promoted.
+        $events = @($script:BaseEvents) + @(
+            '{"type":"tool.execution_start","data":{"toolCallId":"pre","toolName":"powershell","arguments":{"command":"pwsh -File $s\\Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath p.json"}},"timestamp":"2026-10-01T10:03:10.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"promo","toolName":"powershell","arguments":{"command":"pwsh -File $s\\Promote-SquadFederation.ps1 -RepoRoot . -PlanPath p.json -ExpectedPlanSha256 abc -Confirmed"}},"timestamp":"2026-10-01T10:03:20.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"post","toolName":"task","arguments":{"agent_type":"Squad Researcher","prompt":"Squad root: .copilot-tracking/squad/members/product\nPlan."}},"timestamp":"2026-10-01T10:03:30.000Z"}'
+        )
+        $f = New-SessionFixtureLocal -Member 'product' -EventLines $events
+        $rows = @($SubSquads | ForEach-Object { "| $_ | default | in-repo | members/$_/ | human | $_ |" })
+        Set-Content -LiteralPath (Join-Path $f.Repo '.copilot-tracking/squad/federation.md') -Value (@('| Sub-squad | Profile | Kind | Location | Owner | Description |', '|---|---|---|---|---|---|') + $rows)
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Format json
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $json = ($result.Output -split '\r?\n' | Where-Object { $_ -notmatch '^(WARNING|AVERTISSEMENT)' }) -join "`n" | ConvertFrom-Json
+        $json.basis | Should -Be $Basis
+        if ($Basis -eq 'exact-native') { $json.exact.records | Should -Be 2 }
+    }
+
     It 'warns and adds nothing when auto finds no session for this repository' {
         $f = New-SessionFixtureLocal -EventLines $script:BaseEvents
         Set-Content -LiteralPath (Join-Path $f.SessionDir 'workspace.yaml') -Value "cwd: C:\elsewhere`n"

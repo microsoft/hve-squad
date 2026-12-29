@@ -217,8 +217,26 @@ try {
     if ($block.priced_as -cne $expectedPricing.priced_as -or $block.model_tier -cne $expectedPricing.model_tier) { throw 'Coordinator consumption does not match its canonical model/tier rate row.' }
     $orderedBlock = [ordered]@{}
     foreach ($field in $keys) { $orderedBlock[$field] = $block[$field] }
-    $orchestrationEntry = "### $timestamp Federation coordinator, turn $turn`n`n* Turn: $turn`n* Request: Federation routing`n* Deliverable: federation state`n* Outcome: Coordinator overhead; no Scribe dispatch.`n`n#### Consumption $([char]0x2014) Orchestration`n`n``````json`n$($orderedBlock | ConvertTo-Json)`n``````"
-    if (-not $payload.Contains('orchestration')) { $warnings.Add('Federation coordinator usage uses the documented orchestration estimator floor, not measured or billed telemetry.') }
+    # A sole member's exact ledger already holds this turn's coordinator requests; an estimate would count them twice.
+    $countedByMember = $false
+    if ($current.members.Count -eq 1 -and $previousUpdated) {
+        $journalPath = Join-Path $SquadRoot 'members' @($current.members.Keys)[0] 'consumption-sessions.json'
+        if (Test-Path -LiteralPath $journalPath -PathType Leaf) {
+            $since = [DateTimeOffset]::Parse($previousUpdated, [Globalization.CultureInfo]::InvariantCulture)
+            try {
+                foreach ($session in @((Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json -AsHashtable)['sessions'])) {
+                    if ($session -and $session['through'] -and [DateTimeOffset]$session['through'] -gt $since) { $countedByMember = $true }
+                }
+            }
+            catch { $warnings.Add('The member session journal is unreadable; the federation coordinator estimate is used.') }
+        }
+    }
+    if ($countedByMember) {
+        foreach ($field in @('internal_turns', 'input_tokens', 'cached_tokens', 'cache_write_tokens', 'output_tokens')) { $orderedBlock[$field] = 0 }
+    }
+    $overheadNote = if ($countedByMember) { "Coordinator usage is in the sole sub-squad's exact ledger." } else { 'Coordinator overhead; no Scribe dispatch.' }
+    $orchestrationEntry = "### $timestamp Federation coordinator, turn $turn`n`n* Turn: $turn`n* Request: Federation routing`n* Deliverable: federation state`n* Outcome: $overheadNote`n`n#### Consumption $([char]0x2014) Orchestration`n`n``````json`n$($orderedBlock | ConvertTo-Json)`n``````"
+    if (-not $countedByMember -and -not $payload.Contains('orchestration')) { $warnings.Add('Federation coordinator usage uses the documented orchestration estimator floor, not measured or billed telemetry.') }
     $scratch = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-federation-price-$([guid]::NewGuid().ToString('N'))"
     $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'history'))
     [IO.File]::WriteAllText((Join-Path $scratch 'history' 'Squad Scribe.md'), "# History: Squad Scribe`n`n$orchestrationEntry`n")
@@ -228,8 +246,8 @@ try {
     $price = Invoke-SquadLocalScript -Name 'Measure-SquadLedger.ps1' -Arguments @('-SquadRoot', $scratch, '-Format', 'json')
     if ($price.exitCode -ne 0) { throw "Orchestration pricing failed: $($price.stderr.Trim())" }
     $priced = $price.stdout | ConvertFrom-Json -AsHashtable
-    if ($priced.total.turns -ne $block.internal_turns -or @($priced.attribution).Count -ne 1 -or $priced.attribution[0].role -ne 'orchestration') {
-        throw "Orchestration accounting did not validate: expected $($block.internal_turns) turns, priced $($priced.total.turns); $($priced.warnings -join '; ')."
+    if ($priced.total.turns -ne $orderedBlock.internal_turns -or @($priced.attribution).Count -ne 1 -or $priced.attribution[0].role -ne 'orchestration') {
+        throw "Orchestration accounting did not validate: expected $($orderedBlock.internal_turns) turns, priced $($priced.total.turns); $($priced.warnings -join '; ')."
     }
     foreach ($warning in $priced.warnings) { $warnings.Add($warning) }
     $newMemberUsd = [double](@($current.members.Values | ForEach-Object costUsd) | Measure-Object -Sum).Sum
@@ -241,8 +259,10 @@ try {
     $next['mode'] = $(if ($payload.routeKind -eq 'targeted-autopilot') { 'autopilot' } else { 'interactive' })
     $next['activeSubSquads'] = [Text.Json.Nodes.JsonNode]::Parse((ConvertTo-Json -InputObject @($payload.subSquads | ForEach-Object name) -Compress))
     $next['currentRun']['sessionModel'] = $sessionModel
-    $next['currentRun']['estCostUsd'] = [Math]::Round($newMemberUsd + [Math]::Max(0.0, $overheadUsd) + [double]$priced.total.estCostUsd, 4)
-    $next['currentRun']['estCreditsTotal'] = [Math]::Round($newMemberCredits + [Math]::Max(0.0, $overheadCredits) + [double]$priced.total.estCredits, 2)
+    $addedUsd = if ($countedByMember) { 0.0 } else { [double]$priced.total.estCostUsd }
+    $addedCredits = if ($countedByMember) { 0.0 } else { [double]$priced.total.estCredits }
+    $next['currentRun']['estCostUsd'] = [Math]::Round($newMemberUsd + [Math]::Max(0.0, $overheadUsd) + $addedUsd, 4)
+    $next['currentRun']['estCreditsTotal'] = [Math]::Round($newMemberCredits + [Math]::Max(0.0, $overheadCredits) + $addedCredits, 2)
     $seedSection = Get-SquadReferenceSection -Path (Join-Path $PSScriptRoot '..' 'references' 'federation-templates.md') -Heading '### state.json (federation root)'
     $seedJson = [regex]::Match($seedSection, '(?s)```json\s*\n(?<json>.*?)\n```')
     if (-not $seedJson.Success) { throw 'Missing canonical federation preflight seed.' }
