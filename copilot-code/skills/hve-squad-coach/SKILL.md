@@ -2,12 +2,12 @@
 name: hve-squad-coach
 description: >-
   Advisory HVE Squad coach for Copilot Code: explains what HVE Squad can do from
-  the installed package, recommends a squad profile and packs for the user's
-  goal, and gives a step-by-step runbook with copy-ready prompts, without
-  creating or changing anything. Use when the user asks "how do I use HVE
-  Squad", "which squad profile fits my project", "coach me on HVE Squad", or
-  "what can a squad do for X". Do NOT use to start, run or continue a squad (use
-  hve-squad) or to diagnose a broken squad (use hve-squad-doctor).
+  the installed package, helps the user phrase their goal for the squad, and
+  gives a step-by-step runbook with copy-ready prompts, without creating or
+  changing anything. Use when the user asks "how do I use HVE Squad", "which
+  squad profile fits my project", "coach me on HVE Squad", or "what can a squad
+  do for X". Do NOT use to start, run or continue a squad (use hve-squad) or to
+  diagnose a broken squad (use hve-squad-doctor).
 license: MIT
 compatibility: >-
   Copilot Code build of microsoft/hve-squad. Read-only; needs file read
@@ -42,7 +42,7 @@ write or edit files, or approve anything.
    by heading. In `references/roster-catalog.md` that is the role table at the
    start of `## Cast Catalog` (up to `### External Cast`) for every role's
    Primary and Alternates, plus a pack's External Cast rows and verification
-   section when you recommend that pack. `references/bundle-packs.md` holds each
+   section when you explain that pack. `references/bundle-packs.md` holds each
    pack's blueprint and platform options, one section per upstream file (see its
    table of sections and line ranges). The upstream PowerShell inventory is not
    available; read the files directly.
@@ -64,9 +64,14 @@ plain-language prompt in Copilot Code. Give each step's prompt as its own
 copy-ready block without any agent-selection text inside it, for example:
 
 ```text
-Start an HVE squad for <project> with the <profile> profile<, plus the <pack> pack>.
-Goal: <goal in the user's words>.
+Start an HVE squad for <project>.
+Goal: <goal in the user's words, with the technology, constraints and what done looks like>.
 ```
+
+Do not recommend or name a profile or pack, in your advice or in a prompt, unless
+the user chose one or asks about them: hve-squad proposes the team from the
+project and the goal, and the user confirms or changes it. Read the project's
+README and manifests first so the goal names the real technology.
 
 Do not give VS Code, Copilot CLI or Copilot App agent-picker steps as if they
 applied here.
@@ -89,9 +94,10 @@ and how to continue or resume, citing the package file each step relies on.
 
 ```text
 "Which HVE Squad profile fits a .NET modernization of our billing service?"
-  -> reads profiles-and-packs.md and the roster rows for modernization and
-     the dotnet pack, recommends one with reasons, then a runbook whose first
-     step is a copy-ready "Start an HVE squad ..." prompt for hve-squad.
+  -> reads profiles-and-packs.md and the roster rows, explains the options that
+     relate and why, then gives a runbook whose first step is a copy-ready
+     "Start an HVE squad ..." prompt describing the goal; hve-squad proposes the
+     team and the user confirms it.
 
 "Can HVE Squad watch my repo and run on every PR here?"
   -> Watch Mode is not in the Copilot Code build: says so, explains what the

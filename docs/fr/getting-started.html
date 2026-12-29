@@ -277,7 +277,7 @@ targets:
         </p>
       </div>
       <p>
-        <strong>À qui il s'adresse.</strong> Toute personne qui débute avec HVE Squad, ou qui hésite sur la forme d'équipe, le profil, les packs ou
+        <strong>À qui il s'adresse.</strong> Toute personne qui débute avec HVE Squad, ou qui hésite sur le coordinateur, la forme d'équipe ou
         le message adaptés à son objectif. Il fonctionne avant toute initialisation.
         <strong>Quand l'ignorer.</strong> Vous savez déjà ce que vous voulez (initialiser une équipe, puis envoyer une demande de travail), ou
         vous suivez un parcours figé comme
@@ -299,7 +299,7 @@ targets:
       <p>Une recommandation complète comprend :</p>
       <ul>
         <li>un choix justifié entre squad unique et fédération, avec les conditions de réévaluation ;</li>
-        <li>les profils et packs de capacités pris en charge, par membre de fédération si nécessaire, expliqués simplement ;</li>
+        <li data-release-change="20261228-coach-guides-coordinators">le coordinateur à solliciter et comment décrire votre objectif pour qu'il propose la bonne équipe ; les profils et packs expliqués simplement à votre demande ;</li>
         <li>les entrées essentielles et facultatives, avec une marche à suivre sûre pour les informations manquantes ;</li>
         <li>les commandes et prompts exacts adaptés à votre version installée et à votre hôte ;</li>
         <li>un parcours détaillé et ordonné de votre étape actuelle au résultat demandé, avec l'agent ou le terminal de chaque étape, les résultats attendus, les validations humaines, les sources et la reprise.</li>
@@ -314,13 +314,13 @@ targets:
           <tbody>
             <tr>
               <td><strong>Squad unique (par défaut)</strong></td>
-              <td>Un objectif, un cycle de livraison, une limite de responsabilité et un ensemble d'artefacts partagés. Ajoutez un pack pris en charge lorsque le travail exige une spécialité technologique.</td>
+              <td>Un objectif, un cycle de livraison, une limite de responsabilité et un ensemble d'artefacts partagés. Sollicitez le <strong>Squad Coordinator</strong> ; il propose un pack adapté lorsque le travail exige une spécialité technologique.</td>
               <td>Moins de configuration et de coordination. La complexité ou le nombre de rôles ne justifient pas à eux seuls une fédération.</td>
             </tr>
             <tr>
               <td><strong>Fédération</strong></td>
               <td>Au moins deux flux durables nécessitent des responsables, périmètres, livrables, règles d'aiguillage, contraintes, limites d'accès ou rythmes indépendants.</td>
-              <td>État et aiguillage indépendants, mais rosters dupliqués et coordination accrue. Chaque membre nécessite son profil et ses éventuels packs.</td>
+              <td>État et aiguillage indépendants, mais rosters dupliqués et coordination accrue. Sollicitez le <strong>Squad Federation Coordinator</strong> ; il propose le profil et les packs de chaque membre.</td>
             </tr>
             <tr>
               <td><strong>Promotion ultérieure</strong></td>
@@ -363,19 +363,19 @@ targets:
       <div class="callout">
         <p><strong>Une application partagée</strong></p>
         <p><strong>Utilisateur :</strong> « Nous avons une application Node et voulons un plan testé pour ajouter la validation de connexion. Une seule équipe en est responsable. »</p>
-        <p><strong>Coach :</strong> « Commencez avec une squad <code>default</code>. L'objectif, le responsable, le plan, l'implémentation et la revue sont partagés ; une fédération ajouterait donc des frais sans rien isoler. Préparez le dépôt, les critères d'acceptation, la version Node prise en charge et la commande de test. Si la revue de sécurité devient l'objectif principal, nous pourrons réévaluer le profil. »</p>
+        <p data-release-change="20261228-coach-guides-coordinators"><strong>Coach :</strong> « Utilisez une seule squad et sollicitez le <strong>Squad Coordinator</strong>. L'objectif, le responsable, le plan, l'implémentation et la revue sont partagés ; une fédération ajouterait donc des frais sans rien isoler. Décrivez la validation de connexion, la version Node prise en charge, les critères d'acceptation et la commande de test ; le coordinateur propose l'équipe et vous la confirmez. »</p>
       </div>
       <div class="callout">
         <p><strong>Travaux produit et plateforme indépendants</strong></p>
         <p><strong>Utilisateur :</strong> « Une équipe produit possède les exigences et les supports de lancement. Une équipe plateforme possède indépendamment la landing zone Azure, avec des approbations et dates de publication distinctes. »</p>
-        <p><strong>Coach :</strong> « Utilisez une fédération avec un membre <code>product</code> et un membre <code>azure</code>. Leurs responsables, livrables, accès, approbations et rythmes sont indépendants ; l'aiguillage de la fédération sépare leurs historiques. Consignez leur dépendance — exigences approuvées avant le dimensionnement de la plateforme — et n'initialisez qu'après confirmation des deux propositions de membres. »</p>
+        <p data-release-change="20261228-coach-guides-coordinators"><strong>Coach :</strong> « Utilisez une fédération et sollicitez le <strong>Squad Federation Coordinator</strong>. Décrivez le flux produit (exigences et supports de lancement) et le flux plateforme (landing zone Azure), avec leurs responsables, approbations et dates de publication, et précisez que le dimensionnement de la plateforme attend des exigences approuvées. Il propose chaque équipe ; n'initialisez qu'après avoir confirmé les deux. »</p>
       </div>
 
       <h3 id="coach-runbook-example">Exemple de parcours de A à Z</h3>
       <p>
         Pour une application appartenant à une seule équipe, le Coach peut proposer le parcours
         suivant. Ces exemples actuels ne sont pas des instructions figées dans le Coach : il lit les
-        contrats installés et adapte le profil, les paramètres et les étapes à votre demande. Ignorez
+        contrats installés et adapte les paramètres et les étapes à votre demande. Ignorez
         la configuration déjà effectuée. Les commandes shell vont dans le terminal du projet ; les
         blocs ci-dessous sont des messages pour l'agent indiqué dans l'onglet de l'hôte choisi.
       </p>
@@ -385,8 +385,8 @@ targets:
         </li>
         <li>
           <p><strong>Initialiser de manière interactive et choisir les modèles classés.</strong> Sélectionnez <strong>Squad Coordinator</strong> et envoyez :</p>
-          <pre><code>/squad init profile=default routing=ranked</code></pre>
-          <p>Confirmez la topologie, le profil, les rôles, les noms des membres et le canal d'approbation proposés. L'outil d'initialisation validé crée ensuite l'état ; les configurations non prises en charge conservent la procédure du Scribe. Inspectez <code>.copilot-tracking/squad/team.md</code> : <code>Model routing: ranked</code> et la colonne <code>Model</code> montrent les modèles choisis. Le classement utilise les modèles disponibles sur votre hôte, sans changer le modèle de session du coordinateur. Consultez <a href="usage.html#model-selection-per-role">Sélection des modèles par rôle</a> et la <a href="usage.html#script-backed-coordination">coordination pilotée par scripts</a>.</p>
+          <pre><code>/squad init routing=ranked</code></pre>
+          <p>Aucun profil ni pack n'est indiqué : le coordinateur les propose à partir de votre dépôt et de votre demande (ajoutez votre objectif au message si le dépôt est encore vide). Confirmez la topologie, le profil, les rôles, les noms des membres et le canal d'approbation proposés. L'outil d'initialisation validé crée ensuite l'état ; les configurations non prises en charge conservent la procédure du Scribe. Inspectez <code>.copilot-tracking/squad/team.md</code> : <code>Model routing: ranked</code> et la colonne <code>Model</code> montrent les modèles choisis. Le classement utilise les modèles disponibles sur votre hôte, sans changer le modèle de session du coordinateur. Consultez <a href="usage.html#model-selection-per-role">Sélection des modèles par rôle</a> et la <a href="usage.html#script-backed-coordination">coordination pilotée par scripts</a>.</p>
         </li>
         <li id="coach-cost-readiness">
           <p><strong>Préparer la première exécution avec plafond.</strong> L'initialisation crée <code>consumption-rates.md</code> avec <code>observations: 0</code> et <code>last_reconciled: never</code>. Un plafond positif produit donc <code>cannot-confirm</code>, qu'une approbation ne peut pas lever. Demandez au coordinateur de préparer une proposition, pas de lancer une exécution sans plafond :</p>
@@ -404,7 +404,7 @@ targets:
           <p>Le coordinateur réutilise l'état et identifie la prochaine étape sûre. Revenez au Coach pour une explication ou un parcours révisé.</p>
         </li>
         <li>
-          <p><strong>Uniquement si les responsabilités se séparent : préparer une promotion en fédération.</strong> Demandez au Coach de justifier la séparation et de préparer les profils, responsables et dépendances des membres. Sélectionnez <strong>Squad Federation Coordinator</strong> et envoyez :</p>
+          <p data-release-change="20261228-coach-guides-coordinators"><strong>Uniquement si les responsabilités se séparent : préparer une promotion en fédération.</strong> Demandez au Coach de justifier la séparation et de décrire le responsable, le périmètre et les dépendances de chaque flux de travail. Sélectionnez <strong>Squad Federation Coordinator</strong> et envoyez :</p>
           <pre><code>/squad-federation request="Promote the existing squad and propose a separately owned platform workstream" promote</code></pre>
           <p>Examinez et confirmez la proposition avant toute migration. La promotion adopte la squad existante et conserve son état et ses artefacts ; ce n'est pas une nouvelle initialisation. Vérifiez le registre dans <code>.copilot-tracking/squad/federation.md</code>. Ne promouvez pas une squad uniquement parce qu'une tâche est complexe.</p>
         </li>

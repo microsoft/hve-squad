@@ -221,8 +221,21 @@ Describe 'Compact confirmed initialization (COORD-01..03)' {
         $context.kind | Should -Be 'none'
         $context.members.primary | Should -Be @('Squad Researcher', 'Squad Lead', 'Squad Implementor', 'Squad Reviewer', 'Squad Scribe')
         $context.profiles.Count | Should -Be 11
-        [Text.Encoding]::UTF8.GetByteCount($result.Output) | Should -BeLessThan 8000
+        # Carries every profile's and pack's Choose-when text; still half the 20480-byte inline limit.
+        [Text.Encoding]::UTF8.GetByteCount($result.Output) | Should -BeLessThan 10000
         Test-Path -LiteralPath (Join-Path $repo '.copilot-tracking') | Should -BeFalse
+    }
+
+    It 'returns every profile and pack with its Choose-when criteria from the roster tables' {
+        $repo = New-FixtureRepo
+        $result = Invoke-Local 'Get-SquadInitContext.ps1' $repo @('-RepoRoot', $repo)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $context = $result.Output | ConvertFrom-Json
+        $data = Get-SquadInitData -RepoRoot $repo
+        @($context.profiles.profile) | Should -Be @($data.profiles.Profile)
+        @($context.packs.pack) | Should -Be @($data.packs.Pack)
+        $missing = @(@($context.profiles) + @($context.packs) | Where-Object { [string]::IsNullOrWhiteSpace($_.chooseWhen) })
+        $missing | Should -BeNullOrEmpty
     }
 
     It 'reports Foundry and Fabric pack resources with filesystem and host availability' {
