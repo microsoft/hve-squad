@@ -239,13 +239,12 @@ function Assert-ConnectionAdmissionMatch {
     }
 }
 
-function Get-RecordActiveSet {
+function Get-RecordRosterRows {
+    # Rows the record's agent sits on; a shared agent without member or role resolves as the writer does.
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Record,
         [Parameter(Mandatory)][object[]]$Roster
     )
-    $identities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $null = $identities.Add([string]$Record.agent)
     $member = if ($Record.Contains('memberName')) { [string]$Record.memberName } else { '' }
     $role = if ($Record.Contains('role')) { [string]$Record.role } else { '' }
     $rows = @(
@@ -258,6 +257,23 @@ function Get-RecordActiveSet {
             (-not $role -or [string]$_.Role -ceq $role)
         }
     )
+    if ($rows.Count -gt 1 -and -not $member -and -not $role) {
+        $candidates = @($rows | ForEach-Object { [pscustomobject]@{ Row = $_; PrimaryAgent = [string]$_['Agent Name (Primary)']; SelectionCue = [string]$_['Selection Cue'] } })
+        $cue = if ($Record.Contains('selectionCue')) { [string]$Record.selectionCue } else { '' }
+        $chosen = Select-SquadAgentRow -Rows $candidates -Agent ([string]$Record.agent) -SelectionCue $cue
+        if ($chosen) { $rows = @($chosen.Row) }
+    }
+    $rows
+}
+
+function Get-RecordActiveSet {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Record,
+        [Parameter(Mandatory)][object[]]$Roster
+    )
+    $identities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $null = $identities.Add([string]$Record.agent)
+    $rows = @(Get-RecordRosterRows -Record $Record -Roster $Roster)
     if ($rows.Count -eq 1) { $null = $identities.Add([string]$rows[0].Role) }
     @($identities)
 }
@@ -410,10 +426,7 @@ try {
             }
             if (-not (Test-Path -LiteralPath $artifact -PathType Leaf) -or (Get-Item -LiteralPath $artifact).Length -eq 0) { throw 'Domain artifact is missing or empty.' }
             $artifactRelative = [IO.Path]::GetRelativePath($RepoRoot, $artifact) -replace '\\', '/'
-            $roleRows = @($roster | Where-Object {
-                    ($_.ContainsKey('Agent Name (Primary)') -and ($_['Agent Name (Primary)'] -ceq $record.agent -or $record.agent -cin @($_['Alternate Agents'] -split ',\s*'))) -and
-                    (-not $record.Contains('role') -or $_.Role -ceq $record.role)
-                })
+            $roleRows = @(Get-RecordRosterRows -Record $record -Roster $roster)
             if ($roleRows.Count -eq 1) {
                 $declared = $roleRows[0]['Deliverable Root']
                 if ($declared -and $declared -notin @('-', [string][char]0x2014, '(squad state)')) {
