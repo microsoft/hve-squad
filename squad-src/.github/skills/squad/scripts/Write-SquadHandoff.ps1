@@ -1309,6 +1309,7 @@ function Resolve-RosterIdentityLocal {
     param(
         [string]$Agent,
         [string]$MemberName,
+        [string]$SelectionCue,
         [AllowNull()]$ExternalProvenance,
         [string]$Where
     )
@@ -1450,8 +1451,12 @@ function Resolve-RosterIdentityLocal {
     }
 
     if (-not $member -and $candidates.Count -gt 1) {
-        $problems.Add("$Where.memberName is required for agent '$Agent' because it maps to multiple roster rows.")
-        return $null
+        $chosen = Select-SquadAgentRow -Rows $candidates -Agent $Agent -SelectionCue $SelectionCue
+        if ($null -eq $chosen) {
+            $problems.Add("$Where.memberName is required for agent '$Agent' because it maps to multiple roster rows.")
+            return $null
+        }
+        $candidates = @($chosen)
     }
     if ($candidates.Count -gt 1) {
         $problems.Add("$Where.memberName '$MemberName' is ambiguous for agent '$Agent'.")
@@ -1757,7 +1762,7 @@ else {
             $problems.Add("$where.externalProvenance is required when agent is 'Squad Connector'.")
             continue
         }
-        $identity = Resolve-RosterIdentityLocal -Agent $agent -MemberName $memberName -ExternalProvenance $externalProvenance -Where $where
+        $identity = Resolve-RosterIdentityLocal -Agent $agent -MemberName $memberName -SelectionCue $selectionCue -ExternalProvenance $externalProvenance -Where $where
         if ($null -eq $identity) { continue }
         if ($skillMode) {
             try { $null = Resolve-SquadSkillMode -Agent $agent -Role $identity.Role -Explicit $skillMode }

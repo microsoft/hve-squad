@@ -43,9 +43,11 @@ These rules belong to the squad and win over anything a skill says.
    nothing beyond it.
 5. Write deliverables under the Deliverable Root the coordinator states from
    `team.md`, not the skill's default `.copilot-tracking/...` path; that root is
-   the confirmed destination. Skill working state may stay in its default
-   location. Never write squad state, and never copy a secret, token or
-   personal-data value into an artifact.
+   the confirmed destination. Skill working state, such as a requirements
+   builder's `<name>.state.json`, is your author file and not squad state: keep
+   it where the skill or the brief says, even when the brief forbids squad state.
+   Never write squad state, and never copy a secret, token or personal-data value
+   into an artifact.
 6. Never pass `model`, `reasoning_effort` or `context_tier` to a subagent, even
    when a skill says to choose them: squad routing chose your model. Give every
    subagent you dispatch your write scope, your gates and rules 4, 7 and 8.

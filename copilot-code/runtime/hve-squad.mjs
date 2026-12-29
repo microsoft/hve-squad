@@ -342,7 +342,7 @@ function roleCharters(indexes) {
       .map((old) => [old, current(old, role)])
       .filter(([, replacement]) => listed.has(replacement.toLowerCase())));
   };
-  return { charters, current, retiredFor };
+  return { charters, current, retiredFor, skillsFirst: Boolean(hit && hit.entry) };
 }
 
 function readMembers(squadRoot, current = (name) => name) {
@@ -1362,13 +1362,26 @@ function rosterOf(teamContent, charters) {
         primaryAgent: String(row[col(primaryHeader)] || "").trim(),
         tier: col("Model Tier") ? String(row[col("Model Tier")] || "").trim() : "",
         alignedRole: "",
+        selectionCue: col("Selection Cue") ? String(row[col("Selection Cue")] || "") : "",
+        tieBreak: charters.skillsFirst,
       });
     }
     break;
   }
   return roster;
 }
-function resolveRoleForAgent(agentName, memberName, roster) {
+// For an agent listed on several roster rows without a Member Name: the only row whose Selection Cue
+// contains the recorded cue, else the only row the agent leads.
+function selectAgentRow(rows, agent, selectionCue) {
+  const cue = ci(selectionCue);
+  if (cue) {
+    const cued = rows.filter((r) => ci(r.selectionCue).includes(cue));
+    if (cued.length === 1) return cued[0];
+  }
+  const leads = rows.filter((r) => ci(r.primaryAgent) === ci(agent) || ci(r.retiredPrimary) === ci(agent));
+  return leads.length === 1 ? leads[0] : null;
+}
+function resolveRoleForAgent(agentName, memberName, roster, selectionCue = "") {
   const member = String(memberName || "").trim();
   let matches = [];
   roster.forEach((row, i) => { if (row.agentNames.some((n) => ci(n) === ci(agentName))) matches.push({ index: i, row }); });
@@ -1386,13 +1399,19 @@ function resolveRoleForAgent(agentName, memberName, roster) {
     matches = matches.filter((m) => String(m.row.memberName || "").trim() === member);
     if (!matches.length) return base("member-not-found", { memberName: member, aggregateKey: `${agentName}\n${member}` });
   }
+  let shared = false;
+  if (!member && matches.length > 1 && agentName !== "Squad Connector" && matches.every((m) => m.row.tieBreak)) {
+    const chosen = selectAgentRow(matches.map((m) => m.row), agentName, selectionCue);
+    if (chosen) { matches = matches.filter((m) => m.row === chosen); shared = true; }
+  }
   if (!member && matches.length > 1) return base("ambiguous-missing-member");
   if (matches.length > 1) return base("ambiguous-member", { memberName: member, aggregateKey: `${agentName}\n${member}` });
   const { index, row } = matches[0];
   const resolvedMember = member || String(row.memberName || "").trim();
   return {
     index, role: row.role, classificationRole: row.alignedRole || row.role, memberName: resolvedMember, tier: row.tier,
-    aggregateKey: resolvedMember ? `${agentName}\n${resolvedMember}` : agentName, status: "ok",
+    // One agent on two member-less rows keeps one aggregate per role.
+    aggregateKey: resolvedMember ? `${agentName}\n${resolvedMember}` : shared ? `${agentName}\n${row.role}\n` : agentName, status: "ok",
   };
 }
 const H3_HEADING = /^###[ \t]+(\S.*)$/gm;
@@ -1534,6 +1553,7 @@ function entryRecords(content, agentName) {
     return {
       agent: agentName, start, end, timestamp: /^\d{4}-\d\d-\d\dT/.test(stamp) ? stamp : "", identity: shortIdentityHash(title),
       hasConsumption: false, turn: field("Turn"), workstream: field("Workstream").toLowerCase(), memberName: field("Member Name"),
+      selectionCue: field("Selection Cue"),
       title, deliverable, request: field("Request"), outcome: field("Outcome"), cost: 0, seq: 0,
     };
   });
@@ -1542,7 +1562,7 @@ function unitEconomics(entries, roster, totalCredits, orchestrationCredits) {
   const sorted = [...entries].sort((a, b) => (a.timestamp === b.timestamp ? a.seq - b.seq : COLLATOR.compare(a.timestamp, b.timestamp)));
   const seen = new Set();
   for (const e of sorted) {
-    const role = resolveRoleForAgent(e.agent, e.memberName, roster).classificationRole;
+    const role = resolveRoleForAgent(e.agent, e.memberName, roster, e.selectionCue).classificationRole;
     e.isReview = REVIEW_ROLES.includes(String(role).toLowerCase());
     e.isRework = false;
     if (e.deliverable) {
@@ -1828,7 +1848,7 @@ export function measureLedger(indexes, squadRoot, { mode = "render", expected = 
         continue;
       }
       const entry = fileEntries.find((e) => block.offset >= e.start && block.offset < e.end);
-      const resolved = resolveRoleForAgent(agentName, entry ? entry.memberName : "", roster);
+      const resolved = resolveRoleForAgent(agentName, entry ? entry.memberName : "", roster, entry ? entry.selectionCue : "");
       if (!["ok", "unmapped"].includes(resolved.status)) {
         const problem = `history/${file} consumption block ${block.ordinal} cannot be attributed for agent '${agentName}'${entry && entry.memberName ? `, member '${entry.memberName}'` : ""} (status: ${resolved.status}).`;
         warnings.push(`WARN: ${problem}`);
@@ -2861,14 +2881,18 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
         }
       }
     }
-    const resolveIdentity = (agent, memberName, where) => {
+    const resolveIdentity = (agent, memberName, selectionCue, where) => {
       let candidates = rowsByAgent.has(agent) ? [...rowsByAgent.get(agent)] : [];
       const member = memberName ? memberName.trim() : "";
       if (member && candidates.length) {
         candidates = candidates.filter((c) => c.memberName.trim() === member);
         if (!candidates.length) { problems.push(`${where}.memberName '${memberName}' does not match agent '${agent}' in team.md.`); return null; }
       }
-      if (!member && candidates.length > 1) { problems.push(`${where}.memberName is required for agent '${agent}' because it maps to multiple roster rows.`); return null; }
+      if (!member && candidates.length > 1) {
+        const chosen = charters.skillsFirst ? selectAgentRow(candidates, agent, selectionCue) : null;
+        if (!chosen) { problems.push(`${where}.memberName is required for agent '${agent}' because it maps to multiple roster rows.`); return null; }
+        candidates = [chosen];
+      }
       if (candidates.length > 1) { problems.push(`${where}.memberName '${memberName}' is ambiguous for agent '${agent}'.`); return null; }
       const row = candidates[0];
       return { row, role: row.role, classRole: row.role, isPrimary: row.primaryAgent === agent || row.retiredPrimary === agent };
@@ -2914,7 +2938,7 @@ export function writeHandoff(indexes, squadRootArg, payloadText, opts = {}) {
           const hint = replacement === agent ? "" : ` '${agent}' is retired; record '${replacement}'.`;
           needsScribe.push(`${where}.agent '${agent}' is not an Agent Name (Primary) or Alternate in team.md (history file names are the frontmatter name verbatim).${hint}`); return;
         }
-        const identity = resolveIdentity(agent, memberName, where);
+        const identity = resolveIdentity(agent, memberName, selectionCue, where);
         if (!identity) return;
         const charter = charters.charters.get(agent.toLowerCase());
         if (skillMode && !charter) problems.push(`${where}.skillMode Agent '${agent}' runs no skill route; omit skillMode.`);

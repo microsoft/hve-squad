@@ -50,3 +50,7 @@ Licensed under the MIT license.
   ledger already holds. Compaction records no longer force a whole ledger back to estimates. In
   federations with several sub-squads, dispatches no exact snapshot covers appear under *Usage Not in
   Exact Totals* and in the run total.
+- **An agent that serves two roles no longer needs a Member Name.** A record without one goes to the
+  role its Selection Cue names, else the role the agent leads, and the ledger labels it the same
+  way. Charters also treat a skill's own state file, such as a requirements builder's, as theirs to
+  write, and the model passed on a dispatch outranks the agent's pin when a record is backfilled.

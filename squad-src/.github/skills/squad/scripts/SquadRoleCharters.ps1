@@ -81,6 +81,24 @@ function ConvertTo-SquadCurrentRosterRow {
     $copy
 }
 
+function Select-SquadAgentRow {
+    # For an agent listed on several roster rows without a Member Name: the only row whose Selection Cue
+    # contains the recorded cue, else the only row the agent leads; otherwise $null.
+    param(
+        [Parameter(Mandatory)][object[]]$Rows,
+        [Parameter(Mandatory)][string]$Agent,
+        [AllowEmptyString()][string]$SelectionCue = ''
+    )
+    if ($SelectionCue) {
+        $cued = @($Rows | Where-Object { ([string]$_.SelectionCue).IndexOf($SelectionCue, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+        if ($cued.Count -eq 1) { return $cued[0] }
+    }
+    $leads = @($Rows | Where-Object { $_.PrimaryAgent -eq $Agent -or
+            ($_.PSObject.Properties['RetiredPrimary'] -and $_.RetiredPrimary -eq $Agent) })
+    if ($leads.Count -eq 1) { return $leads[0] }
+    $null
+}
+
 function Resolve-SquadSkillMode {
     # Order: explicit, retired requested name, Council route, retired roster Primary, charter default.
     param(

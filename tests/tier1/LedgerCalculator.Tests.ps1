@@ -2693,6 +2693,22 @@ description: "Append-only dispatch history for a single squad agent"
         $ledger | Should -Not -Match 'hve-squad:squad-scribe'
     }
 
+    It 'labels a member-less shared agent in the exact ledger with the role it leads' {
+        $events = @($script:BaseEvents | ForEach-Object { $_.Replace('Squad Researcher', 'Squad Analyst') })
+        $f = New-SessionFixtureLocal -EventLines $events
+        $team = Join-Path $f.Root 'team.md'
+        $rows = @(
+            '| researcher | Alpha       | Squad Researcher      | Squad Analyst      | Meeting-transcript mining → Squad Analyst | runSubagent / task | default    | research/          |'
+            '| analyst    |             | Squad Analyst         | —                  | —              | runSubagent / task | default    | research/          |'
+        ) -join "`n"
+        Set-Content -LiteralPath $team -Value ((Get-Content -LiteralPath $team -Raw) -replace '(?m)^\| researcher \| Alpha [^\r\n]*', $rows) -Encoding utf8NoBOM -NoNewline
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+
+        Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw |
+            Should -Match '\| analyst \| 1 \| 100,000 \| 80,000 \| 0 \| 10,000 \| 0\.4740 \| 47\.40 \| exact-native \|'
+    }
+
     It 'accepts Cost Comparison rounding for <Scenario>' -ForEach @(
         @{ Scenario = 'higher cost at the reported percentage boundary'; FreshInput = 2; OutputTokens = 95135; InputRate = 3; ScribeInput = 1506204; Baseline = ''; Saving = '1.5062 USD (105.5%) higher'; KeepJournal = $true }
         @{ Scenario = 'the same higher-cost boundary without a journal'; FreshInput = 2; OutputTokens = 95135; InputRate = 3; ScribeInput = 1506204; Baseline = ''; Saving = '1.5062 USD (105.5%) higher'; KeepJournal = $false }

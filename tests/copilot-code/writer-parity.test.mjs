@@ -200,8 +200,37 @@ test(`Node writers match the ${SELF_TEST ? "Node (self-test)" : "upstream PowerS
     sameTree();
   });
 
+  const chartered = !SELF_TEST && fs.existsSync(path.join(PLUGIN, "skills", "squad", "references", "role-charters.json"));
+  await t.test("a shared agent without a Member Name matches", { skip: !chartered && "plugin has no role charters" }, () => {
+    both((s) => {
+      const team = path.join(s.squad, "team.md");
+      const text = fs.readFileSync(team, "utf8")
+        .replace(/^\| researcher \| [^|]* \|/m, "| researcher |  |")
+        .replace(/^(\| researcher \|[^\n]*)$/m, "$1\n| analyst |  | Squad Analyst | — | Business requirements | runSubagent / task | default | .copilot-tracking/plans/ |");
+      fs.writeFileSync(team, text);
+    });
+    sleep(1100);
+    write(".copilot-tracking/plans/parity/brd.md", "# BRD\n");
+    write(".copilot-tracking/research/parity/transcript.md", "# Transcript\n");
+    sleep(1100);
+    const payloads = transport("handoff-shared.json", {
+      runId: "run-parity",
+      historyRecords: [
+        { agent: "Squad Analyst", request: "Draft the requirements.", deliverable: ".copilot-tracking/plans/parity/brd.md", outcome: "Draft written.", passedModel: "claude-sonnet-5.5", internalToolCalls: 5 },
+        { agent: "Squad Analyst", request: "Mine the transcript.", deliverable: ".copilot-tracking/research/parity/transcript.md", outcome: "Extracted.", selectionCue: "Meeting-transcript mining", passedModel: "claude-sonnet-5.5", internalToolCalls: 3 },
+      ],
+      stateAdvance: { activeRoles: ["Squad Analyst"] },
+    });
+    const [r, c] = [ref, cand].map((s, i) => receipt(s, run(s, calls.handoff(s, payloads[i]))));
+    assert.deepEqual(c, r);
+    sameTree();
+    const ledger = fs.readFileSync(path.join(cand.squad, "consumption.md"), "utf8");
+    assert.match(ledger, /\| analyst \|\s*\| Squad Analyst \|/);
+    assert.match(ledger, /\| researcher \|\s*\| Squad Analyst \|/);
+  });
+
   await t.test("each ledger check accepts the other implementation's tree", () => {
-    const counts = "Squad Scribe=3;Squad Researcher=1;Squad Lead=1";
+    const counts = `Squad Scribe=${chartered ? 4 : 3};Squad Researcher=1;Squad Lead=1${chartered ? ";Squad Analyst=2" : ""}`;
     run(ref, calls.check(cand.squad, counts));
     run(cand, calls.check(ref.squad, counts));
   });

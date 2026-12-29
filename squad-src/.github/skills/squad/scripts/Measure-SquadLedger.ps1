@@ -742,6 +742,7 @@ function Get-RosterLocal {
                     PrimaryAgent = $primaryAgent
                     Tier         = $tier
                     AlignedRole  = $alignedRole
+                    SelectionCue = if ('Selection Cue' -in $table.Header) { [string]$row['Selection Cue'] } else { '' }
                 })
         }
         break
@@ -829,8 +830,8 @@ function Resolve-RoleForAgentLocal {
     <#
     .SYNOPSIS
         Finds the roster row order index and role identity for a history file's agent
-        name and optional Member Name. Shared-agent history without Member Name
-        resolves only when exactly one roster row matches.
+        name and optional Member Name. A shared agent without Member Name resolves to
+        the one row whose Selection Cue contains the recorded cue, else the one it leads.
     #>
     param(
         [Parameter(Mandatory)][string]$AgentName,
@@ -842,6 +843,7 @@ function Resolve-RoleForAgentLocal {
         [AllowEmptyString()][string]$EntryTitle = '',
         [AllowEmptyString()][string]$Verification = '',
         [AllowEmptyString()][string]$ExternalUnmeteredConnector = '',
+        [AllowEmptyString()][string]$SelectionCue = '',
         [AllowEmptyCollection()][object[]]$ActiveConnectorBindings = @(),
         [AllowEmptyCollection()][object[]]$RetiredConnectorBindings = @()
     )
@@ -958,6 +960,11 @@ function Resolve-RoleForAgentLocal {
         }
     }
 
+    $shared = $false
+    if (-not $member -and $matches.Count -gt 1 -and $AgentName -cne 'Squad Connector') {
+        $chosen = Select-SquadAgentRow -Rows @($matches | ForEach-Object Row) -Agent $AgentName -SelectionCue $SelectionCue
+        if ($chosen) { $matches = @($matches | Where-Object { $_.Row -eq $chosen }); $shared = $true }
+    }
     if (-not $member -and $matches.Count -gt 1) {
         return [pscustomobject]@{
             Index              = $null
@@ -996,7 +1003,8 @@ function Resolve-RoleForAgentLocal {
     }
     $classificationRole = if ($row.AlignedRole) { $row.AlignedRole } else { $row.Role }
     $resolvedMember = if ($member) { $member } else { ([string]$row.MemberName).Trim() }
-    $aggregateKey = if ($resolvedMember) { "$AgentName`n$resolvedMember" } else { $AgentName }
+    # One agent on two member-less rows keeps one aggregate per role.
+    $aggregateKey = if ($resolvedMember) { "$AgentName`n$resolvedMember" } elseif ($shared) { "$AgentName`n$($row.Role)`n" } else { $AgentName }
     return [pscustomobject]@{
         Index              = $resolved.Index
         Role               = $row.Role
@@ -5652,6 +5660,7 @@ function Get-HistoryEntryRecordsLocal {
             Turn               = (& $field 'Turn')
             Workstream         = (& $field 'Workstream').ToLowerInvariant()
             MemberName         = (& $field 'Member Name')
+            SelectionCue       = (& $field 'Selection Cue')
             ExternalProvenance = (& $field 'External provenance')
             MalformedExternalMarkers = [regex]::IsMatch($text, '(?mi)^[ \t]*(?:-[ \t]+)?(?:External provenance|Verification|External-unmetered):')
             Title              = $headings[$i].Groups['title'].Value.Trim()
@@ -5696,7 +5705,8 @@ function Get-UnitEconomicsLocal {
     $seen = @{}
     foreach ($e in $sorted) {
         $extProv = if ($e.PSObject.Properties['ExternalProvenance']) { [string]$e.ExternalProvenance } else { '' }
-        $resolvedRole = Resolve-RoleForAgentLocal -AgentName $e.Agent -MemberName $e.MemberName -Roster $Roster -ExternalProvenance $extProv
+        $cue = if ($e.PSObject.Properties['SelectionCue']) { [string]$e.SelectionCue } else { '' }
+        $resolvedRole = Resolve-RoleForAgentLocal -AgentName $e.Agent -MemberName $e.MemberName -Roster $Roster -ExternalProvenance $extProv -SelectionCue $cue
         $role = $resolvedRole.ClassificationRole
         $e | Add-Member -NotePropertyName IsReview -NotePropertyValue ($role.ToLowerInvariant() -in $script:UnitEconomicsReviewRoles) -Force
         $isRework = $false
@@ -6141,6 +6151,7 @@ foreach ($file in $historyFiles) {
             -EntryTitle $(if ($entryForBlock) { $entryForBlock[0].Title } else { '' }) `
             -Verification $(if ($entryForBlock) { $entryForBlock[0].Verification } else { '' }) `
             -ExternalUnmeteredConnector $(if ($entryForBlock) { $entryForBlock[0].ExternalUnmeteredConnector } else { '' }) `
+            -SelectionCue $(if ($entryForBlock) { $entryForBlock[0].SelectionCue } else { '' }) `
             -ActiveConnectorBindings $activeConnectorBindings -RetiredConnectorBindings $retirementModel.Retirements
         if ($resolved.Status -notin @('ok', 'unmapped')) {
             $problem = "history/$($file.Name) consumption block $($block.Ordinal) cannot be attributed for agent '$agentName'$(if ($memberForBlock) { ", member '$memberForBlock'" } else { '' }) (status: $($resolved.Status))."
