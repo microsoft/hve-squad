@@ -150,6 +150,8 @@ Describe 'Registered pack consistency' -Tag 'Unit' {
         $script:CoordinatorBody | Should -Match 'references/coordinator-init\.md'
         $script:CoordinatorInitBody | Should -Match 'profiles,\s+packs'
         $script:CoordinatorInitBody | Should -Match 'Offer packs'
+        $script:CoordinatorInitBody | Should -Match 'chooseWhen'
+        $script:CoordinatorInitBody | Should -Not -Match 'Offer `[a-z0-9-]+` for' -Because 'a hand-written pack list goes stale when packs are added'
 
         $discoveryRows = @(Get-MarkdownTableRows `
                 -Body (Get-MarkdownSectionBody -Body $script:ProfilesBody -Heading 'Pack Discovery') `
@@ -1873,7 +1875,6 @@ Describe 'Cloud Native Apps official pack' -Tag 'Unit' {
         $script:ProfilesBody | Should -Match '(?s)For `cloud-native`, read \[cloud-native-platform-options\.md\].*?before asking to install resources'
         $script:RoutingBody | Should -Match 'cloud-native'
         $script:RoutingBody | Should -Match 'zero registered skills in v1'
-        $script:CoordinatorInitBody | Should -Match 'cloud-native'
 
         $studioCatalog = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/catalog.mjs') -Raw
         $studioCatalog | Should -Match "id:\s*'cloud-native'"
@@ -2113,7 +2114,6 @@ Describe 'Azure Migrate enterprise advisory pack' -Tag 'Unit' {
         $script:ProfilesBody | Should -Match '(?s)For `azure-migrate`, read \[azure-migrate-platform-options\.md\].*?before asking to install resources'
         $script:RoutingBody | Should -Match 'azure-migrate'
         $script:RoutingBody | Should -Match 'zero registered skills in v1'
-        $script:CoordinatorInitBody | Should -Match 'azure-migrate'
 
         $studioCatalog = Get-Content -LiteralPath (Join-Path $SourceRoot 'squad-src/.github/skills/squad/extensions/hve-squad-studio/lib/catalog.mjs') -Raw
         $studioCatalog | Should -Match "id:\s*'azure-migrate'"

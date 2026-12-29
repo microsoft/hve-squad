@@ -207,7 +207,7 @@ test('Coach onboarding uses agents on every host and shows a complete, condition
       const messages = panels.map(panel => panel.querySelector('pre code').textContent);
       if (!locale) englishMessages = messages;
       else assert.deepEqual(messages, englishMessages, 'Runnable inputs are identical across translations');
-      assert.match(messages[0], /^init profile=default routing=ranked$/);
+      assert.match(messages[0], /^init routing=ranked$/);
       assert.match(messages[1], /calibration run.*explicit approval before any uncapped dispatch/);
       assert.match(messages[2], /mode=autopilot cost-ceiling=10$/);
       assert.match(messages[4], / promote$/);

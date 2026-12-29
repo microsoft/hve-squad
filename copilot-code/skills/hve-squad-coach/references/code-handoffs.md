@@ -15,8 +15,8 @@ Build {{PACKAGE_VERSION}} ({{CHANNEL}} channel) from `microsoft/hve-squad`
 
 | Goal | Skill | Example prompt in Copilot Code |
 |---|---|---|
-| Start, run or continue a squad | `hve-squad` | "Start an HVE squad for my-api with the default profile. Goal: research and plan a rate limiter." |
-| Advice, profile choice, runbook | `hve-squad-coach` | "Coach me: which HVE Squad profile fits a Power Platform migration?" |
+| Start, run or continue a squad | `hve-squad` | "Start an HVE squad for my-api. Goal: research and plan a rate limiter." |
+| Advice, team shape, runbook | `hve-squad-coach` | "Coach me: how do I ask HVE Squad to plan a Power Platform migration?" |
 | Health check | `hve-squad-doctor` | "Run the HVE Squad doctor on my-api." |
 
 Optional inputs keep their upstream names and meaning: `profile=`, `pack=`,

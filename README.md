@@ -50,7 +50,9 @@ I need to modernize two applications owned by different teams. Help me choose th
 The advisory-only Coach reads current installed code, entrypoint contracts, and documentation rather
 than following a frozen feature checklist. It recommends the simplest sufficient setup, identifies
 essential and optional inputs, and gives a detailed, source-cited runbook: where to act, which agent to
-select, exact messages or commands, expected outputs, approvals, and how to resume. Ask about any
+select, exact messages or commands, expected outputs, approvals, and how to resume. It teaches you how
+to ask the Squad Coordinator or Squad Federation Coordinator and leaves the team (profile and packs) to
+them: they propose it from your project and request, and you confirm it. Ask about any
 shipped capability; the Coach discovers its workflow from source without needing a charter update.
 It reads existing state but never initializes, dispatches, changes configuration, or migrates it.
 

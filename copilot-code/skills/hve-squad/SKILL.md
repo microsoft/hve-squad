@@ -127,7 +127,7 @@ continue with what is. Never emulate a missing feature by doing its work inline.
 ## Examples
 
 ```text
-"Start an HVE squad for contoso-api with the default profile. Goal: research and plan rate limiting."
+"Start an HVE squad for contoso-api. Goal: research and plan rate limiting."
   -> Init: one question card (profile and packs, member naming, approval channel, where the
      squad lives), the proposed roster with each role's Primary agent, nothing written until the
      user confirms. Then `init` seeds state in under a second, the store is recorded, and the

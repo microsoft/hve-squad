@@ -2227,10 +2227,11 @@ export function initContext(indexes, { profile = "", packs = [], roles = [], pro
   });
   const squadDir = projectRoot ? path.join(projectRoot, ".copilot-tracking", "squad") : "";
   const kind = squadDir && fs.existsSync(path.join(squadDir, "federation.md")) ? "federation" : squadDir && fs.existsSync(path.join(squadDir, "team.md")) ? "squad" : "none";
+  const chooseWhen = (row) => row[Object.keys(row).find((k) => k.startsWith("Choose when"))] ?? "";
   return {
     status: "ok", kind,
-    profiles: data.profiles.map((p) => ({ profile: p.Profile, roles: p["Members (roles)"].split(/,\s*/) })),
-    packs: data.packs.map((p) => ({ pack: p.Pack, roles: p["Adds (roles)"].split(/,\s*/) })),
+    profiles: data.profiles.map((p) => ({ profile: p.Profile, chooseWhen: chooseWhen(p), roles: p["Members (roles)"].split(/,\s*/) })),
+    packs: data.packs.map((p) => ({ pack: p.Pack, chooseWhen: chooseWhen(p), roles: p["Adds (roles)"].split(/,\s*/) })),
     packResources: packResourceInventory(data, packs, []),
     members, naming: ["skip", "aliases", "custom", "mixed"], aliases: data.aliases,
     requiredAnswers: ["profile and packs", "pack resource dispositions (when listed)", "naming", "notify", "storage (Copilot Code)"],

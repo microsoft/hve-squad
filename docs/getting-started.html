@@ -276,7 +276,7 @@ targets:
         </p>
       </div>
       <p>
-        <strong>Who it is for.</strong> Anyone new to HVE Squad, or unsure which team shape, profile, packs or message fits
+        <strong>Who it is for.</strong> Anyone new to HVE Squad, or unsure which coordinator, team shape or message fits
         their goal. It works before anything is initialized.
         <strong>When to skip it.</strong> You already know what you want (initialize one team, then send a work request), or
         you are following a fixed runbook such as the
@@ -297,7 +297,7 @@ targets:
       <p>A complete recommendation includes:</p>
       <ul>
         <li>a justified single-squad or federation choice, including when to reconsider it;</li>
-        <li>supported profiles and capability packs, per federation member when needed, explained in plain language;</li>
+        <li data-release-change="20261228-coach-guides-coordinators">which coordinator to ask and how to describe your goal so it proposes the right team; profiles and packs explained in plain language when you ask;</li>
         <li>essential and optional inputs, with a safe way forward for missing information;</li>
         <li>exact commands and prompts tailored to your installed version and host; and</li>
         <li>a detailed, ordered runbook from your current stage to the requested outcome, naming the agent or terminal for each step, expected outputs, approval checkpoints, source citations, and how to resume.</li>
@@ -312,13 +312,13 @@ targets:
           <tbody>
             <tr>
               <td><strong>Single squad (default)</strong></td>
-              <td>One shared outcome, delivery lifecycle, ownership boundary, and set of artifacts. Add a supported pack when the work needs a technology specialty.</td>
+              <td>One shared outcome, delivery lifecycle, ownership boundary, and set of artifacts. Ask the <strong>Squad Coordinator</strong>; it offers a matching pack when the work needs a technology specialty.</td>
               <td>Least setup and coordination overhead. Complexity or many roles alone is not a federation reason.</td>
             </tr>
             <tr>
               <td><strong>Federation</strong></td>
               <td>Two or more durable workstreams need independent owners, scopes, deliverables, routing, constraints, access boundaries, or cadence.</td>
-              <td>Independent state and routing, but duplicated rosters and more coordination. Each member needs its own profile and any packs.</td>
+              <td>Independent state and routing, but duplicated rosters and more coordination. Ask the <strong>Squad Federation Coordinator</strong>; it proposes each member's profile and packs.</td>
             </tr>
             <tr>
               <td><strong>Promote later</strong></td>
@@ -360,19 +360,19 @@ targets:
       <div class="callout">
         <p><strong>One shared application</strong></p>
         <p><strong>User:</strong> “We have one Node application and want a tested plan for adding login validation. One team owns it.”</p>
-        <p><strong>Coach:</strong> “Start with one <code>default</code> squad. The outcome, owner, plan, implementation, and review are shared, so a federation would add overhead without isolating anything. Prepare the repository, acceptance criteria, supported Node version, and test command. If security review becomes the primary outcome, we can re-evaluate the profile.”</p>
+        <p data-release-change="20261228-coach-guides-coordinators"><strong>Coach:</strong> “Use one squad and ask the <strong>Squad Coordinator</strong>. The outcome, owner, plan, implementation, and review are shared, so a federation would add overhead without isolating anything. Describe the login validation, the supported Node version, acceptance criteria and test command; the Coordinator proposes the team and you confirm it.”</p>
       </div>
       <div class="callout">
         <p><strong>Independent product and platform work</strong></p>
         <p><strong>User:</strong> “A product team owns requirements and launch material. A platform team independently owns the Azure landing zone, with separate approvals and release dates.”</p>
-        <p><strong>Coach:</strong> “Use a federation with a <code>product</code> member and an <code>azure</code> member. Their owners, deliverables, access, approvals, and cadence are independent; federation routing keeps those histories separate. Record their dependency—approved requirements before platform sizing—and initialize only after confirming both member proposals.”</p>
+        <p data-release-change="20261228-coach-guides-coordinators"><strong>Coach:</strong> “Use a federation and ask the <strong>Squad Federation Coordinator</strong>. Describe the product workstream (requirements and launch material) and the platform workstream (Azure landing zone), with their owners, approvals and release dates, and that platform sizing waits for approved requirements. It proposes each team; initialize only after confirming both.”</p>
       </div>
 
       <h3 id="coach-runbook-example">An A-to-Z runbook example</h3>
       <p>
         For one application owned by one team, the Coach can produce the following path. These are
         current examples, not instructions baked into the Coach: it reads your installed contracts
-        and replaces the profile, settings, and steps to match your demand. Skip already-completed
+        and replaces the settings and steps to match your demand. Skip already-completed
         setup. Shell commands belong in your project terminal; the blocks below are chat messages
         for the agent named by the selected host tab.
       </p>
@@ -382,8 +382,8 @@ targets:
         </li>
         <li>
           <p><strong>Initialize interactively and choose ranked models.</strong> Select <strong>Squad Coordinator</strong> and send:</p>
-          <pre><code>/squad init profile=default routing=ranked</code></pre>
-          <p>Confirm the proposed topology, profile, roles, member naming, and approval channel. Only then does the validated initializer create the squad state; unsupported setups retain the Scribe procedure. Inspect <code>.copilot-tracking/squad/team.md</code>: <code>Model routing: ranked</code> and its <code>Model</code> column show the selected models. Ranking chooses among models your host supports; it does not change the coordinator's session model. See <a href="usage.html#model-selection-per-role">Model selection per role</a> and <a href="usage.html#script-backed-coordination">script-backed coordination</a>.</p>
+          <pre><code>/squad init routing=ranked</code></pre>
+          <p>No profile or pack is named: the Coordinator proposes them from your repository and request (add your goal to the message if the repository is still empty). Confirm the proposed topology, profile, roles, member naming, and approval channel. Only then does the validated initializer create the squad state; unsupported setups retain the Scribe procedure. Inspect <code>.copilot-tracking/squad/team.md</code>: <code>Model routing: ranked</code> and its <code>Model</code> column show the selected models. Ranking chooses among models your host supports; it does not change the coordinator's session model. See <a href="usage.html#model-selection-per-role">Model selection per role</a> and <a href="usage.html#script-backed-coordination">script-backed coordination</a>.</p>
         </li>
         <li id="coach-cost-readiness">
           <p><strong>Prepare the first cost-controlled run.</strong> Initialization seeds <code>consumption-rates.md</code> with <code>observations: 0</code> and <code>last_reconciled: never</code>. A positive ceiling therefore produces <code>cannot-confirm</code>, which approval cannot waive. Ask the Coordinator to plan preparation, not to start an uncapped run:</p>
@@ -401,7 +401,7 @@ targets:
           <p>The coordinator uses existing state and identifies the safe next step. Return to the Coach whenever you need an explanation or a revised runbook.</p>
         </li>
         <li>
-          <p><strong>Only if ownership later splits: plan a federation promotion.</strong> Ask the Coach to justify the split and prepare member profiles, owners, and dependencies. Select <strong>Squad Federation Coordinator</strong> and send:</p>
+          <p data-release-change="20261228-coach-guides-coordinators"><strong>Only if ownership later splits: plan a federation promotion.</strong> Ask the Coach to justify the split and describe each workstream's owner, scope, and dependencies. Select <strong>Squad Federation Coordinator</strong> and send:</p>
           <pre><code>/squad-federation request="Promote the existing squad and propose a separately owned platform workstream" promote</code></pre>
           <p>Review and confirm the proposal before migration. Promotion adopts the existing squad and preserves its state and artifacts; it is not a fresh initialization. Check the registry in <code>.copilot-tracking/squad/federation.md</code>. Do not promote merely because a task is complex.</p>
         </li>

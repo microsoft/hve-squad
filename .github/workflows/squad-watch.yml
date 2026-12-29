@@ -1333,7 +1333,7 @@ jobs:
       - name: Set up Agentic Workflow Firewall
         id: setup_awf
         if: steps.prep.outputs.authorized == 'true' && steps.prep.outputs.suppressInterpret != 'true'
-        uses: github/gh-aw-firewall@16a8d5639b98483c6683e5f807becedc6b1862fd # v0.29.29
+        uses: github/gh-aw-firewall@07a17fa40e33e2d5daad3b8c8a196040a0e71b4c # v0.30.1
         with:
           version: 'v0.29.13'
 

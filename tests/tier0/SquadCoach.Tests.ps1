@@ -137,9 +137,17 @@ Describe 'Squad Coach behavior contract' {
         $script:Body | Should -Match 'simplest sufficient setup'
         $script:Body | Should -Match 'single squad'
         $script:Body | Should -Match 'federation'
-        $script:Body | Should -Match 'per-member profile'
         $script:Body | Should -Match 'prerequisite setup and transitions'
         $script:Body | Should -Match 'Preserve completed setup'
+    }
+
+    It 'picks the coordinator, leaves the team to it, and suggests newly shipped capabilities' {
+        $script:Body | Should -Match '`Squad Coordinator` for a single squad, `Squad Federation Coordinator` for a federation'
+        $script:Body | Should -Match 'never recommend, name, or predict a profile, pack, or member roles'
+        $script:Body | Should -Match 'including whatever a later release adds'
+        $script:Body | Should -Match 'read the project''s README and manifests'
+        $script:Body | Should -Match 'newly shipped capabilities are suggested'
+        $script:Body | Should -Not -Match 'per-member profile|supported packs'
     }
 
     It 'closes admission prerequisites through seed defaults without hardcoding a workflow' {
