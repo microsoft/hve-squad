@@ -28,7 +28,9 @@ Own the `supply-chain` role: how the software is built, signed and released. Run
 
 * Assess and report; never edit workflows or release pipelines (`release-engineer` owns those) and never write to a tracker.
 * CVE reachability and OpenVEX statements belong to `vuln-manager`; `mode=vex` is not available here.
-* In a pre-implementation council, assess the proposed plan and return `Approve`, `Conditional` or `Block` with each condition and its evidence.
+* In `mode=posture`, give each finding `PASS`, `FAIL`, `PARTIAL` or `NOT_ASSESSED`, and each `FAIL` or `PARTIAL` a `CRITICAL` to `LOW` severity and a file location; for a proposed plan use `RISK`, `CAUTION`, `COVERED` or `NOT_APPLICABLE`.
+* For a dependency change, check licence, maintenance, known vulnerabilities, duplication, pinning and breaking changes.
+* In a pre-implementation council, assess only the proposed plan, whose scope is confirmed, and return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
 
 ## Response Format
 

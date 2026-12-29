@@ -2961,6 +2961,18 @@ description: "Append-only dispatch history for a single squad agent"
         $json.total.estCredits | Should -Be $json.total.credits
     }
 
+    It 'counts a main-session compaction that names no agent or accounting source as coordinator usage' {
+        $compaction = '{"type":"session.compaction_complete","data":{"compactionAttemptId":"c-1","compactionTokensUsed":{"model":"claude-sonnet-4.6","aiCreditsStatus":"complete","copilotUsage":{"totalNanoAiu":4500000000,"tokenDetails":[{"tokenType":"input","tokenCount":10000,"batchSize":1000000,"costPerBatch":300000000000},{"tokenType":"output","tokenCount":1000,"batchSize":1000000,"costPerBatch":1500000000000}]}}},"timestamp":"2026-10-01T10:03:30.000Z"}'
+        $events = @($script:BaseEvents | Where-Object { $_ -notmatch 'content":"partial$' }) + @($compaction)
+        $f = New-SessionFixtureLocal -EventLines $events
+
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $ledger = Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw
+        $ledger | Should -Match '\| orchestration \| 2 \| 20,000 \| 40,000 \| 10,000 \| 6,000 \| 0\.0965 \| 9\.65 \| exact-native \|'
+        $ledger | Should -Match '\*\*0\.5705\*\* \| \*\*57\.05\*\* \| \*\*exact-native\*\*'
+    }
+
     It 'records exact native usage for a federation member when every model dispatch names that member root' {
         $events = @(
             $script:BaseEvents | ForEach-Object {
@@ -3513,9 +3525,9 @@ description: "Append-only dispatch history for a single squad agent"
             Get-LedgerTextLocal -Root $f.Root | Should -Match "(?m)^NOTE: exact usage for 'Squad Lead' \(2 requests, 18\.60 credits\) has no history entry"
         }
 
-        It 'reports history that no native log shows as a lower bound instead of estimating it' {
+        It 'lists history that no native log shows under Usage Not in Exact Totals and counts it in the run total' {
             $f = New-SessionFixtureLocal -EventLines $script:BaseEvents
-            Add-HistoryEntryLocal -Root $f.Root -Agent 'Squad Lead' -Stamp '2026-09-27T10:01:00Z' -Title 'Planning that no native log recorded'
+            Add-HistoryEntryLocal -Root $f.Root -Agent 'Squad Lead' -Stamp '2026-09-27T10:05:00Z' -Title 'Planning that no native log recorded'
 
             $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
             $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -3523,8 +3535,14 @@ description: "Append-only dispatch history for a single squad agent"
             $ledger = Get-LedgerTextLocal -Root $f.Root
             $ledger | Should -Match '\*\*0\.5255\*\* \| \*\*52\.55\*\* \| \*\*exact-native\*\*'
             $ledger | Should -Not -Match 'Est\. Cost'
-            $ledger | Should -Match "(?m)^NOTE: history for 'Squad Lead' has 1 metered entry but the accepted native sessions show no usage by that agent; nothing is estimated for them\.\s*$"
-            $ledger | Should -Match '(?m)^> Lower bound: '
+            $ledger | Should -Match "(?m)^NOTE: history for 'Squad Lead' has 1 metered entry but the accepted native sessions show no usage by that agent\.\s*$"
+            $ledger | Should -Match '(?m)^> Lower bound: .*listed under Usage Not in Exact Totals\.\s*$'
+            $section = [regex]::Match($ledger, '(?ms)^## Usage Not in Exact Totals\b.*?(?=^## |\z)').Value
+            $row = [regex]::Match($section, '\| Squad Lead \| 2 \| 1,000 \| 1,000 \| 0 \| 1,000 \| (?<usd>\d+\.\d{4}) \| \d+\.\d{2} \| estimated \|')
+            $row.Success | Should -BeTrue -Because $ledger
+            $section | Should -Match '\*\*Run total including these: '
+            $state = Get-Content -LiteralPath (Join-Path $f.Root 'state.json') -Raw | ConvertFrom-Json
+            [math]::Abs([double]$state.currentRun.estCostUsd - (0.5255 + [double]$row.Groups['usd'].Value)) | Should -BeLessThan 0.0002
             (Invoke-Ledger -SquadRoot $f.Root -Check -ExpectedHistoryCounts @{ 'Squad Researcher' = 1; 'Squad Scribe' = 1; 'Squad Lead' = 1 }).ExitCode | Should -Be 0
 
             $json = ConvertFrom-LedgerJsonOutputLocal -Output (Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Format json).Output

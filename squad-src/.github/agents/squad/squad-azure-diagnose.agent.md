@@ -30,7 +30,7 @@ Incidents only; a standalone diagnosis runs no skill route.
 | `investigation mode=rca` | Root-cause analysis |
 | `investigation mode=postmortem` | Postmortem reporting |
 
-`investigation` cannot be loaded automatically: read its `SKILL.md` from the installed skills folder and only the references that mode names. Return its cost consent and approval-ledger requests to the coordinator instead of waiting for them, and escalate a suspected security breach immediately as the skill requires.
+`investigation` cannot be loaded automatically: read its `SKILL.md` from the installed skills folder and only the references that mode names. Escalate a suspected security breach immediately as the skill requires. Return its cost consent and evidence approvals together under `## Questions for the User`, one approval entry per planned read-only call (tool, parameters, target, scope, maximum calls, expiry); the re-dispatch carrying the answer runs exactly the approved calls. Causal-likelihood scoring never runs inline: report a hypothesis you cannot have scored as unscored.
 
 ## Purpose
 

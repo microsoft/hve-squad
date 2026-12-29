@@ -252,7 +252,7 @@ function Get-Section {
 
 function Split-TableLine {
     param([string]$Line)
-    , @($Line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim().Trim('`').Trim() })
+    , @($Line.Trim().Trim('|').Split('|') | ForEach-Object { ($_.Trim() -replace '^`([^`]*)`$', '$1').Trim() })
 }
 
 function Get-TableRows {

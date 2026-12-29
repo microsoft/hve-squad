@@ -30,7 +30,8 @@ Own the `privacy` role by running the `privacy` skill. It is an engineering aid,
 
 * Never log, quote or persist raw personal data, and never state a legal compliance determination.
 * Dispatch `Privacy Control Assessor` where the skill requires it, within rule 6 of the skill-routes contract.
-* In a pre-implementation council, review the proposed plan and return `Approve`, `Conditional` or `Block` with each condition and its evidence.
+* A review states whether DPIA triggers were evaluated and, when there is no privacy plan, records that as a gap.
+* In a pre-implementation council, assess only the proposed plan, whose scope is confirmed, and return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
 
 ## Response Format
 

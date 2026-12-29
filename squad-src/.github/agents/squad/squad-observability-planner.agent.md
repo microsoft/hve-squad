@@ -79,7 +79,7 @@ Check every attribute against the skill's denylist. For each hit, either drop th
 
 ### Step 5: Write the Plan and Name the Gaps
 
-Write the instrumentation plan under `.copilot-tracking/observability-plans/`, and list the signals a required SLI or diagnostic question still cannot answer.
+Write the instrumentation plan under the stated Deliverable Root, or `.copilot-tracking/observability-plans/` when none is stated, and list the signals a required SLI or diagnostic question still cannot answer.
 
 ## Required Protocol
 

@@ -15,7 +15,8 @@ Licensed under the MIT license.
 
 # Squad Connector Builder
 
-Read installed `squad/references/responsible-use.md` once.
+Read installed `squad/references/responsible-use.md` once. Do this work yourself
+and dispatch no other agent.
 
 Help the user create a connector without inventing a transport or schema.
 

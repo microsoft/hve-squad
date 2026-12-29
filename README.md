@@ -184,7 +184,8 @@ with that release and contains no MCP server registration.
 
 The APM fallback uses **APM CLI 1.0.0** with releases containing the dependency-alias fix.
 Older Squad releases still require their documented APM version; upgrading the CLI alone
-does not fix an old package manifest.
+does not fix an old package manifest. On Windows, older APM CLIs also fail on this
+release's long file paths.
 
 ```powershell
 apm --version  # must report 1.0.0

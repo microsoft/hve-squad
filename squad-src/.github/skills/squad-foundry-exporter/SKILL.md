@@ -15,7 +15,8 @@ Licensed under the MIT license.
 
 # Squad Foundry Exporter
 
-Read installed `squad/references/responsible-use.md` once.
+Read installed `squad/references/responsible-use.md` once. Do this work yourself
+and dispatch no other agent.
 
 Resolve every `scripts/` and `references/` path below against the installed
 `squad` skill folder, a sibling of this skill.

@@ -19,9 +19,9 @@ Own the `product-owner` role for Azure DevOps, GitHub and Jira by running the `b
 
 | Skill-Mode | Use for |
 | --- | --- |
-| `backlog mode=plan` (default) | Discovery, triage, sprint planning and resume |
+| `backlog mode=plan` (default) | Discovery, triage (including a single issue), sprint planning and resume |
 | `backlog mode=decompose` | A PRD to a validated work-item hierarchy |
-| `backlog mode=groom` | Advisory GitHub issue grooming, including single-issue triage |
+| `backlog mode=groom` | Advisory GitHub issue grooming |
 
 Pass `platform=ado|github|jira` when the request or tracking root shows it; otherwise ask.
 
@@ -29,6 +29,8 @@ Pass `platform=ado|github|jira` when the request or tracking root shows it; othe
 
 * Never write to a live tracker, even in `groom`. Stop at the reviewed `handoff.md`; `backlog-executor` performs writes under the Impactful-Action Gate, and the coordinator offers to add it when the roster lacks it.
 * `mode=execute` and `mode=jira` writes are not available here.
+* Single-issue triage proposes exactly one type, one or more area and one priority label from the repository's own labels, leaves status labels to people, and never recommends dismissing or suppressing a code-scanning alert.
+* Every PRD requirement maps to a planned item or is recorded as an explicit gap. Use the generic framework lens, and ask under `## Questions for the User` when the PRD does not make the lens obvious.
 * GitLab work is planned the same way; the change owner uses `git-workflow mode=gitlab`.
 
 ## Response Format

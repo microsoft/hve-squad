@@ -311,6 +311,9 @@ Describe 'BUILDER-09 Foundry worker identity exporter' {
         $backlogOut = (& $script:ExportFoundry -WorkspaceRoot $workspace -Role 'backlog-executor' -RbacScope 'none' -Contact 'platform@example.invalid' | Out-String) | ConvertFrom-Json
         $backlogOut.rbacScope | Should -BeExactly 'none'
         @($backlogOut.azureRoles).Count | Should -Be 0
+        $backlogInstructions = Get-Content -LiteralPath (Join-Path $workspace 'docs/foundry/foundry-backlog-executor/instructions.md') -Raw
+        $backlogInstructions | Should -Match 'Inlined HVE Squad Skill Routes Contract'
+        $backlogInstructions | Should -Not -Match 'Read installed `squad/references/skill-routes\.md`'
 
         foreach ($cid in @('foundry-azure-architect', 'foundry-deployer', 'foundry-backlog-executor')) {
             $validation = Invoke-ManifestValidation -Path (Join-Path $workspace "connectors/$cid.json")

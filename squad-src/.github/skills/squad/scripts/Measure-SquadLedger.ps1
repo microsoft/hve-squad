@@ -4583,6 +4583,198 @@ function Get-ExactNoteKeyLocal {
     "other|$Text"
 }
 
+function Get-UnaccountedHistoryEntriesLocal {
+    <#
+    .SYNOPSIS
+        Metered history entries with no billed native request within five minutes in any accepted session.
+    .DESCRIPTION
+        Whole-session spans would hide a gap inside a long-lived or resumed session. Entries a legacy
+        ledger snapshot covers and externally billed connector entries are never reported.
+        -ForSupplement returns only entries no accepted request can already include, so pricing them
+        cannot count usage twice: entries of agents with no accepted usage (planning can start minutes
+        after a promotion), and, when a session could not be accepted (-HasGap), entries stamped after
+        every accepted request.
+    #>
+    param(
+        [Parameter(Mandatory)]$Exact,
+        [Parameter(Mandatory)][Collections.IDictionary]$MeteredHistoryCoverage,
+        [Parameter(Mandatory)][hashtable]$EntryByKey,
+        [switch]$ForSupplement,
+        [switch]$HasGap
+    )
+    $legacy = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $requestTicks = [Collections.Generic.List[long]]::new()
+    foreach ($cached in @($Exact.CacheSessions)) {
+        if ([string]$cached.source -ne 'native-log') {
+            foreach ($fileName in $cached.historyCoverage.Keys) {
+                foreach ($identity in @($cached.historyCoverage[$fileName])) { $null = $legacy.Add("$fileName`n$identity") }
+            }
+            continue
+        }
+        foreach ($row in @($cached.rows)) {
+            foreach ($request in @($row.RequestDetails)) {
+                $billed = ConvertTo-HistoryTimestampLocal -Text ([string]$request.timestamp)
+                if ($billed) { $requestTicks.Add($billed.UtcTicks) }
+            }
+        }
+    }
+    [long[]]$billedTicks = $requestTicks.ToArray()
+    [Array]::Sort($billedTicks)
+    $window = 300L * [TimeSpan]::TicksPerSecond
+    $billedAgents = @($Exact.Rows | ForEach-Object { if ($_.Label -eq 'orchestration') { 'Squad Scribe' } else { [string]$_.Agent } })
+    foreach ($fileName in @($MeteredHistoryCoverage.Keys | Sort-Object)) {
+        $agentBilled = [IO.Path]::GetFileNameWithoutExtension([string]$fileName) -cin $billedAgents
+        foreach ($identity in @($MeteredHistoryCoverage[$fileName])) {
+            if ($legacy.Contains("$fileName`n$identity")) { continue }
+            $entry = $EntryByKey["$fileName`n$identity"]
+            if ($entry -and [string]$entry.ExternalUnmeteredConnector) { continue }
+            $stamp = Get-HistoryEntryStampLocal -EntryByKey $EntryByKey -FileName ([string]$fileName) -Identity ([string]$identity)
+            if (-not $stamp) { continue }
+            $at = $stamp.UtcTicks
+            $next = [Array]::BinarySearch($billedTicks, $at)
+            if ($next -lt 0) { $next = -bnot $next }
+            $near = ($next -lt $billedTicks.Length -and $billedTicks[$next] - $at -le $window) -or
+                ($next -gt 0 -and $at - $billedTicks[$next - 1] -le $window)
+            $include = -not $near
+            if ($ForSupplement) {
+                $after = $billedTicks.Length -gt 0 -and $at -gt $billedTicks[$billedTicks.Length - 1]
+                $include = if ($agentBilled) { $HasGap -and $after -and -not $near } else { $after -or -not $near }
+            }
+            if ($include) { [pscustomobject]@{ FileName = [string]$fileName; Identity = [string]$identity } }
+        }
+    }
+}
+
+function Get-SupplementRowsLocal {
+    <#
+    .SYNOPSIS
+        Rows for the recorded dispatches the exact totals leave out, grouped like the ledger's rows.
+    .DESCRIPTION
+        A dispatch the running session shows is priced from its own native usage: subagent records carry
+        their agent id, so it is provable even when the session cannot be attributed as a whole. Everything
+        else, such as coordinator and Scribe overhead, is estimated from its history block.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$PricedBlocks = @(),
+        [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$MissingKeys,
+        [Parameter(Mandatory)][hashtable]$EntryByKey,
+        [Parameter(Mandatory)]$Exact,
+        $Session,
+        [AllowEmptyCollection()][string[]]$KnownAgentNames = @(),
+        [Parameter(Mandatory)]$Rates,
+        [Parameter(Mandatory)][double]$CalibrationFactor
+    )
+    # Native runs of this squad's dispatches that no accepted snapshot of the same session already holds.
+    $runs = [Collections.Generic.List[object]]::new()
+    if ($Session -and $Session.UsageSnapshot.status -eq 'complete') {
+        $through = @($Exact.CacheSessions | Where-Object { [string]$_.sessionId -ceq [string]$Session.SessionId } |
+                ForEach-Object { ConvertTo-HistoryTimestampLocal -Text ([string]$_.through) } | Where-Object { $_ } | Sort-Object | Select-Object -Last 1)
+        $ownCalls = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($dispatch in $Session.Dispatches) { $null = $ownCalls.Add([string]$dispatch.ToolCallId) }
+        foreach ($run in @($Session.UsageSnapshot.agentRuns)) {
+            if (-not $run.agentId -or [int]$run.records -le 0 -or -not $ownCalls.Contains([string]$run.toolCallId)) { continue }
+            $firstRequest = ConvertTo-HistoryTimestampLocal -Text ([string]@($run.requests)[0].timestamp)
+            if ($through.Count -and (-not $firstRequest -or $firstRequest -le $through[0])) { continue }
+            $identity = Resolve-NativeAgentIdentityLocal -Run $run -ExpectedAgentNames $KnownAgentNames
+            $completed = ConvertTo-HistoryTimestampLocal -Text ([string]$run.completed)
+            if ($identity.Status -eq 'ok' -and $completed) {
+                $runs.Add([pscustomobject]@{ Agent = [string]$identity.Name; Completed = $completed; Run = $run; Used = $false })
+            }
+        }
+    }
+    # Entries recorded together share their agent's unused runs that finished shortly before; an agent run
+    # that was never recorded on its own therefore stays counted, and no entry is estimated twice.
+    $matched = @{}
+    $dispatchEntries = @($PricedBlocks | Where-Object { $MissingKeys.Contains($_.Key) -and $_.Aggregate.Label -cne 'orchestration' } |
+            ForEach-Object Key | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ Key = $_; Entry = $EntryByKey[$_] } } |
+            Where-Object { $_.Entry })
+    foreach ($batch in @($dispatchEntries | Group-Object { "$($_.Entry.Timestamp)`n$($_.Entry.Agent)" } | Sort-Object Name)) {
+        $items = @($batch.Group)
+        $stamp = ConvertTo-HistoryTimestampLocal -Text ([string]$items[0].Entry.Timestamp)
+        if (-not $stamp) { continue }
+        $candidates = @($runs | Where-Object { -not $_.Used -and $_.Agent -ceq $items[0].Entry.Agent -and $_.Completed -le $stamp.AddMinutes(2) -and $_.Completed -ge $stamp.AddMinutes(-60) } |
+                Sort-Object Completed)
+        for ($i = 0; $i -lt [math]::Min($items.Count, $candidates.Count); $i++) {
+            $taken = if ($i -eq $items.Count - 1) { @($candidates[$i..($candidates.Count - 1)]) } else { @($candidates[$i]) }
+            foreach ($candidate in $taken) { $candidate.Used = $true }
+            $matched[$items[$i].Key] = @($taken | ForEach-Object Run)
+        }
+    }
+
+    $groups = [ordered]@{}
+    $counted = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $ignored = [System.Collections.Generic.List[string]]::new()
+    foreach ($priced in $PricedBlocks) {
+        if (-not $MissingKeys.Contains($priced.Key)) { continue }
+        $source = $priced.Aggregate
+        $agent = if ($source.Label -ceq 'orchestration') { 'Coordinator+Scribe' } else { $source.Agent }
+        $native = $matched[$priced.Key]
+        $basis = if ($native) { 'exact-native' } else { 'estimated' }
+        $key = "$($source.Label)`n$($source.Member)`n$agent`n$basis"
+        if (-not $groups.Contains($key)) {
+            $group = New-RoleAggregateLocal -Label $source.Label
+            $group.Member = $source.Member
+            $group.Agent = $agent
+            $group.Basis = $basis
+            $groups[$key] = $group
+        }
+        if (-not $native) {
+            Add-BlockToAggregateLocal -Aggregate $groups[$key] -Block $priced.Block -Rates $Rates -CalibrationFactor $CalibrationFactor -Warnings $ignored
+        }
+        elseif ($counted.Add($priced.Key)) {
+            foreach ($run in $native) {
+                $groups[$key].Turns += [int]$run.records
+                $groups[$key].Input += [long]$run.inputTokens
+                $groups[$key].Cached += [long]$run.cacheReadTokens
+                $groups[$key].CacheWrite += [long]$run.cacheWriteTokens
+                $groups[$key].Output += [long]$run.outputTokens
+                $groups[$key].Cost += [double]([decimal]$run.totalNanoAiu / [decimal]1e11)
+            }
+        }
+    }
+    @($groups.Values)
+}
+
+function Get-SupplementSectionLinesLocal {
+    <#
+    .SYNOPSIS
+        Renders the dispatches the exact totals leave out; empty when there are none.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [Parameter(Mandatory)][double]$ExactCostUsd
+    )
+    if ($Rows.Count -eq 0) { return @() }
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('## Usage Not in Exact Totals')
+    $lines.Add('')
+    $lines.Add('No accepted native session snapshot covers these recorded dispatches (for example, after a promotion in the same session), so the exact totals above leave them out. A dispatch with its own native usage is priced from it; the rest, such as coordinator and Scribe overhead, is estimated from its history block.')
+    $lines.Add('')
+    $lines.Add('| Role | Agent | Turns | In Tokens | Cached | Cache Wr | Out Tokens | Cost (USD) | Credits | Basis |')
+    $lines.Add('| ---- | ----- | ----- | --------- | ------ | -------- | ---------- | ---------- | ------- | ----- |')
+    $totals = @{ Turns = 0.0; Input = 0.0; Cached = 0.0; CacheWrite = 0.0; Output = 0.0; Cost = 0.0 }
+    foreach ($row in $Rows) {
+        foreach ($name in @($totals.Keys)) { $totals[$name] += $row.$name }
+        $lines.Add(('| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} |' -f
+                $row.Label, $row.Agent, $row.Turns.ToString('N0', $inv), $row.Input.ToString('N0', $inv), $row.Cached.ToString('N0', $inv),
+                $row.CacheWrite.ToString('N0', $inv), $row.Output.ToString('N0', $inv), $row.Cost.ToString('F4', $inv),
+                ($row.Cost / 0.01).ToString('F2', $inv), $row.Basis))
+    }
+    $bases = @($Rows | ForEach-Object { if ($_.Basis -ceq 'exact-native') { 'exact-native' } else { 'estimated' } } | Select-Object -Unique)
+    $basis = if ($bases.Count -eq 1) { $bases[0] } else { 'mixed' }
+    $lines.Add(('| **Subtotal** | | **{0}** | **{1}** | **{2}** | **{3}** | **{4}** | **{5}** | **{6}** | **{7}** |' -f
+            $totals.Turns.ToString('N0', $inv), $totals.Input.ToString('N0', $inv), $totals.Cached.ToString('N0', $inv),
+            $totals.CacheWrite.ToString('N0', $inv), $totals.Output.ToString('N0', $inv), $totals.Cost.ToString('F4', $inv),
+            ($totals.Cost / 0.01).ToString('F2', $inv), $basis))
+    $lines.Add('')
+    $run = $ExactCostUsd + $totals.Cost
+    $lines.Add(('**Run total including these: {0} USD ({1} credits)** = exact {2} USD + {3} USD above. `state.json` records this run total.' -f
+            $run.ToString('F4', $inv), ($run / 0.01).ToString('F2', $inv), $ExactCostUsd.ToString('F4', $inv), $totals.Cost.ToString('F4', $inv)))
+    $lines.Add('')
+    $lines.ToArray()
+}
+
 function Get-ExactNotesLocal {
     <#
     .SYNOPSIS
@@ -4620,61 +4812,28 @@ function Get-ExactNotesLocal {
         if ($counted -eq 0) { continue }
         if ($agent -ceq 'Squad Scribe') {
             if (-not $hasOrchestration) {
-                $notes.Add([pscustomobject]@{ Kind = 'history-without-native'; Text = "Squad Scribe history has $counted metered entr$(if ($counted -eq 1) { 'y' } else { 'ies' }) but the accepted native sessions show no coordinator or Scribe usage; nothing is estimated for them." })
+                $notes.Add([pscustomobject]@{ Kind = 'history-without-native'; Text = "Squad Scribe history has $counted metered entr$(if ($counted -eq 1) { 'y' } else { 'ies' }) but the accepted native sessions show no coordinator or Scribe usage." })
             }
             continue
         }
         if ($agent -cin $rowAgents) { continue }
-        $notes.Add([pscustomobject]@{ Kind = 'history-without-native'; Text = "history for '$agent' has $counted metered entr$(if ($counted -eq 1) { 'y' } else { 'ies' }) but the accepted native sessions show no usage by that agent; nothing is estimated for them." })
+        $notes.Add([pscustomobject]@{ Kind = 'history-without-native'; Text = "history for '$agent' has $counted metered entr$(if ($counted -eq 1) { 'y' } else { 'ies' }) but the accepted native sessions show no usage by that agent." })
     }
 
     # An entry is accounted for when an accepted native session billed any request within five minutes of its stamp.
-    # Whole-session spans would hide a gap inside a long-lived or resumed session.
-    $legacy = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $requestTicks = [Collections.Generic.List[long]]::new()
-    foreach ($cached in @($Exact.CacheSessions)) {
-        if ([string]$cached.source -ne 'native-log') {
-            foreach ($fileName in $cached.historyCoverage.Keys) {
-                foreach ($identity in @($cached.historyCoverage[$fileName])) { $null = $legacy.Add("$fileName`n$identity") }
-            }
-            continue
-        }
-        foreach ($row in @($cached.rows)) {
-            foreach ($request in @($row.RequestDetails)) {
-                $billed = ConvertTo-HistoryTimestampLocal -Text ([string]$request.timestamp)
-                if ($billed) { $requestTicks.Add($billed.UtcTicks) }
-            }
-        }
-    }
-    [long[]]$billedTicks = $requestTicks.ToArray()
-    [Array]::Sort($billedTicks)
-    $window = 300L * [TimeSpan]::TicksPerSecond
     $uncovered = [ordered]@{}
     $uncoveredCount = 0
-    foreach ($fileName in @($MeteredHistoryCoverage.Keys | Sort-Object)) {
-        foreach ($identity in @($MeteredHistoryCoverage[$fileName])) {
-            if ($legacy.Contains("$fileName`n$identity")) { continue }
-            $entry = $EntryByKey["$fileName`n$identity"]
-            if ($entry -and [string]$entry.ExternalUnmeteredConnector) { continue }
-            $stamp = Get-HistoryEntryStampLocal -EntryByKey $EntryByKey -FileName ([string]$fileName) -Identity ([string]$identity)
-            if (-not $stamp) { continue }
-            $at = $stamp.UtcTicks
-            $next = [Array]::BinarySearch($billedTicks, $at)
-            if ($next -lt 0) { $next = -bnot $next }
-            $near = ($next -lt $billedTicks.Length -and $billedTicks[$next] - $at -le $window) -or
-                ($next -gt 0 -and $at - $billedTicks[$next - 1] -le $window)
-            if ($near) { continue }
-            if (-not $uncovered.Contains([string]$fileName)) { $uncovered[[string]$fileName] = 0 }
-            $uncovered[[string]$fileName]++
-            $uncoveredCount++
-        }
+    foreach ($missing in @(Get-UnaccountedHistoryEntriesLocal -Exact $Exact -MeteredHistoryCoverage $MeteredHistoryCoverage -EntryByKey $EntryByKey)) {
+        if (-not $uncovered.Contains($missing.FileName)) { $uncovered[$missing.FileName] = 0 }
+        $uncovered[$missing.FileName]++
+        $uncoveredCount++
     }
     if ($uncoveredCount -gt 0) {
         $where = @($uncovered.Keys | ForEach-Object { "$_ x$($uncovered[$_])" }) -join ', '
         $one = $uncoveredCount -eq 1
         $notes.Add([pscustomobject]@{
                 Kind = 'unaccounted'
-                Text = "$uncoveredCount metered history entr$(if ($one) { 'y has' } else { 'ies have' }) no billed native request within 5 minutes of $(if ($one) { 'its' } else { 'their' }) time in any accepted session ($where); usage that no accepted session recorded for $(if ($one) { 'it' } else { 'them' }) is not in the exact totals, and nothing is estimated for $(if ($one) { 'it' } else { 'them' })."
+                Text = "$uncoveredCount metered history entr$(if ($one) { 'y has' } else { 'ies have' }) no billed native request within 5 minutes of $(if ($one) { 'its' } else { 'their' }) time in any accepted session ($where); usage that no accepted session recorded for $(if ($one) { 'it' } else { 'them' }) is not in the exact totals."
             })
     }
     if ([int]$Exact.DuplicateRequests -gt 0) {
@@ -4685,6 +4844,39 @@ function Get-ExactNotesLocal {
             })
     }
     $notes.ToArray()
+}
+
+function Get-CheckedSupplementCostLocal {
+    <#
+    .SYNOPSIS
+        Verifies the arithmetic of the supplement an exact ledger carries and returns its subtotal in USD.
+    #>
+    param(
+        [AllowEmptyString()][AllowNull()][string]$ConsumptionContent,
+        [Parameter(Mandatory)][double]$ExactCostUsd,
+        [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.List[string]]$Mismatches
+    )
+    $section = [regex]::Match([string]$ConsumptionContent, '(?ms)^##[ \t]+Usage Not in Exact Totals[ \t]*\r?$(?<body>.*?)(?=^##[ \t]|\z)')
+    if (-not $section.Success) { return 0.0 }
+    $table = @(Get-MarkdownTableLocal -Content $section.Groups['body'].Value | Where-Object { 'Cost (USD)' -in $_.Header } | Select-Object -First 1)
+    $isSubtotal = { (([string]$_['Role']) -replace '[\s*_]', '') -ieq 'Subtotal' }
+    $subtotal = @(if ($table.Count -eq 1) { $table[0].Rows | Where-Object $isSubtotal })
+    if ($subtotal.Count -ne 1) {
+        $Mismatches.Add('Usage Not in Exact Totals has no single Subtotal row.')
+        return 0.0
+    }
+    $detail = @($table[0].Rows | Where-Object { -not (& $isSubtotal) })
+    $sum = [double](($detail | ForEach-Object { ConvertTo-LedgerNumberLocal $_['Cost (USD)'] } | Measure-Object -Sum).Sum)
+    $stated = [double](ConvertTo-LedgerNumberLocal $subtotal[0]['Cost (USD)'])
+    # Rows and subtotal are each rounded to four decimals.
+    if ([math]::Abs($sum - $stated) -gt ($detail.Count + 1) * 0.00005 + 1e-9) {
+        $Mismatches.Add(('Usage Not in Exact Totals subtotal says {0:N4} USD but its rows sum to {1:N4}.' -f $stated, $sum))
+    }
+    $run = [regex]::Match($section.Groups['body'].Value, '\*\*Run total including these: (?<usd>[0-9][0-9,]*\.\d+) USD')
+    if (-not $run.Success -or [math]::Abs([double](ConvertTo-LedgerNumberLocal $run.Groups['usd'].Value) - ($ExactCostUsd + $stated)) -gt 0.0002 + 1e-9) {
+        $Mismatches.Add('Run total including usage not in exact totals differs from the exact total plus its subtotal.')
+    }
+    $stated
 }
 
 function Get-ExactSessionBootstrapLocal {
@@ -5345,7 +5537,7 @@ function Format-NanoAiuLocal {
 }
 
 function Get-ExactCostComparisonSectionLinesLocal {
-    param([Parameter(Mandatory)]$Exact)
+    param([Parameter(Mandatory)]$Exact, [switch]$HasSupplement)
 
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $lines = [Collections.Generic.List[string]]::new()
@@ -5396,7 +5588,8 @@ function Get-ExactCostComparisonSectionLinesLocal {
     $lines.Add('')
     $partialNotes = @(if ($Exact.PSObject.Properties['Notes']) { @($Exact.Notes) | Where-Object { $_.Kind -in $script:ExactPartialNoteKinds } })
     if ($partialNotes.Count -gt 0) {
-        $lines.Add('> Lower bound: the exact total leaves out usage that no accepted native session could account for (see the `NOTE:` lines in the Derivation block). Nothing was estimated to fill the gap.')
+        $lines.Add('> Lower bound: the exact total leaves out usage that no accepted native session could account for (see the `NOTE:` lines in the Derivation block). ' +
+            $(if ($HasSupplement) { 'Recorded dispatches it misses are listed under Usage Not in Exact Totals.' } else { 'Nothing was estimated to fill the gap.' }))
         $lines.Add('')
     }
     $lines.ToArray()
@@ -5821,6 +6014,7 @@ $ordered = [System.Collections.Generic.List[pscustomobject]]::new()
 $orchestrationAggregate = $null
 $unitEntries = [System.Collections.Generic.List[pscustomobject]]::new()
 $exactHistoryEntries = [System.Collections.Generic.List[pscustomobject]]::new()
+$pricedBlocks = [System.Collections.Generic.List[pscustomobject]]::new()
 
 foreach ($file in $historyFiles) {
     $agentName = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
@@ -5916,6 +6110,7 @@ foreach ($file in $historyFiles) {
                 $orchestrationAggregate.Tier = 'mixed'
             }
             Add-BlockToAggregateLocal -Aggregate $orchestrationAggregate -Block $block -Rates $rates -CalibrationFactor $calibrationFactor -Warnings $warnings -TreatUnresolvedRateAsWarning $isLegacyBlock
+            if ($meteredEntry.Count -eq 1) { $pricedBlocks.Add([pscustomobject]@{ Key = "$($file.Name)`n$($meteredEntry[0].Identity)"; Aggregate = $orchestrationAggregate; Block = $block }) }
             continue
         }
 
@@ -5961,6 +6156,7 @@ foreach ($file in $historyFiles) {
             $ordered.Add($existing)
         }
         Add-BlockToAggregateLocal -Aggregate $existing.Aggregate -Block $block -Rates $rates -CalibrationFactor $calibrationFactor -Warnings $warnings -TreatUnresolvedRateAsWarning $isLegacyBlock
+        if ($meteredEntry.Count -eq 1) { $pricedBlocks.Add([pscustomobject]@{ Key = "$($file.Name)`n$($meteredEntry[0].Identity)"; Aggregate = $existing.Aggregate; Block = $block }) }
         Add-BlockCostToEntryLocal -Entries $fileEntries -Offset $block.Offset -Cost $existing.Aggregate.Blocks[-1].Cost
     }
     $meteredHistoryIdentitiesByFile[$file.Name] = $meteredIdentities.ToArray()
@@ -6475,6 +6671,12 @@ if ($Check) {
         }
     }
 
+    # An exact ledger may carry an estimate for history it misses; state.json records the sum of both.
+    $supplementCost = if ($hasExactLedger) {
+        Get-CheckedSupplementCostLocal -ConsumptionContent $existingConsumptionContent -ExactCostUsd $totalCost -Mismatches $mismatches
+    }
+    else { 0.0 }
+
     # C3: ledger<->state.json currentRun divergence. Independent of whether
     # consumption.md itself parsed above -- state.json can diverge from the
     # ledger even when consumption.md is missing or malformed, and the Scribe
@@ -6489,15 +6691,17 @@ if ($Check) {
         $mismatches.Add("history/ holds consumption block(s) for $($roleAggregates.Count) role(s), but state.json's currentRun cost/credits could not be read ($reason); the Scribe must overwrite state.json currentRun to match the ledger.")
     }
     elseif ($roleAggregates.Count -gt 0) {
-        $costTolerance = [math]::Max(0.0001, [math]::Abs($totalCost) * 0.001)
-        $costDelta = [double]$stateCostUsd - $totalCost
+        $runCost = $totalCost + $supplementCost
+        $runCredits = $totalCredits + ($supplementCost / 0.01)
+        $costTolerance = [math]::Max(0.0001, [math]::Abs($runCost) * 0.001)
+        $costDelta = [double]$stateCostUsd - $runCost
         if ([math]::Abs($costDelta) -gt $costTolerance) {
-            $mismatches.Add(("Ledger<->state.json currentRun divergence: estCostUsd -- ledger derives {0:N4}, currentRun says {1:N4} (delta {2:N4}, tolerance {3:N4})." -f $totalCost, [double]$stateCostUsd, $costDelta, $costTolerance))
+            $mismatches.Add(("Ledger<->state.json currentRun divergence: estCostUsd -- ledger derives {0:N4}, currentRun says {1:N4} (delta {2:N4}, tolerance {3:N4})." -f $runCost, [double]$stateCostUsd, $costDelta, $costTolerance))
         }
-        $creditsTolerance = [math]::Max(0.01, [math]::Abs($totalCredits) * 0.001)
-        $creditsDelta = [double]$stateCreditsTotal - $totalCredits
+        $creditsTolerance = [math]::Max(0.01, [math]::Abs($runCredits) * 0.001)
+        $creditsDelta = [double]$stateCreditsTotal - $runCredits
         if ([math]::Abs($creditsDelta) -gt $creditsTolerance) {
-            $mismatches.Add(("Ledger<->state.json currentRun divergence: estCreditsTotal -- ledger derives {0:N2}, currentRun says {1:N2} (delta {2:N2}, tolerance {3:N2})." -f $totalCredits, [double]$stateCreditsTotal, $creditsDelta, $creditsTolerance))
+            $mismatches.Add(("Ledger<->state.json currentRun divergence: estCreditsTotal -- ledger derives {0:N2}, currentRun says {1:N2} (delta {2:N2}, tolerance {3:N2})." -f $runCredits, [double]$stateCreditsTotal, $creditsDelta, $creditsTolerance))
         }
     }
 
@@ -6537,6 +6741,7 @@ if ($Check) {
 # ---------------------------------------------------------------------------
 
 $exactUsage = $null
+$session = $null
 $exactCacheUpdate = $null
 $exactCacheKept = $null
 $journalDigestAtRead = $null
@@ -6719,6 +6924,30 @@ if ($exactUsage) {
 }
 
 $exactIsPartial = @($exactUsageNotes | Where-Object { $_.Kind -in $script:ExactPartialNoteKinds }).Count -gt 0
+
+# Exact totals never estimate; recorded dispatches they miss are priced separately and counted in the run total.
+$supplementRows = @()
+if ($exactUsage) {
+    try {
+        $missingKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $hasGap = @($exactUsageNotes | Where-Object { $_.Kind -in 'unusable', 'as-of' }).Count -gt 0
+        foreach ($missing in @(Get-UnaccountedHistoryEntriesLocal -Exact $exactUsage -MeteredHistoryCoverage $meteredHistoryIdentitiesByFile `
+                    -EntryByKey (Get-HistoryEntryMapLocal -HistoryEntries @($exactHistoryEntries)) -ForSupplement -HasGap:$hasGap)) {
+            $null = $missingKeys.Add("$($missing.FileName)`n$($missing.Identity)")
+        }
+        $supplementAgents = @($historyIdentitiesByFile.Keys | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension([string]$_) }) +
+            @($roster | ForEach-Object { @($_.AgentNames) + @($_.RetiredNames) } | Where-Object { $_ })
+        $supplementRows = @(Get-SupplementRowsLocal -PricedBlocks $pricedBlocks.ToArray() -MissingKeys $missingKeys -Exact $exactUsage -Session $session `
+                -EntryByKey (Get-HistoryEntryMapLocal -HistoryEntries @($exactHistoryEntries)) -KnownAgentNames @($supplementAgents | Select-Object -Unique) `
+                -Rates $rates -CalibrationFactor $calibrationFactor)
+    }
+    catch { $warnings.Add("WARN: the estimate for history missing from the exact totals was unavailable: $($_.Exception.Message)") }
+}
+$supplementCost = 0.0
+foreach ($row in $supplementRows) { $supplementCost += $row.Cost }
+$runCost = $totalCost + $supplementCost
+$runCredits = $totalCredits + ($supplementCost / 0.01)
+
 $unitEconomics = Get-UnitEconomicsLocal -Entries @($unitEntries) -Roster $roster -TotalCredits $totalCredits `
     -OrchestrationCredits $(if ($exactUsage) { $exactUsage.OrchestrationCredits } elseif ($orchestrationAggregate) { $orchestrationAggregate.Cost / 0.01 } else { 0.0 }) `
     -HostAiu $null -CostBasis $ledgerBasis -LowerBound:$exactIsPartial
@@ -6826,17 +7055,18 @@ if ($Write) {
     # one never leaves the other half-applied.
     $updates = @(
         Get-ConsumptionFragmentUpdateLocal -ConsumptionPath $consumptionPath -FragmentLines $fragmentLines.ToArray()
-        Get-StateRunTotalUpdateLocal -StatePath $statePath -CostUsd $totalCost -Credits $totalCredits
+        Get-StateRunTotalUpdateLocal -StatePath $statePath -CostUsd $runCost -Credits $runCredits
     )
     if ($exactCacheKept) { $updates += $exactCacheKept }
     if ($exactCacheUpdate) { $updates += $exactCacheUpdate }
     $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines @() -HeadingPattern '^##\s+Observed Usage \(host-reported\)\s*$' -InsertBeforePatterns @('(?!)')
     $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines (Get-UnitEconomicsSectionLinesLocal -Ue $unitEconomics) -HeadingPattern '^##\s+Unit Economics \(value\)\s*$' -InsertBeforePatterns @('^##\s+Cost Comparison')
+    $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines @(Get-SupplementSectionLinesLocal -Rows $supplementRows -ExactCostUsd $totalCost) -HeadingPattern '^##\s+Usage Not in Exact Totals\s*$' -InsertBeforePatterns @('^##\s+Unit Economics', '^##\s+Cost Comparison')
     if ($initializationOnly) {
         $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines @('## Cost Comparison (illustrative)', '', $initializationComparison, '') -HeadingPattern '^##\s+Cost Comparison.*$' -InsertBeforePatterns @('(?!)')
     }
     elseif ($exactUsage) {
-        $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines (Get-ExactCostComparisonSectionLinesLocal -Exact $exactUsage) -HeadingPattern '^##\s+Cost Comparison.*$' -InsertBeforePatterns @('(?!)')
+        $updates[0].Text = Get-ConsumptionWithSectionLocal -Text $updates[0].Text -SectionLines (Get-ExactCostComparisonSectionLinesLocal -Exact $exactUsage -HasSupplement:($supplementRows.Count -gt 0)) -HeadingPattern '^##\s+Cost Comparison.*$' -InsertBeforePatterns @('(?!)')
     }
     else {
         # A previous exact write may have left its comparison behind; it must not sit under estimated totals.
@@ -6980,6 +7210,15 @@ if ($Format -eq 'json') {
         else { $null }
         unitEconomics     = $unitEconomicsJson
         warnings          = @($warnings)
+        notInExact        = if ($supplementRows.Count) {
+            [ordered]@{
+                costUsd = [math]::Round($supplementCost, 4)
+                credits = [math]::Round($supplementCost / 0.01, 2)
+                roles   = @($supplementRows | ForEach-Object { [ordered]@{ role = $_.Label; agent = $_.Agent; costUsd = [math]::Round($_.Cost, 4); basis = $_.Basis } })
+            }
+        }
+        else { $null }
+        runTotal          = [ordered]@{ costUsd = [math]::Round($runCost, 4); credits = [math]::Round($runCredits, 2) }
     }
     $result | ConvertTo-Json -Depth 6
     exit 0
@@ -6987,9 +7226,10 @@ if ($Format -eq 'json') {
 
 foreach ($line in $fragmentLines) { Write-Host $line }
 Write-Host ''
+foreach ($line in (Get-SupplementSectionLinesLocal -Rows $supplementRows -ExactCostUsd $totalCost)) { Write-Host $line }
 foreach ($line in (Get-UnitEconomicsSectionLinesLocal -Ue $unitEconomics)) { Write-Host $line }
 if ($exactUsage -and -not $initializationOnly) {
-    foreach ($line in (Get-ExactCostComparisonSectionLinesLocal -Exact $exactUsage)) { Write-Host $line }
+    foreach ($line in (Get-ExactCostComparisonSectionLinesLocal -Exact $exactUsage -HasSupplement:($supplementRows.Count -gt 0))) { Write-Host $line }
 }
 
 # Diagnostics only, never on the success stream: this keeps stdout a paste-safe

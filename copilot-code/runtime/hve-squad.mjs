@@ -890,7 +890,7 @@ function nodeString(v) { return typeof v === "string" ? v : null; }
 
 // Markdown tables, in the two flavours the upstream scripts use.
 /** Measure-SquadLedger / SquadCoordinator flavour: cells trimmed of backticks. */
-export function tablesLedger(content) {
+export function tablesLedger(content, { codeSpansOnly = false } = {}) {
   const tables = [];
   let header = null;
   let rows = null;
@@ -901,7 +901,8 @@ export function tablesLedger(content) {
       continue;
     }
     if (/^\s*\|[\s\-:|]+\|\s*$/.test(line)) continue;
-    const cells = line.trim().replace(/^\|+/, "").replace(/\|+$/, "").split("|").map((c) => c.trim().replace(/^`+|`+$/g, "").trim());
+    const cells = line.trim().replace(/^\|+/, "").replace(/\|+$/, "").split("|")
+      .map((c) => (codeSpansOnly ? c.trim().replace(/^`([^`]*)`$/, "$1") : c.trim().replace(/^`+|`+$/g, "")).trim());
     if (!header) { header = cells; rows = []; continue; }
     const row = {};
     header.forEach((h, i) => { row[h] = i < cells.length ? cells[i] : ""; });
@@ -2044,7 +2045,10 @@ function agentIndex(indexes) {
 /** Get-SquadInitData: canonical profiles, packs, roots, cast, seeds and aliases. */
 function initData(indexes) {
   const rules = refText(indexes, "rules/squad-roster.md");
-  const t = tablesLedger(rules);
+  // Mirrors Read-SquadTables: skills-first plugins unwrap only a whole-cell code span, older ones trim every backtick.
+  const codeSpansOnly = Boolean(findRef(indexes, "role-charters.json"));
+  const tablesRoster = (content) => tablesLedger(content, { codeSpansOnly });
+  const t = tablesRoster(rules);
   const pick = (pred, what) => {
     const hits = t.filter(pred);
     if (hits.length !== 1) throw new WriterExit(1, `The installation has ambiguous or missing ${what} tables.`);
@@ -2053,11 +2057,11 @@ function initData(indexes) {
   const profiles = pick((x) => x.header.includes("Profile") && x.header.includes("Members (roles)"), "profile");
   const packs = pick((x) => x.header.includes("Pack") && x.header.includes("Adds (roles)"), "pack");
   const roots = pick((x) => x.header.includes("Role") && x.header.includes("Deliverable Root") && x.header.length === 2, "root");
-  const catalog = tablesLedger(refText(indexes, "roster-catalog.md"));
+  const catalog = tablesRoster(refText(indexes, "roster-catalog.md"));
   const castTables = catalog.filter((x) => x.header.includes("Primary Agent (`name:`)"));
   const externalTables = catalog.filter((x) => x.header.includes("Resource") && x.header.includes("Resource Kind") && x.header.includes("Install or Entry"));
   const packSkillTables = catalog.filter((x) => x.header.includes("Pack") && x.header.includes("Skill") && x.header.length === 2);
-  const seedTables = tablesLedger(refText(indexes, "seed-templates.md")).filter((x) => x.header.includes("Agent Name (Primary)"));
+  const seedTables = tablesRoster(refText(indexes, "seed-templates.md")).filter((x) => x.header.includes("Agent Name (Primary)"));
   if (castTables.length !== 1 || externalTables.length !== 1 || packSkillTables.length !== 1 || seedTables.length !== 1) {
     throw new WriterExit(1, "The installation has ambiguous or missing profile, pack, cast, resource, root, or seed tables.");
   }

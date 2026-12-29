@@ -68,7 +68,8 @@ function Get-ConnectorBoolLocal {
 
 function Split-ConnectorCellsLocal {
     param([Parameter(Mandatory)][string]$Line)
-    @($Line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim().Trim('`').Trim() })
+    # Unwrap only a cell that is one code span; trimming every backtick broke cues like "x → `mode=a`".
+    @($Line.Trim().Trim('|').Split('|') | ForEach-Object { ($_.Trim() -replace '^`([^`]*)`$', '$1').Trim() })
 }
 
 function Get-MarkdownTablesFromPathLocal {

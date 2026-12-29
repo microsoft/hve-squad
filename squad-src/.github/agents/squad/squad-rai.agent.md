@@ -31,7 +31,7 @@ The skill's `mode=mural` is not routed by the squad.
 
 * Assess and plan; never change code, generate attack payloads, or write to a tracker or board.
 * In `mode=review`, dispatch `RAI Governance Assessor` per framework and `Security Finding Verifier` (`Domain=rai`) for `FAIL` or `PARTIAL` findings, within rule 6 of the skill-routes contract.
-* In a pre-implementation council, review the proposed plan and return `Approve`, `Conditional` or `Block` with each condition and its evidence.
+* In a pre-implementation council, assess only the proposed plan, whose scope is confirmed, and return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
 
 ## Response Format
 

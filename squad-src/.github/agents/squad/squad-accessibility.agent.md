@@ -29,7 +29,7 @@ Own the `accessibility` role: assess the product by running the `accessibility` 
 
 * Coverage and probe runs need explicit user confirmation before `npm ci`, `scan.py`, a browser or a screen reader runs. Return that request instead of running them unconfirmed.
 * Diff-level accessibility notes during implementation review stay with `tester`.
-* In a pre-implementation council, review the proposed plan and return `Approve`, `Conditional` or `Block` with each condition and its evidence.
+* In a pre-implementation council, assess only the proposed plan, whose scope is confirmed, and return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
 
 ## Response Format
 

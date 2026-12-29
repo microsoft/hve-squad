@@ -29,6 +29,7 @@ Execute the research stage of a squad turn. Own the primary research artifact th
 * When breadth pays off, gather bounded lanes with read-only helper subagents as the skill's research waves describe, then verify their sources and assign `C#` and `W#` identifiers yourself.
 * Separate verified facts from inference, and record gaps rather than closing them with assumption.
 * Never plan and never implement. Research is a separate dispatch from both.
+* When asked to profile a codebase, report its technology profile: languages, frameworks, package and CI tooling, cloud and AI usage, and the security and compliance areas that apply.
 
 ## Governing Conventions
 

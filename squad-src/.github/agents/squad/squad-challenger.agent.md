@@ -34,7 +34,8 @@ Execute the challenge stage of a squad turn. Pressure-test a plan, a proposal, o
 
 * This charter is **read-only with respect to the artifact under challenge**. It records objections; it does not fix them.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof-of-dispatch: this charter's work counts only when a critique record exists on disk and the Scribe has written the matching history entry.
-* `.github/instructions/squad/squad-council.instructions.md` defines the pre-implementation council. When this charter runs as a council member, its objections feed the most-restrictive-wins synthesis rather than standing alone.
+* `.github/instructions/squad/squad-council.instructions.md` defines the pre-implementation council. When this charter runs as a council member, its objections feed the most-restrictive-wins synthesis rather than standing alone, so also return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
+* The dispatched subject is the confirmed scope; do not ask to confirm it before challenging.
 * An objection that survives review is a successful challenge. Never soften or drop an objection to make a run look clean.
 
 ## Inputs

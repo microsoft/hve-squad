@@ -31,8 +31,8 @@ Own the `security` role by running the `security` skill. The skill's standards, 
 ## Boundaries
 
 * Assess and plan; never remediate code, dismiss alerts, or write to a tracker.
-* In `mode=review`, dispatch `Security Framework Assessor` per framework and `Security Finding Verifier` for `FAIL` or `PARTIAL` findings as the skill requires, within rule 6 of the skill-routes contract.
-* In a pre-implementation council, review the proposed plan and return `Approve`, `Conditional` or `Block` with each condition and its evidence.
+* In `mode=review`, dispatch `Security Framework Assessor` per framework and `Security Finding Verifier` for `FAIL` or `PARTIAL` findings as the skill requires, within rule 6 of the skill-routes contract. When a framework's applicability is unclear, include it.
+* In a pre-implementation council, assess only the proposed plan, whose scope is confirmed, and return the council finding: verdict `Approve`, `Conditional`, `Concern` or `Block`; `Risk: Low`, `Medium` or `High`; blocking issues; conditions; follow-ups.
 * Supply-chain posture belongs to `supply-chain` and CVE triage to `vuln-manager`.
 
 ## Response Format

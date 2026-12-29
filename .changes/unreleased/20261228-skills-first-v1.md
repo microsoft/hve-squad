@@ -39,3 +39,11 @@ Licensed under the MIT license.
   for a maintainer.
 - **The Copilot Code build accepts both plugin layouts**, translates retired agent names and records
   `Skill-Mode` like the PowerShell writers.
+- **Squad rules win over skill instructions.** Workers never pick their own subagent models, never
+  self-verify or run guard-isolated checks inline, and relay user questions and disclaimers through
+  the coordinator. Council roles return the full finding with its risk label, read-only fact-check
+  and intake roles are tool-limited, plans keep their standard critique, and every authored BRD or
+  PRD gets an independent `intake-validator` review.
+- **Exact ledgers list usage they cannot price.** Sessions that compacted are now attributed, and
+  dispatches no exact snapshot covers (such as planning after a promotion) appear under *Usage Not
+  in Exact Totals* and in the run total instead of being left out.

@@ -2253,7 +2253,7 @@ if ($decision) {
         foreach ($l in ($decision.Rationale -split "`n")) { $decisionLines.Add($l) }
     }
     else { $decisionLines.Add("* Rationale: $($decision.Rationale)") }
-    if ($decision.Adr) { $decisionLines.Add(''); $decisionLines.Add('* ADR: architecturally significant; the coordinator captures it via the `adr-author` skill and references it here.') }
+    if ($decision.Adr) { $decisionLines.Add(''); $decisionLines.Add('* ADR: architecturally significant; the coordinator captures it via `architecture mode=adr` and references it here.') }
 }
 
 $deliverableList = [System.Collections.Generic.List[string]]::new()

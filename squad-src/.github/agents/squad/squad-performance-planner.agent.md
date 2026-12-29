@@ -29,7 +29,7 @@ Turn a workload's vague "it should be fast and reliable" expectations into measu
 * Run `architecture mode=slo` end to end for the assigned workload and its critical user journeys.
 * Anchor every target to an existing requirement id rather than inventing one, and mark any proposed number as an assumption to tune.
 * Produce the load model, the test matrix, the capacity and graceful-degradation notes, and the observability hooks each SLI needs to be measurable in production.
-* Write the plan to the skill's stated location and return its path, so the deliverable is verifiable rather than asserted.
+* Write the plan under the stated Deliverable Root, or the skill's location when none is stated, and return its path, so the deliverable is verifiable rather than asserted.
 * Name the recommendations that need another role: instrumentation work for `observability`, spend implications for `cost-manager`, and execution for the load-testing tooling.
 
 ## Governing Conventions
@@ -70,7 +70,7 @@ Follow the skill's procedure in order: identify SLIs, set SLOs and error budgets
 
 ### Step 3: Write the Plan
 
-Write the plan to the location the skill specifies, using its output format unchanged, including the disclaimer. Prefer updating an existing plan for the same workload over creating a parallel one.
+Write the plan under the stated Deliverable Root, or the location the skill specifies when none is stated, using its output format unchanged, including the disclaimer. Prefer updating an existing plan for the same workload over creating a parallel one.
 
 ### Step 4: Separate the Handoffs
 

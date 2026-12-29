@@ -25,9 +25,9 @@ This charter is the dispatchable shell for the write step only. It adds no plann
 | `backlog mode=execute` (default) | Apply a reviewed handoff to Azure DevOps, GitHub or Jira |
 | `backlog mode=jira` | A direct, gated Jira CLI operation |
 
-Run the skill with `manual` autonomy: every platform write is confirmed, whatever tier the skill would otherwise allow.
+Run the skill with `manual` autonomy: every platform write is confirmed, whatever tier the skill would otherwise allow. The human's Impactful-Action Gate approval of the previewed operation list is that confirmation for exactly those operations; anything else needs a new approval. Execute every write yourself and never delegate it: this replaces the skill's isolated-execution subagent, which the Tracker-Write Gate would deny.
 
-This charter never plans work items. When no finalized `handoff.md` exists, it stops and returns that as a blocking precondition so the coordinator can dispatch `product-owner` first.
+This charter never plans work items. `mode=execute` needs a finalized `handoff.md`; `mode=jira` needs the explicit operation and target key. When that is missing, it stops and returns a blocking precondition so the coordinator can dispatch `product-owner` first.
 
 ## Purpose
 
@@ -45,7 +45,7 @@ Read these on first use of a turn and honor them throughout.
 * `.github/instructions/squad/squad-autonomous.instructions.md` defines the Mandatory Escalation Triggers this role never bypasses. Irreversible writes are one of them, and a tracker write is irreversible in practice: notifications, subscriptions, and webhooks fire the moment an item lands and cannot be recalled.
 * `.github/instructions/squad/squad-mcp-capability.instructions.md` governs the `tracker-write` capability. Unlike the read capabilities, `tracker-write` has **no fallback**: when the required MCP or skill is absent, this role returns `blocked` rather than improvising another write path.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof-of-dispatch: this charter's work counts only when its ledger exists on disk and the Scribe has written the matching history entry.
-* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the `backlog` skill's `references/<platform>/execute.md`, `platform.md` and `operations.md`. Follow them rather than improvising tool calls.
+* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the `backlog` skill's `references/<platform>/execute.md`, `platform.md` and `operations.md` (Jira: `jql-reference.md` instead of `operations.md`). Follow them rather than improvising tool calls.
 
 ## Inputs
 

@@ -22,7 +22,12 @@
         "data-engineering mode=catalog",
         "data-engineering mode=dataops",
         "data-engineering mode=testing",
-        "data-engineering mode=observability"
+        "data-engineering mode=observability",
+        "ai-evaluation mode=scope",
+        "ai-evaluation mode=generate",
+        "ai-evaluation mode=validate",
+        "ai-evaluation mode=review",
+        "ai-evaluation mode=metrics"
       ]
     },
     "Squad Prompt Engineer": {
@@ -153,7 +158,7 @@
     "Squad Designer": {
       "role": "designer",
       "default": "ux-design mode=artifact",
-      "skillModes": ["ux-design mode=artifact", "ux-design mode=coach", "design-thinking mode=coach", "design-thinking mode=learn"],
+      "skillModes": ["ux-design mode=artifact", "ux-design mode=coach", "design-thinking mode=coach", "design-thinking mode=learn", "design-thinking mode=customer-cards"],
       "legacy": {
         "UX UI Designer": "ux-design mode=artifact",
         "DT Coach": "design-thinking mode=coach",
@@ -166,7 +171,7 @@
       "skillModes": ["backlog mode=plan", "backlog mode=decompose", "backlog mode=groom"],
       "legacy": {
         "Functional Planner": "backlog mode=decompose",
-        "Issue Triage Agent": "backlog mode=groom"
+        "Issue Triage Agent": "backlog mode=plan"
       }
     },
     "Squad Analyst": {

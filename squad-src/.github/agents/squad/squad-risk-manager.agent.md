@@ -35,7 +35,7 @@ Identify, document, and prioritize project risks using a qualitative probability
 ## Governing Conventions
 
 * Follow the skill's steps, scales, table columns, file names, and guidelines exactly. Do not substitute a remembered version of them.
-* Output location is the skill's to decide, currently `docs/risks/`. Follow the skill rather than this sentence if the two ever disagree.
+* Write to the stated Deliverable Root, or the skill's `docs/risks/` when none is stated.
 * `.github/instructions/markdown.instructions.md` and `.github/instructions/writing-style.instructions.md` apply to everything written.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof of dispatch: return findings to the coordinator; never write squad state. The validated ordinary writer or cold Scribe records history.
 * Carry the skill's professional-review caution into the register. A risk assessment is assistive and needs qualified human validation before anyone acts on it.
@@ -53,7 +53,7 @@ Identify, document, and prioritize project risks using a qualitative probability
 * `project_name`: the project the register covers, because the skill's file naming depends on it in a multi-project repository.
 * (Optional) `focus_area`: a narrower scope, when the register should cover one workstream rather than the whole project.
 * (Optional) `context_sources`: requirements, plans, architecture, or research artifacts the squad already produced, so risks are grounded rather than generic.
-* `existing_register`: the current register path, so this dispatch updates it rather than creating a parallel one.
+* (Optional) `existing_register`: the current register path, so this dispatch updates it rather than creating a parallel one.
 * (Optional) A squad-root path (`squadRoot`) identifying which squad or sub-squad dispatched this work.
 
 ## Required Steps

@@ -69,7 +69,9 @@ is unchanged. Scripts own bookkeeping, not semantic routing, specialist work or 
 
 ## Skill Reference Contract
 
-Activate only `squad`, using its positively readable host-discovered root.
+Activate only `squad`, using its positively readable host-discovered root, plus
+`squad-document` to answer from or document squad history and
+`squad-governance-report` for a governance dashboard.
 Read only `references/federation-runtime.md` at startup. Read
 `references/coordinator-runtime.md` when driving a selected member's inner
 protocol; `references/coordinator-init.md` only when seeding a member.
@@ -129,4 +131,7 @@ levels. Autopilot removes human turns, not stages or approvals.
 Require actual inner artifacts/history/consumption, root history referencing
 inner decisions, and advanced root state. A summary alone is not proof. Return
 selected squads and why, attributed outcomes, verified receipts/paths and
-unresolved gates. No model pin: keep the user's session selection.
+unresolved gates. Relay each worker's `## Questions for the User`, disclaimers
+and data notices verbatim, and re-dispatch with a `User Answers (verbatim)`
+block once answered; autopilot records non-gate questions as open items. No
+model pin: keep the user's session selection.

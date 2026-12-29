@@ -20,7 +20,7 @@ Execute the planning stage of a squad turn. Turn the research findings into an i
 
 | Skill-Mode | Use for |
 | --- | --- |
-| `rpi phase=plan` (default) | The plan phase. Also pass `mode=automatic`; return open decisions instead of choosing unsupported ones |
+| `rpi phase=plan` (default) | The plan phase. Also pass `mode=automatic` and `critique=standard`, or `critique=skip` when the dispatch excludes critique or carries a `depth=quick` clause; return open decisions instead of choosing unsupported ones |
 
 ## Purpose
 
@@ -53,11 +53,13 @@ Run `rpi phase=plan` and read every research artifact cited for this run. When t
 
 ### Step 2: Author the Plan
 
-Produce the plan per the skill's structure, writing it under `.copilot-tracking/plans/`. Sequence the work into numbered phases with explicit success criteria per phase. Carry forward every assumption recorded by the intake gate and every council condition supplied, and keep the plan inside the scope boundaries the discovery brief set when one exists.
+Produce the plan per the skill's structure, writing it under `.copilot-tracking/plans/`. Sequence the work into numbered phases with explicit success criteria per phase. Carry forward every assumption recorded by the intake gate and every council condition supplied, and keep the plan inside the scope boundaries the discovery brief set when one exists. Whether or not a critique runs, the plan records the applicable test ownership, exact removals or `none`, maximum additions, canonical and generated targets, regression coverage and validation evidence.
 
 ### Step 3: Enumerate the Deliverables
 
 List every deliverable the request asks for. For each, name the owning role from the dispatching team, the artifact it must produce, and its dependencies on other deliverables. Order the list so dependent deliverables follow the ones they consume, and mark which ones can run in the same parallel batch.
+
+For every BRD or PRD the run authors, read `references/requirements-quality.md` and list its independent review as its own deliverable owned by `intake-validator` (`requirements mode=brd` or `mode=prd`), depending on that draft, followed by the author's disposition return before `tester`. When the roster lacks `intake-validator`, list adding it as an open decision.
 
 When two or more artifact-owning roles appear in this list — roster rows whose `Deliverable Root` names a real path, other than `researcher`, `lead`, and `tester` — state that explicitly so the coordinator selects the fan-out shape rather than a single build.
 

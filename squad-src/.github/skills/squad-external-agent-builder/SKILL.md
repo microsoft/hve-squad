@@ -15,7 +15,8 @@ Licensed under the MIT license.
 
 # Squad External Agent Builder
 
-Read installed `squad/references/responsible-use.md` once.
+Read installed `squad/references/responsible-use.md` once. Do this work yourself
+and dispatch no other agent.
 
 Help the user keep ownership of an external endpoint while making it compatible
 with HVE Squad.

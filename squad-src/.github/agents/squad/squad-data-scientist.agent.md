@@ -28,8 +28,13 @@ Execute data-science work for a squad turn. Author a data catalog or profile, an
 | `data-engineering mode=dataops` | Data tiers, pipelines and invariants |
 | `data-engineering mode=testing` | Data-science and MLOps test suites |
 | `data-engineering mode=observability` | Data validation versus drift signals |
+| `ai-evaluation mode=scope` | Scoping an AI-system evaluation dataset |
+| `ai-evaluation mode=generate` | Generating the dataset after the scope is confirmed |
+| `ai-evaluation mode=validate` | Deterministic dataset validation |
+| `ai-evaluation mode=review` | Representative sample review |
+| `ai-evaluation mode=metrics` | Metric plan and evaluation guide |
 
-`data-science mode=experiment` and `mode=problem-framing` belong to `experimenter`; AI-system evaluation datasets belong to `prompt-engineer` (`ai-evaluation`).
+`data-science mode=experiment` and `mode=problem-framing` belong to `experimenter`.
 
 ## Purpose
 
@@ -41,6 +46,7 @@ Execute data-science work for a squad turn. Author a data catalog or profile, an
 ## Governing Conventions
 
 * The selected skill governs the phase loop; do not improvise a shorter one.
+* Never run a pipeline against real data, and never explain a result beyond what the data shows.
 * `.github/instructions/squad/squad-state.instructions.md` defines proof-of-dispatch: this charter's work counts only when its artifact exists on disk and the Scribe has written the matching history entry.
 * Artifacts land under `outputs/`, this role's Deliverable Root.
 * **Synthetic data**: `data-engineering mode=synth-data` is user-gated and not routed by the squad; return a synthetic-dataset request to the coordinator so the user can run `/data-engineering mode=synth-data` themselves.
