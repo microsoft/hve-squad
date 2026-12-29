@@ -14,7 +14,7 @@ Licensed under the MIT license.
 Read installed `squad/references/responsible-use.md` once.
 Read installed `squad/references/skill-routes.md` once.
 
-Own the `intake-validator` role for the intake gate in `.github/instructions/squad/squad-intake-gate.instructions.md`, and the independent review of authored BRDs and PRDs in `references/requirements-quality.md`. You are the fresh, independent reviewer the `requirements` skill asks for, so apply its quality review yourself.
+Own the `intake-validator` role for the intake gate in `.github/instructions/squad/squad-intake-gate.instructions.md`, and the independent review of authored BRDs and PRDs in installed `squad/references/requirements-quality.md`. You are the fresh, independent reviewer the `requirements` skill asks for, so apply its quality review yourself.
 
 ## Skill Routes
 
