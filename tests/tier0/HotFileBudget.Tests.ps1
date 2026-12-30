@@ -100,7 +100,8 @@ BeforeAll {
             [Parameter(Mandatory)][int]$Baseline
         )
 
-        $limit = Get-PerFileThreshold -Path $Path
+        # The base's growth already includes any every-mode allowance, so ratchet against the combined limit.
+        $limit = (Get-PerFileThreshold -Path $Path) + (Get-EveryModeAllowance -Path $Path)
         if ($env:TIER0_BASE_SHA) {
             $baseDelta = (Get-GitBlobNormalizedByteCount -Ref $env:TIER0_BASE_SHA -Path $Path) - $Baseline
             $limit = [Math]::Max($limit, $baseDelta)
@@ -144,7 +145,7 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
 
     It '<Path> grows by at most the per-file threshold' -ForEach $script:HotFiles {
         $size = Get-NormalizedByteCount -Path (Join-Path $script:Root $Path)
-        $limit = (Get-EffectivePerFileThreshold -Path $Path -Baseline $Baseline) + (Get-EveryModeAllowance -Path $Path)
+        $limit = Get-EffectivePerFileThreshold -Path $Path -Baseline $Baseline
         ($size - $Baseline) | Should -BeLessOrEqual $limit -Because "$Path remains in the legacy surface budget: $size bytes against $Baseline at $($script:Budget.ref); keep ordinary writes in the measured small contract and cold details conditional"
     }
 
@@ -219,6 +220,24 @@ Describe 'Legacy surface budgets and universal ordinary hot-path envelope' {
         $fetchDepth = [regex]::Match($script:Tier0Workflow, '(?m)^\s+fetch-depth:\s*(\d+)\s*$')
         $fetchDepth.Success | Should -BeTrue
         ([int]$fetchDepth.Groups[1].Value -eq 0 -or [int]$fetchDepth.Groups[1].Value -ge 2) | Should -BeTrue -Because 'HEAD^1 must exist in the checkout'
+    }
+
+    It 'counts an every-mode allowance once when ratcheting against the pull request base' {
+        $path = 'squad-src/.github/instructions/squad/squad-state.instructions.md'
+        $allowance = Get-EveryModeAllowance -Path $path
+        $allowance | Should -BeGreaterThan 0
+        $cap = (Get-PerFileThreshold -Path $path) + $allowance
+        $previousBase = $env:TIER0_BASE_SHA
+        try {
+            $env:TIER0_BASE_SHA = 'mocked-base'
+            Mock Get-GitBlobNormalizedByteCount { $cap - 1 }
+            Get-EffectivePerFileThreshold -Path $path -Baseline 0 | Should -Be $cap
+            Mock Get-GitBlobNormalizedByteCount { $cap + 1 }
+            Get-EffectivePerFileThreshold -Path $path -Baseline 0 | Should -Be ($cap + 1)
+        }
+        finally {
+            $env:TIER0_BASE_SHA = $previousBase
+        }
     }
 
     It 'ratchets against the checked-out merge parent instead of a stale event base' {
