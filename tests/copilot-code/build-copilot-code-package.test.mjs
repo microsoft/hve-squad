@@ -392,7 +392,8 @@ test("full build against the real plugin output", { skip: !process.env.HVE_SQUAD
   const r = buildPackage({ pluginDir: process.env.HVE_SQUAD_PLUGIN_DIR, outDir: tmp("real") });
   assert.match(r.version, /^\d+\.\d+\.\d+$/);
   const squad = r.skills.find((s) => s.name === "hve-squad");
-  assert.ok(squad.roles >= 89, `expected the full cast, got ${squad.roles}`);
+  // 42 Squad charters plus the HVE Core agent entries; the older plugin layout ships more.
+  assert.ok(squad.roles >= 49, `expected the full cast, got ${squad.roles}`);
   for (const s of r.skills) assert.ok(s.companions <= 20, `${s.name} has ${s.companions} companions`);
   assert.ok(r.zip.bytes < 25 * 1024 * 1024);
 });

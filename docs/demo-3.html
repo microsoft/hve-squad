@@ -90,10 +90,10 @@ Licensed under the MIT license.
           <tr><th>Capability</th><th>Squad role</th><th>Notes</th></tr>
         </thead>
         <tbody>
-          <tr><td>Discovery (personas, journey map)</td><td>designer (DT Coach)</td><td>Design Thinking facilitation — empathize and define, fully non-technical.</td></tr>
-          <tr><td>Requirements (BRD / PRD)</td><td>analyst (BRD Builder)</td><td>Turns the discovery into a signable business requirements document.</td></tr>
-          <tr><td>Roadmap + backlog</td><td>product-owner (Functional Planner)</td><td>Sequences the work into a validated, goal-oriented work-item hierarchy.</td></tr>
-          <tr><td>Cheap validation</td><td>experimenter (Experiment Designer)</td><td>Designs a Minimum Viable Experiment for the riskiest assumption before anyone builds.</td></tr>
+          <tr><td>Discovery (personas, journey map)</td><td>designer (Squad Designer)</td><td>Design Thinking facilitation — empathize and define, fully non-technical.</td></tr>
+          <tr><td>Requirements (BRD / PRD)</td><td>analyst (Squad Analyst)</td><td>Turns the discovery into a signable business requirements document.</td></tr>
+          <tr><td>Roadmap + backlog</td><td>product-owner (Squad Product Owner)</td><td>Sequences the work into a validated, goal-oriented work-item hierarchy.</td></tr>
+          <tr><td>Cheap validation</td><td>experimenter (Squad Experimenter)</td><td>Designs a Minimum Viable Experiment for the riskiest assumption before anyone builds.</td></tr>
                     <tr><td>Research → Plan → Implement → Review</td><td>researcher, lead, developer, tester</td><td>The methodology spine, seeded into the <code>product</code> profile alongside the specialists.</td></tr>
         </tbody>
       </table>
@@ -152,7 +152,7 @@ Licensed under the MIT license.
       <h2>Beat 1 — Discovery</h2>
       <pre><code>/squad request="Explore the problem of {{CLIENT_PROCESS}}. Map the people involved, their journey today, and where it hurts — produce personas and a journey map."</code></pre>
       <p>
-        The <code>researcher</code> gathers context and the <code>designer</code> (DT Coach) runs the
+        The <code>researcher</code> gathers context and the <code>designer</code> (Squad Designer) runs the
         Design Thinking empathize-and-define work — personas and a journey map. This is the visibly
         non-technical beat: it is about people and process, not systems.
         <strong>Live tip:</strong> ask the client to supply <code>{{CLIENT_PROCESS}}</code> here — it
@@ -162,7 +162,7 @@ Licensed under the MIT license.
       <h2>Beat 2 — Requirements (BRD)</h2>
       <pre><code>/squad request="Turn the discovery into a Business Requirements Document for {{CLIENT_PROCESS}} — goals, scope, stakeholders, business requirements, and success measures."</code></pre>
       <p>
-        The <code>analyst</code> (BRD Builder) produces a signable requirements document.
+        The <code>analyst</code> (Squad Analyst) produces a signable requirements document.
         <strong>This is where the methodology surfaces:</strong> authoring the BRD is a
         <code>confirm</code>-tier step, so the squad researches and plans the document before drafting
         it, and reviews it after — the business artifact is planned and reviewed, not improvised.
@@ -171,7 +171,7 @@ Licensed under the MIT license.
       <h2>Beat 3 — Roadmap and backlog</h2>
       <pre><code>/squad request="Sequence the requirements into a phased roadmap and a refined backlog of goal-oriented stories with acceptance criteria."</code></pre>
       <p>
-        The <code>lead</code> plans the phases and the <code>product-owner</code> (Functional Planner) plans
+        The <code>lead</code> plans the phases and the <code>product-owner</code> (Squad Product Owner) plans
         the backlog into a validated, outcome-focused work-item hierarchy with acceptance criteria. The client leaves the beat with a roadmap and
         a ready-to-work backlog — the bridge from idea to delivery.
       </p>
@@ -179,7 +179,7 @@ Licensed under the MIT license.
       <h2>Beat 4 — Validate cheaply</h2>
       <pre><code>/squad request="Design a Minimum Viable Experiment to test the riskiest assumption behind {{CLIENT_PROCESS}} before we build anything."</code></pre>
       <p>
-        The <code>experimenter</code> (Experiment Designer) frames a hypothesis and the cheapest
+        The <code>experimenter</code> (Squad Experimenter) frames a hypothesis and the cheapest
         experiment that could prove or disprove it. <strong>Narrate:</strong> "Before we spend a
         dollar building, the squad tells us the smallest test that de-risks the idea."
       </p>

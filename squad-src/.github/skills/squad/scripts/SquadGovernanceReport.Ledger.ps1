@@ -158,6 +158,25 @@ function Get-SqLedgerView {
             Headers = $usageTable.Headers; Columns = $columns; Rows = $roleRows.ToArray(); Total = $total; ComputedTotal = $computedTotal
             Basis = $basis; HasTierDefault = ($basisValues -contains 'tier-default'); HasTotalRow = ($null -ne $total); TotalInferred = $totalInferred
         }
+        # An exact ledger lists the dispatches it misses in their own section; count them in the totals.
+        $supplement = $sections | Where-Object { $_.Level -eq 2 -and $_.Title -match '^Usage Not in Exact Totals' } | Select-Object -First 1
+        $supplementTable = if ($supplement) { $supplement.Blocks | Where-Object Type -eq 'table' | Select-Object -First 1 }
+        if ($supplementTable) {
+            $supplementColumns = Get-SqUsageColumns -Headers $supplementTable.Headers
+            $added = @(foreach ($row in $supplementTable.Rows) {
+                    $converted = ConvertTo-SqUsageRow -Cells $row -Columns $supplementColumns
+                    if ($converted.Role -notmatch '(?i)^subtotal') { $converted | Add-Member -NotePropertyName Supplement -NotePropertyValue $true -PassThru }
+                })
+            if ($added.Count) {
+                $usage.Rows = @($usage.Rows) + $added
+                foreach ($target in @($usage.Total, $usage.ComputedTotal | Where-Object { $_ })) {
+                    foreach ($field in 'Turns', 'In', 'Cached', 'CacheWr', 'Out', 'Usd', 'Credits') {
+                        $target.$field = Measure-SqSum @(@($target.$field) + @($added | ForEach-Object { $_.$field }))
+                    }
+                }
+                if (@($added | Where-Object Basis -ne 'exact-native').Count) { $usage.Basis = 'mixed' }
+            }
+        }
     }
 
     $snapshot = $null
@@ -380,7 +399,10 @@ function Get-SqLedgerQuality {
     }
     foreach ($pair in (Join-SqAttributionToUsage -View $View)) {
         $a = $pair.Attribution
-        if ($null -eq $a) { & $add 'warn' 'attribution-missing' ("Role '{0}' has a usage row but no Attribution row." -f $pair.Usage.Role); continue }
+        if ($null -eq $a) {
+            if (-not $pair.Usage.PSObject.Properties['Supplement']) { & $add 'warn' 'attribution-missing' ("Role '{0}' has a usage row but no Attribution row." -f $pair.Usage.Role) }
+            continue
+        }
         $hostPriced = ($a.PricedAs -match '(?i)^native credits$' -or $pair.Usage.Basis -eq 'exact-native')
         if ($a.Model -match '(?i)\b(unknown|unresolved)\b' -or $a.ModelSource -match '(?i)\bunresolved\b') {
             & $add 'warn' 'model-unresolved' ("Role '{0}': model identity is unresolved ({1}); it is priced as {2}, which is a rate fallback and not an observed model." -f $a.Role, $(if ($a.Model) { $a.Model } else { 'blank' }), $(if ($a.PricedAs) { $a.PricedAs } else { 'no recorded rate row' }))

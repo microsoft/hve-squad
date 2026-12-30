@@ -521,6 +521,13 @@ $duplicationTotalBytes = ($duplicationRows | ForEach-Object { $_.bytes } | Measu
 
 $inventoryFiles = [System.Collections.Generic.List[string]]::new()
 $inventoryFiles.Add("$SourceRootFull/squad-src/.github/skills/squad/SKILL.md")
+# Utility contracts that moved from agents into their own skills stay in the inventory.
+$skillsRoot = Join-Path $SourceRootFull 'squad-src/.github/skills'
+if (Test-Path -LiteralPath $skillsRoot) {
+    Get-ChildItem -LiteralPath $skillsRoot -Directory -Filter 'squad-*' | Sort-Object Name |
+        ForEach-Object { Join-Path $_.FullName 'SKILL.md' } |
+        Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { $inventoryFiles.Add($_) }
+}
 foreach ($dir in @(
         'squad-src/.github/instructions/squad'
         'squad-src/.github/agents/squad'

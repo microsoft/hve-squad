@@ -144,7 +144,7 @@ The `model` field records **what actually ran**. It is resolved, never guessed. 
 Resolve every dispatch's model by walking this ladder and stopping at the first hit. Record which rung produced the answer in `model_source`:
 
 1. **Dispatch-reported** → `model_source: dispatch-reported`. The host named the model the dispatch actually ran on. Two forms count: the Copilot CLI prints it on the dispatch line as `AgentName(model-id)`, and an agent may state it in its own response. This is the strongest rung because it is an observation of what ran rather than a prediction of what should have run, and it is the only rung that detects a silent fallback.
-2. **Agent-pinned** → `model_source: agent-pinned`. The dispatched agent's file declares a `model:` string and **both hosts honor it under a fixed session model** — a pin outranks the session model, including a headless `--model`. Read the agent file rather than guessing. Treat this as a prediction, not an observation, because two conditions void it: an entitlement gap makes the host substitute the session model (silently, on the dispatch path), and an `auto` session lets the router override the pin outright. A row resolved here is trustworthy only while neither applies, which is precisely why rung 1 outranks it.
+2. **Agent-pinned** → `model_source: agent-pinned`. The dispatched agent's file declares a `model:` string and **both hosts honor it under a fixed session model** — a pin outranks the session model, including a headless `--model`. Read the agent file rather than guessing. Treat this as a prediction, not an observation, because two conditions void it: an entitlement gap makes the host substitute the session model (silently, on the dispatch path), and an `auto` session lets the router override the pin outright. A row resolved here is trustworthy only while neither applies, which is precisely why rung 1 outranks it. A `model` passed on the dispatch also outranks the pin: record it as `cli-pinned`.
 3. **Operator declaration** → `model_source: operator-declared`. The user volunteered a model for this run or this role, recorded in `state.json` `currentRun.modelOverrides`. Never prompted for; recorded only when offered. It sits below the pin because a declaration states an intent the host does not enforce: an agent that pins a model runs that model regardless of what was declared for it.
 4. **Session model** → `model_source: session-inherited`, or `cli-pinned` when the run is headless (a Watch Mode run, identifiable by the `trigger` object in `state.json`) and the model came from `--model`. This rung answers only for agents that pin nothing. `--model` sets the session model; it does not override a pin.
 5. **Unresolved** → `model_source: unresolved`. None of the above is knowable, so `model` is the literal `unknown`.
@@ -226,7 +226,7 @@ The squad's coordination verbs map onto existing HVE Core mechanisms. There is n
 | Squad Tool       | HVE Core Mechanism                                                                                       |
 |------------------|----------------------------------------------------------------------------------------------------------|
 | `squad_route`    | Dispatch the assigned role via `runSubagent` / `task` against a `user-invocable: false` agent            |
-| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via the `adr-author` skill |
+| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via `architecture mode=adr` |
 | `squad_memory`   | Write durable per-agent notes with the memory tool to `/memories/repo/squad-<agent>.md`                  |
 | `squad_notify`   | Fire a notification per `squad-notifications.instructions.md`; deliver via a configured notification tool when present, else in-chat, and append the record to `notifications.md` |
 | `squad_escalate` | Apply the escalate-to-user convention from the routing rules before any role acts                        |
@@ -234,7 +234,7 @@ The squad's coordination verbs map onto existing HVE Core mechanisms. There is n
 ### Decision Recording
 
 * `squad_decide` always appends to `decisions.md` so the squad keeps a complete, ordered decision trail.
-* When a decision is architecturally significant, additionally capture it as an Architecture Decision Record through the `adr-author` skill. The `decisions.md` entry references the ADR so the two stay linked.
+* When a decision is architecturally significant, additionally capture it as an Architecture Decision Record through `architecture mode=adr`. The `decisions.md` entry references the ADR so the two stay linked.
 
 ### Memory Recording
 

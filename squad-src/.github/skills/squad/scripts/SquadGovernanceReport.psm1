@@ -15,6 +15,7 @@
 
 Set-StrictMode -Version Latest
 
+. (Join-Path $PSScriptRoot 'SquadRoleCharters.ps1')
 . (Join-Path $PSScriptRoot 'SquadGovernanceReport.Markdown.ps1')
 . (Join-Path $PSScriptRoot 'SquadGovernanceReport.State.ps1')
 . (Join-Path $PSScriptRoot 'SquadGovernanceReport.Ledger.ps1')

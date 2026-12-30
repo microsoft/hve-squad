@@ -701,6 +701,7 @@ jobs:
             let publicationBranchExists = false;
             let publicationBranch = kind === 'pull_request' ? '' : (target ? `squad/issue-${target}` : (sub ? `squad/${sub}` : ''));
             let existingPr = '';
+            let prNumber = '';
             let sourceThreadNumber = target;
             let member = sub;
             let stableRef = triggerRef;
@@ -809,6 +810,7 @@ jobs:
                 core.info('Watch Mode: fork rejection is executable; pr-N fallback grants no privileged run.');
               } else {
                 member = `pr-${number}`;
+                prNumber = String(number);
                 stableRef = `${owner}/${repo}#${number}`;
                 sourceThreadNumber = String(number);
                 publicationBranch = '';
@@ -897,6 +899,7 @@ jobs:
             core.setOutput('branch', publicationBranch);
             core.setOutput('publicationBranch', publicationBranch);
             core.setOutput('existingPr', existingPr);
+            core.setOutput('prNumber', prNumber);
             core.setOutput('publicationBranchExists', publicationBranchExists ? 'true' : 'false');
             core.setOutput('trustedBaseSha', trustedBaseSha);
             core.setOutput('sourceSha', sourceSha);
@@ -1650,6 +1653,54 @@ jobs:
         with:
           name: squad-watch-patch-${{ github.run_id }}
           path: ${{ runner.temp }}/squad-watch.patch
+          retention-days: 1
+
+      - name: Record Implementation Review
+        id: review_record
+        if: steps.prep.outputs.authorized == 'true' && steps.prep.outputs.suppressInterpret != 'true' && steps.prep.outputs.prNumber != ''
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SUB_SQUAD: ${{ steps.prep.outputs.subSquad }}
+          PR_NUMBER: ${{ steps.prep.outputs.prNumber }}
+          BASE_SHA: ${{ steps.prep.outputs.trustedBaseSha }}
+          HEAD_SHA: ${{ steps.prep.outputs.sourceSha }}
+        run: |
+          $trusted = Join-Path $env:GITHUB_WORKSPACE '.squad-trusted'
+          $sha = [string]$env:BASE_SHA
+          if ([string]::IsNullOrWhiteSpace($sha)) { throw 'trustedBaseSha is empty. Refusing to record the review.' }
+          $skillRoot = 'squad-src/.github/skills/squad'
+          & git -C $trusted cat-file -e "${sha}:${skillRoot}/scripts/Write-SquadReviewRecord.ps1" 2>$null
+          if ($LASTEXITCODE -ne 0) { Write-Host '::notice::The pinned squad skill has no review record producer.'; exit 0 }
+          $assertBlob = @(& git -C $trusted show "${sha}:${skillRoot}/scripts/Assert-SquadWatchTrustedCheckout.ps1")
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned trusted-checkout verifier is missing.' }
+          $assertPath = Join-Path $env:RUNNER_TEMP 'Assert-SquadWatchTrustedCheckout.ps1'
+          [System.IO.File]::WriteAllText($assertPath, (($assertBlob -join "`n") + "`n"))
+          & $assertPath -TrustedRoot $trusted -ExpectedSha $sha -SkillRoot $skillRoot -AdditionalRelativePaths "$skillRoot/scripts/Write-SquadReviewRecord.ps1"
+
+          # Only a reviewer record written during this run counts.
+          $started = (Get-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'squad-watch-baseline.json')).LastWriteTimeUtc
+          $member = ".copilot-tracking/squad/members/$env:SUB_SQUAD"
+          $review = Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "$member/reviews") -Filter '*.md' -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTimeUtc -ge $started -and (Select-String -LiteralPath $_.FullName -Pattern '^Verdict:[ \t]*(Pass-With-Findings|Pass|Fail)[ \t]*$' -Quiet) } |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $review) { Write-Host '::notice::This run wrote no review with a Verdict line.'; exit 0 }
+          $producer = Join-Path $trusted "$skillRoot/scripts/Write-SquadReviewRecord.ps1"
+          $result = & $producer -SquadRoot (Join-Path $env:GITHUB_WORKSPACE $member) -ReviewPath $review.FullName -RunId "watch-$env:GITHUB_RUN_ID" `
+            -RepoRoot $env:GITHUB_WORKSPACE -PullRequest ([int]$env:PR_NUMBER) -Repository $env:GITHUB_REPOSITORY -BaseSha $env:BASE_SHA -HeadSha $env:HEAD_SHA |
+            ConvertFrom-Json
+          $out = Join-Path $env:RUNNER_TEMP 'squad-review-record'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $result.path) -Destination $out
+          Copy-Item -LiteralPath $review.FullName -Destination (Join-Path $out 'review.md')
+          'recorded=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: Upload review record
+        if: steps.review_record.outputs.recorded == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: squad-watch-review-record-${{ github.run_id }}
+          path: ${{ runner.temp }}/squad-review-record/
           retention-days: 1
 
       - name: Upload review

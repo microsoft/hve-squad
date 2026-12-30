@@ -5,6 +5,7 @@
 import { CanvasError, createCanvas, joinSession } from '@github/copilot-sdk/extension';
 
 import { GOAL_CARDS } from './lib/catalog.mjs';
+import { CORE_CANVASES, loadCoreCanvases } from './lib/core-canvases.mjs';
 import { PREVIEW_STAGES } from './lib/scenarios.mjs';
 import { createStudioServer } from './lib/server.mjs';
 import { createSessionBridge } from './lib/session-bridge.mjs';
@@ -14,10 +15,16 @@ const CANVAS_ID = 'hve-squad-studio';
 
 /** @type {import('@github/copilot-sdk/extension').CopilotSession | null} */
 let joinedSession = null;
+/** The provider ID the host opened Studio through; its core canvases share it. */
+let extensionId = null;
 
 function log(message, level = 'info') {
     joinedSession?.log(`HVE Squad Studio: ${message}`, { level, ephemeral: true }).catch(() => {});
 }
+
+const core = await loadCoreCanvases(new URL('./hve-core/extensions/', import.meta.url), {
+    log: (message) => process.stderr.write(`HVE Squad Studio: ${message}\n`),
+});
 
 const instances = new Map(); // instanceId -> { server, sessionKey, url }
 
@@ -33,6 +40,7 @@ function broadcastAll() {
 
 const bridge = createSessionBridge({
     getSession: () => joinedSession,
+    getCoreCanvas: (name) => (core.names.includes(name) ? { extensionId, canvasId: CORE_CANVASES[name] } : null),
     onStateChanged: broadcastAll,
     log,
 });
@@ -220,6 +228,7 @@ const canvas = createCanvas({
         },
     ],
     open: async (ctx) => {
+        if (typeof ctx.extensionId === 'string' && ctx.extensionId) extensionId = ctx.extensionId;
         const sessionKey = resolveSessionKey(ctx);
         const input = ctx.input && typeof ctx.input === 'object' ? ctx.input : {};
 
@@ -261,5 +270,6 @@ const canvas = createCanvas({
     },
 });
 
-joinedSession = await joinSession({ canvases: [canvas] });
+joinedSession = await joinSession({ canvases: [canvas, ...core.canvases] });
+core.connect(joinedSession);
 bridge.attachSessionListeners(joinedSession);

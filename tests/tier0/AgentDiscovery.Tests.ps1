@@ -143,7 +143,7 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Get-SquadInitContext.ps1') -RepoRoot $layout.Repo -Role security 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $proposal = $output | ConvertFrom-Json
-        $proposal.members[0].primary | Should -BeExactly 'Security Planner'
+        $proposal.members[0].primary | Should -BeExactly 'Squad Security'
         $proposal.members[0].available | Should -BeTrue
     }
 
@@ -159,6 +159,8 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
 
     It 'initializes and prepares native security dispatch through the bundled plugin scripts' {
         $layout = New-AgentLayout -Synced -Bundled
+        $charter = Join-Path $layout.Squad 'agents/squad/squad-security.agent.md'
+        [IO.File]::WriteAllText($charter, ([IO.File]::ReadAllText($charter) -replace '(?m)^name: Squad Security\r?$', "name: Squad Security`nmodel: claude-sonnet-5.5"))
         $choices = @{
             confirmed = $true; squadRoot = '.copilot-tracking/squad'; runId = 'plugin-discovery'
             profile = 'custom'; naming = 'skip'; sessionModel = 'claude-sonnet-5.5'
@@ -175,15 +177,15 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         ($output | ConvertFrom-Json).verified | Should -BeTrue
         $plan = @{
             squadRoot = '.copilot-tracking/squad'; units = @(@{ id = 'security'; role = 'security' })
-            agentTypes = @('hve-squad:security-planner')
+            agentTypes = @('hve-squad:squad-security')
         }
         $planPath = Join-Path $layout.Repo 'plan.json'
         [IO.File]::WriteAllText($planPath, ($plan | ConvertTo-Json -Depth 10))
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'New-SquadDispatchPlan.ps1') -RepoRoot $layout.Repo -InputPath $planPath 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $dispatch = $output | ConvertFrom-Json
-        $dispatch.units[0].endpoint.agent | Should -BeExactly 'Security Planner'
-        $dispatch.units[0].endpoint.nativeAgentTypes.'Security Planner' | Should -BeExactly 'hve-squad:security-planner'
+        $dispatch.units[0].endpoint.agent | Should -BeExactly 'Squad Security'
+        $dispatch.units[0].endpoint.nativeAgentTypes.'Squad Security' | Should -BeExactly 'hve-squad:squad-security'
         $squadRoot = Join-Path $layout.Repo '.copilot-tracking/squad'
         $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Resolve-SquadModelRoute.ps1') -SquadRoot $squadRoot -Role security -SessionModel 'claude-haiku-5.5' 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
@@ -192,9 +194,9 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         $artifactPath = Join-Path $layout.Repo $artifact
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $artifactPath))
         [IO.File]::WriteAllText($artifactPath, '# Actual fixture security artifact')
-        $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Write-SquadHandoff.ps1') -SquadRoot $squadRoot -RunId 'plugin-discovery' -Agent 'Security Planner' -Request 'Check fixture discovery' -Deliverable $artifact -Outcome 'Recorded fixture result' -Quiet 2>&1 | Out-String
+        $output = & pwsh -NoProfile -File (Join-Path $layout.Scripts 'Write-SquadHandoff.ps1') -SquadRoot $squadRoot -RunId 'plugin-discovery' -Agent 'Squad Security' -Request 'Check fixture discovery' -Deliverable $artifact -Outcome 'Recorded fixture result' -Quiet 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
-        Get-Content -LiteralPath (Join-Path $squadRoot 'history/Security Planner.md') -Raw |
+        Get-Content -LiteralPath (Join-Path $squadRoot 'history/Squad Security.md') -Raw |
             Should -Match 'agent-pinned'
         $plan.agentTypes = @('hve-squad:squad-researcher')
         [IO.File]::WriteAllText($planPath, ($plan | ConvertTo-Json -Depth 10))

@@ -409,6 +409,23 @@ Describe 'The correctness inventory never regresses against the checked-in BEFOR
                 Before = '1. **Choose the sub-squad name.** Default to a name derived from the existing squad''s seeded profile (for example, `default`, `azure`, `product`), normalized to lower-kebab-case and validated per *Sub-Squad Naming and Uniqueness*. The user may override. The name must not collide with an existing `members/<name>/` directory.'
                 After  = '1. **Choose the sub-squad name and seal a plan.** Default to a name derived from the existing squad''s seeded profile (for example, `default`, `azure`, `product`), normalized to lower-kebab-case and validated per *Sub-Squad Naming and Uniqueness*. Run `Get-SquadPromotionPlan.ps1` with that name and a new transport path outside squad state. It writes no state; it seals compact digests for the complete squad and every candidate directory. The name must not collide with an existing member directory.'
             }
+            @{
+                Before = '**The validator must not be the author.** When the intake gate assesses a brief the squad itself just wrote, resolve `intake-validator` to an agent other than the one that authored it — `PRD Quality Reviewer` reviewing a `PRD Builder` brief, `BRD Quality Reviewer` reviewing a `BRD Builder` brief. A gate that validates its own output is a formality, not a check. When no distinct validator is available, say so in the verdict rather than presenting a self-review as an independent one.'
+                After  = '**The validator must not be the author.** When the intake gate assesses a brief the squad itself just wrote, resolve `intake-validator` to an agent other than the one that authored it — `Squad Intake Validator` reviewing a `Squad Analyst` brief. A gate that validates its own output is a formality, not a check. When no distinct validator is available, say so in the verdict rather than presenting a self-review as an independent one.'
+            }
+            @{
+                Before = '`<agent>` is the agent''s `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/BRD Builder.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.'
+                After  = '`<agent>` is the agent''s `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/Squad Analyst.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.'
+            }
+            @{
+                Before = 'One append-only file per dispatched agent. Replace `<agent>` with the agent''s `name:` frontmatter value **verbatim** — the display name, spaces and capitalization intact, as in `history/Squad Researcher.md` or `history/BRD Builder.md`. Never slugify it, never lowercase it, and never substitute the role id: the file name is how a later turn matches a history entry back to the roster row it came from, so `squad-researcher.md` and `researcher.md` both read as a missing entry and the ledger rewrite drops that agent. Autonomous-loop runs add per-cycle dispatch entries to each role''s history file using the placeholder shape below.'
+                After  = 'One append-only file per dispatched agent. Replace `<agent>` with the agent''s `name:` frontmatter value **verbatim** — the display name, spaces and capitalization intact, as in `history/Squad Researcher.md` or `history/Squad Analyst.md`. Never slugify it, never lowercase it, and never substitute the role id: the file name is how a later turn matches a history entry back to the roster row it came from, so `squad-researcher.md` and `researcher.md` both read as a missing entry and the ledger rewrite drops that agent. Autonomous-loop runs add per-cycle dispatch entries to each role''s history file using the placeholder shape below.'
+            }
+            @{
+                # The RPI Researcher worker was retired upstream; lanes now go to read-only helpers.
+                Before = 'Never dispatch `RPI Researcher` with a generic research prompt. A lane missing its contract does not degrade into a smaller research task; it returns blocked and the stage produces nothing.'
+                After  = 'Never dispatch a helper with a generic research prompt. A lane missing its contract does not degrade into a smaller research task; it returns blocked and the stage produces nothing.'
+            }
         )
         foreach ($migration in $approvedMigrations) {
             $baselineSentences | Should -Contain $migration.Before -Because 'approved migrations must remain tied to the captured BEFORE baseline'
@@ -439,6 +456,8 @@ Describe 'The correctness inventory never regresses against the checked-in BEFOR
             @{ Before = 'Steps (Scribe-performed)'; After = 'Steps (script-backed)' }
             @{ Before = 'Federation Initialization and Expansion'; After = 'Federation Initialization Compatibility Fallback and Expansion' }
             @{ Before = 'Step 3: Author the HLD in Mermaid'; After = 'Step 3: Author the HLD and Select the Diagram Mode' }
+            @{ Before = 'Step 1: Select the Skill'; After = 'Step 1: Select the Route' }
+            @{ Before = 'Step 1: Select the Mode and the Skill'; After = 'Step 1: Select the Route' }
         )
         foreach ($migration in $migrations) {
             $baselineHeadings | Should -Contain $migration.Before -Because 'the heading migration must remain tied to the captured BEFORE baseline'

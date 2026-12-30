@@ -1271,6 +1271,44 @@ Describe 'Write-SquadHandoff.ps1 enforces deterministic Cost Preflight slots' {
         (Get-Content -LiteralPath (Join-Path $alternate 'history/Squad Reviewer.md') -Raw) | Should -Match '\* Selection Cue: the plan needs an independent review'
     }
 
+    It 'resolves one agent on two member-less rows by its Selection Cue, else the row it leads' {
+        $root = New-Root
+        $team = Join-Path $root 'team.md'
+        $rows = @(
+            '| researcher |             | Squad Researcher      | Squad Analyst      | Meeting-transcript mining → Squad Analyst | runSubagent / task | default    | .copilot-tracking/squad/research/ |'
+            '| analyst    |             | Squad Analyst         | —                  | Business requirements → brd | runSubagent / task | default    | .copilot-tracking/squad/plans/ |'
+        ) -join "`n"
+        Set-Content -LiteralPath $team -Value ((Get-Content -LiteralPath $team -Raw) -replace '(?m)^\| researcher \| Alpha [^\r\n]*', $rows) -Encoding utf8NoBOM -NoNewline
+        $repo = Split-Path -Parent (Split-Path -Parent $root)
+        Set-Content -LiteralPath (Join-Path $repo '.github/agents/squad/squad-analyst.agent.md') -Value "---`nname: Squad Analyst`n---`n# Analyst`n"
+        New-Item -ItemType Directory -Path (Join-Path $root 'plans') -Force | Out-Null
+        foreach ($file in 'plans/brd.md', 'research/transcript.md') {
+            Set-Content -LiteralPath (Join-Path $root $file) -Value "# Notes`n"
+            (Get-Item -LiteralPath (Join-Path $root $file)).LastWriteTimeUtc = [DateTime]::Parse('2026-09-27T09:30:00Z').ToUniversalTime()
+        }
+        $payload = New-Payload -Override @{ stateAdvance = [ordered]@{ activeRoles = @('analyst', 'researcher') } }
+        $lead = $payload.historyRecords[0]
+        $lead.agent = 'Squad Analyst'; $lead.request = 'Draft the business requirements.'; $lead.deliverable = 'plans/brd.md'
+        $alternate = [ordered]@{ agent = 'Squad Analyst'; request = 'Mine the meeting transcript.'; deliverable = 'research/transcript.md'; outcome = 'Extracted.'
+            selectionCue = 'Meeting-transcript mining'; consumption = $lead.consumption }
+        $payload.historyRecords = @($lead, $alternate)
+
+        $result = Invoke-Writer -Root $root -Payload $payload
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $ledger = Get-Content -LiteralPath (Join-Path $root 'consumption.md') -Raw
+        $ledger | Should -Match '\| analyst \|\s*\| Squad Analyst \|'
+        $ledger | Should -Match '\| researcher \|\s*\| Squad Analyst \|'
+        $check = Invoke-LedgerCheck -Root $root -Counts 'Squad Analyst=2;Squad Scribe=1'
+        $check.ExitCode | Should -Be 0 -Because $check.Output
+
+        # The completion check resolves the same rows, for activeRoles and each Deliverable Root.
+        $proof = Join-Path $TestDrive "proof-$([guid]::NewGuid().ToString('N')).json"
+        Set-Content -LiteralPath $proof -Value ($payload | ConvertTo-Json -Depth 8) -Encoding utf8NoBOM
+        $verifier = Join-Path (Split-Path -Parent $script:Writer) 'Test-SquadTurnCompletion.ps1'
+        $verified = & pwsh -NoProfile -File $verifier -RepoRoot (Get-Item -LiteralPath $repo).FullName -SquadRoot $root -ProofPath $proof -ExpectedTurn 2 *>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $verified
+    }
+
     Describe 'connector provenance is closed, binding-matched, and trusted-rendered' {
         BeforeAll {
             function New-ConnectorRoot {

@@ -125,29 +125,30 @@ flowchart LR
       </p>
       <p>
         Un roster peut combiner plusieurs formes. Un exécutant préfixé Squad, comme Squad Researcher,
-        Squad Lead, Squad Implementor ou Squad Reviewer, est un agent léger propre à HVE Squad qui
-        charge une compétence depuis sa source de référence. D'autres rôles, comme BRD Builder ou UX UI
-        Designer, sont associés directement à un agent amont. D'autres ressources amont enregistrées
-        peuvent être activées explicitement. Chaque association figure dans le roster de l'équipe
-        (<code>team.md</code>) ; le modèle ne la décide pas au fil de l'eau.
+        Squad Analyst ou Squad Security, est une chartre de rôle légère propre à HVE Squad qui charge
+        une compétence HVE Core. La délégation nomme la voie sur une ligne, par exemple
+        <code>Skill-Mode: architecture mode=adr</code> : une même chartre peut ainsi planifier, relire
+        ou rédiger un enregistrement de décision. Les autres rôles sont des agents propres à la Squad,
+        ou des ressources amont enregistrées que vous activez explicitement. Chaque association figure
+        dans le roster de l'équipe (<code>team.md</code>) ; le modèle ne la décide pas au fil de l'eau.
       </p>
       <p>Vous ne sélectionnez vous-même que quelques agents. Les autres sont délégués pour vous :</p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Agent que vous sélectionnez</th><th>Servez-vous-en pour</th><th>Modifie-t-il quelque chose ?</th></tr>
+            <tr><th>Ce que vous sélectionnez</th><th>Servez-vous-en pour</th><th>Modifie-t-il quelque chose ?</th></tr>
           </thead>
           <tbody>
             <tr><td><strong>Squad Coach</strong></td><td>Comprendre HVE Squad, choisir une configuration et obtenir les prochains messages à envoyer.</td><td>Non. Il donne uniquement des conseils et fonctionne avant toute initialisation.</td></tr>
-            <tr><td><strong>Squad Connection Setup</strong></td><td>Activer volontairement la création ou la mise à jour de connexions externes validées pour l'espace de travail, la squad ou un membre de fédération.</td><td>Mode aperçu jusqu'à votre confirmation de la cible exacte ; il dispose ensuite d'une autorité de mutation limitée aux scripts.</td></tr>
+            <tr><td><strong>Squad Connection Setup</strong> (compétence <code>/squad-connection-setup</code>)</td><td>Activer volontairement la création ou la mise à jour de connexions externes validées pour l'espace de travail, la squad ou un membre de fédération.</td><td>Mode aperçu jusqu'à votre confirmation de la cible exacte ; il dispose ensuite d'une autorité de mutation limitée aux scripts.</td></tr>
             <tr><td><strong>Squad Coordinator</strong></td><td>Créer une équipe (<code>init</code>) et lui envoyer des demandes de travail.</td><td>Oui : il délègue à l'équipe et écrit son état.</td></tr>
             <tr><td><strong>Squad Federation Coordinator</strong></td><td>Créer ou agrandir une fédération, promouvoir une équipe unique et envoyer du travail à l'une de ses équipes.</td><td>Oui, au niveau de la fédération et dans chaque équipe.</td></tr>
           </tbody>
         </table>
       </div>
       <p>
-        D'autres agents spécialisés, comme ceux du rapport de gouvernance, de la recherche documentaire et des
-        enseignements partagés, sont décrits dans <a href="usage.html">Utilisation</a>. Researcher, Lead, Implementor, Reviewer et les
+        Les compétences utilitaires, comme le rapport de gouvernance, la recherche documentaire et les
+        enseignements partagés, sont décrites dans <a href="usage.html">Utilisation</a>. Researcher, Lead, Implementor, Reviewer et les
         autres rôles ne sont jamais sélectionnés par vous : le coordinateur les délègue.
       </p>
 

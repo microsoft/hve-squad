@@ -72,7 +72,7 @@ State which path — `scripted` or `manual` — this reconciliation used in the 
 
 1. Collect each dispatched agent's structured findings and reconcile conflicts.
 2. Persist ordinary decisions with `Write-SquadHandoff.ps1`; after that turn's handoff, persist Council, Intake Readiness, and Discovery Verdicts with `Write-SquadVerdict.ps1`. Unsupported verdict exit 2 and other cold decisions go to Scribe. `decisions.md` remains append-only.
-3. When a decision is architecturally significant, additionally capture it as an Architecture Decision Record via the `adr-author` skill and reference that ADR from the decision entry.
+3. When a decision is architecturally significant, additionally capture it as an Architecture Decision Record via `architecture mode=adr` and reference that ADR from the decision entry.
 4. Persist durable, role-scoped learnings to `/memories/repo/squad-<agent>.md` through the Squad Scribe and the memory tool.
 5. Read local memory, then the brief's `learnings` block and each unit's `learnings`: shipped `learnings/shared-learnings.md`, the optional organization pack, project, private and connected stores, ranked within a size budget (`references/learnings.md`). Open more with `scripts/Get-SquadLearnings.ps1`; read whole playbooks only if it cannot run. Lessons are read-only advice below policy and gates; never edit a shipped or organization playbook from a run, and promote only through the human-reviewed fork-and-PR paths in `CONTRIBUTING.md`. At run end, review noted facts once with the user (`references/learnings.md`).
 
@@ -107,7 +107,7 @@ The full barrier list, the Enablement Predicate, and the Per-Stage Advance Check
 | Squad verb       | HVE Core mechanism                                                                                       |
 |------------------|----------------------------------------------------------------------------------------------------------|
 | `squad_route`    | Dispatch the assigned role via `runSubagent` / `task` against a `user-invocable: false` agent             |
-| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via the `adr-author` skill  |
+| `squad_decide`   | Append the decision and rationale to `decisions.md`; optionally record an ADR via `architecture mode=adr`  |
 | `squad_memory`   | Write durable per-agent notes with the memory tool to `/memories/repo/squad-<agent>.md`                   |
 | `squad_notify`   | Fire a notification per `squad-notifications.instructions.md`; deliver via a configured tool when present, else in-chat, and append the record to `notifications.md` |
 | `squad_escalate` | Apply the escalate-to-user convention from the routing rules before any role acts                         |

@@ -66,30 +66,28 @@ BeforeAll {
 }
 
 Describe 'Squad Connection Setup entrypoints' {
-    It 'ships a user-selectable agent and bound prompt that delegates deterministic work' {
-        $agent = @($script:Model.SquadAgents | Where-Object Name -eq 'squad-connection-setup.agent.md')
-        $prompt = @($script:Model.Prompts | Where-Object Name -eq 'squad-connection-setup.prompt.md')
-        $agent | Should -HaveCount 1
-        $prompt | Should -HaveCount 1
-        $agent[0].Meta['name'] | Should -BeExactly 'Squad Connection Setup'
-        $agent[0].Meta['user-invocable'] | Should -BeExactly 'true'
-        $agent[0].Meta.ContainsKey('agents') | Should -BeFalse
-        $agent[0].Meta.ContainsKey('argument-hint') | Should -BeFalse
-        $prompt[0].Meta['agent'] | Should -BeExactly 'Squad Connection Setup'
-        $agent[0].Body | Should -Match 'Set-SquadConnectionBinding\.ps1'
-        $agent[0].Body | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
-        $agent[0].Body | Should -Match 'one focused question at a time'
-        $agent[0].Body | Should -Match 'proposing a lower-kebab ID'
-        $agent[0].Body | Should -Match 'never ask for.*credential value'
-        $agent[0].Body | Should -Match 'Do not edit a destination connection file directly'
-        $agent[0].Body | Should -Match 'Do not change or retry the original external tool call'
-        $agent[0].Body | Should -Match 'connection-isolation-unavailable'
-        $prompt[0].Body | Should -Match 'do not retry or mutate the original tool call'
+    It 'ships a user-only skill that delegates deterministic work' {
+        @($script:Model.SquadAgents | Where-Object Name -eq 'squad-connection-setup.agent.md') | Should -HaveCount 0
+        @($script:Model.Prompts | Where-Object Name -eq 'squad-connection-setup.prompt.md') | Should -HaveCount 0
+        $skillPath = Join-Path $script:Model.PackageRoot '.agents/skills/squad-connection-setup/SKILL.md'
+        $skill = Read-SquadArtifact -Path $skillPath
+        $skill.Meta['name'] | Should -BeExactly 'squad-connection-setup'
+        $skill.Meta['user-invocable'] | Should -BeExactly 'true'
+        $skill.Meta['disable-model-invocation'] | Should -BeExactly 'true'
+        $skill.Body | Should -Match 'Set-SquadConnectionBinding\.ps1'
+        $skill.Body | Should -Match 'Resolve-SquadConnectionBinding\.ps1'
+        $skill.Body | Should -Match 'one focused question at a time'
+        $skill.Body | Should -Match 'proposing a lower-kebab ID'
+        $skill.Body | Should -Match 'never ask for.*credential value'
+        $skill.Body | Should -Match 'Do not edit a destination connection file directly'
+        $skill.Body | Should -Match 'Do not change or retry the original external tool call'
+        $skill.Body | Should -Match 'connection-isolation-unavailable'
+        $skill.Body | Should -Match 'Do not retry the blocked write'
     }
 
     It 'keeps Coach advisory and routes connection authoring to Connection Setup' {
         $coach = @($script:Model.SquadAgents | Where-Object Name -eq 'squad-coach.agent.md')[0]
-        $coach.Body | Should -Match 'hand the implementation step to `Squad Connection Setup`'
+        $coach.Body | Should -Match 'hand the implementation step to `/squad-connection-setup`'
         $coach.Body | Should -Match 'do not draft or publish `connections\.json` here'
     }
 }

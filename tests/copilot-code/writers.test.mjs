@@ -116,6 +116,24 @@ test("handoff refusals: secret-like text and unsupported features go to the cold
   assert.equal(fs.existsSync(path.join(sq, "history", "Squad Researcher.md")), false);
 });
 
+test("ledger still attributes history under a retired name after the roster is rewritten", { skip }, (t) => {
+  const project = tmp("retired");
+  initSquad(project, { profile: "security" });
+  const sq = path.join(project, ".copilot-tracking", "squad");
+  const team = path.join(sq, "team.md");
+  const current = fs.readFileSync(team, "utf8");
+  const retired = current.replace(/^(\| security \|[^|]*\| )Squad Security /m, "$1Security Planner ");
+  // The published stable plugin may predate the role charters.
+  if (retired === current) return t.skip("plugin has no role charters");
+  fs.writeFileSync(team, retired);
+  const consumption = { model: "unknown", model_source: "unresolved", priced_as: "Claude Sonnet 5.5", model_tier: "default", internal_turns: 10, input_tokens: 136000, cached_tokens: 544000, cache_write_tokens: 86000, output_tokens: 15000, basis: "estimated" };
+  write(sq, "history/Security Planner.md", `# History: Security Planner\n\n### 2026-12-24T10:00:00Z Assess\n\n* Turn: 2\n* Request: Assess\n* Outcome: Reviewed.\n\n#### Consumption\n\n\`\`\`json\n${JSON.stringify(consumption, null, 2)}\n\`\`\`\n`);
+  assert.equal(H("ledger", "--squad-root", sq, "--write").status, 0);
+  fs.writeFileSync(team, current); // the roster after Doctor's legacy-roster repair
+  const check = H("ledger", "--squad-root", sq, "--check");
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
 test("verdict appends a council verdict with the derived synthesis and a stable Decision Ref", { skip }, () => {
   const project = tmp("v");
   const { x } = initSquad(project);

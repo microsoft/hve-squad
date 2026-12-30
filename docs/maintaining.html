@@ -54,7 +54,9 @@ Licensed under the MIT license.
         <li><code>apm.yml</code>: package metadata, dependency list, and scripts</li>
         <li><code>apm.lock.yaml</code>: resolved dependency lock file</li>
         <li><code>scripts/Update-ApmDependencies.ps1</code>: dependency generator</li>
-        <li><code>scripts/Get-HveCoreCastDelta.ps1</code>: compares the deployable agent cast between two hve-core refs</li>
+        <li><code>scripts/Get-HveCoreCastDelta.ps1</code>: compares the HVE Core components the squad uses between two hve-core refs</li>
+        <li><code>scripts/hve-core-allowlist.json</code>: the HVE Core components the squad ships or has triaged out</li>
+        <li><code>scripts/Update-HveCoreCanvasLock.ps1</code>: pins and hashes the HVE Core canvas files that Studio composes</li>
         <li><code>scripts/New-ChangeFragment.ps1</code>: writes one change fragment for a pull request</li>
         <li><code>scripts/Invoke-ReleasePrep.ps1</code>: assembles pending fragments into a CHANGELOG section and bumps <code>apm.yml</code></li>
         <li><code>.changes/unreleased/</code>: pending change fragments, empty between releases</li>
@@ -146,12 +148,15 @@ apm run install-sync</code></pre>
         Catalog rows may be Squad-owned, supplied by a pinned upstream source such as hve-core, or
         registered from another authoritative source. An hve-core upgrade therefore has two
         different paths, and only one is safe to automate end to end. The split is decided by one
-        question: <em>does this hve-core revision move an agent the squad still names?</em>
+        question: <em>does this hve-core revision move something the squad depends on?</em> The delta
+        check says yes when a skill, agent or rule that the squad references or allowlists is gone,
+        when a new component has not been triaged in <code>hve-core-allowlist.json</code>, or when a
+        role charter names a <code>Skill-Mode</code> route that the skill no longer lists.
       </p>
       <div class="mermaid">
 flowchart TD
     A["Cron 06:00 UTC<br/>sync-hve-core.yml"] --> B["Get-HveCoreCastDelta.ps1<br/>pinned SHA vs hve-core main"]
-    B --> C{"Does squad-src still reference<br/>a removed or un-dispatched agent?"}
+    B --> C{"Lost references, untriaged<br/>components or missing routes?"}
 
     C -- "no (mechanical)" --> D["Bump pin + change fragment<br/>propose sync PR"]
     D --> E["Merge PR -> preview.yml<br/>rolling pre-release"]
@@ -175,8 +180,8 @@ flowchart TD
 
       <h3>Path 1 &mdash; mechanical (no cast change)</h3>
       <p>
-        <code>sync-hve-core.yml</code> moves the pinned SHA, validates Tier 0 conformance, records the
-        move as a change fragment, and opens or updates a pull request on
+        <code>sync-hve-core.yml</code> moves the pinned SHA, regenerates the core canvas lock, validates
+        Tier 0 conformance, records the move as a change fragment, and opens or updates a pull request on
         <code>chore/sync-hve-core</code> &mdash; so the pin move is reviewed like any contribution,
         queues alongside whatever merged that day, and ships with the next release someone cuts rather
         than cutting a release of its own every morning. One addition to the older behavior: it runs

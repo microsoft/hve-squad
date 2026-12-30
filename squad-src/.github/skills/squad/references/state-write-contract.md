@@ -35,7 +35,7 @@ All squad state lives under a **squad root**: `.copilot-tracking/squad/` for a s
 | `consumption.md`       | Member, model, and credit ledger            | Replace via validated writer or Scribe |
 | `consumption-rates.md` | Per-model token-rate table                  | Replace via seeder or Scribe |
 
-`<agent>` is the agent's `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/BRD Builder.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.
+`<agent>` is the agent's `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/Squad Analyst.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.
 
 Init seeds only `history/Squad Scribe.md` with actual initialization overhead. Each role file is created by the dispatch it records; a header-only file per roster member would destroy proof of dispatch.
 

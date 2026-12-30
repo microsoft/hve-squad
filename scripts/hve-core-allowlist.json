@@ -1,0 +1,71 @@
+{
+  "$comment": "The only microsoft/hve-core content this package ships. Update-ApmDependencies.ps1, Build-SquadPlugin.ps1 and Get-HveCoreCastDelta.ps1 all read this file. A new upstream item must be listed in 'include' or 'exclude' before a scheduled sync will move the pin on its own.",
+  "schemaVersion": 1,
+  "repository": "microsoft/hve-core",
+  "include": {
+    "skills": [
+      "plugins/base/skills/code-review",
+      "plugins/base/skills/hve-builder",
+      "plugins/base/skills/rpi",
+      "plugins/delivery/skills/backlog",
+      "plugins/delivery/skills/documentation",
+      "plugins/delivery/skills/git-workflow",
+      "plugins/delivery/skills/investigation",
+      "plugins/planning/skills/ai-evaluation",
+      "plugins/planning/skills/architecture",
+      "plugins/planning/skills/data-engineering",
+      "plugins/planning/skills/data-science",
+      "plugins/planning/skills/design-thinking",
+      "plugins/planning/skills/engagement-reporting",
+      "plugins/planning/skills/presentation-media-production",
+      "plugins/planning/skills/requirements",
+      "plugins/planning/skills/ux-design",
+      "plugins/trust-and-safety/skills/accessibility",
+      "plugins/trust-and-safety/skills/privacy",
+      "plugins/trust-and-safety/skills/responsible-ai",
+      "plugins/trust-and-safety/skills/security",
+      "plugins/trust-and-safety/skills/supply-chain"
+    ],
+    "agents": [
+      "plugins/delivery/agents/evidence-collector.agent.md",
+      "plugins/planning/agents/outlook-drafter.agent.md",
+      "plugins/trust-and-safety/agents/cve-reachability-assessor.agent.md",
+      "plugins/trust-and-safety/agents/privacy-control-assessor.agent.md",
+      "plugins/trust-and-safety/agents/rai-governance-assessor.agent.md",
+      "plugins/trust-and-safety/agents/security-assessor.agent.md",
+      "plugins/trust-and-safety/agents/security-verifier.agent.md"
+    ],
+    "instructions": [
+      ".github/instructions/content-policy-citation.instructions.md",
+      ".github/instructions/licensing-posture.instructions.md",
+      "plugins/base/instructions/copilot-tracking-location.instructions.md",
+      "plugins/base/instructions/copilot-tracking.instructions.md",
+      "plugins/base/instructions/hve-builder.instructions.md",
+      "plugins/delivery/instructions/backlog-guardrails.instructions.md",
+      "plugins/delivery/instructions/markdown.instructions.md",
+      "plugins/delivery/instructions/writing-style.instructions.md",
+      "plugins/planning/instructions/telemetry-overlay.instructions.md",
+      "plugins/trust-and-safety/instructions/vex-standards.instructions.md"
+    ],
+    "apmOnlyInstructions": [
+      ".github/instructions/ci-owned-validation.instructions.md"
+    ],
+    "extensions": [
+      "plugins/base/extensions/code-review",
+      "plugins/base/extensions/rpi-workflow",
+      "plugins/base/extensions/session-log"
+    ]
+  },
+  "exclude": {
+    "plugins/base/skills/hve-setup": "Installs HVE Core, which conflicts with the bundled copy.",
+    "plugins/experimentation": "Upstream opt-in bundle, not part of the default HVE Core install.",
+    ".github": "hve-core repository development files other than the instructions listed above."
+  },
+  "notSkillReferences": {
+    "jira": "A backlog tracker value, not the retired jira skill.",
+    "pull-request": "A GitHub OIDC federated-credential subject, not the retired pull-request skill."
+  },
+  "watch": [
+    "plugins/base/extensions"
+  ]
+}

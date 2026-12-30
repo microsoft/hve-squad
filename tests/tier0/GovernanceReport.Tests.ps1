@@ -17,7 +17,7 @@ BeforeAll {
     $script:ScriptsRoot = Join-Path $PackageRoot '.agents/skills/squad/scripts'
     $script:Cli = Join-Path $script:ScriptsRoot 'New-SquadGovernanceReport.ps1'
     $script:LedgerScript = Join-Path $script:ScriptsRoot 'Measure-SquadLedger.ps1'
-    $script:AgentPath = @(Get-ChildItem -LiteralPath (Join-Path $PackageRoot '.github/agents') -Recurse -Filter 'squad-governance-report.agent.md' | Select-Object -First 1 -ExpandProperty FullName)[0]
+    $script:AgentPath = Join-Path $PackageRoot '.agents/skills/squad-governance-report/SKILL.md'
     $script:FixtureRoot = Join-Path $PSScriptRoot '../fixtures/scribe-benchmark'
     $script:Rates = [IO.File]::ReadAllText((Join-Path $script:FixtureRoot 'applied/consumption-rates.md'))
     $script:AsOf = [datetimeoffset]::new(2026, 11, 2, 0, 0, 0, [TimeSpan]::Zero)
@@ -1601,7 +1601,7 @@ Describe 'GOV-20 the command writes one local file and reports it' {
         $copy = Join-Path $TestDrive 'incomplete-skill'
         $null = New-Item -ItemType Directory -Path $copy -Force
         Copy-Item -Path (Join-Path $script:ScriptsRoot 'SquadGovernanceReport*.ps*1') -Destination $copy
-        Copy-Item -LiteralPath $script:Cli -Destination $copy
+        Copy-Item -LiteralPath $script:Cli, (Join-Path $script:ScriptsRoot 'SquadRoleCharters.ps1') -Destination $copy
         Remove-Item -LiteralPath (Join-Path $copy 'SquadGovernanceReport.Html.ps1')
         $result = Invoke-GovCli @('-ProjectRoot', $script:Cli1.Project, '-AsOf', '2026-11-02', '-OutputPath', (Join-Path $TestDrive 'never.html')) -Script (Join-Path $copy 'New-SquadGovernanceReport.ps1')
         $result.ExitCode | Should -Be 2

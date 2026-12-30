@@ -128,6 +128,45 @@ Describe 'PKG-09 Entrypoint prompts are delivered' {
     It 'delivers <Expected>' -ForEach $model.EntrypointPrompts {
         @($script:Model.Prompts.Name) | Should -Contain $Expected
     }
+
+    It 'delivers the <Expected> utility as a user-invocable skill' -ForEach $model.UtilitySkills {
+        $path = Join-Path $script:Model.PackageRoot ".agents/skills/$Expected/SKILL.md"
+        $path | Should -Exist
+        $skill = Read-SquadArtifact -Path $path
+        $skill.Meta['name'] | Should -BeExactly $Expected
+        $skill.Meta['user-invocable'] | Should -BeExactly 'true'
+    }
+}
+
+Describe 'PKG-10 Role charter routes exist in the delivered skills' {
+    BeforeDiscovery {
+        $manifestPath = Join-Path $PackageRoot '.agents/skills/squad/references/role-charters.json'
+        $charters = @((Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable).charters.GetEnumerator())
+        $routes = @(
+            foreach ($charter in $charters) {
+                $entry = $charter.Value
+                $names = @($entry.skillModes) + @($entry['companionSkills']) + @($entry['council']) + @($entry['default'])
+                foreach ($route in @($names | Where-Object { $_ } | Sort-Object -Unique)) {
+                    $skill, $argument = $route -split ' ', 2
+                    $key, $value = $argument -split '=', 2
+                    @{ Charter = $charter.Key; Route = $route; Skill = $skill; Key = $key; Value = $value }
+                }
+            }
+        )
+        $charterNames = @($charters | ForEach-Object { @{ Charter = $_.Key } })
+    }
+
+    It 'delivers the charter agent <Charter>' -ForEach $charterNames {
+        $script:Model.AgentNames | Should -Contain $Charter
+    }
+
+    It '<Charter> route "<Route>" matches the skill argument-hint' -ForEach $routes {
+        $path = Join-Path $script:Model.PackageRoot ".agents/skills/$Skill/SKILL.md"
+        $path | Should -Exist -Because "$Charter runs the $Skill skill"
+        $hint = [regex]::Match((Get-Content -LiteralPath $path -Raw), '(?m)^argument-hint:\s*(.+?)\s*$').Groups[1].Value
+        $values = [regex]::Match($hint, "\[$Key=\{?(?<values>[^\]\}]+)\}?\]").Groups['values'].Value -split '\|'
+        $values | Should -Contain $Value -Because "the delivered $Skill argument-hint is $hint"
+    }
 }
 
 Describe 'Requirements document quality source contracts (RQ-01..15)' -Tag 'RequirementsQuality' {
@@ -150,7 +189,7 @@ Describe 'Requirements document quality source contracts (RQ-01..15)' -Tag 'Requ
 
     It 'RQ-02 carries canonical author checks, exact relationships and honest business gaps' {
         $guide = Get-Content -LiteralPath $script:RequirementsGuide -Raw
-        $guide | Should -Match 'owning authors, not the coordinator, activate the canonical `requirements-author` skill'
+        $guide | Should -Match 'owning authors, not the coordinator, activate the canonical `requirements` skill in its `prd` or `brd` mode'
         $guide | Should -Match 'actual selected template, configured taxonomy, and document-specific active phase'
         $guide | Should -Match 'Preserve prerequisite authoring phases and gates'
         $guide | Should -Match 'BRD quality work uses its Define/Govern context; Validate/Finalize applies only to appropriate PRD review work'
@@ -258,7 +297,7 @@ Describe 'Requirements document quality source contracts (RQ-01..15)' -Tag 'Requ
         $guide | Should -Match 'Do not request "exactly one file" or forbid that state sidecar'
         $guide | Should -Match 'stored marker is not proof of a current load'
         $guide | Should -Match 'Verify the state and artifacts before accepting the handoff; do not add load markers'
-        $guide | Should -Match 'Read-only reviewers load their own canonical requirements-author review references and both payload contracts before assessment'
+        $guide | Should -Match 'Read-only reviewers load their own canonical `requirements` skill review references and both payload contracts before assessment'
         $guide | Should -Match 'return actual load provenance without writing state or inventing a skill version'
         $guide | Should -Match 'closing tester loads its own canonical review skill before reviewing'
     }

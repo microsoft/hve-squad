@@ -14,7 +14,7 @@ description: An independent framework based on the HVE methodology for coordinat
   workflows, gates, and project state using official metadata and artifacts from authoritative
   sources. The self-contained GitHub Copilot plugin includes the HVE Squad framework and the
   HVE Core components pinned for that release; HVE Core is an upstream artifact source, not the
-  parent framework. The opt-in Squad Connection Setup agent previews external binding writes and
+  parent framework. The opt-in Squad Connection Setup skill previews external binding writes and
   applies them only after explicit confirmation. The APM package remains available as a
   repository-local fallback.
 </p>
@@ -186,7 +186,8 @@ with that release and contains no MCP server registration.
 
 The APM fallback uses **APM CLI 1.0.0** with releases containing the dependency-alias fix.
 Older Squad releases still require their documented APM version; upgrading the CLI alone
-does not fix an old package manifest.
+does not fix an old package manifest. On Windows, older APM CLIs also fail on this
+release's long file paths.
 
 ```powershell
 apm --version  # must report 1.0.0

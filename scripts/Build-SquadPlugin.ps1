@@ -104,11 +104,33 @@ param(
     [switch]$AllowUnverifiedHveCoreSource,
 
     [Parameter(Mandatory = $false)]
+    [ValidateNotNullOrEmpty()]
+    [string]$HveCoreAllowlistPath,
+
+    [Parameter(Mandatory = $false)]
+    [ValidateNotNullOrEmpty()]
+    [string]$HveCoreCanvasLockPath,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+$script:StudioExtension = 'skills/squad/extensions/hve-squad-studio'
+
+# Squad utilities shipped as their own skills (no forwarding wrapper or agent).
+$script:UtilitySkills = @(
+    'squad-connection-setup'
+    'squad-connector-builder'
+    'squad-doctor'
+    'squad-document'
+    'squad-external-agent-builder'
+    'squad-foundry-exporter'
+    'squad-governance-report'
+    'squad-learn'
+)
 
 #region Functions
 
@@ -380,6 +402,10 @@ function Copy-HveCorePluginContent {
         [Parameter(Mandatory = $true)]
         [string]$OutputRoot,
 
+        [pscustomobject]$Allowlist,
+
+        [object]$CanvasLock,
+
         [switch]$AllowUnverifiedSource,
         [switch]$DryRun
     )
@@ -435,6 +461,39 @@ function Copy-HveCorePluginContent {
         throw "HVE Core plugin manifest '$manifestPath' declares no distributable components."
     }
 
+    # With an allowlist, ship only what it names. Upstream plugin components must still be
+    # declared by hve-core's manifest; repository instructions outside plugins/ are not.
+    # Sources without an allowlist (older release tags) keep the full declared set.
+    if ($Allowlist) {
+        $declared = [System.Collections.Generic.HashSet[string]]::new($declaredPaths, [StringComparer]::Ordinal)
+        $selected = [ordered]@{
+            agents     = @($Allowlist.Agents)
+            commands   = @()
+            rules      = @($Allowlist.Instructions)
+            skills     = @($Allowlist.Skills)
+            # Canvases are composed into HVE Squad Studio instead of published on their own.
+            extensions = @()
+        }
+        $undeclared = @(
+            foreach ($key in $componentKeys) {
+                foreach ($path in $selected[$key]) {
+                    if ($path.StartsWith('plugins/', [StringComparison]::Ordinal) -and -not $declared.Contains($path)) { $path }
+                }
+            }
+            foreach ($extension in $Allowlist.Extensions) {
+                if (-not @($declared | Where-Object { $extension -ceq $_ -or $extension.StartsWith("$_/", [StringComparison]::Ordinal) })) { $extension }
+            }
+        )
+        if ($undeclared.Count -gt 0) {
+            throw "HVE Core plugin.json at $ExpectedCommit no longer declares allowlisted components: $($undeclared -join ', ')."
+        }
+        $components = $selected
+        $declaredPaths = [System.Collections.Generic.List[string]]::new()
+        foreach ($key in $componentKeys) {
+            foreach ($path in $selected[$key]) { $declaredPaths.Add((Assert-PluginRelativePath -Path $path)) }
+        }
+    }
+
     $copied = [System.Collections.Generic.List[object]]::new()
     $seenTargets = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($relativePath in @($declaredPaths | Sort-Object -Unique)) {
@@ -468,6 +527,21 @@ function Copy-HveCorePluginContent {
             $target = Join-Path $OutputRoot $sourceRelative
             Write-BinaryFile -Path $target -Content ([IO.File]::ReadAllBytes($file.FullName)) -DryRun:$DryRun
             $copied.Add([ordered]@{ source = $sourceRelative; target = $sourceRelative }) | Out-Null
+        }
+    }
+
+    if ($CanvasLock) {
+        if ($CanvasLock['commit'] -cne $ExpectedCommit) {
+            throw "The core canvas lock is for $($CanvasLock['commit']), but apm.yml pins $ExpectedCommit. Run scripts/Update-HveCoreCanvasLock.ps1."
+        }
+        $content = Get-SquadCoreCanvasContent -Lock $CanvasLock -ReadSource {
+            param($path)
+            return , [IO.File]::ReadAllBytes((Join-Path $resolvedRoot $path))
+        }.GetNewClosure()
+        foreach ($file in $CanvasLock['files']) {
+            $target = "$($script:StudioExtension)/$($file['target'])"
+            Write-BinaryFile -Path (Join-Path $OutputRoot $target) -Content $content[$file['target']] -DryRun:$DryRun
+            $copied.Add([ordered]@{ source = $file['source']; target = $target }) | Out-Null
         }
     }
 
@@ -898,6 +972,41 @@ function Write-PluginHookManifest {
         -Content (($manifest | ConvertTo-Json -Depth 10) + "`n") -DryRun:$DryRun
 }
 
+function Copy-SquadSkillFolder {
+    <#
+    .SYNOPSIS
+        Ports one squad-src skill folder into the plugin, rewriting Markdown citations.
+    .OUTPUTS
+        The source paths copied (none when the folder does not exist in the source).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter(Mandatory)][pscustomobject]$Source,
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$OutputRoot,
+        [Parameter(Mandatory)][string]$Name,
+        [switch]$DryRun
+    )
+
+    $paths = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir "squad-src/.github/skills/$Name")
+    foreach ($relPath in $paths) {
+        $subPath = $relPath.Substring("squad-src/.github/skills/$Name/".Length)
+        $target = Join-Path $OutputRoot "skills/$Name/$subPath"
+        [byte[]]$rawBytes = Get-SourceFileBytes -Source $Source -RepoRoot $RepoRoot -RelativePath $relPath
+        if ($subPath -like '*.md') {
+            $content = Get-SourceFileContent -Source $Source -RepoRoot $RepoRoot -RelativePath $relPath
+            $rewritten = Convert-AgentCitations -FileName $subPath -Content $content
+            if (-not [string]::Equals($rewritten, $content, [StringComparison]::Ordinal)) {
+                Write-TextFile -Path $target -Content $rewritten -DryRun:$DryRun
+                continue
+            }
+        }
+        Write-BinaryFile -Path $target -Content $rawBytes -DryRun:$DryRun
+    }
+    return $paths
+}
+
 function New-InvocationSkillContent {
     <#
     .SYNOPSIS
@@ -1271,7 +1380,7 @@ This is a **single-purpose action**: it drops hook files into the consuming repo
 1. **Read the plugin's own `hooks.json`** and its referenced scripts under `hooks/scripts/`.
 2. **Keep the cross-platform command entries.** Preserve each hook's Bash and PowerShell commands. Cloud agent ignores PowerShell, while local Windows clients use it. PowerShell 7.4+ remains required for the dispatch guard's Squad-managed calls: on Windows, `dispatch-guards-entry.ps1` runs under Windows PowerShell, returns no decision for calls outside Squad, and denies a Squad-managed call with install guidance when PowerShell 7.4+ is missing. Disclose this prerequisite rather than installing it or claiming a hook executed.
 3. **Write the hook configuration** to `<targetDir>/hve-squad.json`, replacing the plugin-only `${PLUGIN_ROOT}` working directory with the repository root and rewriting command paths relative to that root.
-4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards-entry.ps1`, `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1`, `scripts/SquadAgentDiscovery.ps1`, `scripts/SquadConnectionBinding.psm1`, `scripts/Resolve-SquadConnectionBinding.ps1`, `scripts/SquadProviderAdapter.psm1`, and `scripts/Invoke-SquadProviderAdapter.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
+4. **Copy both script variants** to `<targetDir>/hve-squad/`, including `dispatch-guards-entry.ps1`, `dispatch-guards.ps1` and `dispatch-guards.sh`, and preserve executable Bash files. Copy the skill's `scripts/SquadCoordinator.psm1`, `scripts/Resolve-SquadConnectorDispatch.ps1`, `scripts/SquadAgentDiscovery.ps1`, `scripts/SquadRoleCharters.ps1`, `references/role-charters.json`, `scripts/SquadConnectionBinding.psm1`, `scripts/Resolve-SquadConnectionBinding.ps1`, `scripts/SquadProviderAdapter.psm1`, and `scripts/Invoke-SquadProviderAdapter.ps1` into `<targetDir>/hve-squad/runtime/`; these are the dispatch guard's required dependencies.
 5. **Report exactly what was written** — the hook file path, each script path, whether local execution was tested, and a note that the drop must be committed before cloud agent can see it. An uncommitted drop can still serve a local CLI session.
 
 ## Idempotency
@@ -1302,37 +1411,16 @@ Perform this as a direct file-write action — it is a mechanical copy-and-rewri
 
     $agents = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/agents/squad')
     $prompts = @(Get-SourceFileList -Source $Source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/prompts/squad')
+    # Wrappers for utilities that are now standalone skills exist only when building an
+    # older source that still ships their agent and prompt.
     $conditionalEntrypoints = @(
-        @{
-            Skill  = 'squad-connection-setup'
-            Agent  = 'squad-src/.github/agents/squad/squad-connection-setup.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-connection-setup.prompt.md'
-        }
-        @{
-            Skill  = 'squad-doctor'
-            Agent  = 'squad-src/.github/agents/squad/squad-doctor.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-doctor.prompt.md'
-        }
-        @{
-            Skill  = 'squad-coach'
-            Agent  = 'squad-src/.github/agents/squad/squad-coach.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-coach.prompt.md'
-        }
-        @{
-            Skill  = 'squad-connector-builder'
-            Agent  = 'squad-src/.github/agents/squad/squad-connector-builder.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-connector-builder.prompt.md'
-        }
-        @{
-            Skill  = 'squad-external-agent-builder'
-            Agent  = 'squad-src/.github/agents/squad/squad-external-agent-builder.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-external-agent-builder.prompt.md'
-        }
-        @{
-            Skill  = 'squad-foundry-exporter'
-            Agent  = 'squad-src/.github/agents/squad/squad-foundry-exporter.agent.md'
-            Prompt = 'squad-src/.github/prompts/squad/squad-foundry-exporter.prompt.md'
-        }
+        @(foreach ($name in $script:UtilitySkills + 'squad-coach') {
+                @{
+                    Skill  = $name
+                    Agent  = "squad-src/.github/agents/squad/$name.agent.md"
+                    Prompt = "squad-src/.github/prompts/squad/$name.prompt.md"
+                }
+            })
     )
     foreach ($entrypoint in $conditionalEntrypoints) {
         if ($entrypoint.Agent -notin $agents -or $entrypoint.Prompt -notin $prompts) {
@@ -1458,28 +1546,25 @@ if ($MyInvocation.InvocationName -ne '.') {
             }
         }
 
-        # ── Python Diagrams skill: verbatim port + citation rewrite on Markdown ──
-        $diagramSkillPaths = @(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/skills/python-diagrams')
+        # ── Python Diagrams and utility skills: verbatim port + citation rewrite on Markdown ──
+        $diagramSkillPaths = @(Copy-SquadSkillFolder -Source $source -RepoRoot $RepoRoot -OutputRoot $OutputRoot -Name 'python-diagrams' -DryRun:$DryRun)
         Write-Host "Diagrams: $($diagramSkillPaths.Count) files under skills/python-diagrams/" -ForegroundColor Cyan
-        foreach ($relPath in $diagramSkillPaths) {
-            $subPath = $relPath -replace '^squad-src/\.github/skills/python-diagrams/', ''
-            $targetDiagramPath = Join-Path $OutputRoot "skills/python-diagrams/$subPath"
-            if ($subPath -like '*.md') {
-                $content = Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
-                $rewritten = Convert-AgentCitations -FileName $subPath -Content $content
-                if ([string]::Equals($rewritten, $content, [StringComparison]::Ordinal)) {
-                    [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
-                    Write-BinaryFile -Path $targetDiagramPath -Content $rawBytes -DryRun:$DryRun
-                }
-                else {
-                    Write-TextFile -Path $targetDiagramPath -Content $rewritten -DryRun:$DryRun
-                }
+        $utilitySkillNames = @(
+            foreach ($name in $script:UtilitySkills) {
+                if (@(Copy-SquadSkillFolder -Source $source -RepoRoot $RepoRoot -OutputRoot $OutputRoot -Name $name -DryRun:$DryRun).Count -gt 0) { $name }
             }
-            else {
-                [byte[]]$rawBytes = Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath
-                Write-BinaryFile -Path $targetDiagramPath -Content $rawBytes -DryRun:$DryRun
+        )
+        Write-Host "Utility: $($utilitySkillNames.Count) Squad utility skills" -ForegroundColor Cyan
+
+        # ── Squad-owned coding standards: kept as auto-applied rules ──
+        $standardRules = @(
+            foreach ($relPath in @(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'squad-src/.github/instructions/coding-standards' |
+                        Where-Object { $_ -like '*.instructions.md' } | Sort-Object)) {
+                $target = "instructions/coding-standards/$(Split-Path -Leaf $relPath)"
+                Write-BinaryFile -Path (Join-Path $OutputRoot $target) -Content (Get-SourceFileBytes -Source $source -RepoRoot $RepoRoot -RelativePath $relPath) -DryRun:$DryRun
+                $target
             }
-        }
+        )
 
         # ── Prompt-derived invocation skills ──
         $invocationSkills = New-InvocationSkillContent -Source $source -RepoRoot $RepoRoot
@@ -1498,16 +1583,35 @@ if ($MyInvocation.InvocationName -ne '.') {
         Write-PluginHookManifest -OutputRoot $OutputRoot -DryRun:$DryRun
 
         # ── Pinned HVE Core components ──
+        $allowlist = $null
+        $canvasLock = $null
+        Import-Module (Join-Path $PSScriptRoot 'HveCoreAllowlist.psm1')
+        if ($HveCoreAllowlistPath) {
+            $allowlist = Get-HveCoreAllowlist -Path $HveCoreAllowlistPath
+        }
+        elseif (@(Get-SourceFileList -Source $source -RepoRoot $RepoRoot -RelativeDir 'scripts/hve-core-allowlist.json').Count -gt 0) {
+            $allowlist = ConvertFrom-HveCoreAllowlist -Json (Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath 'scripts/hve-core-allowlist.json')
+        }
+        if ($allowlist -and $allowlist.Extensions.Count -gt 0) {
+            Import-Module (Join-Path $PSScriptRoot '../squad-src/.github/skills/squad/scripts/SquadStudioCore.psm1')
+            $lockJson = if ($HveCoreCanvasLockPath) {
+                [IO.File]::ReadAllText($HveCoreCanvasLockPath)
+            }
+            else {
+                Get-SourceFileContent -Source $source -RepoRoot $RepoRoot -RelativePath 'squad-src/.github/skills/squad/extensions/hve-squad-studio/hve-core.lock.json'
+            }
+            $canvasLock = ConvertFrom-SquadCoreCanvasLock -Json $lockJson
+        }
         $hveCore = Copy-HveCorePluginContent -HveCoreRoot $HveCoreRoot `
-            -ExpectedCommit $hveCorePin -OutputRoot $OutputRoot `
+            -ExpectedCommit $hveCorePin -OutputRoot $OutputRoot -Allowlist $allowlist -CanvasLock $canvasLock `
             -AllowUnverifiedSource:$AllowUnverifiedHveCoreSource -DryRun:$DryRun
-        Write-Host "HVE Core: $($hveCore.FileCount) files bundled from $($hveCorePin.Substring(0, 7))" -ForegroundColor Cyan
+        Write-Host "HVE Core: $($hveCore.FileCount) files bundled from $($hveCorePin.Substring(0, 7))$(if ($allowlist) { ' (allowlisted)' })" -ForegroundColor Cyan
 
         # ── plugin.json: one self-contained plugin, no MCP registration ──
         # Keep the supported Copilot manifest form (no $schema) because HVE Core
-        # declares component paths under .github/. Agent Plugins 1.0 uses fixed
-        # locations and cannot preserve those paths without rewriting the upstream
-        # package. Never restore the retired github/open-plugin-spec schema URL.
+        # declares explicit component paths. Agent Plugins 1.0 uses fixed locations
+        # and cannot preserve those paths without rewriting the upstream package.
+        # Never restore the retired github/open-plugin-spec schema URL.
         $hveCoreAgents = @($hveCore.Components['agents'])
         $hveCoreCommands = @($hveCore.Components['commands'])
         $hveCoreRules = @($hveCore.Components['rules'])
@@ -1522,11 +1626,12 @@ if ($MyInvocation.InvocationName -ne '.') {
         $squadSkills = @(
             'skills/squad/'
             if ($diagramSkillPaths.Count -gt 0) { 'skills/python-diagrams/' }
+            foreach ($name in $utilitySkillNames) { "skills/$name/" }
         )
         $pluginManifest = [ordered]@{
             name        = 'hve-squad'
             version     = $source.PluginVersion
-            description = "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: $($agentFiles.Count) Squad agents, $($hveCoreAgents.Count) HVE Core agent entries, $($invocationSkills.Count) Squad invocation skills, and opt-in Squad Connection Setup with preview-before-confirm binding writes."
+            description = "HVE Squad and its pinned HVE Core cast in one GitHub Copilot plugin: $($agentFiles.Count) Squad agents, $($hveCoreAgents.Count) HVE Core agent entries, $($invocationSkills.Count + $utilitySkillNames.Count) Squad skills, and opt-in Squad Connection Setup with preview-before-confirm binding writes."
             author      = [ordered]@{
                 name = 'Microsoft'
                 url  = 'https://www.microsoft.com'
@@ -1537,7 +1642,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             keywords    = @('hve', 'hve-squad', 'agents', 'skills', 'copilot')
             agents      = @((@('agents/squad/') + $hveCoreAgents) | Sort-Object -Unique)
             commands    = @($hveCoreCommands | Sort-Object -Unique)
-            rules       = @($hveCoreRules | Sort-Object -Unique)
+            rules       = @((@($hveCoreRules) + $standardRules) | Sort-Object -Unique)
             skills      = @((@($squadSkills) + $hveCoreSkills) | Sort-Object -Unique)
             hooks       = 'hooks.json'
             extensions  = @((@($squadExtensions) + $hveCoreExtensions) | Sort-Object -Unique)

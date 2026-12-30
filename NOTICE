@@ -50,6 +50,21 @@ github/awesome-copilot
 Included resources and documentation assets
 --------------------------------------------------------------------------------
 
+microsoft/hve-core canvases
+  HVE Squad Studio includes HVE Core's Code Review, RPI Workflow and Session
+  Log canvases from the commit recorded in
+  squad-src/.github/skills/squad/extensions/hve-squad-studio/hve-core.lock.json.
+  The plugin build and the Studio installer compose them, with the upstream
+  LICENSE, into the Studio extension; their source is not stored in this
+  repository. The only change is the SDK import of each canvas entry point.
+  Copyright (c) Microsoft Corporation. Licensed under the MIT License.
+
+microsoft/hve-core coding standards
+  The files in squad-src/.github/instructions/coding-standards/ are unchanged
+  copies from microsoft/hve-core@35cda9b22393efe80333de26155ae32bba919536
+  (.github/plugins/sdlc/instructions/coding-standards/), which upstream later
+  removed. Copyright (c) Microsoft Corporation. Licensed under the MIT License.
+
 HVE Squad hands-on workshop
   Originally published in Peter-N91/hve-squad-hands-on-workshop.
   Copyright (c) 2026 Peter-N91.

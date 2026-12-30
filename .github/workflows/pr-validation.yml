@@ -95,9 +95,9 @@ jobs:
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             case "$file" in
-              apm.yml|.changes/unreleased/*.md) ;;
+              apm.yml|squad-src/.github/skills/squad/extensions/hve-squad-studio/hve-core.lock.json|.changes/unreleased/*.md) ;;
               *)
-                echo "::error file=$file::Sync and Adapt pull requests on chore/sync-hve-core may only touch apm.yml and .changes/unreleased/*.md (found '$file')."
+                echo "::error file=$file::Sync and Adapt pull requests on chore/sync-hve-core may only touch apm.yml, the Studio canvas lock and .changes/unreleased/*.md (found '$file')."
                 exit 1
                 ;;
             esac

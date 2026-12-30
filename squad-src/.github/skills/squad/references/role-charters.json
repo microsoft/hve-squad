@@ -1,0 +1,220 @@
+{
+  "$comment": "Squad role charters that run a bundled HVE Core skill. Each skillModes value is '<skill> <argument>=<value>' and must exist in that skill's argument-hint at the pinned hve-core commit (checked by Tier 0 and Get-HveCoreCastDelta). 'legacy' maps agent names retired from older rosters to the route that replaces them; 'byRole' overrides it for a roster row of that role.",
+  "schemaVersion": 1,
+  "charters": {
+    "Squad Researcher": { "role": "researcher", "default": "rpi phase=research", "skillModes": ["rpi phase=research"] },
+    "Squad Lead": { "role": "lead", "default": "rpi phase=plan", "skillModes": ["rpi phase=plan"] },
+    "Squad Implementor": { "role": "developer", "default": "rpi phase=implement", "skillModes": ["rpi phase=implement"] },
+    "Squad Reviewer": { "role": "tester", "default": "rpi phase=review", "skillModes": ["rpi phase=review"], "companionSkills": ["code-review mode=sweep"] },
+    "Squad Challenger": { "role": "challenger", "default": "rpi phase=challenge", "skillModes": ["rpi phase=challenge", "rpi phase=critique"], "council": "rpi phase=critique" },
+    "Squad Risk Manager": { "role": "risk-manager", "default": "requirements mode=risk-register", "skillModes": ["requirements mode=risk-register"] },
+    "Squad Performance Planner": { "role": "performance", "default": "architecture mode=slo", "skillModes": ["architecture mode=slo"] },
+    "Squad Observability Planner": { "role": "observability", "default": "architecture mode=telemetry", "skillModes": ["architecture mode=telemetry"] },
+    "Squad Vulnerability Manager": { "role": "vuln-manager", "default": "supply-chain mode=vex", "skillModes": ["supply-chain mode=vex"] },
+    "Squad Data Scientist": {
+      "role": "data-scientist",
+      "default": "data-science mode=analysis",
+      "skillModes": [
+        "data-science mode=coach",
+        "data-science mode=feasibility",
+        "data-science mode=analysis",
+        "data-science mode=ml",
+        "data-engineering mode=catalog",
+        "data-engineering mode=dataops",
+        "data-engineering mode=testing",
+        "data-engineering mode=observability",
+        "ai-evaluation mode=scope",
+        "ai-evaluation mode=generate",
+        "ai-evaluation mode=validate",
+        "ai-evaluation mode=review",
+        "ai-evaluation mode=metrics"
+      ]
+    },
+    "Squad Prompt Engineer": {
+      "role": "prompt-engineer",
+      "default": "hve-builder mode=improve",
+      "skillModes": [
+        "hve-builder mode=create",
+        "hve-builder mode=improve",
+        "hve-builder mode=refactor",
+        "hve-builder mode=replace",
+        "hve-builder mode=review",
+        "hve-builder mode=validate",
+        "hve-builder mode=conformance-tests",
+        "ai-evaluation mode=scope",
+        "ai-evaluation mode=generate",
+        "ai-evaluation mode=validate",
+        "ai-evaluation mode=review",
+        "ai-evaluation mode=metrics"
+      ]
+    },
+    "Squad Technical Writer": {
+      "role": "technical-writer",
+      "default": "documentation mode=author",
+      "skillModes": ["documentation mode=author", "documentation mode=audit", "documentation mode=drift", "documentation mode=validate"]
+    },
+    "Squad Azure Diagnose": {
+      "role": "azure-diagnose",
+      "default": null,
+      "skillModes": ["investigation mode=triage", "investigation mode=rca", "investigation mode=postmortem"]
+    },
+    "Squad Backlog Executor": {
+      "role": "backlog-executor",
+      "default": "backlog mode=execute",
+      "skillModes": ["backlog mode=execute", "backlog mode=jira"],
+      "legacy": {
+        "ADO Backlog Executor": "backlog mode=execute",
+        "GitHub Backlog Executor": "backlog mode=execute",
+        "Jira Backlog Executor": "backlog mode=execute"
+      }
+    },
+    "Squad Architect": {
+      "role": "architect",
+      "default": "architecture mode=review",
+      "council": "architecture mode=review",
+      "skillModes": [
+        "architecture mode=review",
+        "architecture mode=adr",
+        "architecture mode=c4",
+        "architecture mode=diagrams",
+        "architecture mode=isa95"
+      ],
+      "legacy": {
+        "System Architecture Reviewer": "architecture mode=review",
+        "ADR Creator": "architecture mode=adr"
+      }
+    },
+    "Squad Security": {
+      "role": "security",
+      "default": "security mode=planning",
+      "council": "security mode=review",
+      "skillModes": [
+        "security mode=planning",
+        "security mode=review",
+        "security mode=drift",
+        "security mode=tm7",
+        "security mode=code-scanning"
+      ],
+      "legacy": {
+        "Security Planner": "security mode=planning",
+        "Skill Assessor": "security mode=review",
+        "Report Generator": "security mode=review"
+      }
+    },
+    "Squad Supply Chain": {
+      "role": "supply-chain",
+      "default": "supply-chain mode=planning",
+      "council": "supply-chain mode=posture",
+      "skillModes": ["supply-chain mode=planning", "supply-chain mode=posture"],
+      "legacy": {
+        "SSSC Planner": "supply-chain mode=planning",
+        "Supply Chain Skill Assessor": "supply-chain mode=posture",
+        "Dependency Reviewer": "supply-chain mode=posture"
+      }
+    },
+    "Squad RAI": {
+      "role": "rai",
+      "default": "responsible-ai mode=planning",
+      "council": "responsible-ai mode=review",
+      "skillModes": ["responsible-ai mode=planning", "responsible-ai mode=review"],
+      "legacy": {
+        "RAI Planner": "responsible-ai mode=planning",
+        "RAI Skill Assessor": "responsible-ai mode=review"
+      }
+    },
+    "Squad Privacy": {
+      "role": "privacy",
+      "default": "privacy mode=planning",
+      "council": "privacy mode=review",
+      "skillModes": ["privacy mode=planning", "privacy mode=review", "privacy mode=dpia", "privacy mode=retention"],
+      "legacy": {
+        "Privacy Planner": "privacy mode=planning"
+      }
+    },
+    "Squad Accessibility": {
+      "role": "accessibility",
+      "default": "accessibility mode=review",
+      "council": "accessibility mode=review",
+      "skillModes": [
+        "accessibility mode=review",
+        "accessibility mode=planning",
+        "accessibility mode=coverage",
+        "accessibility mode=probe",
+        "accessibility mode=verify-intent"
+      ],
+      "legacy": {
+        "Accessibility Framework Assessor": "accessibility mode=review",
+        "Accessibility Surface Inventory": "accessibility mode=coverage"
+      }
+    },
+    "Squad Fact Checker": {
+      "role": "fact-checker",
+      "default": "security mode=review",
+      "skillModes": ["security mode=review"],
+      "legacy": {
+        "Finding Deep Verifier": "security mode=review"
+      }
+    },
+    "Squad Designer": {
+      "role": "designer",
+      "default": "ux-design mode=artifact",
+      "skillModes": ["ux-design mode=artifact", "ux-design mode=coach", "design-thinking mode=coach", "design-thinking mode=learn", "design-thinking mode=customer-cards"],
+      "legacy": {
+        "UX UI Designer": "ux-design mode=artifact",
+        "DT Coach": "design-thinking mode=coach",
+        "DT Learning Tutor": "design-thinking mode=learn"
+      }
+    },
+    "Squad Product Owner": {
+      "role": "product-owner",
+      "default": "backlog mode=plan",
+      "skillModes": ["backlog mode=plan", "backlog mode=decompose", "backlog mode=groom"],
+      "legacy": {
+        "Functional Planner": "backlog mode=decompose",
+        "Issue Triage Agent": "backlog mode=plan"
+      }
+    },
+    "Squad Analyst": {
+      "role": "analyst",
+      "default": "requirements mode=prd",
+      "skillModes": [
+        "requirements mode=prd",
+        "requirements mode=brd",
+        "requirements mode=meeting-intake",
+        "requirements mode=hypothesis",
+        "requirements mode=proposal"
+      ],
+      "legacy": {
+        "PRD Builder": "requirements mode=prd",
+        "BRD Builder": "requirements mode=brd",
+        "Meeting Analyst": "requirements mode=meeting-intake"
+      }
+    },
+    "Squad Intake Validator": {
+      "role": "intake-validator",
+      "default": "requirements mode=prd",
+      "skillModes": ["requirements mode=prd", "requirements mode=brd"],
+      "legacy": {
+        "PRD Quality Reviewer": "requirements mode=prd",
+        "BRD Quality Reviewer": "requirements mode=brd"
+      }
+    },
+    "Squad Experimenter": {
+      "role": "experimenter",
+      "default": "data-science mode=experiment",
+      "skillModes": ["data-science mode=experiment", "data-science mode=problem-framing"],
+      "legacy": {
+        "Experiment Designer": "data-science mode=experiment"
+      }
+    }
+  },
+  "legacy": {
+    "Codebase Profiler": {
+      "agent": "Squad Researcher",
+      "skillMode": "rpi phase=research",
+      "byRole": { "security": { "agent": "Squad Security", "skillMode": "security mode=review" } }
+    },
+    "Vally Test Author": { "agent": "Squad Prompt Engineer", "skillMode": "hve-builder mode=conformance-tests" },
+    "HVE Artifact Tester": { "agent": "Squad Prompt Engineer", "skillMode": "hve-builder mode=review" }
+  }
+}

@@ -1395,6 +1395,9 @@ Describe 'CONN-32 production connector ledger regeneration after confirmed bindi
         [void][System.IO.Directory]::CreateDirectory($directory)
         $standalone = Join-Path $directory 'Measure-SquadLedger.ps1'
         Copy-Item -LiteralPath $script:LedgerScript -Destination $standalone
+        # Role charters are part of every ledger run; the connector helper must not be.
+        $scripts = Split-Path -Parent $script:LedgerScript
+        Copy-Item -LiteralPath (Join-Path $scripts 'SquadRoleCharters.ps1'), (Join-Path $scripts '../references/role-charters.json') -Destination $directory
         $output = & pwsh -NoProfile -File $standalone -SquadRoot (Join-Path $script:FixtureRoot 'applied') -Check 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $output
         $output | Should -Match 'PASS'
@@ -2690,6 +2693,22 @@ description: "Append-only dispatch history for a single squad agent"
         $ledger | Should -Not -Match 'hve-squad:squad-scribe'
     }
 
+    It 'labels a member-less shared agent in the exact ledger with the role it leads' {
+        $events = @($script:BaseEvents | ForEach-Object { $_.Replace('Squad Researcher', 'Squad Analyst') })
+        $f = New-SessionFixtureLocal -EventLines $events
+        $team = Join-Path $f.Root 'team.md'
+        $rows = @(
+            '| researcher | Alpha       | Squad Researcher      | Squad Analyst      | Meeting-transcript mining → Squad Analyst | runSubagent / task | default    | research/          |'
+            '| analyst    |             | Squad Analyst         | —                  | —              | runSubagent / task | default    | research/          |'
+        ) -join "`n"
+        Set-Content -LiteralPath $team -Value ((Get-Content -LiteralPath $team -Raw) -replace '(?m)^\| researcher \| Alpha [^\r\n]*', $rows) -Encoding utf8NoBOM -NoNewline
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+
+        Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw |
+            Should -Match '\| analyst \| 1 \| 100,000 \| 80,000 \| 0 \| 10,000 \| 0\.4740 \| 47\.40 \| exact-native \|'
+    }
+
     It 'accepts Cost Comparison rounding for <Scenario>' -ForEach @(
         @{ Scenario = 'higher cost at the reported percentage boundary'; FreshInput = 2; OutputTokens = 95135; InputRate = 3; ScribeInput = 1506204; Baseline = ''; Saving = '1.5062 USD (105.5%) higher'; KeepJournal = $true }
         @{ Scenario = 'the same higher-cost boundary without a journal'; FreshInput = 2; OutputTokens = 95135; InputRate = 3; ScribeInput = 1506204; Baseline = ''; Saving = '1.5062 USD (105.5%) higher'; KeepJournal = $false }
@@ -2958,6 +2977,18 @@ description: "Append-only dispatch history for a single squad agent"
         $json.total.estCredits | Should -Be $json.total.credits
     }
 
+    It 'counts a main-session compaction that names no agent or accounting source as coordinator usage' {
+        $compaction = '{"type":"session.compaction_complete","data":{"compactionAttemptId":"c-1","compactionTokensUsed":{"model":"claude-sonnet-4.6","aiCreditsStatus":"complete","copilotUsage":{"totalNanoAiu":4500000000,"tokenDetails":[{"tokenType":"input","tokenCount":10000,"batchSize":1000000,"costPerBatch":300000000000},{"tokenType":"output","tokenCount":1000,"batchSize":1000000,"costPerBatch":1500000000000}]}}},"timestamp":"2026-10-01T10:03:30.000Z"}'
+        $events = @($script:BaseEvents | Where-Object { $_ -notmatch 'content":"partial$' }) + @($compaction)
+        $f = New-SessionFixtureLocal -EventLines $events
+
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $ledger = Get-Content -LiteralPath (Join-Path $f.Root 'consumption.md') -Raw
+        $ledger | Should -Match '\| orchestration \| 2 \| 20,000 \| 40,000 \| 10,000 \| 6,000 \| 0\.0965 \| 9\.65 \| exact-native \|'
+        $ledger | Should -Match '\*\*0\.5705\*\* \| \*\*57\.05\*\* \| \*\*exact-native\*\*'
+    }
+
     It 'records exact native usage for a federation member when every model dispatch names that member root' {
         $events = @(
             $script:BaseEvents | ForEach-Object {
@@ -3052,6 +3083,26 @@ description: "Append-only dispatch history for a single squad agent"
         $json = ($result.Output -split '\r?\n' | Where-Object { $_ -notmatch '^(WARNING|AVERTISSEMENT)' }) -join "`n" | ConvertFrom-Json
         $json.basis | Should -Be 'estimated'
         $json.exact | Should -BeNullOrEmpty
+    }
+
+    It 'records the whole session for a federation member only when it is the sole sub-squad (<Basis>)' -ForEach @(
+        @{ SubSquads = @('product'); Basis = 'exact-native' }
+        @{ SubSquads = @('product', 'azure'); Basis = 'estimated' }
+    ) {
+        # Init and research ran while the squad was still at the plain root, then it was promoted.
+        $events = @($script:BaseEvents) + @(
+            '{"type":"tool.execution_start","data":{"toolCallId":"pre","toolName":"powershell","arguments":{"command":"pwsh -File $s\\Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath p.json"}},"timestamp":"2026-10-01T10:03:10.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"promo","toolName":"powershell","arguments":{"command":"pwsh -File $s\\Promote-SquadFederation.ps1 -RepoRoot . -PlanPath p.json -ExpectedPlanSha256 abc -Confirmed"}},"timestamp":"2026-10-01T10:03:20.000Z"}'
+            '{"type":"tool.execution_start","data":{"toolCallId":"post","toolName":"task","arguments":{"agent_type":"Squad Researcher","prompt":"Squad root: .copilot-tracking/squad/members/product\nPlan."}},"timestamp":"2026-10-01T10:03:30.000Z"}'
+        )
+        $f = New-SessionFixtureLocal -Member 'product' -EventLines $events
+        $rows = @($SubSquads | ForEach-Object { "| $_ | default | in-repo | members/$_/ | human | $_ |" })
+        Set-Content -LiteralPath (Join-Path $f.Repo '.copilot-tracking/squad/federation.md') -Value (@('| Sub-squad | Profile | Kind | Location | Owner | Description |', '|---|---|---|---|---|---|') + $rows)
+        $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Format json
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $json = ($result.Output -split '\r?\n' | Where-Object { $_ -notmatch '^(WARNING|AVERTISSEMENT)' }) -join "`n" | ConvertFrom-Json
+        $json.basis | Should -Be $Basis
+        if ($Basis -eq 'exact-native') { $json.exact.records | Should -Be 2 }
     }
 
     It 'warns and adds nothing when auto finds no session for this repository' {
@@ -3326,6 +3377,7 @@ $heading
                 )
                 $copy = Join-Path $TestDrive ([System.Guid]::NewGuid().ToString('N'))
                 Copy-Item -LiteralPath (Split-Path -Parent $script:LedgerScript) -Destination $copy -Recurse
+                Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:LedgerScript) '../references/role-charters.json') -Destination $copy
                 $path = Join-Path $copy 'Measure-SquadLedger.ps1'
                 $text = [IO.File]::ReadAllText($path)
                 $text.Contains("function $Function {") | Should -BeTrue -Because "the fault replaces $Function"
@@ -3509,9 +3561,9 @@ description: "Append-only dispatch history for a single squad agent"
             Get-LedgerTextLocal -Root $f.Root | Should -Match "(?m)^NOTE: exact usage for 'Squad Lead' \(2 requests, 18\.60 credits\) has no history entry"
         }
 
-        It 'reports history that no native log shows as a lower bound instead of estimating it' {
+        It 'lists history that no native log shows under Usage Not in Exact Totals and counts it in the run total' {
             $f = New-SessionFixtureLocal -EventLines $script:BaseEvents
-            Add-HistoryEntryLocal -Root $f.Root -Agent 'Squad Lead' -Stamp '2026-09-27T10:01:00Z' -Title 'Planning that no native log recorded'
+            Add-HistoryEntryLocal -Root $f.Root -Agent 'Squad Lead' -Stamp '2026-09-27T10:05:00Z' -Title 'Planning that no native log recorded'
 
             $result = Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Write
             $result.ExitCode | Should -Be 0 -Because $result.Output
@@ -3519,8 +3571,14 @@ description: "Append-only dispatch history for a single squad agent"
             $ledger = Get-LedgerTextLocal -Root $f.Root
             $ledger | Should -Match '\*\*0\.5255\*\* \| \*\*52\.55\*\* \| \*\*exact-native\*\*'
             $ledger | Should -Not -Match 'Est\. Cost'
-            $ledger | Should -Match "(?m)^NOTE: history for 'Squad Lead' has 1 metered entry but the accepted native sessions show no usage by that agent; nothing is estimated for them\.\s*$"
-            $ledger | Should -Match '(?m)^> Lower bound: '
+            $ledger | Should -Match "(?m)^NOTE: history for 'Squad Lead' has 1 metered entry but the accepted native sessions show no usage by that agent\.\s*$"
+            $ledger | Should -Match '(?m)^> Lower bound: .*listed under Usage Not in Exact Totals\.\s*$'
+            $section = [regex]::Match($ledger, '(?ms)^## Usage Not in Exact Totals\b.*?(?=^## |\z)').Value
+            $row = [regex]::Match($section, '\| Squad Lead \| 2 \| 1,000 \| 1,000 \| 0 \| 1,000 \| (?<usd>\d+\.\d{4}) \| \d+\.\d{2} \| estimated \|')
+            $row.Success | Should -BeTrue -Because $ledger
+            $section | Should -Match '\*\*Run total including these: '
+            $state = Get-Content -LiteralPath (Join-Path $f.Root 'state.json') -Raw | ConvertFrom-Json
+            [math]::Abs([double]$state.currentRun.estCostUsd - (0.5255 + [double]$row.Groups['usd'].Value)) | Should -BeLessThan 0.0002
             (Invoke-Ledger -SquadRoot $f.Root -Check -ExpectedHistoryCounts @{ 'Squad Researcher' = 1; 'Squad Scribe' = 1; 'Squad Lead' = 1 }).ExitCode | Should -Be 0
 
             $json = ConvertFrom-LedgerJsonOutputLocal -Output (Invoke-LedgerWithSessionLocal -Root $f.Root -SessionLog $f.SessionDir -Format json).Output

@@ -603,8 +603,8 @@ admission cost USD = projected cost USD × 3.0</code></pre>
       </p>
       <p>
         Lorsque l'entrée est un brief que l'étape de découverte vient de produire, la validation est confiée à un
-        agent <strong>différent</strong> de celui qui l'a rédigé &mdash; par exemple le PRD Quality Reviewer
-        pour vérifier un brief du PRD Builder. Un contrôle qui valide son propre résultat est une
+        agent <strong>différent</strong> de celui qui l'a rédigé &mdash; par exemple le Squad Intake Validator
+        pour vérifier un brief du Squad Analyst. Un contrôle qui valide son propre résultat est une
         formalité, pas une vérification.
       </p>
 
@@ -943,6 +943,17 @@ dispatch-9911223344         # a free-form manual dispatch (workflow run id)</cod
         Ces sous-squads sont <strong>conservées</strong> &mdash; elles constituent la piste d'audit, et rien ne les supprime
         automatiquement. En archiver ou en supprimer une est une action délibérée que vous devez demander.
       </p>
+
+      <p data-release-change="20261228-skills-first-v1">
+        Chaque revue d'implémentation écrit aussi un <code>review-record.json</code> (contrat :
+        <code>references/review-record.schema.json</code>) qui nomme la base et la tête relues, le plan,
+        la recherche, les changements, les critères d'acceptation et les conditions du Council. Pour
+        vérifier qu'une revue reste à jour après d'autres travaux, lancez ceci depuis votre projet ; le
+        code de sortie vaut 0 si elle est à jour, 2 si elle est obsolète et 3 si l'on ne peut pas
+        trancher. Les exécutions de pull request publient l'enregistrement sous
+        <code>squad-watch-review-record-&lt;run&gt;</code>.
+      </p>
+      <pre data-release-change="20261228-skills-first-v1"><code>pwsh -File .agents/skills/squad/scripts/Get-SquadReviewStatus.ps1</code></pre>
 
       <h3>Ce que fait chaque exécution Watch</h3>
       <p>
@@ -3885,9 +3896,9 @@ layouts:
 
       <h2>Exécuter sur d'autres hôtes</h2>
       <p>
-        La squad fournit à la fois des prompts et des agents. <strong>Copilot Harness pour VS Code,
+        La squad fournit des prompts, des agents et des compétences utilitaires. <strong>Copilot Harness pour VS Code,
         GitHub Copilot CLI et l'application GitHub Copilot exécutent tous les workflows HVE Squad au moyen
-        d'agents invocables par l'utilisateur.</strong> Les fichiers de prompt restent une solution de
+        d'agents et de compétences invocables par l'utilisateur.</strong> Les fichiers de prompt restent une solution de
         remplacement dans VS Code, mais sélectionner l'agent associé évite un appel intermédiaire et
         constitue la méthode d'appel qui fonctionne partout.
       </p>
@@ -3909,18 +3920,18 @@ layouts:
           </tr>
           <tr>
             <td>Rechercher et exporter</td>
-            <td>sélectionner l'agent <strong>Squad Document</strong></td>
-            <td>sélectionner l'agent <strong>Squad Document</strong></td>
+            <td>lancer la compétence <code>/squad-document</code></td>
+            <td>lancer la compétence <code>/squad-document</code></td>
           </tr>
           <tr>
             <td>Tableau de bord de gouvernance</td>
-            <td>sélectionner l'agent <strong>Squad Governance Report</strong></td>
-            <td>sélectionner l'agent <strong>Squad Governance Report</strong></td>
+            <td>lancer la compétence <code>/squad-governance-report</code></td>
+            <td>lancer la compétence <code>/squad-governance-report</code></td>
           </tr>
           <tr>
             <td>Partager un enseignement</td>
-            <td>sélectionner l'agent <strong>Squad Learn</strong></td>
-            <td>sélectionner l'agent <strong>Squad Learn</strong></td>
+            <td>lancer la compétence <code>/squad-learn</code></td>
+            <td>lancer la compétence <code>/squad-learn</code></td>
           </tr>
         </tbody>
       </table>

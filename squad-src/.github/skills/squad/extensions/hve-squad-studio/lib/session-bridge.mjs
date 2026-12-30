@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 // SPDX-License-Identifier: MIT
 
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import {
@@ -464,14 +465,32 @@ export function createSessionBridge(deps) {
     }
 
     /**
-     * Hands a previewed Mission Control request to its owning agent. It never changes the
-     * session mode and never answers a gate or permission on the user's behalf.
+     * Hands a previewed Mission Control request to its owning agent or utility skill. It never
+     * changes the session mode and never answers a gate or permission on the user's behalf.
      */
-    async function sendNativeRequest({ agent, prompt, displayPrompt }) {
+    async function sendNativeRequest({ agent, skill, userOnly, prompt, displayPrompt }) {
         const session = deps.getSession();
         if (!session) throw new Error('HVE Squad Studio is not connected to an active Copilot session.');
         if (typeof session.send !== 'function') {
             throw new Error('This host does not allow extensions to send messages into the conversation.');
+        }
+        if (skill) {
+            // A slash command runs the skill exactly as if the user typed it.
+            const command = `/${skill} ${prompt}`;
+            if (typeof session.rpc?.commands?.enqueue === 'function') {
+                try {
+                    const queued = await session.rpc.commands.enqueue({ command, displayText: displayPrompt });
+                    if (queued?.queued) {
+                        liveRuntime.busy = true;
+                        deps.onStateChanged();
+                        return { messageId: null, agent: null, skill };
+                    }
+                } catch (err) {
+                    deps.log(`Slash command unavailable: ${err instanceof Error ? err.message : 'error'}`, 'warning');
+                }
+            }
+            // Only the user may run these, so hand the command back instead of asking the model.
+            if (userOnly) return { messageId: null, agent: null, skill, manualCommand: `/${skill}` };
         }
         let selectedAgent = null;
         if (agent && typeof session.rpc?.agent?.list === 'function' && typeof session.rpc?.agent?.select === 'function') {
@@ -487,11 +506,29 @@ export function createSessionBridge(deps) {
                 deps.log(`Agent selection unavailable: ${err instanceof Error ? err.message : 'error'}`, 'warning');
             }
         }
-        const text = agent && !selectedAgent ? `Use the ${agent} agent.\n${prompt}` : prompt;
+        let text = prompt;
+        if (skill) text = `Use the \`${skill}\` skill.\n${prompt}`;
+        else if (agent && !selectedAgent) text = `Use the ${agent} agent.\n${prompt}`;
         liveRuntime.busy = true;
         deps.onStateChanged();
         const messageId = await session.send({ prompt: text, displayPrompt, mode: 'enqueue' });
-        return { messageId: typeof messageId === 'string' ? messageId : null, agent: selectedAgent };
+        return { messageId: typeof messageId === 'string' ? messageId : null, agent: selectedAgent, ...(skill ? { skill } : {}) };
+    }
+
+    /** Opens one of the composed hve-core canvases, or returns null when this Studio has none. */
+    async function openCoreCanvas(name, input = {}) {
+        const session = deps.getSession();
+        const target = deps.getCoreCanvas?.(name);
+        if (!target || typeof session?.rpc?.canvas?.open !== 'function') return null;
+        // Code Review keeps the source it first opened with, so each review gets its own panel.
+        const suffix = input.state ? `-${createHash('sha256').update(input.state).digest('hex').slice(0, 8)}` : '';
+        await session.rpc.canvas.open({
+            ...(target.extensionId ? { extensionId: target.extensionId } : {}),
+            canvasId: target.canvasId,
+            instanceId: `studio-${name}${suffix}`,
+            input,
+        });
+        return { canvasId: target.canvasId };
     }
 
     function getExecutionSnapshot() {
@@ -562,6 +599,7 @@ export function createSessionBridge(deps) {
         answerPendingQuestion,
         getLiveOverlay,
         sendNativeRequest,
+        openCoreCanvas,
         getExecutionSnapshot,
     };
 }
