@@ -14,7 +14,7 @@ set -uo pipefail
 
 input="$(cat)"
 if [[ "${HVE_SQUAD_HOOK_NO_NODE:-0}" != "1" ]] && command -v node >/dev/null 2>&1; then
-  node_output="$(printf '%s' "$input" | node -e '
+  node_output="$(printf '%s' "$input" | HVE_SQUAD_HOOK_DIR="$(dirname "${BASH_SOURCE[0]}")" node -e '
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -234,6 +234,30 @@ function roleAuthorized(role, allowedRoles) {
   return normalizedAllowed.some((value) => value.replace(/^squad-/, "").replace(/[ _]+/g, "-") === normalized);
 }
 
+// Retired agent name -> replacement charter (role-charters.json); other names are unchanged.
+const charterName = (() => {
+  let aliases = null;
+  return (name, role) => {
+    if (!aliases) {
+      aliases = new Map();
+      const dir = process.env.HVE_SQUAD_HOOK_DIR;
+      for (const relative of dir ? ["../../skills/squad/references", "../../squad-src/.github/skills/squad/references", "runtime"] : []) {
+        try {
+          const data = JSON.parse(fs.readFileSync(path.join(dir, relative, "role-charters.json"), "utf8"));
+          for (const [agent, charter] of Object.entries(data.charters || {})) {
+            for (const old of Object.keys(charter.legacy || {})) aliases.set(old.toLowerCase(), { agent });
+          }
+          for (const [old, entry] of Object.entries(data.legacy || {})) aliases.set(old.toLowerCase(), entry);
+          break;
+        } catch {}
+      }
+    }
+    const entry = aliases.get(String(name || "").trim().toLowerCase());
+    if (!entry) return name;
+    return (entry.byRole && entry.byRole[role] && entry.byRole[role].agent) || entry.agent;
+  };
+})();
+
 // Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
 function rosterRoles(agent, cwd) {
   const slug = (name) => String(name || "").trim().toLowerCase().replace(/[ _]+/g, "-").replace(/^squad-/, "");
@@ -259,7 +283,7 @@ function rosterRoles(agent, cwd) {
       if (role < 0 || primary < 0) continue;
       const alternate = header.indexOf("Alternate Agents");
       const names = [cells[primary], ...(alternate < 0 ? [] : String(cells[alternate] || "").split(","))];
-      if (names.some((name) => slug(name) === wanted)) roles.push(cells[role]);
+      if ([...names, ...names.map((name) => charterName(name, cells[role]))].some((name) => slug(name) === wanted)) roles.push(cells[role]);
     }
   }
   return roles;
@@ -283,7 +307,7 @@ function emitSetup(payload, provider, operation, targetSummary) {
     `Preview the scope, ${targetSummary}, credential reference, and minimum allowedOperations=[${operation}] in Squad Connection Setup.`,
     "Save only after explicit confirmation, recheck the binding, then return to the normal approval flow.",
     "Do not retry this original command.",
-    interactive ? "This command was not run; offer Squad Connection Setup now." : "This host is unattended, so setup cannot run here and the command remains blocked.",
+    interactive ? "This command was not run; offer Squad Connection Setup now by asking the user to run /squad-connection-setup." : "This host is unattended, so setup cannot run here and the command remains blocked.",
   ].join(" "));
 }
 

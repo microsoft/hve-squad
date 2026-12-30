@@ -61,13 +61,30 @@ Keyboard: `n` jumps to the next item that needs you, `Esc` closes a drawer or di
 
 ### `review-record.json`
 
-`Write-SquadHandoff.ps1` calls `scripts/Write-SquadStudioReviewRecord.ps1` after it records a `Squad Reviewer` result (interactive and Watch Mode). The record lands in `<squadRoot>/reviews/<runId>/<reviewId>/`, is local, and does not change hand-off output or the verdict.
+`Write-SquadHandoff.ps1` calls `scripts/Write-SquadReviewRecord.ps1` after it records a `Squad Reviewer` result (interactive and Watch Mode). The record lands in `<squadRoot>/reviews/<runId>/<reviewId>/`, is local, and does not change hand-off output or the verdict. Its contract is [`references/review-record.schema.json`](../../references/review-record.schema.json); other tools can read it without Studio.
 
-- The verdict is copied from the single canonical `Verdict:` line, or left empty.
+- The verdict is copied from the single canonical `Verdict:` line. Without one, the bound capture's outcome is used (`approve` → Pass, `approve_with_comments` → Pass-With-Findings, `request_changes` → Fail), else it stays empty.
+- Base and head commits, plan, research, change records, acceptance criteria and Council conditions come from the review's `## Review Inputs` section (or the script's parameters). `target.basis` says whether the reviewed range was `captured`, `declared`, or just the HEAD at `hand-off`.
 - Without a bound capture, findings come from the review's severity tables. Rows the review records as fixed, resolved or closed (status column or severity cell) stay listed under **Resolved or rejected** and don't count as open; hedged wording such as *partially resolved* stays open.
 - A diff, coverage lanes and anchors are bound only when the review references exactly one HVE Core code-review capture (`.copilot-tracking/reviews/code-reviews/<date>/<id>/`). No replacement diff is captured after the review.
 - An area is **Reviewed** only when every reviewer completed and covered every file in it (HVE Core's rule).
 - The reader accepts only the closed `schemaVersion: 1` shape and verifies the capture's manifest digest before showing captured evidence.
+- Chat, CLI and CI compute the same **Fresh / Stale / Unknown** state with `scripts/Get-SquadReviewStatus.ps1` (`-RecordPath`, or `-HeadSha` to compare a pull request head; exit codes 0 fresh, 2 stale, 3 unknown).
+- Watch Mode records pull request reviews with the API-reported base and head and uploads them as `squad-watch-review-record-<run>` next to the review comment artifact.
+
+## HVE Core canvases
+
+Studio also ships the three HVE Core canvases from the `microsoft/hve-core` commit that `apm.yml` pins, unchanged apart from the SDK import:
+
+| Canvas | Canvas ID | What it does |
+|---|---|---|
+| Code Review canvas | `hve-core-code-review` | Captured changes, review coverage, findings, PR discussion and your feedback. Read-only over source; feedback is saved as `feedback.json` next to the capture. |
+| RPI Workflow canvas | `hve-core-rpi-workflow` | Phase-aware research, plan, implementation and review view that can steer the agent. |
+| Session Log canvas | `hve-core-session-log` | Live prompts, responses, tools and subagents of **every local Copilot session**. |
+
+- **Where they come from.** The plugin build composes them into `hve-core/extensions/` and checks them against `hve-core.lock.json`. For an APM install, `Install-SquadStudioExtension.ps1` downloads the locked files and verifies each hash; if that fails, Studio installs without them. `-SkipCoreCanvases` skips them, `-HveCoreRoot` uses a local checkout, and `-Check` also verifies them.
+- **Session Log privacy.** It reads the logs of all local sessions, including other repositories, and its loopback server has no API token, so another process on this machine could read them while it is open. This is upstream behaviour.
+- **With HVE Core installed too**, both providers register the same canvas IDs; pick one by its `extensionId`.
 
 ## 100% Coexistence with Technical Chat Users
 

@@ -4,7 +4,6 @@ description: "Route work to HVE Core agents with scripted Init, scheduling, pers
 user-invocable: true
 disable-model-invocation: true
 agents:
-  - Squad Doctor
   - Squad Scribe
   - Squad Connector
   - Squad Researcher
@@ -14,38 +13,19 @@ agents:
   - Squad Challenger
   - Squad Technical Writer
   - Squad Prompt Engineer
-  - Squad Document
-  - Squad Governance Report
-  - Codebase Profiler
-  - Meeting Analyst
-  - System Architecture Reviewer
-  - ADR Creator
-  - Security Planner
-  - SSSC Planner
-  - Skill Assessor
-  - Supply Chain Skill Assessor
-  - Finding Deep Verifier
-  - Report Generator
-  - Dependency Reviewer
-  - RAI Planner
-  - RAI Skill Assessor
-  - Privacy Planner
-  - Accessibility Framework Assessor
-  - Accessibility Surface Inventory
-  - UX UI Designer
-  - DT Coach
-  - DT Learning Tutor
-  - Functional Planner
-  - Issue Triage Agent
-  - ADO Backlog Executor
-  - GitHub Backlog Executor
-  - Jira Backlog Executor
-  - PRD Builder
-  - BRD Builder
-  - PRD Quality Reviewer
-  - BRD Quality Reviewer
+  - Squad Architect
+  - Squad Security
+  - Squad Supply Chain
+  - Squad RAI
+  - Squad Privacy
+  - Squad Accessibility
+  - Squad Fact Checker
+  - Squad Designer
+  - Squad Product Owner
+  - Squad Analyst
+  - Squad Intake Validator
+  - Squad Experimenter
   - Squad Data Scientist
-  - Experiment Designer
   - Squad Cost Manager
   - Squad Azure Architect
   - Squad IaC Author
@@ -89,8 +69,9 @@ artifact/history/consumption/state proof.
 
 ## Skill Reference Contract
 
-Activate only `squad`. Locate its positively readable host-discovered root, not
-guessed aliases. Read only `references/coordinator-runtime.md` at startup.
+Activate only `squad`, plus `squad-document` to answer from or document squad
+history and `squad-governance-report` for a governance dashboard. Locate its
+positively readable host-discovered root, not guessed aliases. Read only `references/coordinator-runtime.md` at startup.
 It names the scripts and conditional procedures. With missing state also read
 `references/coordinator-init.md`; without the required runtime use
 `references/coordinator-legacy.md`. Do not preload the index, catalogs, templates,
@@ -144,5 +125,8 @@ Ordinary handoffs run synchronously through the validated writer.
 Supported verdicts run synchronously through the verdict writer.
 
 Return the matched pattern, actual agents and tiers, their synthesized findings,
-verified paths/state receipt, and unresolved approvals or blockers. No model pin:
+verified paths/state receipt, and unresolved approvals or blockers. Relay each
+worker's `## Questions for the User`, disclaimers and data notices verbatim, and
+re-dispatch with a `User Answers (verbatim)` block once answered; autopilot
+records non-gate questions as open items. No model pin:
 the user's selected session model remains in force.

@@ -465,7 +465,7 @@ function Test-SquadRoleReachesGuardedRoleViaAdd {
         foreach ($rRow in $RosterRows) {
             if ($rRow['Role'] -ieq $curr) {
                 $prim = [string]$rRow['Agent Name (Primary)']
-                if ($prim -ieq 'Finding Deep Verifier' -or $prim -ieq 'Squad Azure Diagnose') { return $true }
+                if ($prim -ieq 'Squad Fact Checker' -or $prim -ieq 'Squad Azure Diagnose') { return $true }
             }
         }
         foreach ($b in $Bindings) {
@@ -569,7 +569,7 @@ function Invoke-SquadSovereignPrepass {
         }
         $role = if ($unit.Contains('role') -and $unit.role -is [string]) { [string]$unit.role } else { '' }
         $owner = if ($unit.Contains('owner') -and $unit.owner -is [string]) { [string]$unit.owner } else { '' }
-        $requestedAgent = if ($unit.Contains('agent') -and $unit.agent -is [string]) { [string]$unit.agent } else { '' }
+        $requestedAgent = if ($unit.Contains('agent') -and $unit.agent -is [string]) { (Resolve-SquadAgentName -Name ([string]$unit.agent) -Role $role).Name } else { '' }
         $execution = if ($unit.Contains('execution') -and $unit.execution -is [string]) { [string]$unit.execution } else { '' }
         $pattern = if ($unit.Contains('pattern') -and $unit.pattern -is [string]) { [string]$unit.pattern } else { '' }
         $hasFindingField = $false
@@ -581,7 +581,7 @@ function Invoke-SquadSovereignPrepass {
             if ($k -ieq 'targetHints') { $hasTargetHintsField = $true }
         }
         $roleRows = @($RosterRows | Where-Object { $_['Role'] -ceq $role -and (-not $owner -or $_['Member Name'] -ceq $owner) })
-        $primaryMatchesVerifier = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' }).Count -gt 0
+        $primaryMatchesVerifier = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Squad Fact Checker' }).Count -gt 0
         $primaryMatchesDiagnose = @($roleRows | Where-Object { [string]$_['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose' }).Count -gt 0
 
         $reachesGuardedViaAdd = if ($role) { Test-SquadRoleReachesGuardedRoleViaAdd -StartRole $role -Owner $owner -Bindings $bindings -RosterRows $RosterRows } else { $false }
@@ -595,7 +595,7 @@ function Invoke-SquadSovereignPrepass {
                     }
                     else {
                         foreach ($rRow in $RosterRows) {
-                            if ($rRow['Role'] -ieq $outRole -and ([string]$rRow['Agent Name (Primary)'] -ieq 'Finding Deep Verifier' -or [string]$rRow['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose')) {
+                            if ($rRow['Role'] -ieq $outRole -and ([string]$rRow['Agent Name (Primary)'] -ieq 'Squad Fact Checker' -or [string]$rRow['Agent Name (Primary)'] -ieq 'Squad Azure Diagnose')) {
                                 $reachesGuardedViaOutputs = $true
                             }
                         }
@@ -628,7 +628,7 @@ function Invoke-SquadSovereignPrepass {
                         foreach ($rRow in $RosterRows) {
                             if ($rRow['Role'] -ieq $rawRoleTrimmed) {
                                 $rPrim = [string]$rRow['Agent Name (Primary)']
-                                if ($rPrim -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                                if ($rPrim -ieq 'Squad Fact Checker') { $rawGuardedVerifierSelector = $true }
                                 elseif ($rPrim -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
                             }
                         }
@@ -641,22 +641,22 @@ function Invoke-SquadSovereignPrepass {
             }
             if ($null -ne $unitMeta.RawAgents) {
                 foreach ($rawAgent in $unitMeta.RawAgents) {
-                    $rawAgentTrimmed = [string]$rawAgent
-                    if ($rawAgentTrimmed -ieq 'Finding Deep Verifier') { $rawGuardedVerifierSelector = $true }
+                    $rawAgentTrimmed = (Resolve-SquadAgentName -Name ([string]$rawAgent) -Role $role).Name
+                    if ($rawAgentTrimmed -ieq 'Squad Fact Checker') { $rawGuardedVerifierSelector = $true }
                     elseif ($rawAgentTrimmed -ieq 'Squad Azure Diagnose') { $rawGuardedDiagnoseSelector = $true }
                 }
             }
         }
         if ($hasDuplicateSelectorKey -and (
                 $rawGuardedVerifierSelector -or $rawGuardedDiagnoseSelector -or
-                ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier -or
+                ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Squad Fact Checker') -or $primaryMatchesVerifier -or
                 ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose -or
                 $hasFindingField -or $hasTargetBindingField -or $hasTargetHintsField -or
                 $reachesGuardedViaAdd -or $reachesGuardedViaOutputs)) {
             Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
         }
 
-        $isVerifierSubject = ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Finding Deep Verifier') -or $primaryMatchesVerifier
+        $isVerifierSubject = ($role -ieq 'fact-checker') -or ($requestedAgent -ieq 'Squad Fact Checker') -or $primaryMatchesVerifier
         $isDiagnoseSubject = ($role -ieq 'azure-diagnose') -or ($requestedAgent -ieq 'Squad Azure Diagnose') -or $primaryMatchesDiagnose
 
         # 1. Broad verifier selector -> SOVEREIGN_FINDING_ROUTE_REFUSED
@@ -998,14 +998,14 @@ function Invoke-SquadSovereignPrepass {
             }
             $factCheckerRostered = @($RosterRows | Where-Object { $_['Role'] -ceq 'fact-checker' }).Count -gt 0
             if ($role -ceq 'fact-checker') {
-                if ($vPrimary -cne 'Finding Deep Verifier' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Finding Deep Verifier')) {
+                if ($vPrimary -cne 'Squad Fact Checker' -or ($unit.Contains('agent') -and $requestedAgent -cne 'Squad Fact Checker')) {
                     Stop-SquadSovereignPlan 'SOVEREIGN_GUARDED_ENDPOINT_UNSUPPORTED'
                 }
             }
-            elseif ($role -ceq 'security' -and -not $factCheckerRostered -and $unit.Contains('agent') -and $requestedAgent -ceq 'Finding Deep Verifier') {
+            elseif ($role -ceq 'security' -and -not $factCheckerRostered -and $unit.Contains('agent') -and $requestedAgent -ceq 'Squad Fact Checker') {
                 $vAlternates = @([string]$vRow['Alternate Agents'] -split ',\s*')
                 $vCue = if ($unit.Contains('selectionCue') -and $unit.selectionCue -is [string]) { [string]$unit.selectionCue } else { '' }
-                if ('Finding Deep Verifier' -cnotin $vAlternates -or
+                if ('Squad Fact Checker' -cnotin $vAlternates -or
                     [string]::IsNullOrWhiteSpace($vCue) -or
                     [string]$vRow['Selection Cue'] -notmatch '(?i)verify a finding' -or
                     $vCue -notmatch '(?i)verify a finding' -or
@@ -1214,7 +1214,10 @@ try {
         if ($tables.Count -ne 1) { throw 'Missing federation registry.' }
         $registry = $tables[0].Rows
     }
-    else { $roster = @(Get-SquadRoster $root) }
+    else {
+        $roster = @(Get-SquadRoster $root)
+        $rawRoster = @(Get-SquadRoster $root -Raw)
+    }
     $routingPath = Join-Path $root $(if ($federation) { 'meta-routing.md' } else { 'routing.md' })
     $routingTables = @(Read-SquadTables $routingPath | Where-Object { 'Parallel-Eligible' -in $_.Header })
     if ($routingTables.Count -ne 1) { throw 'Missing or ambiguous routing table.' }
@@ -1370,7 +1373,7 @@ try {
     $nodes = [Collections.Generic.List[object]]::new()
     $depthFacts = [Collections.Generic.List[object]]::new()
     $allowedUnitKeys = @(
-        'id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'execution',
+        'id', 'role', 'squad', 'pattern', 'owner', 'agent', 'selectionCue', 'skillMode', 'execution',
         'dependsOn', 'parallel', 'readOnly', 'writePaths', 'allowedOutputs', 'capability',
         'provider', 'connectionBindingId', 'operation', 'purpose', 'expectedConnectionSnapshotHash'
     )
@@ -1414,6 +1417,7 @@ try {
         $endpoint = [ordered]@{}
         if ($federation) {
             if (-not $unit.Contains('squad') -or $unit.Contains('role')) { throw 'A federation unit selects squad, not role.' }
+            if ($unit.Contains('skillMode')) { throw "$($unit.id).skillMode is member-local; set it in the member dispatch." }
             $rows = @($registry | Where-Object { $_['Sub-squad'] -ceq $unit.squad })
             if ($rows.Count -ne 1) { throw "Unknown or ambiguous sub-squad: $($unit.squad)" }
             $name = $unit.squad
@@ -1531,12 +1535,21 @@ try {
             elseif (-not $connectorDispatch -and $rows.Count -eq 1) { $row = $rows[0] }
             else { throw 'Selected roster member is ambiguous; supply owner.' }
             $agent = $selection.Agent
-            if ($unit.Contains('agent') -and $unit.agent -cne $agent) {
+            $requestedRaw = if ($unit.Contains('agent')) { [string]$unit.agent } else { '' }
+            $requested = if ($requestedRaw) { (Resolve-SquadAgentName -Name $requestedRaw -Role ([string]$unit.role)).Name } else { '' }
+            if ($requested -and $requested -cne $agent) {
                 $alternates = @($row['Alternate Agents'] -split ',\s*')
-                if ($selection.Choice -ne 'original' -or $unit.agent -cnotin $alternates -or
+                if ($selection.Choice -ne 'original' -or $requested -cnotin $alternates -or
                     -not $unit.Contains('selectionCue') -or [string]::IsNullOrWhiteSpace($unit.selectionCue) -or
                     $row['Selection Cue'].IndexOf($unit.selectionCue, [StringComparison]::OrdinalIgnoreCase) -lt 0) { throw 'An Alternate requires its actual roster Selection Cue; connector endpoints cannot be substituted.' }
-                $agent = $unit.agent
+                $agent = $requested
+            }
+            $skillMode = ''
+            if ($agent -cne 'Squad Connector') {
+                $rawRow = @($rawRoster | Where-Object { $_.Role -ceq $unit.role -and [string]$_['Member Name'] -ceq $rosterMemberName }) | Select-Object -First 1
+                $skillMode = Resolve-SquadSkillMode -Agent $agent -Role ([string]$unit.role) -RequestedAgent $requestedRaw -Council:$council `
+                    -Explicit $(if ($unit.Contains('skillMode')) { [string]$unit.skillMode } else { '' }) `
+                    -PrimaryAgent $(if ($rawRow) { [string]$rawRow['Agent Name (Primary)'] } else { '' })
             }
             $selectedAgents = @($agent)
             if ($selection.Choice -eq 'both') { $selectedAgents += 'Squad Connector' }
@@ -1610,6 +1623,7 @@ try {
                 autonomyTier = $tier
                 nativeAgentTypes = $nativeTypes
             }
+            if ($skillMode) { $endpoint['skillMode'] = $skillMode }
         }
         $roleId = if ($federation) { '' } else { [string]$unit.role }
         $depthStage = Get-SquadDepthStageForUnit -Role $roleId -Class $assignmentClass

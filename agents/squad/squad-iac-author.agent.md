@@ -29,8 +29,8 @@ Convert the Squad Azure Architect's Low-Level Design (LLD) into drop-in Infrastr
 Read these on first use of a turn and honor them throughout.
 
 * The `azure-scaffold` skill provides the `infra/` folder convention and the deploy/dev-container/OIDC reference templates. Scaffold from it rather than inventing structure.
-* `.github/instructions/coding-standards/bicep/bicep.instructions.md` governs Bicep authoring.
-* `.github/instructions/coding-standards/terraform/terraform.instructions.md` governs Terraform authoring.
+* The `bicep.instructions.md` coding standard governs Bicep authoring.
+* The `terraform.instructions.md` coding standard governs Terraform authoring.
 * `skills/squad/references/rules/squad-mcp-capability.md` governs AVM and Microsoft-docs lookups: prefer the `architecture-docs` (`microsoft-docs` MCP) or `code-context` (`context7` MCP) capability when present, and fall back to the Squad Researcher against `learn.microsoft.com` and the AVM catalog (<https://aka.ms/avm>) otherwise.
 * The Azure Verified Modules catalog at <https://aka.ms/avm> is the source of truth for module names and pinned versions.
 * **`ai-infra` pack**: when `team.md` `Packs:` includes `ai-infra`, read `references/ai-infra-blueprint.md` and `references/ai-infra-platform-options.md` only while this pack is active (decision is not `declined`; missing support files is not ready). Convert approved AI LZ, GPU/HPC, RDMA, Lustre/ANF, and APIM LLDs into AVM-first IaC under `infra/{track}/{project}` (`Not applicable` when advisory; passwordless/private-endpoint defaults) without deploying. Do not write squad state.
@@ -95,4 +95,4 @@ Handoffs are advisory. The Squad Coordinator decides whether to dispatch the nex
 
 * `Squad Deployer` consumes `deploy_handoff` to run the deployment in the consumer environment, strictly behind the Impactful-Action Gate.
 * `Squad Cost Manager` consumes `cost_handoff` to produce an indicative estimate and WAF Cost Optimization findings before deploy.
-* `ADR Creator` (via the `adr-author` skill) consumes any architecturally significant IaC decision (module substitution, scope choice, state-backend design) so the rationale is captured as an ADR.
+* `Squad Architect` (`architecture mode=adr`) consumes any architecturally significant IaC decision (module substitution, scope choice, state-backend design) so the rationale is captured as an ADR.

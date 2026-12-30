@@ -43,18 +43,18 @@ When neither trigger holds, the coordinator follows the normal routing table and
 
 The gate dispatches exactly one role — `intake-validator` — resolved to its concrete agent through the roster's *Resolving a Role to an Agent* rules in `skills/squad/references/rules/squad-roster.md`. The role is **seeded into the `product` and `full` profiles** (where requirement and input artifacts are most central) and can be added to any roster. When the gate would fire in a squad that does not carry `intake-validator`, the coordinator offers to add the role (or name a substitute) rather than skipping the check — the same absent-role escalation the roster defines.
 
-The `intake-validator` role reuses existing HVE Core agents by input type via the roster Selection Cue:
+The `intake-validator` role is filled by `Squad Intake Validator`, which selects its `Skill-Mode` by input type:
 
-* A PRD-shaped input → the PRD-quality reviewer.
-* A BRD-shaped input → the BRD-quality reviewer.
+* A PRD-shaped input → `requirements mode=prd` (quality review).
+* A BRD-shaped input → `requirements mode=brd` (quality review).
 * An assumption-, scope-, or ambiguity-pressure-test of any input → the challenger.
-* Any other requirement/input artifact → the requirements advisor (the role's Primary).
+* Any other requirement/input artifact → `requirements mode=prd`, the role's default.
 
 When the resolved validator agent is absent from the active roster or not installed, the coordinator escalates rather than dispatching a partial gate or substituting its own reasoning — an intake verdict assembled without a dispatched validator is invalid and must not clear the squad.
 
 ## Dispatch Contract
 
-1. The coordinator dispatches the `intake-validator` against the scoped inputs (the requirement/input artifacts under review), passing the artifacts and the intended downstream work as context.
+1. The coordinator dispatches the `intake-validator` against the scoped inputs (the requirement/input artifacts under review), passing the artifacts (text extracts for binary files) and the intended downstream work as context.
 2. The validator returns a structured finding that names: its verdict label (`Ready`, `Ready-With-Gaps`, `Not-Ready`), the completeness and clarity gaps it found (may be empty), the specific clarifying questions a human must answer (may be empty), and any assumptions it recommends recording.
 3. The validator is read-only. The coordinator records its dispatch with `Write-SquadHandoff.ps1`, then sends the closed verdict payload to `Write-SquadVerdict.ps1`.
 4. Intake runs on its own turn edge: the coordinator does not dispatch planning or implementation on the same turn it runs the gate when the verdict is `Not-Ready`. A `Ready` or a remediated-then-`Ready` verdict clears the same-turn or next-turn work.

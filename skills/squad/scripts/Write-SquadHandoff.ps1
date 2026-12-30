@@ -68,7 +68,9 @@
       decision {title, rationale, adrNoted} (optional),
       historyRecords [ {agent, title?, request, deliverable, outcome, memberName?,
         findingsOnly?, role?, decisionRef?,
-        selectionCue? (required for an Alternate agent), reportedModel? (actual host/
+        selectionCue? (required for an Alternate agent; a role charter Primary may record the
+        cue that chose its route), skillMode? (the dispatched `Skill-Mode`, from the plan
+        endpoint), reportedModel? (actual host/
         worker identity), internalToolCalls? (nonnegative reported count), passedModel? (required with
         cli-pinned and must equal model), costPreflightRef?/costPreflightSlot? (required
         together under an active ceiling), consumption? {ten fields}, routingIdentity?{
@@ -264,6 +266,9 @@ param(
 
     [Parameter(ParameterSetName = 'SingleDispatch')]
     [string]$SelectionCue,
+
+    [Parameter(ParameterSetName = 'SingleDispatch')]
+    [string]$SkillMode,
 
     [Parameter(ParameterSetName = 'SingleDispatch')]
     [string]$PassedModel,
@@ -963,7 +968,7 @@ $PwshPath = (Get-Process -Id $PID).Path
 # --- Inputs ------------------------------------------------------------------------------------
 if ($PSCmdlet.ParameterSetName -eq 'SingleDispatch') {
     $record = [ordered]@{ agent = $Agent; request = $Request; deliverable = $Deliverable; outcome = $Outcome }
-    foreach ($field in @('memberName', 'selectionCue', 'passedModel')) {
+    foreach ($field in @('memberName', 'selectionCue', 'skillMode', 'passedModel')) {
         if ($PSBoundParameters.ContainsKey($field)) { $record[$field] = $PSBoundParameters[$field] }
     }
     $singlePayload = [ordered]@{
@@ -1304,6 +1309,7 @@ function Resolve-RosterIdentityLocal {
     param(
         [string]$Agent,
         [string]$MemberName,
+        [string]$SelectionCue,
         [AllowNull()]$ExternalProvenance,
         [string]$Where
     )
@@ -1439,14 +1445,18 @@ function Resolve-RosterIdentityLocal {
             Row       = $row
             Role      = $row.Role
             ClassRole = $alignedRole
-            IsPrimary = $row.PrimaryAgent -ceq $Agent
+            IsPrimary = $row.PrimaryAgent -ceq $Agent -or $row.RetiredPrimary -ceq $Agent
             Binding   = $binding
         }
     }
 
     if (-not $member -and $candidates.Count -gt 1) {
-        $problems.Add("$Where.memberName is required for agent '$Agent' because it maps to multiple roster rows.")
-        return $null
+        $chosen = Select-SquadAgentRow -Rows $candidates -Agent $Agent -SelectionCue $SelectionCue
+        if ($null -eq $chosen) {
+            $problems.Add("$Where.memberName is required for agent '$Agent' because it maps to multiple roster rows.")
+            return $null
+        }
+        $candidates = @($chosen)
     }
     if ($candidates.Count -gt 1) {
         $problems.Add("$Where.memberName '$MemberName' is ambiguous for agent '$Agent'.")
@@ -1458,7 +1468,7 @@ function Resolve-RosterIdentityLocal {
         Row       = $row
         Role      = $row.Role
         ClassRole = $row.Role
-        IsPrimary = $row.PrimaryAgent -ceq $Agent
+        IsPrimary = $row.PrimaryAgent -ceq $Agent -or $row.RetiredPrimary -ceq $Agent
         Binding   = $null
     }
 }
@@ -1533,9 +1543,11 @@ if ($rosterTable) {
     $primaryHeader = @($primaryHeaders | Where-Object { $_ -in $rosterTable.Header } | Select-Object -First 1)
     $alternateHeader = @('Alternate Agents' | Where-Object { $_ -in $rosterTable.Header } | Select-Object -First 1)
     $memberHeader = @('Member Name' | Where-Object { $_ -in $rosterTable.Header } | Select-Object -First 1)
-    foreach ($row in $rosterTable.Rows) {
+    foreach ($rawRow in $rosterTable.Rows) {
+        $row = ConvertTo-SquadCurrentRosterRow -Row $rawRow -KeepRetired
         $primaryAgent = ([string]$row[$primaryHeader]).Trim()
         if (-not $primaryAgent -or $primaryAgent -in '—', '-') { continue }
+        $retiredPrimary = ([string]$rawRow[$primaryHeader]).Trim()
         $roleId = ([string]$row['Role']).Trim().ToLowerInvariant()
         $member = if ($memberHeader) { ([string]$row[$memberHeader]).Trim() } else { '' }
         $alternates = [System.Collections.Generic.List[string]]::new()
@@ -1553,7 +1565,9 @@ if ($rosterTable) {
             Role        = $roleId
             MemberName  = $member
             PrimaryAgent = $primaryAgent
+            RetiredPrimary = $retiredPrimary
             AgentNames  = @($agentNames)
+            SelectionCue = [string]$row['Selection Cue']
         }
         $allRosterRows.Add($rosterRow)
         [void]$rosterAgents.Add($primaryAgent)
@@ -1607,7 +1621,7 @@ else {
         $where = "historyRecords[$index]"
         $index++
         $findingsOnly = (Get-Kind $node) -eq 'Object' -and (Get-Kind $node['findingsOnly']) -eq 'True'
-        if (-not (Test-ObjectKeys -Node $node -Required (@('agent', 'request', 'outcome') + $(if (-not $findingsOnly) { 'deliverable' })) -Optional @('deliverable', 'findingsOnly', 'role', 'decisionRef', 'consumption', 'title', 'memberName', 'selectionCue', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'connectionSnapshot', 'connectionProvenance') -Where $where)) { continue }
+        if (-not (Test-ObjectKeys -Node $node -Required (@('agent', 'request', 'outcome') + $(if (-not $findingsOnly) { 'deliverable' })) -Optional @('deliverable', 'findingsOnly', 'role', 'decisionRef', 'consumption', 'title', 'memberName', 'selectionCue', 'skillMode', 'passedModel', 'reportedModel', 'internalToolCalls', 'costPreflightRef', 'costPreflightSlot', 'routingIdentity', 'externalProvenance', 'connectionSnapshot', 'connectionProvenance') -Where $where)) { continue }
         if ($null -ne $node['findingsOnly'] -and (Get-Kind $node['findingsOnly']) -notin @('True', 'False')) { $problems.Add("$where.findingsOnly must be true or false."); continue }
         $role = Get-TextField -Node $node -Key 'role' -Where $where -Optional:(-not $findingsOnly)
         $decisionRef = Get-TextField -Node $node -Key 'decisionRef' -Where $where -Optional
@@ -1620,6 +1634,7 @@ else {
         $title = Get-TextField -Node $node -Key 'title' -Where $where -Optional
         $memberName = Get-TextField -Node $node -Key 'memberName' -Where $where -Optional
         $selectionCue = Get-TextField -Node $node -Key 'selectionCue' -Where $where -Optional
+        $skillMode = Get-TextField -Node $node -Key 'skillMode' -Where $where -Optional
         $passedModel = Get-TextField -Node $node -Key 'passedModel' -Where $where -Optional
         $reportedModel = Get-TextField -Node $node -Key 'reportedModel' -Where $where -Optional
         $internalToolCalls = if ($null -ne $node['internalToolCalls']) { Get-NodeInt -Node $node['internalToolCalls'] } else { 0L }
@@ -1738,15 +1753,27 @@ else {
         if ($null -eq $agent -or $null -eq $request -or $null -eq $deliverable -or $null -eq $outcome -or ($null -ne $node['consumption'] -and $null -eq $consumption)) { continue }
         if ($agent -eq $ScribeAgent) { $problems.Add("$where.agent must not be '$ScribeAgent'; its orchestration entry is written from payload.orchestration."); continue }
         if ($agent -match '[\\/:*?"<>|=;,]' -or $agent -match '^\.') { $problems.Add("$where.agent '$agent' is not a valid history file name."); continue }
-        if (-not $rosterAgents.Contains($agent) -and $agent -ne 'Squad Connector') { $needsScribe.Add("$where.agent '$agent' is not an Agent Name (Primary) or Alternate in team.md (history file names are the frontmatter name verbatim).") ; continue }
+        if (-not $rosterAgents.Contains($agent) -and $agent -ne 'Squad Connector') {
+            $replacement = Resolve-SquadAgentName -Name $agent
+            $hint = if ($replacement.Legacy) { " '$agent' is retired; record '$($replacement.Name)'." } else { '' }
+            $needsScribe.Add("$where.agent '$agent' is not an Agent Name (Primary) or Alternate in team.md (history file names are the frontmatter name verbatim).$hint") ; continue
+        }
         if ($agent -eq 'Squad Connector' -and -not $externalProvenance) {
             $problems.Add("$where.externalProvenance is required when agent is 'Squad Connector'.")
             continue
         }
-        $identity = Resolve-RosterIdentityLocal -Agent $agent -MemberName $memberName -ExternalProvenance $externalProvenance -Where $where
+        $identity = Resolve-RosterIdentityLocal -Agent $agent -MemberName $memberName -SelectionCue $selectionCue -ExternalProvenance $externalProvenance -Where $where
         if ($null -eq $identity) { continue }
+        if ($skillMode) {
+            try { $null = Resolve-SquadSkillMode -Agent $agent -Role $identity.Role -Explicit $skillMode }
+            catch { $problems.Add("$where.skillMode $($_.Exception.Message)") }
+        }
         if (-not $identity.IsPrimary -and -not $selectionCue) { $problems.Add("$where.agent '$agent' is an Alternate; selectionCue must name the cue that selected it.") }
-        if ($identity.IsPrimary -and $selectionCue) { $problems.Add("$where.selectionCue is only for an Alternate; '$agent' is the Primary.") }
+        # A charter Primary may also record the cue that chose its Skill-Mode.
+        if ($identity.IsPrimary -and $selectionCue -and -not ((Get-SquadRoleCharterData).Charters.ContainsKey($agent) -and
+                ([string]$identity.Row.SelectionCue).IndexOf($selectionCue, [StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+            $problems.Add("$where.selectionCue is only for an Alternate; '$agent' is the Primary.")
+        }
         if ($externalProvenance -and $agent -ne 'Squad Connector') {
             $problems.Add("$where.externalProvenance is allowed only when agent is 'Squad Connector'.")
         }
@@ -1819,6 +1846,7 @@ else {
                 Outcome            = $renderedOutcome
                 MemberName         = $memberName
                 SelectionCue       = $selectionCue
+                SkillMode          = $skillMode
                 Ref                = $ref
                 Slot               = $slot
                 Consumption        = $consumption
@@ -2196,6 +2224,7 @@ foreach ($record in $records) {
     $lines.Add("* Outcome: $($record.Outcome)")
     if ($record.MemberName) { $lines.Add("* Member Name: $($record.MemberName)") }
     if ($record.SelectionCue) { $lines.Add("* Selection Cue: $($record.SelectionCue)") }
+    if ($record.SkillMode) { $lines.Add("* Skill-Mode: $($record.SkillMode)") }
     if ($record.Ref) { $lines.Add('* Cost Preflight Ref: `' + $record.Ref + '`'); $lines.Add("* Cost Preflight Slot: $($record.Slot)") }
     if ($record.ConnectionLine) { $lines.Add("* Connection: $($record.ConnectionLine)") }
     $lines.Add('')
@@ -2229,7 +2258,7 @@ if ($decision) {
         foreach ($l in ($decision.Rationale -split "`n")) { $decisionLines.Add($l) }
     }
     else { $decisionLines.Add("* Rationale: $($decision.Rationale)") }
-    if ($decision.Adr) { $decisionLines.Add(''); $decisionLines.Add('* ADR: architecturally significant; the coordinator captures it via the `adr-author` skill and references it here.') }
+    if ($decision.Adr) { $decisionLines.Add(''); $decisionLines.Add('* ADR: architecturally significant; the coordinator captures it via `architecture mode=adr` and references it here.') }
 }
 
 $deliverableList = [System.Collections.Generic.List[string]]::new()
@@ -2396,12 +2425,12 @@ catch {
     Stop-WithRollback 3 "write failed: $($_.Exception.Message)"
 }
 
-# Local, optional evidence for the Studio review canvas. It never changes the hand-off result or output.
-$studioReviewProducer = Join-Path $scriptsRoot 'Write-SquadStudioReviewRecord.ps1'
-if (Test-Path -LiteralPath $studioReviewProducer -PathType Leaf) {
+# Local, optional evidence for the review record contract. It never changes the hand-off result or output.
+$reviewRecordProducer = Join-Path $scriptsRoot 'Write-SquadReviewRecord.ps1'
+if (Test-Path -LiteralPath $reviewRecordProducer -PathType Leaf) {
     foreach ($record in @($records | Where-Object { $_.Agent -eq 'Squad Reviewer' -and $_.ResolvedPath -and $_.ResolvedPath.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) })) {
-        try { $null = & $studioReviewProducer -SquadRoot $SquadRoot -ReviewPath $record.ResolvedPath -RunId $runId -Turn $turn -RepoRoot ([string]$RepoBase) *>&1 }
-        catch { Write-Verbose "Studio review record skipped: $($_.Exception.Message)" }
+        try { $null = & $reviewRecordProducer -SquadRoot $SquadRoot -ReviewPath $record.ResolvedPath -RunId $runId -Turn $turn -RepoRoot ([string]$RepoBase) *>&1 }
+        catch { Write-Verbose "Review record skipped: $($_.Exception.Message)" }
     }
 }
 

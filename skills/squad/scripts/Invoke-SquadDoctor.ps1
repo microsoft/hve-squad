@@ -28,7 +28,7 @@ param(
     [string]$BundlePath,
     [ValidateSet('all', 'security', 'rai', 'privacy', 'accessibility', 'project-planning', 'design-thinking')]
     [string]$Scope = 'all',
-    [ValidateSet('rates', 'template-migration', 'stale-connection-leases')]
+    [ValidateSet('rates', 'template-migration', 'stale-connection-leases', 'legacy-roster')]
     [string[]]$Repair = @(),
     [switch]$PreviewMigration,
     [Alias('ConnectionDiagnostics')]
@@ -46,6 +46,7 @@ $script:RequiredRuntimeRelativePaths = @(
     'Get-SquadImportPlan.ps1', 'Import-SquadBundle.ps1', 'Test-SquadPortableBundle.ps1',
     'SquadConnectionBinding.psm1', 'Resolve-SquadConnectionBinding.ps1',
     'SquadProviderAdapter.psm1', 'Invoke-SquadProviderAdapter.ps1',
+    'SquadRoleCharters.ps1', '../references/role-charters.json',
     '../references/connection-binding-contract.md'
 )
 $findings = [Collections.Generic.List[object]]::new()
@@ -943,6 +944,72 @@ function Test-DoctorConnections {
     }
 }
 
+function Invoke-DoctorLegacyRosterRepair {
+    # Optional: the runtime already translates retired agent names, so this is never a failure.
+    param([string]$Root)
+    $teamPath = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root 'team.md') -AllowMissing
+    if (-not (Test-Path -LiteralPath $teamPath -PathType Leaf)) { return }
+    $text = [IO.File]::ReadAllText($teamPath)
+    $lines = $text -split '\r?\n'
+    $header = $null
+    $renamed = [Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if (-not $lines[$i].TrimStart().StartsWith('|')) { $header = $null; continue }
+        $segments = [Collections.Generic.List[string]]$lines[$i].Split('|')
+        $cells = @(for ($c = 1; $c -lt $segments.Count - 1; $c++) { $segments[$c].Trim() })
+        if ($null -eq $header) {
+            $header = if ('Role' -in $cells -and 'Agent Name (Primary)' -in $cells) { $cells } else { @() }
+            continue
+        }
+        if (-not $header.Count -or $lines[$i] -match '^\s*\|\s*:?-') { continue }
+        $row = @{}
+        for ($c = 0; $c -lt $header.Count -and $c -lt $cells.Count; $c++) { $row[$header[$c]] = $cells[$c].Trim('`') }
+        $current = ConvertTo-SquadCurrentRosterRow -Row $row
+        if ([object]::ReferenceEquals($current, $row)) { continue }
+        $role = ([string]$row['Role']).Trim().ToLowerInvariant()
+        foreach ($column in @('Agent Name (Primary)', 'Alternate Agents')) {
+            $c = [Array]::IndexOf($header, $column)
+            if ($c -ge 0 -and $c -lt $cells.Count -and [string]$current[$column] -cne [string]$row[$column]) {
+                $segments[$c + 1] = " $($current[$column]) "
+            }
+        }
+        $c = [Array]::IndexOf($header, 'Selection Cue')
+        if ($c -ge 0 -and $c -lt $cells.Count) {
+            $cue = $cells[$c]
+            foreach ($old in ((Get-SquadRoleCharterData).Legacy.Keys | Sort-Object Length -Descending)) {
+                $pattern = '(?<=→\s*`?)' + [regex]::Escape($old) + '(?![\w-])'
+                if ($cue -notmatch $pattern) { continue }
+                $new = Resolve-SquadAgentName -Name $old -Role $role
+                $cue = $cue -replace $pattern, "$($new.Name) ($($new.SkillMode))"
+            }
+            if ($cue -cne $cells[$c]) { $segments[$c + 1] = " $cue " }
+        }
+        $updated = $segments -join '|'
+        if ($updated -cne $lines[$i]) {
+            $lines[$i] = $updated
+            $renamed.Add($role)
+        }
+    }
+    if (-not $renamed.Count) { return }
+    $summary = "Retired agent names in role(s) $($renamed -join ', ') are translated at runtime."
+    $migrations.Add([ordered]@{
+            migrationId = 'legacy-roster-names'; surface = 'roster'; path = $teamPath
+            fromVersion = 'retired-names'; toVersion = 'role-charters'
+            status = if ('legacy-roster' -in $Repair) { 'repaired' } else { 'preview' }
+        })
+    if ('legacy-roster' -notin $Repair) {
+        Add-DoctorFinding 'legacy-roster' 'pass' $teamPath "$summary Optional rewrite: -Repair legacy-roster." 'legacy-roster'
+        return
+    }
+    $hash = (Get-FileHash -LiteralPath $teamPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $backup = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path (Join-Path $Root "team.doctor-$hash.bak") -AllowMissing
+    if (-not (Test-Path -LiteralPath $backup)) { [IO.File]::Copy($teamPath, $backup, $false) }
+    $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    [IO.File]::WriteAllText($teamPath, ($lines -join $newline), [Text.UTF8Encoding]::new($false))
+    $repairs.Add([ordered]@{ id = 'legacy-roster'; path = $teamPath; backup = $backup; status = 'repaired'; detail = $summary })
+    Add-DoctorFinding 'legacy-roster' 'pass' $teamPath "Rewrote retired agent names in role(s) $($renamed -join ', ')."
+}
+
 function Test-DoctorRoot {
     param([string]$Root)
     $Root = Resolve-SquadRepositoryPath -RepoRoot $RepoRoot -Path $Root -AllowMissing
@@ -975,6 +1042,7 @@ function Test-DoctorRoot {
         }
     }
     Invoke-DoctorTemplateMigration -Root $Root -IsFederation $isFederation
+    if (-not $isFederation) { Invoke-DoctorLegacyRosterRepair $Root }
     Invoke-DoctorRateRepair $Root
     Test-DoctorConnections -Root $Root
     if ($complete) {
@@ -1082,12 +1150,12 @@ try {
         }
     }
     $domains = [ordered]@{
-        security = @('Security Planner', 'SSSC Planner', 'Skill Assessor', 'Supply Chain Skill Assessor', 'Finding Deep Verifier', 'Report Generator', 'CVE Analyzer')
-        rai = @('RAI Planner', 'RAI Skill Assessor')
-        privacy = @('Privacy Planner')
-        accessibility = @('Accessibility Framework Assessor', 'Accessibility Surface Inventory')
-        'project-planning' = @('PRD Builder', 'BRD Builder', 'Functional Planner', 'System Architecture Reviewer', 'ADR Creator', 'Meeting Analyst', 'UX UI Designer')
-        'design-thinking' = @('DT Coach', 'DT Learning Tutor')
+        security = @('Squad Security', 'Squad Supply Chain', 'Squad Fact Checker')
+        rai = @('Squad RAI')
+        privacy = @('Squad Privacy')
+        accessibility = @('Squad Accessibility')
+        'project-planning' = @('Squad Analyst', 'Squad Product Owner', 'Squad Architect', 'Squad Designer')
+        'design-thinking' = @('Squad Designer')
     }
     foreach ($domain in $domains.Keys) {
         if ($Scope -ne 'all' -and $Scope -ne $domain) { continue }

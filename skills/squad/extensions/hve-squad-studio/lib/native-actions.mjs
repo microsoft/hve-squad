@@ -46,8 +46,12 @@ const manage = (id, title, summary, intent, extra = {}) => ({
     id, family: 'Squad', title, summary, agent: 'Squad Coordinator', fields: ['request'], required: [], intent, ...extra,
 });
 
-const tool = (id, title, summary, agent, intent, extra = {}) => ({
-    id, family: 'Tools', title, summary, agent, fields: ['request'], required: [], intent, ...extra,
+const tool = (id, title, summary, skill, intent, extra = {}) => ({
+    id, family: 'Tools', title, summary, agent: null, skill, fields: ['request'], required: [], intent, ...extra,
+});
+
+const canvas = (id, title, summary, name, intent) => ({
+    id, family: 'Canvases', title, summary, agent: null, canvas: name, fields: [], required: [], intent,
 });
 
 export const CAPABILITIES = Object.freeze([
@@ -75,20 +79,20 @@ export const CAPABILITIES = Object.freeze([
     manage('ledger', 'Check the consumption ledger', 'Verify ledger and dispatch proof integrity.', 'Run the ledger check and report mismatches; do not rewrite history.'),
     manage('watch', 'Set up Watch Mode', 'Issue and pull-request triggered runs.', 'Explain and prepare Watch Mode setup. Do not add trigger labels or push for me.'),
 
-    tool('coach', 'Coach me', 'Turn a goal into a checklist and runbook (read-only).', 'Squad Coach', 'Prepare a runbook for this goal.', { required: ['request'] }),
-    tool('doctor', 'Doctor', 'Check or repair a squad installation.', 'Squad Doctor', 'Run the doctor.', { fields: ['request', 'doctorAction'] }),
-    tool('document', 'Ask about squad history', 'Answer from decisions and artifacts into a document.', 'Squad Document', 'Answer from squad state and write a document.', { fields: ['request', 'format'], required: ['request'] }),
-    tool('governance-report', 'Governance report', 'Self-contained HTML governance dashboard.', 'Squad Governance Report', 'Generate the governance report.', { fields: ['period'] }),
-    tool('learn', 'Promote a learning', 'Sanitized learning proposal upstream or tenant.', 'Squad Learn', 'Draft a sanitized learning and show it to me before anything leaves this machine.', { fields: ['request', 'learnTarget'] }),
-    tool('connections', 'Connection setup', 'Bind trackers and approval channels with preview.', 'Squad Connection Setup', 'Help me preview and apply one connection binding at a time.'),
-    tool('connector', 'Build a connector', 'Delegate a role to your own agent.', 'Squad Connector Builder', 'Scaffold a connector with me.'),
-    tool('external-agent', 'Build an external agent', 'Standalone agent or orchestrator for Squad interop.', 'Squad External Agent Builder', 'Create or adapt an external agent with me.'),
-    tool('foundry-export', 'Export a role to Foundry', 'Foundry agent bundle with least-privilege identity.', 'Squad Foundry Exporter', 'Export a role; generate files only, deploy nothing.'),
-    tool('bundle', 'Portable squad bundle', 'Preview, validate, export or import squad rules.', 'Squad Coordinator', 'Work with the portable squad bundle; export or import only after I confirm.', { fields: ['request', 'bundleAction'] }),
+    tool('coach', 'Coach me', 'Turn a goal into a checklist and runbook (read-only).', null, 'Prepare a runbook for this goal.', { agent: 'Squad Coach', required: ['request'] }),
+    tool('doctor', 'Doctor', 'Check or repair a squad installation.', 'squad-doctor', 'Run the doctor.', { fields: ['request', 'doctorAction'] }),
+    tool('document', 'Ask about squad history', 'Answer from decisions and artifacts into a document.', 'squad-document', 'Answer from squad state and write a document.', { fields: ['request', 'format'], required: ['request'] }),
+    tool('governance-report', 'Governance report', 'Self-contained HTML governance dashboard.', 'squad-governance-report', 'Generate the governance report.', { fields: ['period'] }),
+    tool('learn', 'Promote a learning', 'Sanitized learning proposal upstream or tenant.', 'squad-learn', 'Draft a sanitized learning and show it to me before anything leaves this machine.', { userOnly: true, fields: ['request', 'learnTarget'] }),
+    tool('connections', 'Connection setup', 'Bind trackers and approval channels with preview.', 'squad-connection-setup', 'Help me preview and apply one connection binding at a time.', { userOnly: true }),
+    tool('connector', 'Build a connector', 'Delegate a role to your own agent.', 'squad-connector-builder', 'Scaffold a connector with me.', { userOnly: true }),
+    tool('external-agent', 'Build an external agent', 'Standalone agent or orchestrator for Squad interop.', 'squad-external-agent-builder', 'Create or adapt an external agent with me.', { userOnly: true }),
+    tool('foundry-export', 'Export a role to Foundry', 'Foundry agent bundle with least-privilege identity.', 'squad-foundry-exporter', 'Export a role; generate files only, deploy nothing.', { userOnly: true }),
+    tool('bundle', 'Portable squad bundle', 'Preview, validate, export or import squad rules.', null, 'Work with the portable squad bundle; export or import only after I confirm.', { agent: 'Squad Coordinator', fields: ['request', 'bundleAction'] }),
 
-    { id: 'canvas-rpi', family: 'Canvases', title: 'RPI Workflow canvas', summary: 'HVE Core research, plan, implement and review view.', agent: null, fields: [], required: [], intent: 'Open the HVE Core RPI Workflow canvas (hve-core-rpi-workflow) for this repository.' },
-    { id: 'canvas-code-review', family: 'Canvases', title: 'Code Review canvas', summary: 'HVE Core snapshot-backed code review board.', agent: null, fields: [], required: [], intent: 'Open the HVE Core Code Review canvas (hve-core-code-review) for the latest review in this repository.' },
-    { id: 'canvas-session-log', family: 'Canvases', title: 'Session Log canvas', summary: 'Live private log of this session.', agent: null, fields: [], required: [], intent: 'Open the HVE Core Session Log canvas (hve-core-session-log) for this session.' },
+    canvas('canvas-rpi', 'RPI Workflow canvas', 'HVE Core research, plan, implement and review view.', 'rpi-workflow', 'Open the HVE Core RPI Workflow canvas (hve-core-rpi-workflow) for this repository.'),
+    canvas('canvas-code-review', 'Code Review canvas', 'HVE Core snapshot-backed code review board.', 'code-review', 'Open the HVE Core Code Review canvas (hve-core-code-review) for the latest review in this repository.'),
+    canvas('canvas-session-log', 'Session Log canvas', 'Live private log of this session and other local sessions.', 'session-log', 'Open the HVE Core Session Log canvas (hve-core-session-log) for this session.'),
 ]);
 
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
@@ -159,6 +163,8 @@ export function composeNativeRequest(capabilityId, input = {}, { root = null } =
         capabilityId,
         title: capability.title,
         agent,
+        ...(capability.skill ? { skill: capability.skill, userOnly: capability.userOnly === true } : {}),
+        ...(capability.canvas ? { canvas: capability.canvas } : {}),
         prompt: lines.join('\n'),
         displayPrompt: `HVE Squad Studio · ${capability.title}${suffix}`,
     };
@@ -173,6 +179,8 @@ export function describeCapabilities(roster = []) {
             title: capability.title,
             summary: capability.summary,
             agent: capability.agent,
+            skill: capability.skill ?? null,
+            canvas: capability.canvas ?? null,
             fields: capability.fields,
             required: capability.required ?? [],
             note: capability.role && roster.length && !roles.has(capability.role)

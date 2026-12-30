@@ -289,6 +289,36 @@ function Test-SquadHookRoleAuthorization {
     return $false
 }
 
+$script:SquadCharterAlias = $null
+function Get-SquadHookCharterName {
+    # Retired agent name -> replacement charter (role-charters.json); other names are unchanged.
+    param([string]$Name, [string]$Role)
+    if ($null -eq $script:SquadCharterAlias) {
+        $script:SquadCharterAlias = @{}
+        foreach ($relative in @('../../skills/squad/references', '../../squad-src/.github/skills/squad/references', 'runtime')) {
+            $path = Join-Path (Join-Path $PSScriptRoot $relative) 'role-charters.json'
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            try { $data = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { continue }
+            foreach ($charter in $data.charters.PSObject.Properties) {
+                if (-not $charter.Value.PSObject.Properties['legacy']) { continue }
+                foreach ($old in $charter.Value.legacy.PSObject.Properties) { $script:SquadCharterAlias[$old.Name] = @{ agent = $charter.Name } }
+            }
+            foreach ($old in $data.legacy.PSObject.Properties) {
+                $entry = @{ agent = [string]$old.Value.agent }
+                if ($old.Value.PSObject.Properties['byRole']) {
+                    foreach ($byRole in $old.Value.byRole.PSObject.Properties) { $entry[$byRole.Name] = [string]$byRole.Value.agent }
+                }
+                $script:SquadCharterAlias[$old.Name] = $entry
+            }
+            break
+        }
+    }
+    $entry = $script:SquadCharterAlias[$Name.Trim()]
+    if ($null -eq $entry) { return $Name }
+    if ($Role -and $entry.ContainsKey($Role)) { return $entry[$Role] }
+    $entry.agent
+}
+
 function Get-SquadRosterRole {
     # Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
     param([string]$Agent, [string]$SquadBase)
@@ -312,6 +342,7 @@ function Get-SquadRosterRole {
             if ($role -lt 0 -or $primary -lt 0 -or $cells.Count -le [Math]::Max($role, $primary)) { continue }
             $names = @($cells[$primary])
             if ($alternate -ge 0 -and $cells.Count -gt $alternate) { $names += $cells[$alternate] -split ',' }
+            $names += @($names | ForEach-Object { Get-SquadHookCharterName -Name $_ -Role $cells[$role] })
             if (@($names | ForEach-Object { & $toSlug $_ }) -ccontains $slug) { $cells[$role] }
         }
     }
@@ -345,7 +376,7 @@ function Write-ConnectionSetupDecision {
         "Preview the scope, $TargetSummary, credential reference, and minimum allowedOperations=[$Operation] in Squad Connection Setup."
         "Save only after explicit confirmation, recheck the binding, then return to the normal approval flow."
         "Do not retry this original command."
-        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the command remains blocked.' } else { 'This command was not run; offer Squad Connection Setup now.' })
+        $(if ($unattended) { 'This host is unattended, so setup cannot run here and the command remains blocked.' } else { 'This command was not run; offer Squad Connection Setup now by asking the user to run /squad-connection-setup.' })
     ) -join ' '
     # Always deny: approving an ask prompt would run the command with no binding and no isolation.
     Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress)

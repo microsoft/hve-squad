@@ -514,7 +514,9 @@ function Get-SquadAgentUsageAttribution {
     $groups = @{}
     foreach ($record in $records) {
         $rootAgentId = [string]$record.agentId
-        if (-not $rootAgentId -and (-not $rootSessionId -or $record.sourceSessionId -cne $rootSessionId)) {
+        # The host logs a main-session compaction with neither an agentId nor an accounting source; it is the coordinator's own.
+        $ownCompaction = $rootSessionId -and -not $record.sourceSessionId -and ([string]$record.identity).StartsWith('compaction:', [StringComparison]::Ordinal)
+        if (-not $rootAgentId -and -not $ownCompaction -and (-not $rootSessionId -or $record.sourceSessionId -cne $rootSessionId)) {
             $problems.Add("$($record.identity) has no event agentId and cannot be proven to belong to the coordinator session.")
             continue
         }

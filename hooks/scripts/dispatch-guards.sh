@@ -167,7 +167,7 @@ if [[ "${HVE_SQUAD_HOOK_NO_PWSH:-0}" != "1" ]] && command -v pwsh >/dev/null 2>&
 fi
 
 if [[ "${HVE_SQUAD_HOOK_NO_NODE:-0}" != "1" ]] && command -v node >/dev/null 2>&1; then
-    if node_output="$(printf '%s' "$payload" | node -e '
+    if node_output="$(printf '%s' "$payload" | HVE_SQUAD_HOOK_DIR="$script_dir" node -e '
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -445,7 +445,7 @@ const stopForSetup = (hook, provider, operation, toolName, toolArgs) => {
     `Preview the scope, ${getTargetHint(provider, toolArgs)}, credential reference, and minimum allowedOperations=[${operation}] in Squad Connection Setup.`,
     "Save only after the user confirms that exact preview, recheck binding resolution, then return to the normal approval flow.",
     "Do not retry or transform this original tool call.",
-    interactive ? "This call was not run; offer Squad Connection Setup now." : "This host is unattended, so setup cannot run here and the operation remains blocked.",
+    interactive ? "This call was not run; offer Squad Connection Setup now by asking the user to run /squad-connection-setup." : "This host is unattended, so setup cannot run here and the operation remains blocked.",
   ].join(" ");
   // Always deny: approving an ask prompt would run the write with no binding and no isolation.
   deny(reason);
@@ -478,6 +478,29 @@ const hostRole = (hook) => {
     .toLowerCase()
     .replace(/[ _]+/g, "-");
 };
+// Retired agent name -> replacement charter (role-charters.json); other names are unchanged.
+const charterName = (() => {
+  let aliases = null;
+  return (name, role) => {
+    if (!aliases) {
+      aliases = new Map();
+      const dir = process.env.HVE_SQUAD_HOOK_DIR;
+      for (const relative of dir ? ["../../skills/squad/references", "../../squad-src/.github/skills/squad/references", "runtime"] : []) {
+        try {
+          const data = JSON.parse(fs.readFileSync(path.join(dir, relative, "role-charters.json"), "utf8"));
+          for (const [agent, charter] of Object.entries(data.charters || {})) {
+            for (const old of Object.keys(charter.legacy || {})) aliases.set(old.toLowerCase(), { agent });
+          }
+          for (const [old, entry] of Object.entries(data.legacy || {})) aliases.set(old.toLowerCase(), entry);
+          break;
+        } catch {}
+      }
+    }
+    const entry = aliases.get(String(name || "").trim().toLowerCase());
+    if (!entry) return name;
+    return (entry.byRole && entry.byRole[role] && entry.byRole[role].agent) || entry.agent;
+  };
+})();
 // Roles whose Primary or Alternate agent this is, e.g. squad-implementor fills developer.
 const rosterRoles = (agent, repoRoot) => {
   const slug = (name) => String(name || "").trim().toLowerCase().replace(/[ _]+/g, "-").replace(/^squad-/, "");
@@ -503,7 +526,7 @@ const rosterRoles = (agent, repoRoot) => {
       if (role < 0 || primary < 0) continue;
       const alternate = header.indexOf("Alternate Agents");
       const names = [cells[primary], ...(alternate < 0 ? [] : String(cells[alternate] || "").split(","))];
-      if (names.some((name) => slug(name) === wanted)) roles.push(cells[role]);
+      if ([...names, ...names.map((name) => charterName(name, cells[role]))].some((name) => slug(name) === wanted)) roles.push(cells[role]);
     }
   }
   return roles;
@@ -1225,7 +1248,7 @@ for (const d of dispatches) {
     writeSquadSessionMarker(getLeaseRoot(), String(data.sessionId || data.session_id || "").trim(), "task-dispatch");
     squadSessionMarked = true;
   }
-  if ((!isSquadAgent(agent) && !isSquadManagedContext(cwd, data)) || /Squad Connection Setup/i.test(agent)) continue;
+  if (!isSquadAgent(agent) && !isSquadManagedContext(cwd, data)) continue;
   squadDispatchEvaluated = true;
   if (/scribe/i.test(agent)) continue;
   const promptText = String(d.prompt || "");

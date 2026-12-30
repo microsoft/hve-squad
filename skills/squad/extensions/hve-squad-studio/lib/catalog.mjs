@@ -528,6 +528,46 @@ const ROLE_DICTIONARY = Object.freeze({
         roleSummary: 'Checks for safe defaults and data protection',
         milestoneActive: 'Checking safety and privacy best practices',
     },
+    'squad designer': {
+        friendlyName: 'Experience Designer',
+        roleSummary: 'Designs friendly layouts, clear navigation, and accessible flows',
+        milestoneActive: 'Designing a clean, beginner-friendly layout',
+    },
+    'squad analyst': {
+        friendlyName: 'Requirements Guide',
+        roleSummary: 'Captures what your product and business should do in clear language',
+        milestoneActive: 'Writing down clear product goals and user needs',
+    },
+    'squad intake validator': {
+        friendlyName: 'Document Checkup Specialist',
+        roleSummary: 'Checks uploaded documents for missing details before building',
+        milestoneActive: 'Checking your uploaded document for clarity and missing details',
+    },
+    'squad architect': {
+        friendlyName: 'Structure & Design Advisor',
+        roleSummary: 'Checks that the technical design is solid and maintainable',
+        milestoneActive: 'Reviewing overall structure during the pre-build checkup',
+    },
+    'squad rai': {
+        friendlyName: 'Responsible AI Advisor',
+        roleSummary: 'Checks that AI features behave safely, fairly, and transparently',
+        milestoneActive: 'Checking AI safety and fairness before building',
+    },
+    'squad accessibility': {
+        friendlyName: 'Accessibility Specialist',
+        roleSummary: 'Ensures everyone can read, navigate, and use your result',
+        milestoneActive: 'Checking readability, contrast, and keyboard friendliness',
+    },
+    'squad security': {
+        friendlyName: 'Safety Specialist',
+        roleSummary: 'Checks for safe defaults and data protection',
+        milestoneActive: 'Checking safety and privacy best practices',
+    },
+    'squad privacy': {
+        friendlyName: 'Privacy Advisor',
+        roleSummary: 'Checks that personal data is handled carefully',
+        milestoneActive: 'Checking how personal information is handled',
+    },
 });
 
 const PROFILE_LABELS = Object.freeze({

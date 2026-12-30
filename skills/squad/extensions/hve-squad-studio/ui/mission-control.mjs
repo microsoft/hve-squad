@@ -299,18 +299,20 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
             event.preventDefault();
             try {
                 const result = await call('/api/mission/action', { op: 'preview', capabilityId, fields: values });
-                const send = button('Send to HVE Squad', async () => {
+                const send = button(result.canvas ? 'Open canvas' : 'Send to HVE Squad', async () => {
                     send.disabled = true;
                     try {
-                        await call('/api/mission/action', { op: 'confirm', ticket: result.ticket });
+                        const sent = await call('/api/mission/action', { op: 'confirm', ticket: result.ticket });
                         dialog.close();
-                        showToast(`Sent "${result.title}" to chat. Approvals stay with you there.`);
+                        showToast(sent.status === 'opened' ? `Opened ${result.title}.`
+                            : sent.status === 'manual' ? `Type ${sent.manualCommand} in chat to run this.`
+                                : `Sent "${result.title}" to chat. Approvals stay with you there.`);
                     } catch (err) {
                         showToast(err.message);
                     }
                 }, { class: 'primary-btn', key: 'send' });
                 preview.replaceChildren(
-                    h('p', {}, h('strong', {}, 'Agent: '), result.agent ?? 'current agent'),
+                    h('p', {}, h('strong', {}, result.skill ? 'Skill: ' : 'Agent: '), result.skill ?? result.agent ?? 'current agent'),
                     h('pre', { class: 'mc-code' }, result.prompt),
                     send);
                 send.focus();
@@ -582,7 +584,7 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
 
     function traceSection(review) {
         const trace = review.trace ?? { status: 'not-assessed' };
-        const chain = [['Research', trace.researchRefs], ['Plan', trace.planRefs], ['Council conditions', trace.conditionRefs], ['Implementation', trace.implementationRefs]];
+        const chain = [['Research', trace.researchRefs], ['Acceptance criteria', trace.acceptanceRefs], ['Plan', trace.planRefs], ['Council conditions', trace.conditionRefs], ['Implementation', trace.implementationRefs]];
         return h('div', { class: 'surface-card mc-card' },
             h('h3', {}, 'Why these changes & plan traceability'),
             review.changeReasons?.length
@@ -654,12 +656,20 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
                     chip(`status: ${review.status}`), review.origin ? chip(review.origin) : null,
                     review.coreOutcome ? chip(`Core outcome: ${review.coreOutcome}`) : null),
                 h('p', {}, `Target: ${target.kind ?? 'unknown'}${target.id ? ` ${String(target.id).slice(0, 60)}` : ''} · base ${shortSha(target.baseSha)} → head ${shortSha(target.headSha)}`,
+                    target.basis === 'hand-off' && target.headSha ? ' (HEAD at hand-off)' : target.basis === 'declared' ? ' (declared by the reviewer)' : '',
                     !target.headSha && review.observation?.headSha ? ` · HEAD at hand-off ${shortSha(review.observation.headSha)}` : ''),
                 review.source?.markdownRef ? h('p', {}, artifactLinks(review.source.markdownRef, { label: 'Canonical review record' })) : null,
                 freshnessBanner(review),
                 review.reasons?.map((reason) => h('p', { class: 'mc-note' }, reason.message)),
                 review.captureStatus === 'changed' ? h('p', { class: 'mc-error' }, 'The captured snapshot changed after this record was written; its diff is not shown.') : null,
-                review.captureStatus === 'missing' ? h('p', { class: 'mc-error' }, 'The captured snapshot is missing.') : null),
+                review.captureStatus === 'missing' ? h('p', { class: 'mc-error' }, 'The captured snapshot is missing.') : null,
+                review.coreStateRef ? button('Open in Code Review', async () => {
+                    try {
+                        await call('/api/mission/action', { op: 'open-review', stateRef: review.coreStateRef });
+                    } catch (err) {
+                        showToast(err.message);
+                    }
+                }, { key: 'open-code-review' }) : null),
             review.areas.length ? h('div', { class: 'mc-card' }, h('h3', {}, 'Coverage board'), coverageBoard(review),
                 review.omissions?.length ? h('p', { class: 'mc-small muted' }, `${review.omissions.length} file(s) not captured (${[...new Set(review.omissions.map((o) => o.kind))].join(', ')}).`) : null)
                 : h('p', { class: 'mc-note' }, 'Coverage is not assessed for this review.'),
@@ -771,11 +781,11 @@ export function createMissionControl({ root, apiPost, announce, showToast, onSwi
             h('p', {}, 'Every request is previewed first, then handed to the owning HVE Squad agent. Gates and approvals stay in chat.'),
             search,
             families.map((family) => {
-                const items = data.capabilities.filter((c) => c.family === family && (!query || `${c.title} ${c.summary} ${c.agent ?? ''}`.toLowerCase().includes(query)));
+                const items = data.capabilities.filter((c) => c.family === family && (!query || `${c.title} ${c.summary} ${c.agent ?? ''} ${c.skill ?? ''}`.toLowerCase().includes(query)));
                 if (!items.length) return null;
                 return h('section', {}, h('h3', {}, family), h('div', { class: 'mc-grid' }, items.map((c) => h('article', { class: 'surface-card mc-capability' },
                     h('h4', {}, c.title), h('p', { class: 'muted' }, c.summary),
-                    h('p', { class: 'mc-small' }, c.agent ?? 'Current agent'),
+                    h('p', { class: 'mc-small' }, c.skill ? `Skill: ${c.skill}` : c.canvas ? 'Canvas' : c.agent ?? 'Current agent'),
                     c.note ? h('p', { class: 'mc-small mc-note' }, c.note) : null,
                     button('Prepare request', () => openCapability(c.id), { key: `cap:${c.id}`, ariaLabel: `Prepare ${c.title} request` })))));
             }),

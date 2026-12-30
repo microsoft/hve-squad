@@ -252,7 +252,7 @@ function Get-Section {
 
 function Split-TableLine {
     param([string]$Line)
-    , @($Line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim().Trim('`').Trim() })
+    , @($Line.Trim().Trim('|').Split('|') | ForEach-Object { ($_.Trim() -replace '^`([^`]*)`$', '$1').Trim() })
 }
 
 function Get-TableRows {
@@ -320,7 +320,7 @@ function Get-Roster {
         }
     }
 
-    [pscustomobject]@{ Header = @($membersTable[0].Header); Rows = $membersTable[0].Rows; ConnectorBindings = $connectorBindings.ToArray() }
+    [pscustomobject]@{ Header = @($membersTable[0].Header); Rows = @($membersTable[0].Rows | ForEach-Object { ConvertTo-SquadCurrentRosterRow -Row $_ }); ConnectorBindings = $connectorBindings.ToArray() }
 }
 
 function Get-Cell {
