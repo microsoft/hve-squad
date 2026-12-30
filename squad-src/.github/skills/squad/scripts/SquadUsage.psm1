@@ -248,7 +248,7 @@ function Add-SquadNativeUsageRecord {
     }
     $Totals.nanoAiu += $number
     $Totals.records++
-    $breakdown = ConvertTo-SquadNativeTokenBreakdown -Usage $Usage -Identity $Identity -Problems $Problems
+    $breakdown = ConvertTo-SquadNativeTokenBreakdown -Usage $Usage -Identity $Identity -Problems $Problems -UnclassifiedTypes $Totals.unclassified
     if ($null -eq $breakdown) { return }
     $Totals.inputTokens += [long]$breakdown.inputTokens
     $Totals.outputTokens += [long]$breakdown.outputTokens
@@ -268,7 +268,8 @@ function ConvertTo-SquadNativeTokenBreakdown {
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Usage,
         [Parameter(Mandatory)][string]$Identity,
-        [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.List[string]]$Problems
+        [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.List[string]]$Problems,
+        [Collections.Generic.HashSet[string]]$UnclassifiedTypes
     )
 
     $native = $Usage['copilotUsage']
@@ -295,6 +296,7 @@ function ConvertTo-SquadNativeTokenBreakdown {
     if ($null -ne $rawDetails) { $details = @($rawDetails) }
     if ($details.Count -gt 0) {
         $calculatedNanoAiu = [decimal]0
+        $unclassified = [Collections.Generic.List[string]]::new()
         $fieldByType = @{
             input = 'inputTokens'
             cache_read = 'cacheReadTokens'
@@ -307,10 +309,12 @@ function ConvertTo-SquadNativeTokenBreakdown {
                 return $null
             }
             $tokenType = [string]$detail['tokenType']
-            if (-not $fieldByType.ContainsKey($tokenType)) {
-                $Problems.Add("$Identity has unsupported billed token type '$tokenType'.")
+            if (-not $tokenType) {
+                $Problems.Add("$Identity has a tokenDetails entry without a tokenType.")
                 return $null
             }
+            # Cache-write durations are billed as separate types, such as cache_write_1h.
+            $field = if ($tokenType -match '^cache_write_\d+[smhd]$') { 'cacheWriteTokens' } else { $fieldByType[$tokenType] }
             $tokenCount = 0L
             if (-not [long]::TryParse([string]$detail['tokenCount'], [ref]$tokenCount) -or $tokenCount -lt 0) {
                 $Problems.Add("$Identity has invalid tokenDetails tokenCount.")
@@ -330,37 +334,55 @@ function ConvertTo-SquadNativeTokenBreakdown {
                 $Problems.Add("$Identity has non-positive tokenDetails batchSize or negative pricing.")
                 return $null
             }
-            $tokens[$fieldByType[$tokenType]] += $tokenCount
+            if ($field) { $tokens[$field] += $tokenCount }
+            else { $unclassified.Add($tokenType) }
             $calculatedNanoAiu += [decimal]$tokenCount * $costPerBatch / $batchSize
         }
         if ([decimal]::Abs($calculatedNanoAiu - $nativeNanoAiu) -gt [decimal]0.5) {
             $Problems.Add("$Identity tokenDetails price to $calculatedNanoAiu nano-AIU, not $nativeNanoAiu.")
             return $null
         }
+        # An unknown billed type keeps the exact billed amount; the host's usage totals supply its tokens.
+        if ($unclassified.Count -gt 0) {
+            foreach ($type in $unclassified) { if ($null -ne $UnclassifiedTypes) { $null = $UnclassifiedTypes.Add($type) } }
+            $fromUsage = Get-SquadUsageTokenTotal -Usage $Usage
+            if (-not $fromUsage.error) { return $fromUsage.tokens }
+        }
         return [pscustomobject]$tokens
     }
 
-    $inclusiveInput = 0L
-    foreach ($pair in @(
-            @{ key = 'inputTokens'; variable = 'inclusiveInput' }
-            @{ key = 'cacheReadTokens'; variable = 'cacheReadTokens' }
-            @{ key = 'cacheWriteTokens'; variable = 'cacheWriteTokens' }
-            @{ key = 'outputTokens'; variable = 'outputTokens' }
-        )) {
-        $value = 0L
-        if (-not [long]::TryParse([string]$Usage[$pair.key], [ref]$value) -or $value -lt 0) {
-            $Problems.Add("$Identity has invalid $($pair.key).")
-            return $null
-        }
-        if ($pair.variable -eq 'inclusiveInput') { $inclusiveInput = $value }
-        else { $tokens[$pair.variable] = $value }
-    }
-    $tokens.inputTokens = $inclusiveInput - $tokens.cacheReadTokens - $tokens.cacheWriteTokens
-    if ($tokens.inputTokens -lt 0) {
-        $Problems.Add("$Identity inputTokens is smaller than cacheReadTokens plus cacheWriteTokens.")
+    $fromUsage = Get-SquadUsageTokenTotal -Usage $Usage
+    if ($fromUsage.error) {
+        $Problems.Add("$Identity $($fromUsage.error)")
         return $null
     }
-    [pscustomobject]$tokens
+    $fromUsage.tokens
+}
+
+function Get-SquadUsageTokenTotal {
+    param([Parameter(Mandatory)][Collections.IDictionary]$Usage)
+
+    $values = @{}
+    foreach ($key in @('inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens')) {
+        $value = 0L
+        if (-not [long]::TryParse([string]$Usage[$key], [ref]$value) -or $value -lt 0) {
+            return @{ tokens = $null; error = "has invalid $key." }
+        }
+        $values[$key] = $value
+    }
+    $uncached = $values.inputTokens - $values.cacheReadTokens - $values.cacheWriteTokens
+    if ($uncached -lt 0) {
+        return @{ tokens = $null; error = 'inputTokens is smaller than cacheReadTokens plus cacheWriteTokens.' }
+    }
+    @{
+        error = ''
+        tokens = [pscustomobject][ordered]@{
+            inputTokens = $uncached
+            cacheReadTokens = $values.cacheReadTokens
+            cacheWriteTokens = $values.cacheWriteTokens
+            outputTokens = $values.outputTokens
+        }
+    }
 }
 
 function Get-SquadAgentUsageAttribution {
@@ -654,6 +676,7 @@ function Get-SquadUsageSnapshot {
         cacheReadTokens = 0L
         cacheWriteTokens = 0L
         models = [ordered]@{}
+        unclassified = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     }
     $checkpointNanoAiu = $null
     $sessionId = ''
@@ -792,6 +815,7 @@ function Get-SquadUsageSnapshot {
         cacheWriteTokens = $totals.cacheWriteTokens
         checkpointNanoAiu = $checkpointNanoAiu
         models = $models
+        unclassifiedTokenTypes = @($totals.unclassified | Sort-Object)
         attributionStatus = if ($IncludeAgentRuns) { if ($attribution) { $attribution.status } else { 'unavailable' } } else { 'not-requested' }
         attributionProblems = if ($attribution) { @($attribution.problems) } else { @() }
         identityDigest = if ($attribution) { $attribution.identityDigest } else { '' }

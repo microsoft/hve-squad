@@ -35,6 +35,7 @@ $squad = (Resolve-Path ".agents/skills/squad/scripts", "$HOME/.copilot/installed
    | What happens | What is noted | Who notes it |
    |--------------|---------------|--------------|
    | A Council verdict has blocking issues or conditions | Each one, word for word, with the reviewer role | `Write-SquadVerdict.ps1` |
+   | An intake verdict passes after a Not-Ready one | The blocking gaps that were fixed | `Write-SquadVerdict.ps1` |
    | A check failed and then passed, the user corrected the squad, or a lasting decision was made | A `learningNotes` item in the hand-off payload: `{"kind":"fix","role":"developer","text":"test_login failed: expiry compared in local time; fixed by comparing UTC"}` (`kind` is `fix`, `correction` or `decision`) | `Write-SquadHandoff.ps1` |
 
    Unsafe text (secrets, instruction-like text) is not noted. A writer receipt

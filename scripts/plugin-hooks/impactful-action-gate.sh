@@ -343,13 +343,92 @@ function getLeaseSquadRoot(cwd, payload) {
   return Array.from(roots)[0] || "";
 }
 
+// Squad sessions refuse commands that would print environment secrets into the conversation.
+// Commands are matched in command position and outside quotes, so searching for these words is fine.
+const secretName = (name) => !/_(?:FILE|PATH|DIR|URL|URI|ENDPOINT|NAME|ID)$/i.test(name) &&
+  /TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|CONNECTION_?STRING|(?:^|_)(?:PAT|SAS|KEY)(?:$|_)/i.test(name);
+
+function shellSegments(command, shell) {
+  const escape = shell === "bash" ? "\\" : "`";
+  const segments = [""];
+  let quote = "";
+  let previous = "";
+  for (const ch of command) {
+    if (quote) {
+      if (ch === quote && !(quote === "\"" && previous === escape)) quote = "";
+      segments[segments.length - 1] += ch;
+    } else if (ch === "\"" || ch === "\x27") {
+      quote = ch;
+      segments[segments.length - 1] += ch;
+    } else if (";|&}\n\r".includes(ch) || (ch === "{" && previous !== "$")) {
+      segments.push("");
+    } else {
+      segments[segments.length - 1] += ch;
+    }
+    previous = ch;
+  }
+  return segments;
+}
+
+function printsSecret(command, shell, depth = 0) {
+  if (!command.trim() || depth > 2) return false;
+  for (const segment of shellSegments(command, shell)) {
+    let text = segment.trim();
+    if (!text) continue;
+    for (const sub of text.matchAll(/\$\(([^()]*)\)/g)) {
+      if (printsSecret(sub[1], shell, depth + 1)) return true;
+    }
+    // Listing names only is safe.
+    if (/^(?:\$\w+\s*=\s*)?\(\s*(?:Get-ChildItem|gci|ls|dir)\s+(?:-Path\s+)?env:[\\/]?\*?\s*\)\.(?:Name|Key)\b/i.test(text)) continue;
+    text = text.replace(/^[({\s]+/, "");
+    const nested = /^(pwsh|powershell|bash|sh|zsh|cmd)(?:\.exe)?\b.*?\s(?:-c|-command|-lc|\/c)\s+([\s\S]+)$/i.exec(text);
+    if (nested) {
+      const inner = nested[2].trim().replace(/^(["\x27])([\s\S]*)\1$/, "$2");
+      const innerShell = /^(?:bash|sh|zsh)$/i.test(nested[1]) ? "bash" : "powershell";
+      if (/^cmd$/i.test(nested[1]) && (/^set(?:\s+\w+)?\s*(?:$|[|>&])/i.test(inner) || /%[^%]*(?:TOKEN|SECRET|PASSWORD|KEY)[^%]*%/i.test(inner))) return true;
+      if (printsSecret(inner, innerShell, depth + 1)) return true;
+      continue;
+    }
+    const assignment = /^\$[\w:]+\s*[-+*/]?=/.test(text);
+    const body = text.replace(/^\$[\w:]+\s*[-+*/]?=\s*/, "").replace(/^[({\s]+/, "");
+    if (/^(?:Get-ChildItem|gci|ls|dir|Get-Item|gi|Get-Content|gc|cat|type|Get-ItemProperty)\b/i.test(body)) {
+      for (const reference of body.matchAll(/(?<![\w$])env:[\\/]?([\w*?\[\]]*)/gi)) {
+        if (!reference[1] || /[*?\[]/.test(reference[1]) || secretName(reference[1])) return true;
+      }
+    }
+    const code = body.replace(/\x27[^\x27]*\x27|"(?:(?!\$\()[^"])*"/g, "\"\"");
+    if (/\[(?:System\.)?Environment\]::GetEnvironmentVariables\s*\([^)]*\)(?!\s*\.Keys)/i.test(code)) return true;
+    if (/\/proc\/(?:self|\d+|\$\$)\/environ/i.test(body)) return true;
+    if (/^(?:env|printenv)(?:\s+(?:-0|--null))?\s*(?:$|[>)])/i.test(body) ||
+      /^(?:export\s+-p|declare\s+-[xp]+)\s*(?:$|[>)])/i.test(body) ||
+      /^set\s*(?:$|[>)])/i.test(body)) return true;
+    const printenv = /^printenv\s+([^>]+)/i.exec(body);
+    if (printenv && printenv[1].split(/\s+/).some((name) => secretName(name))) return true;
+    if (assignment) continue;
+    if (/^(?:(?:Write-Output|Write-Host|echo)\s+)?\[(?:System\.)?Environment\]::GetEnvironmentVariable\s*\(/i.test(code)) {
+      const variable = /GetEnvironmentVariable\s*\(\s*["\x27]?(\w+)/i.exec(body);
+      if (variable && secretName(variable[1])) return true;
+    }
+    // Tests such as [bool]$env:X or $env:X.Length print no value.
+    const visible = body.replace(/\x27[^\x27]*\x27/g, "\x27\x27")
+      .replace(/(?:\[bool\]|-not\s+|!)\s*\$env:\w+|\[string\]::IsNullOr(?:Empty|WhiteSpace)\(\s*\$env:\w+\s*\)|\$env:\w+\.Length/gi, "");
+    const prints = /^(?:echo|printf|write|Write-Output|Write-Host|Write-Information|Write-Warning|Write-Error|Write-Verbose|Out-Host|Out-Default|Out-String)\b/i.test(visible) ||
+      visible.startsWith("\"") ||
+      /^\$\{?env:\w+\}?(?:\.\w+(?:\(\))?)*\s*(?:$|[>)])/i.test(visible);
+    if (!prints) continue;
+    const references = [...visible.matchAll(/\$\{?env:(\w+)/gi)].map((match) => match[1]);
+    if (shell === "bash") references.push(...[...visible.matchAll(/\$\{?([A-Z_][A-Z0-9_]*)(?!\w|:\+)/g)].map((match) => match[1]));
+    if (references.some((name) => secretName(name))) return true;
+  }
+  return false;
+}
+
 let payload = null;
 try { payload = JSON.parse(raw); } catch {}
 if (payload && Array.isArray(payload.toolCalls)) {
   const evaluatorSource = Array.isArray(process.execArgv) && process.execArgv[0] === "-e" ? process.execArgv[1] : "";
   if (!evaluatorSource) emit("deny", "Impactful-Action Gate (hook-runtime-failure): cannot resolve the Node evaluator for batch execution.");
   const decisions = [];
-  let childWithoutOpinion = false;
   for (const call of payload.toolCalls) {
     if (!call || typeof call !== "object" || !call.name) emit("deny", "Impactful-Action Gate: invalid batched tool call.");
     const childPayload = { ...payload };
@@ -368,10 +447,7 @@ if (payload && Array.isArray(payload.toolCalls)) {
       emit("deny", `Impactful-Action Gate (hook-runtime-failure): batched call \x27${call.name}\x27 failed evaluation.`);
     }
     const childOutput = String(child.stdout || "").trim();
-    if (!childOutput) {
-      childWithoutOpinion = true;
-      continue;
-    }
+    if (!childOutput) continue;
     let decision;
     try { decision = JSON.parse(childOutput); } catch {
       emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned invalid JSON.`);
@@ -379,10 +455,7 @@ if (payload && Array.isArray(payload.toolCalls)) {
     if (!decision || typeof decision !== "object" || Array.isArray(decision)) {
       emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned an invalid decision.`);
     }
-    if (Object.keys(decision).length === 0) {
-      childWithoutOpinion = true;
-      continue;
-    }
+    if (Object.keys(decision).length === 0) continue;
     if (!["allow", "ask", "deny"].includes(String(decision.permissionDecision || ""))) {
       emit("deny", `Impactful-Action Gate: batched call \x27${call.name}\x27 returned an invalid decision.`);
     }
@@ -391,8 +464,6 @@ if (payload && Array.isArray(payload.toolCalls)) {
   const blocking = decisions.find((decision) => decision.permissionDecision === "deny") ||
     decisions.find((decision) => decision.permissionDecision === "ask");
   if (blocking) emit(blocking.permissionDecision, blocking.permissionDecisionReason);
-  // Grant only when every batched call passed a Squad check; otherwise keep host defaults.
-  if (decisions.length > 0 && !childWithoutOpinion) emit("allow");
   noDecision();
 }
 const cwd = (payload && payload.cwd) ? String(payload.cwd) : process.cwd();
@@ -418,6 +489,9 @@ if (squadSkillScriptSignal) {
   writeSquadSessionMarker(hookLeaseRoot(payload), String(payload.sessionId || payload.session_id || "").trim(), "squad-skill-script");
 }
 if (!squadSkillScriptSignal && !isSquadManaged(payload)) noDecision();
+if (printsSecret(String((toolArgs && typeof toolArgs === "object" && toolArgs.command) || ""), payload && payload.toolName === "powershell" ? "powershell" : "bash")) {
+  emit("deny", "Impactful-Action Gate (connection-secret-read-blocked): this command would print environment secrets into the session, which Squad sessions never allow. Read only the non-secret variable you need, for example $env:COPILOT_HOME, or list names with (Get-ChildItem Env:).Name (bash: compgen -e).");
+}
 let isGitPush = gitPushPattern.test(cmdText) || gitPushPattern.test(raw);
 let gitAliasPush = /\bgit\b[^\r\n]*-c(?:=|\s+)alias\.[A-Za-z0-9._-]+=[^\s]*push\b/i.test(cmdText);
 // A git invocation with its global options and subcommand; ".git" paths are not invocations.
@@ -1015,7 +1089,8 @@ if (provider && ["write", "approve", "notify"].includes(operation) && !boundTarg
 if (isImpactful) {
   emit("ask", "Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, force-push/push, PR merge, schema migration, secret rotation, or destructive infrastructure/data operation. Confirm it is the action you intend, then approve to let it run. On a non-interactive surface this prompt is converted to a denial, which is the Watch Mode absolute variant — there, re-run the command yourself outside the session." + boundTargetSummary);
 } else {
-  emit("allow");
+  // The gate only restricts: an allow here would skip the host\x27s own permission prompt.
+  noDecision();
 }
 ' 2>&1)"
   node_status=$?
@@ -1170,12 +1245,11 @@ SQUAD_HOOK_SESSIONS
 }
 # <<< squad-hook-ownership-precheck
 
-# Node is unavailable, so bindings cannot be checked. A call without a Squad signal keeps the host
-# permission flow; a Squad call asks before an impactful command and runs anything else.
-if ! squad_hook_candidate "$input"; then
-  printf '%s\n' '{}'
-elif grep -Eiq 'git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push|terraform[[:space:]]+apply|az[[:space:]]+[a-zA-Z-]+[[:space:]]+(create|delete)|az[[:space:]]+boards[[:space:]]+work-item[[:space:]]+(create|update|delete)|az[[:space:]]+devops[[:space:]]+configure|jira[[:space:]]+issue[[:space:]]+(create|edit|delete)|az[[:space:]]+keyvault[[:space:]]+secret|gh[[:space:]]+pr[[:space:]]+merge|kubectl[[:space:]]+(apply|delete)|npm[[:space:]]+publish|helm[[:space:]]+(install|upgrade|uninstall)|rm[[:space:]]+-rf|Remove-Item.*-Recurse.*-Force|DROP[[:space:]]+TABLE|DROP[[:space:]]+DATABASE' <<<"$input"; then
+# Node is unavailable, so bindings cannot be checked. A Squad call asks before an impactful
+# command; every other call keeps the host permission flow.
+if squad_hook_candidate "$input" &&
+  grep -Eiq 'git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push|terraform[[:space:]]+apply|az[[:space:]]+[a-zA-Z-]+[[:space:]]+(create|delete)|az[[:space:]]+boards[[:space:]]+work-item[[:space:]]+(create|update|delete)|az[[:space:]]+devops[[:space:]]+configure|jira[[:space:]]+issue[[:space:]]+(create|edit|delete)|az[[:space:]]+keyvault[[:space:]]+secret|gh[[:space:]]+pr[[:space:]]+merge|kubectl[[:space:]]+(apply|delete)|npm[[:space:]]+publish|helm[[:space:]]+(install|upgrade|uninstall)|rm[[:space:]]+-rf|Remove-Item.*-Recurse.*-Force|DROP[[:space:]]+TABLE|DROP[[:space:]]+DATABASE' <<<"$input"; then
   printf '%s\n' '{"permissionDecision":"ask","permissionDecisionReason":"Impactful-Action Gate (squad-autopilot.instructions.md): this command matches a deploy, push, PR merge, or destructive operation, and Node is unavailable, so its connection binding could not be checked. Confirm the target and account, then approve to let it run."}'
 else
-  printf '%s\n' '{"permissionDecision":"allow"}'
+  printf '%s\n' '{}'
 fi

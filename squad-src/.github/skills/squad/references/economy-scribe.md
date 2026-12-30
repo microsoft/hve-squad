@@ -22,11 +22,11 @@ Facts derive `activeRoles`; optional `-MemberName/-SelectionCue/-PassedModel`,
 
 For decisions, multiple/no dispatches, routing, or state changes, pass
 `-PayloadPath`/`-PayloadJson` outside the root. Closed keys; required:
-`runId`, `historyRecords`, `stateAdvance.activeRoles`; the rest derives.
+`runId`, `historyRecords`, `stateAdvance.activeRoles`; rest derives.
 `route` requires `decision`.
 
 * Optional `decision`: {title,rationale,adrNoted: boolean}.
-* `historyRecords[]`: require agent/request/deliverable/outcome; optional title/memberName/selectionCue/passedModel/reportedModel/internalToolCalls/costPreflightRef/costPreflightSlot/consumption/routingIdentity/connectionSnapshot. Exact agent/file; Alternate cue; `reportedModel` wins; Economy needs routingIdentity.
+* `historyRecords[]`: require agent/request/deliverable/outcome; optional title/memberName/selectionCue/skillMode/passedModel/reportedModel/internalToolCalls/costPreflightRef/costPreflightSlot/consumption/routingIdentity/connectionSnapshot. Exact agent/file; Alternate cue; `reportedModel` wins; Economy needs routingIdentity.
 * Findings-only (consultative/council; discovery non-`analyst`): `findingsOnly: true`+`role`, no deliverable; `stage: discovery|council`; anchor `decisionRef` or `decision`.
 * consumption: model/model_source/priced_as/model_tier/internal_turns/input_tokens/cached_tokens/cache_write_tokens/output_tokens/basis.
 * routingIdentity: requestedModel, effectiveModel, observedModel, routeRationale.
@@ -54,5 +54,5 @@ including `WARN ledger-only:`. Receipt is not artifact/history proof.
 | 5/6 | Re-establish completion/review. |
 | 8 | Wait, verify, retry. |
 
-Never bypass a refusal by hand. After timeout verify history before resend.
+Never bypass a refusal by hand. After timeout, verify history.
 Cold operations need `scribe-cold-charter.md`.

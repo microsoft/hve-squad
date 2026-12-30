@@ -153,6 +153,20 @@ test('federation members and watch trails stay isolated per selected root', asyn
     }
 });
 
+test('records written before a promotion still resolve after the move', async () => {
+    const { repo } = await createFixture();
+    try {
+        await write(repo, `${SQUAD}/decisions.md`, '## 2026-01-04T00:00:00Z Promote single squad as payments\n\n* Prefix mapping: `.copilot-tracking/squad/` → `.copilot-tracking/squad/members/payments/`\n* Prefix mapping: `.copilot-tracking/plans/` → `.copilot-tracking/squad/members/payments/plans/`\n');
+        await write(repo, `${SQUAD}/members/payments/plans/old.md`, '# Plan\n');
+        await write(repo, `${SQUAD}/members/payments/history/Squad Lead.md`, `# History: Squad Lead\n${historyEntry(1, 'Plan', '.copilot-tracking/plans/old.md')}`);
+        await write(repo, `${SQUAD}/members/payments/history/Squad Scribe.md`, '### 2026-01-04T00:00:00Z Federation promotion\n\n* Turn: 1\n* Deliverable: federation state\n');
+        const view = await buildMissionView(repo, { rootId: 'member:payments' });
+        assert.deepEqual(view.artifacts.map((item) => [item.path, item.exists]), [[`${SQUAD}/members/payments/plans/old.md`, true]]);
+    } finally {
+        await removeFixture(repo);
+    }
+});
+
 test('review records: producer binds the referenced capture and the reader verifies it', { skip: !HAS_PWSH && 'pwsh is not available' }, async () => {
     const { repo, head } = await createFixture();
     try {
@@ -619,6 +633,10 @@ test('rosters that name retired agents still match the replacement charters', ()
     const repaired = parseRoster('| Role | Member Name | Agent Name (Primary) | Alternate Agents |\n| --- | --- | --- | --- |\n| security | | Squad Security | Squad Fact Checker |\n| fact-checker | | Squad Fact Checker | — |\n');
     assert.equal(findRosterRow(repaired, 'Security Planner')?.role, 'security');
     assert.equal(findRosterRow(repaired, 'Finding Deep Verifier')?.role, 'fact-checker');
+
+    // The row an agent leads wins over an earlier row that lists it as an alternate.
+    const shared = parseRoster('| Role | Member Name | Agent Name (Primary) | Alternate Agents |\n| --- | --- | --- | --- |\n| researcher | | Squad Researcher | Squad Analyst |\n| analyst | | Squad Analyst | — |\n');
+    assert.equal(findRosterRow(shared, 'Squad Analyst')?.role, 'analyst');
 });
 
 test('session bridge records subagent metadata only and selects the owning agent without changing mode', async () => {

@@ -49,6 +49,7 @@ Use the user's plain-language request or optional `request=` and `host=vscode|cl
 Choosing the team is the coordinator's job. Your recommendation covers the team shape and coordinator only: never recommend, name, or predict a profile, pack, or member roles, or anything else the coordinator discovers or proposes from the project and request, including whatever a later release adds. This applies to the recommendation, messages, and expected results. Say only that the coordinator will propose the team for the user to confirm or change. The only exceptions: pass through a team choice the user made, and explain options from current sources when the user asks, without choosing for them.
 
 * Before writing a message, read the project's README and manifests so it names the real technology.
+* State only constraints the user gave or a source shows. When nothing names the technology, leave it out rather than calling it undecided.
 * Write each message around the goal: what to build or fix, the project and technology context, constraints, ownership, and what done looks like. The coordinator matches these words against its current catalog.
 * Add a control option (autonomy, model routing, spending or other limits) only when the user wants that behavior, using its exact name from the current entrypoint contract.
 * Say what the coordinator will ask the user to confirm and how to change its proposal.

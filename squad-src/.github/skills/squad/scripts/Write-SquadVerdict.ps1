@@ -591,13 +591,26 @@ $receipt = [ordered]@{
 # Best effort, after the commit: the council's own words wait for the end-of-run review.
 try {
     $noteCouncil = $kind -eq 'council' -and ($blockingAll.Count -or $conditionsAll.Count)
-    if ($noteCouncil -or (Test-Path -LiteralPath (Join-Path $SquadRoot 'learnings/inbox.jsonl'))) {
+    # A check that failed and then passed is worth learning, so it is noted without relying on the coordinator.
+    $fixedGaps = ''
+    if ($kind -eq 'intake' -and $label -ne 'Not-Ready') {
+        $previous = @([regex]::Matches($existing, '(?ms)^## Intake Readiness Verdict \S+ ' + [regex]::Escape($topicId) + '[ \t]*\r?$(?<body>.*?)(?=^## |\z)'))
+        if ($previous.Count -and $previous[-1].Groups['body'].Value -match '(?m)^\* Verdict: Not-Ready[ \t]*\r?$') {
+            $fixedGaps = @([regex]::Matches($previous[-1].Groups['body'].Value, '(?m)^\| (?:Completeness|Clarity|Testability|Consistency|Scope Boundaries) \| (?:pass|fail) \| (?<gaps>(?:\\.|[^|\\\r\n])*) \|') |
+                    ForEach-Object { $_.Groups['gaps'].Value.Replace('\|', '|').Replace('\\', '\').Trim() } |
+                    Where-Object { $_ -and $_ -ne 'none' }) -join '; '
+        }
+    }
+    if ($noteCouncil -or $fixedGaps -or (Test-Path -LiteralPath (Join-Path $SquadRoot 'learnings/inbox.jsonl'))) {
         Import-Module (Join-Path $PSScriptRoot 'SquadLearnings.psm1') -ErrorAction Stop
         if ($noteCouncil) {
             foreach ($finding in $findings) {
                 foreach ($item in $finding.Blocking) { $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind blocker -Role $finding.Role -Text $item -Source "Council $label on $topic" }
                 foreach ($item in $finding.Conditions) { $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind condition -Role $finding.Role -Text $item -Source "Council $label on $topic" }
             }
+        }
+        if ($fixedGaps) {
+            $null = Add-SquadLearningFact -SquadRoot $SquadRoot -Kind fix -Text "The intake check was Not-Ready and passed after remediation. Fixed gaps: $fixedGaps" -Source "Intake $label on $topic"
         }
         $pending = @(Get-SquadLearningFacts -Context (Get-SquadLearningContext -SquadRoot $SquadRoot)).Count
         if ($pending) { $receipt['learningsPending'] = $pending }

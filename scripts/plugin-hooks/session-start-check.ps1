@@ -60,5 +60,25 @@ if (Test-Path -LiteralPath (Join-Path $cwd '.copilot-tracking/squad/federation.m
 }
 
 $context = "$context Squad state presence alone does not claim this session or an external tool call; connection and autonomous hooks require trusted Squad agent/snapshot/lease context."
+
+# A user-scope Studio takes precedence over the plugin's, so an older copy silently hides it.
+if ($context -notmatch '^No squad state') {
+    $copilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.copilot' }
+    $userStudio = Join-Path $copilotHome 'extensions/hve-squad-studio'
+    $shippedStudio = Join-Path $PSScriptRoot '../../skills/squad/extensions/hve-squad-studio'
+    if ((Test-Path -LiteralPath (Join-Path $userStudio 'extension.mjs') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $shippedStudio 'extension.mjs') -PathType Leaf)) {
+        $files = @('extension.mjs') + @(Get-ChildItem -LiteralPath (Join-Path $shippedStudio 'lib') -Filter '*.mjs' -File |
+                ForEach-Object { "lib/$($_.Name)" })
+        foreach ($file in $files) {
+            $copy = Join-Path $userStudio $file
+            if (-not (Test-Path -LiteralPath $copy -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath (Join-Path $shippedStudio $file)).Hash) {
+                $context = "$context WARNING: the user-scope HVE Squad Studio at '$userStudio' differs from this plugin's and takes its place. Tell the user to refresh it with the squad skill's Install-SquadStudioExtension.ps1 -Scope user, or to delete that folder."
+                break
+            }
+        }
+    }
+}
 $out = @{ additionalContext = $context } | ConvertTo-Json -Compress
 Write-Output $out

@@ -104,7 +104,7 @@ function ConvertTo-SquadBuilderYamlText {
 
 function ConvertTo-SquadBuilderBulletList {
     param(
-        [Parameter(Mandatory)][string[]]$Values,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Values,
         [string]$Fallback = 'TODO: describe this requirement before production use.'
     )
 

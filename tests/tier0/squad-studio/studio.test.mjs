@@ -165,6 +165,37 @@ test('readLiveWorkspaceSnapshot projects chosen squad, history deliverables, and
     }
 });
 
+test('readLiveWorkspaceSnapshot shows a federation\'s sub-squad members and results', async () => {
+    const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'hve-squad-studio-fed-'));
+    const write = async (relative, content) => {
+        const target = path.join(tmpRepo, relative);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, content, 'utf8');
+    };
+    try {
+        const squad = '.copilot-tracking/squad';
+        const member = `${squad}/members/product`;
+        await write(`${squad}/state.json`, JSON.stringify({ schemaVersion: '1.4', turn: 2, activeRoles: [] }));
+        await write(`${squad}/federation.md`, '## Sub-Squads\n\n| Sub-squad | Profile | Kind | Location |\n|---|---|---|---|\n| product | product | in-repo | members/product/ |\n');
+        await write(`${squad}/decisions.md`, '## 2026-01-01T00:00:00Z Promote single squad as product\n\n* Prefix mapping: `.copilot-tracking/research/` → `.copilot-tracking/squad/members/product/research/`\n');
+        await write(`${member}/decisions.md`, '## Intake Readiness Verdict 2026-01-02T00:00:00Z demo\n\n* Verdict: Ready-With-Gaps\n');
+        await write(`${member}/team.md`, '| Role | Member Name | Agent Name (Primary) |\n|---|---|---|\n| analyst |  | Squad Analyst |\n');
+        await write(`${member}/research/topic.md`, '# Research\n');
+        await write(`${member}/plans/brd.md`, '# BRD\n');
+        await write(`${member}/history/Squad Analyst.md`, '### 2026-01-03T00:00:00Z BRD draft\n\n* Deliverable: `plans/brd.md`\n* Outcome: BRD drafted.\n\n### 2026-01-02T00:00:00Z Research before promotion\n\n* Deliverable: `.copilot-tracking/research/topic.md`\n* Outcome: Researched.\n');
+        await write(`${member}/history/Squad Scribe.md`, '### 2026-01-03T00:00:01Z Hand-off\n\n* Deliverable: `consumption.md`, `history/Squad Analyst.md`\n');
+
+        const snap = await readLiveWorkspaceSnapshot(tmpRepo);
+        assert.equal(snap.chosenSquad.profileId, 'product');
+        assert.equal(snap.chosenSquad.members.length, 1);
+        assert.deepEqual(snap.deliverables.map((item) => item.relativePath).sort(), [`${member}/plans/brd.md`, `${member}/research/topic.md`]);
+        assert.equal(snap.intakeCheckup.verdict, 'Ready-With-Gaps');
+        assert.ok(snap.milestones.some((item) => item.title === 'BRD draft'));
+    } finally {
+        await fs.rm(tmpRepo, { recursive: true, force: true });
+    }
+});
+
 test('createStudioServer enforces CSRF token, serves CSP headers, and persists preferences across sessions', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hve-squad-studio-srv-'));
     const store = createStudioStore({ artifactsDir: tmpDir });

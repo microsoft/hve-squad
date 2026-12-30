@@ -369,8 +369,8 @@ When the coordinator has `pwsh` 7+, the trusted ledger invocation uses
   every dispatched agent; a name that matches no history-backed agent, or several,
   keeps the host's own name as its row;
 * derives uncached input, cache read, cache write, and output from native
-  `copilotUsage.tokenDetails`, requiring those charges to reproduce
-  `totalNanoAiu`;
+  `copilotUsage.tokenDetails` (usage totals for unknown token types), requiring
+  those charges to reproduce `totalNanoAiu`;
 * combines coordinator and Squad Scribe usage as `orchestration`;
 * requires the role-row nano-AIU sum to equal the session total, so an agent with
   no history entry still counts; and

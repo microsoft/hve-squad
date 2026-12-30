@@ -12,7 +12,7 @@ BeforeAll {
     $script:Scripts = Join-Path $script:Repository 'squad-src/.github/skills/squad/scripts'
     $script:DocsScaffold = Join-Path $script:Repository 'docs/templates/tenant-squad-learnings'
     $script:SavedEnvironment = @{}
-    foreach ($name in @('COPILOT_HOME', 'SQUAD_WATCH_RUN_ID', 'GITHUB_ACTIONS', 'COPILOT_CLOUD_AGENT', 'SQUAD_ACTIVE_PLUGIN_ROOTS', 'SQUAD_TEST_SP_SECRET', 'SQUAD_TEST_MISSING_SAS')) {
+    foreach ($name in @('COPILOT_HOME', 'SQUAD_WATCH_RUN_ID', 'CI', 'GITHUB_ACTIONS', 'TF_BUILD', 'GITLAB_CI', 'COPILOT_CLOUD_AGENT', 'SQUAD_ACTIVE_PLUGIN_ROOTS', 'SQUAD_TEST_SP_SECRET', 'SQUAD_TEST_MISSING_SAS')) {
         $script:SavedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
         # Remove rather than set to $null, which .NET turns into an empty but defined variable.
         Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
@@ -97,12 +97,14 @@ Describe 'Team learnings: end-of-run review (LRN-09)' {
         $squad = New-LearningRepo
         $fact = Add-SquadLearningFact -SquadRoot $squad.Root -Kind decision -Text 'Use managed identity for storage.'
         { Save-SquadLearnings -Context $squad.Context -Request @{ skip = @($fact.id) } } | Should -Throw '*Ask the user first*'
-        $env:GITHUB_ACTIONS = 'true'
-        try {
-            (Get-SquadLearningReview -Context $squad.Context).status | Should -Be 'unattended'
-            { Save-SquadLearnings -Context $squad.Context -Request @{ skip = @($fact.id) } -Confirmed } | Should -Throw '*Unattended*'
+        foreach ($variable in @('GITHUB_ACTIONS', 'CI', 'TF_BUILD', 'GITLAB_CI')) {
+            Set-Item -LiteralPath "Env:$variable" -Value 'true'
+            try {
+                (Get-SquadLearningReview -Context $squad.Context).status | Should -Be 'unattended' -Because $variable
+                { Save-SquadLearnings -Context $squad.Context -Request @{ skip = @($fact.id) } -Confirmed } | Should -Throw '*Unattended*'
+            }
+            finally { Remove-Item -LiteralPath "Env:$variable" }
         }
-        finally { $env:GITHUB_ACTIONS = $null }
         @(Get-SquadLearningFacts -Context $squad.Context).Count | Should -Be 1
     }
 

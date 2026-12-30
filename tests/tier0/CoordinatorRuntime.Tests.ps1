@@ -190,16 +190,20 @@ $routes
     }
 
     function New-FederationTurn {
-        param($Fixture, [string[]]$Names = @('product', 'azure'))
+        param($Fixture, [string[]]$Names = @('product', 'azure'), [switch]$LateBaseline)
         $snapshot = Join-Path $Fixture.Repo ("snapshot-" + [guid]::NewGuid().ToString('N') + '.json')
-        $brief = Invoke-Local 'Get-SquadDispatchBrief.ps1' $Fixture.Repo @('-RepoRoot', $Fixture.Repo, '-SquadRoot', $Fixture.Root, '-AsJson', '-SnapshotPath', $snapshot)
-        if ($brief.ExitCode -ne 0) { throw $brief.Output }
+        $takeBaseline = {
+            $brief = Invoke-Local 'Get-SquadDispatchBrief.ps1' $Fixture.Repo @('-RepoRoot', $Fixture.Repo, '-SquadRoot', $Fixture.Root, '-AsJson', '-SnapshotPath', $snapshot)
+            if ($brief.ExitCode -ne 0) { throw $brief.Output }
+        }
+        if (-not $LateBaseline) { & $takeBaseline }
         $subSquads = @(
             foreach ($name in $Names) {
                 $work = Write-FixtureWork $Fixture.Repo $Fixture.Members[$name].Root
                 @{ name = $name; proofPath = $work.Payload; turn = $work.Turn; decisionRefs = @($work.DecisionRef); request = "Run $name"; outcome = 'Verified actual work.' }
             }
         )
+        if ($LateBaseline) { & $takeBaseline }
         $payload = @{
             runId = 'fixture-run'; snapshotPath = $snapshot; routeKind = 'ordinary'
             decision = @{ title = 'Federation routing'; rationale = 'Selected fixture members.' }
@@ -2069,6 +2073,17 @@ Describe 'Federation scheduling and deterministic persistence (COORD-08, COORD-1
         }
         [Math]::Abs(($after.currentRun.estCostUsd - $memberAfter) - 2 * $overhead) | Should -BeLessOrEqual 0.0001 -Because "root before=$($before.currentRun.estCostUsd), members before=$memberBefore, overhead=$overhead; root after=$($after.currentRun.estCostUsd), members after=$memberAfter"
         $after.activeSubSquads | Should -Be @('product')
+    }
+
+    It 'keeps writing when the baseline was captured after the member work' {
+        $fixture = New-FederationFixture -Names 'product'
+        $turn = New-FederationTurn $fixture @('product') -LateBaseline
+        $result = Invoke-Local 'Write-SquadFederationHandoff.ps1' $fixture.Repo @('-RepoRoot', $fixture.Repo, '-SquadRoot', $fixture.Root, '-PayloadPath', $turn.Path)
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $result.Output | Should -Match 'did not precede'
+        $member = (Get-Content -LiteralPath (Join-Path $fixture.Members.product.Root 'state.json') -Raw | ConvertFrom-Json).currentRun.estCostUsd
+        $root = (Get-Content -LiteralPath (Join-Path $fixture.Root 'state.json') -Raw | ConvertFrom-Json).currentRun.estCostUsd
+        $root | Should -BeGreaterOrEqual $member
     }
 
     It 'adds a coordinator estimate only when the sole sub-squad ledger has not counted this turn (<Case>)' -ForEach @(

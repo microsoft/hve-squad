@@ -231,6 +231,22 @@ Describe 'BUILDER-06 external endpoint creation' {
             Should -Match '(?m)^user-invocable:\s*true\s*$'
     }
 
+    It 'creates a standalone agent without skill requirements' {
+        $workspace = New-BuilderWorkspace -Name 'agent-without-skill-requirements'
+        $result = (& $script:NewEndpoint `
+                -WorkspaceRoot $workspace `
+                -Mode Create `
+                -ConnectorId org-analysis `
+                -EndpointKind agent `
+                -Capabilities @('Analyzes approved repository sources') `
+                -Roles @('researcher') `
+                -Responsibilities @('Return a cited analysis note') `
+                -Contact 'integrations@example.invalid' | Out-String) | ConvertFrom-Json
+
+        $result.status | Should -BeExactly 'ok'
+        Test-Path -LiteralPath (Join-Path $workspace '.github/skills/org-analysis/SKILL.md') | Should -BeTrue
+    }
+
     It 'creates a multi-agent orchestrator with one bounded worker per responsibility' {
         $workspace = New-BuilderWorkspace -Name 'multi-agent-orchestrator'
         $null = & $script:NewEndpoint `
