@@ -44,7 +44,7 @@ export type Answer = { question: string; answer: string; tracks: TrackId[] }
 /**
  * setup    — init or promote; never autopilot
  * work     — a business outcome; always mode="autopilot" with routing and depth
- * question — a read-only or interactive request to a squad/builder/doctor agent; no autopilot
+ * question — a read-only or interactive request to a squad agent or utility skill; no autopilot
  * plain    — asked to the default Copilot agent, not the squad
  * shell    — a terminal command
  */
@@ -347,6 +347,7 @@ export type UiCopy = {
   vscodeAgentInstruction: (name: string) => string
   cliAgentInstruction: (name: string, id: string) => string
   appAgentInstruction: (name: string, id: string) => string
+  skillInstruction: (name: string, command: string) => string
   storageReadError: (msg: string) => string
   storageWriteError: (msg: string) => string
 }

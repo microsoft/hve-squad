@@ -12,37 +12,42 @@
   }
   const messages = locales[language];
   const hosts = ['cli', 'app', 'vscode'];
-  const commands = [
-    '/squad',
-    '/squad-coach',
-    '/squad-doctor',
-    '/squad-connector-builder',
-    '/squad-external-agent-builder',
-    '/squad-foundry-exporter',
-    '/squad-federation',
-    '/squad-document',
-    '/squad-governance-report',
-    '/squad-learn'
-  ];
+  const commands = ['/squad', '/squad-coach', '/squad-federation'];
+  // Utility skills have no agent: their slash command stays in the message.
+  // true mirrors SKILL.md `disable-model-invocation: false`, so Copilot may also pick the skill.
+  const skills = {
+    '/squad-doctor': true,
+    '/squad-document': true,
+    '/squad-governance-report': true,
+    '/squad-connection-setup': false,
+    '/squad-connector-builder': false,
+    '/squad-external-agent-builder': false,
+    '/squad-foundry-exporter': false,
+    '/squad-learn': false
+  };
   const requireMessage = (value, key) => {
     if (typeof value !== 'string' || !value.trim()) {
       throw new Error(`Host guides locale "${language}" is missing "${key}".`);
     }
   };
+  const requireTemplate = (group, host, token) => {
+    requireMessage(messages[group]?.[host], `${group}.${host}`);
+    if (messages[group][host].split(token).length !== 2) {
+      throw new Error(`Host guides locale "${language}" requires one ${token} in ${group}.${host}.`);
+    }
+  };
   requireMessage(messages?.tablistLabel, 'tablistLabel');
   hosts.forEach(host => {
     requireMessage(messages.hostLabels?.[host], `hostLabels.${host}`);
-    requireMessage(messages.instructions?.[host], `instructions.${host}`);
-    if (messages.instructions[host].split('{agent}').length !== 2) {
-      throw new Error(`Host guides locale "${language}" requires one {agent} in instructions.${host}.`);
-    }
+    requireTemplate('instructions', host, '{agent}');
+    requireTemplate('skillInstructions', host, '{skill}');
+    requireTemplate('autoSkillInstructions', host, '{skill}');
   });
   commands.forEach(command => {
     requireMessage(messages.agents?.[command], `agents.${command}`);
-    if (command !== '/squad-document') {
-      requireMessage(messages.defaultRequests?.[command], `defaultRequests.${command}`);
-    }
+    requireMessage(messages.defaultRequests?.[command], `defaultRequests.${command}`);
   });
+  Object.keys(skills).forEach(command => requireMessage(messages.skills?.[command], `skills.${command}`));
 
   const readPreference = () => {
     try { return localStorage.getItem('hve-docs-host') || 'vscode'; }
@@ -57,7 +62,7 @@
       console.warn('Could not save the host preference; it applies only to this page.', error);
     }
   };
-  const commandPattern = /^[ \t]*(\/squad(?:-coach|-doctor|-connector-builder|-external-agent-builder|-foundry-exporter|-federation|-document|-governance-report|-learn)?)(?=\s|$)[ \t]?(.*)$/;
+  const commandPattern = new RegExp(`^[ \\t]*(${[...commands, ...Object.keys(skills)].join('|')})(?=\\s|$)[ \\t]?(.*)$`);
   const parseExample = text => {
     const requests = [];
     let current;
@@ -70,11 +75,12 @@
       }
       const match = !quoted && line.match(commandPattern);
       if (match) {
-        current = { command: match[1], lines: [match[2]], notes };
+        current = { command: match[1], lines: [match[2]], source: [line.trimStart()], notes };
         requests.push(current);
         notes = [];
       } else if (current && quoted) {
         current.lines.push(line);
+        current.source.push(line);
       } else {
         return [];
       }
@@ -85,10 +91,12 @@
     }
     if (quoted || notes.length) return [];
     for (const request of requests) {
+      if (Object.hasOwn(skills, request.command)) {
+        request.input = request.source.join('\n').trimEnd();
+        continue;
+      }
       request.input = request.lines.join('\n');
-      if (!request.input.trim()) request.input = messages.defaultRequests?.[request.command];
-      // Document has no default request; keep the original rather than inventing one.
-      if (typeof request.input !== 'string' || !request.input.trim()) return [];
+      if (!request.input.trim()) request.input = messages.defaultRequests[request.command];
     }
     return requests;
   };
@@ -120,12 +128,15 @@
       const panel = document.createElement('section');
       panel.dataset.host = host;
       requests.forEach(request => {
+        const [template, token, name] = Object.hasOwn(skills, request.command)
+          ? [messages[skills[request.command] ? 'autoSkillInstructions' : 'skillInstructions'][host], '{skill}', messages.skills[request.command]]
+          : [messages.instructions[host], '{agent}', messages.agents[request.command]];
         const instruction = document.createElement('p');
         instruction.className = 'command-instruction';
-        const [before, after] = messages.instructions[host].split('{agent}');
-        const agent = document.createElement('strong');
-        agent.textContent = messages.agents[request.command];
-        instruction.append(before, agent, after);
+        const [before, after] = template.split(token);
+        const strong = document.createElement('strong');
+        strong.textContent = name;
+        instruction.append(before, strong, after);
         if (request.notes.length) {
           const note = document.createElement('p');
           note.className = 'command-note';

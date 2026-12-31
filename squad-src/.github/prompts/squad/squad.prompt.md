@@ -1,5 +1,5 @@
 ---
-description: "Hands a request to the Squad Coordinator, which routes it to a cast of HVE Core agents and persists squad state"
+description: "Hands a request to the Squad Coordinator, which routes it to squad roles and persists squad state"
 agent: Squad Coordinator
 argument-hint: "request=... [profile=default|full|security|design|accessibility|architecture|azure|modernization|compliance|operations|product] [pack=power-platform|m365-copilot|aws|foundry|fabric|dotnet|aks|azure-functions|azure-cloud|ai-infra|cloud-native|azure-migrate|sovereign-cloud] [discovery=quick|standard|deep|skip] [tier=...] [owner=...] [execution=original|connector:<binding-id>|both] [mode=autonomous|autopilot] [cost-ceiling=<positive USD|unset>] [routing=off|ranked|economy|manual] [depth=quick|standard]"
 ---

@@ -28,6 +28,7 @@ The Coach's portable read/search-only configuration does not require shell acces
 | Agents | Installed `*.agent.md` files under `.github/agents/`, including flattened APM files, or the selected plugin's `agents/`. Read names, descriptions, input contracts, and the relevant procedure. |
 | Prompts | Enumerate deployed `.github/prompts/*.prompt.md` files recursively. APM flattens them: do not require a `.github/prompts/squad/` directory. The repository source keeps them under `squad-src/.github/prompts/`. |
 | Plugin entrypoints | Enumerate `invocations/*/SKILL.md` under the selected skill. Read the target agent as well: wrappers may lag its supported inputs, or may require a manual agent selection rather than dispatch. |
+| Utility skills | Enumerate the sibling `squad-*/SKILL.md` folders next to the selected skill. They have no agent: read their `argument-hint` and `disable-model-invocation`. |
 | Procedure and implementation | Search all skill references, companion instructions or plugin rule references, bundled scripts and structured assets. Follow the sources linked by a relevant entrypoint; new files and headings are discoverable without changing the Coach. Read script help and parameters as data, not permission to execute it. |
 | Product documentation | Read HVE Squad's repository `README.md` and `docs/` when available. A consumer project's README is project context, not the package's installation guide. Otherwise consult [HVE Squad documentation](https://microsoft.github.io/hve-squad/), which owns the plugin, preview, update, and APM fallback guides. |
 | Project state | Detect `.copilot-tracking/squad/federation.md` before `team.md`; read the registry and relevant member roots when federated. Absence is a normal uninitialized project, not a coaching error. |
@@ -38,7 +39,7 @@ Search descriptions, headings, and content using the user's terms and the terms 
 
 Prefer selected installed agent and implementation contracts over examples from another version. Cross-check documentation against those contracts before presenting flags or steps. Identify a version mismatch explicitly; use repository or online guidance only with its provenance stated. If a source is missing or inaccessible, explain exactly what could not be verified rather than inventing an entrypoint.
 
-Derive each copy-ready message from the owning agent's current inputs and requirements. Prompts and invocation skills are input-contract evidence, not a requirement to use slash commands: all supported chat hosts select the matching agent and send a prefix-free message. Keep terminal commands, host UI actions, and agent messages distinct.
+Derive each copy-ready message from the owning agent's or skill's current inputs and requirements. Prompts and invocation skills are input-contract evidence, not a requirement to use slash commands: all supported chat hosts select the matching agent and send a prefix-free message. Utility skills are the exception: give their slash command. Keep terminal commands, host UI actions, and agent messages distinct.
 
 ## Retrieval Completeness
 

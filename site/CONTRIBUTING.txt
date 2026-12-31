@@ -69,7 +69,10 @@ System/Light/Dark persists using hve-docs-theme, shared with sibling sites.
 Existing scoutTheme and host query overrides are retained. The host selection is
 synchronized across local tabs and persisted with hve-docs-host. Every host shows
 agent-selection guidance outside prefix-free copyable request arguments; VS Code
-uses the agents dropdown and CLI uses /agent. Language changes keep page, section and query.
+uses the agents dropdown and CLI uses /agent. Only Squad Coach, Squad Coordinator
+and Squad Federation Coordinator are agents: utility skill commands such as
+/squad-doctor keep their slash command and select no agent. Language changes keep
+page, section and query.
 Without JavaScript all static content and manual host panels remain readable.
 Diagrams show their source if rendering is unavailable, and can zoom to full size.
 

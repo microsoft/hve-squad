@@ -67,7 +67,7 @@ Licensed under the MIT license.
           <tbody>
             <tr><td><strong>HVE Core</strong></td><td>One upstream library of official agents, prompts, instructions and skills available to HVE Squad.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
             <tr><td><strong>HVE Squad</strong></td><td>An independent framework based on the HVE methodology that coordinates official agents and artifacts through rosters, gates and state.</td><td><a href="#hve-squad-and-hve-core">HVE Squad and HVE Core</a></td></tr>
-            <tr><td><strong>Agent</strong> and <strong>skill</strong></td><td>An agent is a persona that acts; a skill is a procedure an agent loads.</td><td><a href="#agents-and-skills">Agents and skills</a></td></tr>
+            <tr><td><strong>Agent</strong> and <strong>skill</strong></td><td>An agent is a persona that acts; a skill is a procedure an agent loads, or one you run with a slash command.</td><td><a href="#agents-and-skills">Agents and skills</a></td></tr>
             <tr><td><strong>Squad Coach</strong></td><td>An advice-only agent that explains HVE Squad and hands you copy-ready messages.</td><td><a href="#squad-coach">Squad Coach</a></td></tr>
             <tr><td><strong>Team</strong> (also: squad)</td><td>One roster of agents with one plan, one decision log and one history.</td><td><a href="#teams-and-federations">Teams and federations</a></td></tr>
             <tr><td><strong>Federation</strong></td><td>Several independent teams in one repository, with a registry that routes work between them.</td><td><a href="#teams-and-federations">Teams and federations</a></td></tr>
@@ -99,7 +99,7 @@ flowchart LR
       <p>
         <a href="https://github.com/microsoft/hve-core">HVE Core</a> is one upstream library of
         officially published agents, prompts, instructions and skills for structured engineering
-        work. Used directly, you pick one of its agents at a time.
+        work. Used directly, you run one of its skills or agents at a time.
       </p>
       <p>
         <strong>HVE Squad is an independent framework based on the HVE methodology.</strong> It owns
@@ -130,7 +130,7 @@ flowchart LR
         resources that you enable explicitly. Every mapping is recorded in the team's roster
         (<code>team.md</code>); the model does not decide it on the fly.
       </p>
-      <p>You only ever select a few agents yourself. The rest are dispatched for you:</p>
+      <p data-release-change="20261228-skills-first-v1">You only ever select three agents yourself. The rest are dispatched for you:</p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -138,17 +138,39 @@ flowchart LR
           </thead>
           <tbody>
             <tr><td><strong>Squad Coach</strong></td><td>Understand HVE Squad, choose a setup, and get the next messages to send.</td><td>No. It is advice only and works before anything is initialized.</td></tr>
-            <tr><td><strong>Squad Connection Setup</strong> (<code>/squad-connection-setup</code> skill)</td><td>Opt in to create or update validated workspace, squad, or federation-member external connections.</td><td>Preview only until you confirm the exact target; it then has bounded script-based mutation authority.</td></tr>
             <tr><td><strong>Squad Coordinator</strong></td><td>Create a team (<code>init</code>) and send it work requests.</td><td>Yes: it dispatches the team and writes its state.</td></tr>
             <tr><td><strong>Squad Federation Coordinator</strong></td><td>Create or grow a federation, promote a single team, and send work to one of its teams.</td><td>Yes, at federation level and inside each team.</td></tr>
           </tbody>
         </table>
       </div>
       <p>
-        Utility skills, such as the governance report, document search and shared learning, are
-        listed in <a href="usage.html">Usage</a>. Researcher, Lead, Implementor, Reviewer and the
-        other roles are never selected by you: the coordinator dispatches them.
+        Researcher, Lead, Implementor, Reviewer and the other roles are never selected by you: the
+        coordinator dispatches them.
       </p>
+
+      <h3 id="utility-skills" data-release-change="20261228-skills-first-v1">Utility skills</h3>
+      <p>
+        The squad utilities are skills, not agents, so there is nothing to select: run one with its
+        slash command in any conversation. Copilot can also choose Doctor, Document or Governance Report
+        when you describe the task; the others run only when you type their command.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Slash command</th><th>Use it to</th><th>Can Copilot choose it?</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><a href="troubleshooting.html"><code>/squad-doctor</code></a></td><td>Check an installation and apply confirmed repairs.</td><td>Yes</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-document</code></a></td><td>Answer questions and write documents from the squad's history.</td><td>Yes</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-governance-report</code></a></td><td>Generate the HTML governance dashboard.</td><td>Yes</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-learn</code></a></td><td>Promote a sanitized lesson through a pull request.</td><td>No</td></tr>
+            <tr><td><a href="getting-started.html#squad-connection-setup"><code>/squad-connection-setup</code></a></td><td>Create or update external connections for a workspace, squad or federation member. It only previews until you confirm the exact target.</td><td>No</td></tr>
+            <tr><td><a href="connector.html"><code>/squad-connector-builder</code></a></td><td>Connect your own agent as a Squad Connector.</td><td>No</td></tr>
+            <tr><td><a href="connector.html"><code>/squad-external-agent-builder</code></a></td><td>Create or adapt an external agent and its connector.</td><td>No</td></tr>
+            <tr><td><a href="worker-identity.html"><code>/squad-foundry-exporter</code></a></td><td>Export a squad role as a Microsoft Foundry agent bundle.</td><td>No</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 id="teams-and-federations">Teams and federations</h2>
       <p>
@@ -179,8 +201,9 @@ flowchart LR
       <h2 id="messages-you-send">Messages you send</h2>
       <p>
         You talk to the squad by selecting an agent and sending it a chat message. The messages fall into
-        a few kinds, and only the keyword at the start tells them apart. No slash command is needed in any
-        host: the host tabs in this documentation show which agent to select and the exact text to send.
+        a few kinds, and only the keyword at the start tells them apart. The agents need no slash command in
+        any host: the host tabs in this documentation show which agent to select and the exact text to send.
+        Only <a href="#utility-skills">utility skills</a> use a slash command.
       </p>
 
       <h3 id="init-promote-and-work-requests"><code>init</code>, <code>promote</code> and work requests</h3>

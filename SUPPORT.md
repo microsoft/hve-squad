@@ -15,7 +15,7 @@ avoid duplicates. For new issues, file your bug or feature request as a new issu
 Before opening an issue, check the resources below:
 
 - **Documentation and setup guides:** [microsoft.github.io/hve-squad](https://microsoft.github.io/hve-squad/)
-- **Known installation and runtime issues:** [Troubleshooting guide](https://microsoft.github.io/hve-squad/troubleshooting.html) (including running **Squad Doctor** `check` in a fresh session)
+- **Known installation and runtime issues:** [Troubleshooting guide](https://microsoft.github.io/hve-squad/troubleshooting.html) (including running `/squad-doctor check` in a fresh session)
 - **Contribution and bug-report guidance:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Upstream HVE Core assets:** Defects in upstream HVE Core agents, prompts, instructions, or skills belong in [microsoft/hve-core/issues](https://github.com/microsoft/hve-core/issues). Issues with how HVE Squad packages, configures, or routes those assets belong in this repository. When in doubt, file here and maintainers will redirect if needed.
 
