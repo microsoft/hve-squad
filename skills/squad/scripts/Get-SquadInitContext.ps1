@@ -48,6 +48,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 
+# Read from the roster tables, so every profile and pack added later arrives with its criteria.
+function Get-ChooseWhen {
+    param([Collections.IDictionary]$Row)
+    $column = @($Row.Keys | Where-Object { $_ -like 'Choose when*' })
+    if ($column.Count) { [string]$Row[$column[0]] } else { '' }
+}
+
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     if ($BundlePath) {
@@ -87,7 +94,7 @@ try {
     $selectedPackNames = @($Pack | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $profiles = @(
         foreach ($row in $data.profiles) {
-            [ordered]@{ profile = $row.Profile; roles = @($row['Members (roles)'] -split ',\s*') }
+            [ordered]@{ profile = $row.Profile; chooseWhen = Get-ChooseWhen $row; roles = @($row['Members (roles)'] -split ',\s*') }
         }
     )
     $members = @()
@@ -158,7 +165,7 @@ try {
         topLevelSignals = $top
         discovery = [ordered]@{ scope = $discoveryScope; extensions = $extensions; manifests = @($manifests | Select-Object -First 30); additionalManifestCount = [Math]::Max(0, $manifests.Count - 30); dependencies = @($dependencyNames | Sort-Object -Unique) }
         profiles = $profiles
-        packs = @($data.packs | ForEach-Object { [ordered]@{ pack = $_.Pack; roles = @($_['Adds (roles)'] -split ',\s*') } })
+        packs = @($data.packs | ForEach-Object { [ordered]@{ pack = $_.Pack; chooseWhen = Get-ChooseWhen $_; roles = @($_['Adds (roles)'] -split ',\s*') } })
         packResources = @(Get-SquadPackResourceInventory -InitData $data -Pack $selectedPackNames -RepoRoot $RepoRoot -AvailableSkill $AvailableSkill)
         members = $members
         naming = @('skip', 'aliases', 'custom', 'mixed')

@@ -128,6 +128,7 @@ Set-StrictMode -Version Latest
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 . (Join-Path $PSScriptRoot 'ModelBenchmarkScoring.ps1')
 . (Join-Path $PSScriptRoot 'SquadAgentDiscovery.ps1')
+. (Join-Path $PSScriptRoot 'SquadRoleCharters.ps1')
 $ScoringPolicy = Get-SquadBenchmarkPolicy
 
 $ReferencesRoot = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath 'references'
@@ -468,7 +469,7 @@ function Get-RosterLocal {
     [pscustomobject]@{
         Mode              = $recordedMode
         HasModel          = 'Model' -in $members[0].Header
-        Rows              = $members[0].Rows
+        Rows              = @($members[0].Rows | ForEach-Object { ConvertTo-SquadCurrentRosterRow -Row $_ })
         ConnectorBindings = $connectorBindings.ToArray()
     }
 }

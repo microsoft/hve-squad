@@ -20,10 +20,16 @@ selection rather than dispatching it or writing state.
 
 Run `Get-SquadInitContext.ps1 -RepoRoot <repo>` for the installed root, profiles,
 packs, naming choices and project metadata; add `-Profile <id>` for resolved
-Primaries and availability. Use repository/request signals to recommend a
-profile; explicit `profile=` wins, then discovery, then `default`. Offer packs
-when their domain fits, never impose one. Offer `foundry` for Microsoft Foundry agents, gateways, AgentOps release gates, or AGT repository policy work, `fabric` for Power BI semantic models/DAX/reports, Medallion Lakehouse, Warehouse, Eventhouse, Spark, Dataflow, Activator, OneLake catalog, or Fabric migrations, `dotnet` for `.NET` upgrades, NuGet CPM, `.NET` test/API review, performance, or EF Core/ASP.NET Core work, `aks` for AKS cluster design, container manifests, AKS Automatic readiness, Day-2 AKS incidents, or AKS cost optimization, `azure-functions` for Azure Functions apps, triggers/bindings, Function App triage/review, or Hosted Skills, `azure-cloud` for Azure FinOps cost forecasting/optimization/governance, cross-service diagnostics, `azqr`/Key Vault compliance, Resource Graph, PaaS reliability, quota checks, Azure Local, or cross-cloud/plan migration, `ai-infra` for AI Landing Zones, shared APIM AI gateways, GPU/HPC sizing, InfiniBand/RDMA, Lustre/ANF storage, GPU FinOps, or AI observability, `cloud-native` for App Service/Container Apps, APIM/Service Bus/Event Grid/Event Hubs/Logic Apps, Java/Node/Python modernization, or GitHub golden paths and ADE migration, `azure-migrate` for VM/database estate migration, non-SQL databases, AVS, AVD, or PSA readiness, and `sovereign-cloud` for Sovereign Landing Zones, national/partner clouds, confidential compute, CMK/Managed HSM/DKE, or disconnected readiness; do not apply any pack, and do not select its skills, unless that pack is active. A pack adds to a profile and is not a
-federation. A missing external agent is offered with its install path, not seeded.
+Primaries and availability. Always run it before proposing: its `profiles` and
+`packs`, each with `chooseWhen`, are the complete installed catalog, so compare
+every entry with the repository and request, never a remembered list. First read
+any document the request names (such as a brief or PDF). Use
+repository/request signals to recommend a profile; explicit `profile=` wins, then
+discovery, then `default`. Offer packs whose `chooseWhen` or *Pack Discovery*
+signals (`profiles-and-packs.md`) fit, never impose one; do not apply any pack, and
+do not select its skills, unless that pack is active. A pack adds to a profile and
+is not a federation. A missing external agent is offered with its install path, not
+seeded.
 Pack Primaries for `power-platform` and `m365-copilot` are local charters.
 Read each row's Selection Cue: a broad match selects the community Alternate,
 and a missing Alternate escalates instead of substituting the Primary.
@@ -39,6 +45,10 @@ uses promotion, never fresh Init.
 Ask and wait for all required choices: profile/packs or custom roster, every
 listed pack resource disposition, member naming, and approval channel. Use a host's combined native form only if it
 actually supports the distinct required answers; otherwise ask sequentially.
+When you cannot ask (no question tool, unattended or `--no-ask-user`), end the
+turn with the full proposal and write nothing; only the user's later reply
+confirms. A request to set up a team is not confirmation: never set
+`confirmed: true` yourself.
 Never silently default an unasked question. Inherited federation naming/notify
 skip their capture steps. Declining naming means `skip`; declining notifications
 means disabled `in-chat`. Record the session model silently, including literal

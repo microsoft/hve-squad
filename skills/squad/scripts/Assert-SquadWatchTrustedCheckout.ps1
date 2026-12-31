@@ -82,6 +82,8 @@ if (-not $RelativePaths -or $RelativePaths.Count -eq 0) {
         "$resolvedSkillRoot/scripts/SquadWatch.psm1",
         "$resolvedSkillRoot/scripts/SquadWatch.Delivery.ps1",
         "$resolvedSkillRoot/scripts/Invoke-SquadWatchMarkedBody.ps1",
+        "$resolvedSkillRoot/scripts/SquadRoleCharters.ps1",
+        "$resolvedSkillRoot/references/role-charters.json",
         "$resolvedSkillRoot/references/profiles-and-packs.md"
     )
     if (-not [string]::IsNullOrWhiteSpace($env:SQUAD_WATCH_ADDITIONAL_PATHS)) {

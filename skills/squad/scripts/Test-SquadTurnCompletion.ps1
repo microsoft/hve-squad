@@ -11,7 +11,8 @@
     AI cost: none. A single/member proof reuses the ordinary writer payload
     (runId, historyRecords, stateAdvance.activeRoles). Each record may additionally
     specify role, turn, findingsOnly and decisionRef for documented consultative
-    stages. ExpectedTurn is the actual writer receipt's turn, never inferred from
+    stages (a findings-only record without decisionRef takes the reference the
+    ordinary writer recorded in its history entry). ExpectedTurn is the actual writer receipt's turn, never inferred from
     an old history file. Artifact existence, roster roots, exact history entries,
     consumption, active agents, admission links and the ledger are read from disk.
     A federation proof has subSquads [{name, proofPath, turn, decisionRefs: []}],
@@ -238,13 +239,12 @@ function Assert-ConnectionAdmissionMatch {
     }
 }
 
-function Get-RecordActiveSet {
+function Get-RecordRosterRows {
+    # Rows the record's agent sits on; a shared agent without member or role resolves as the writer does.
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Record,
         [Parameter(Mandatory)][object[]]$Roster
     )
-    $identities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $null = $identities.Add([string]$Record.agent)
     $member = if ($Record.Contains('memberName')) { [string]$Record.memberName } else { '' }
     $role = if ($Record.Contains('role')) { [string]$Record.role } else { '' }
     $rows = @(
@@ -257,6 +257,23 @@ function Get-RecordActiveSet {
             (-not $role -or [string]$_.Role -ceq $role)
         }
     )
+    if ($rows.Count -gt 1 -and -not $member -and -not $role) {
+        $candidates = @($rows | ForEach-Object { [pscustomobject]@{ Row = $_; PrimaryAgent = [string]$_['Agent Name (Primary)']; SelectionCue = [string]$_['Selection Cue'] } })
+        $cue = if ($Record.Contains('selectionCue')) { [string]$Record.selectionCue } else { '' }
+        $chosen = Select-SquadAgentRow -Rows $candidates -Agent ([string]$Record.agent) -SelectionCue $cue
+        if ($chosen) { $rows = @($chosen.Row) }
+    }
+    $rows
+}
+
+function Get-RecordActiveSet {
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Record,
+        [Parameter(Mandatory)][object[]]$Roster
+    )
+    $identities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $null = $identities.Add([string]$Record.agent)
+    $rows = @(Get-RecordRosterRows -Record $Record -Roster $Roster)
     if ($rows.Count -eq 1) { $null = $identities.Add([string]$rows[0].Role) }
     @($identities)
 }
@@ -354,7 +371,7 @@ try {
     $activeExpected = @($proof.stateAdvance.activeRoles)
     $activeActual = @($state.activeRoles)
     if ($activeActual.Count -ne $activeExpected.Count -or @($activeActual | Where-Object { $_ -cnotin $activeExpected }).Count) { throw 'state.json activeRoles does not match the handoff.' }
-    $roster = @(Get-SquadRoster $SquadRoot)
+    $roster = @(Get-SquadRoster $SquadRoot -KeepRetired)
     $recordedActiveIdentities = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $allHistory = @(
         Get-ChildItem -LiteralPath (Join-Path $SquadRoot 'history') -File -Filter '*.md' |
@@ -388,15 +405,17 @@ try {
         )
         $findingsOnly = $record.Contains('findingsOnly') -and $record.findingsOnly -is [bool] -and $record.findingsOnly
         if ($findingsOnly) {
-            $consultative = @('cost-manager', 'deployer', 'fact-checker', 'asbuilt-author', 'azure-diagnose', 'aws-diagnose')
+            # The writer anchors such entries to a durable decision, so the reference can be read back from disk.
+            $findingsRef = if ($record.Contains('decisionRef')) { [string]$record.decisionRef } else {
+                $anchored = @($candidates | ForEach-Object { Get-EntryField $_.Groups['body'].Value 'Decision Ref' } | Where-Object { $_ })
+                if ($anchored.Count -ne 1) { throw 'Findings-only proof requires its durable decision reference.' }
+                $anchored[0]
+            }
             $stage = if ($proof.Contains('stage')) { $proof.stage } else { '' }
-            if (-not $record.Contains('role') -or
-                ($record.role -notin $consultative -and $stage -ne 'council' -and
-                -not ($stage -eq 'discovery' -and $record.role -in @('designer', 'challenger', 'experimenter')))) { throw 'This role/stage requires a domain artifact.' }
-            if (-not $record.Contains('decisionRef')) { throw 'Findings-only proof requires its durable decision reference.' }
-            $null = Get-Decision -Root $SquadRoot -Reference $record.decisionRef
-            $candidates = @($candidates | Where-Object { $_.Groups['body'].Value.Contains($record.decisionRef) })
-            $artifact = $record.decisionRef
+            if (-not $record.Contains('role') -or -not (Test-SquadFindingsOnlyRole -Role $record.role -Stage $stage)) { throw 'This role/stage requires a domain artifact.' }
+            $null = Get-Decision -Root $SquadRoot -Reference $findingsRef
+            $candidates = @($candidates | Where-Object { $_.Groups['body'].Value.Contains($findingsRef) })
+            $artifact = $findingsRef
         }
         else {
             if (-not $record.Contains('deliverable') -or $record.deliverable -isnot [string] -or -not $record.deliverable) { throw 'Dispatch proof requires an exact deliverable file.' }
@@ -407,10 +426,7 @@ try {
             }
             if (-not (Test-Path -LiteralPath $artifact -PathType Leaf) -or (Get-Item -LiteralPath $artifact).Length -eq 0) { throw 'Domain artifact is missing or empty.' }
             $artifactRelative = [IO.Path]::GetRelativePath($RepoRoot, $artifact) -replace '\\', '/'
-            $roleRows = @($roster | Where-Object {
-                    ($_.ContainsKey('Agent Name (Primary)') -and ($_['Agent Name (Primary)'] -ceq $record.agent -or $record.agent -cin @($_['Alternate Agents'] -split ',\s*'))) -and
-                    (-not $record.Contains('role') -or $_.Role -ceq $record.role)
-                })
+            $roleRows = @(Get-RecordRosterRows -Record $record -Roster $roster)
             if ($roleRows.Count -eq 1) {
                 $declared = $roleRows[0]['Deliverable Root']
                 if ($declared -and $declared -notin @('-', [string][char]0x2014, '(squad state)')) {

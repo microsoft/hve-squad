@@ -8,7 +8,10 @@
 # already completed, so this can never block. Real enforcement is the approval watcher.
 $ErrorActionPreference = 'SilentlyContinue'
 
-$input_raw = [Console]::In.ReadToEnd()
+# Hosts send UTF-8; [Console]::In would decode it in the Windows console code page and garble paths.
+$stdinBuffer = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($stdinBuffer)
+$input_raw = [System.Text.Encoding]::UTF8.GetString($stdinBuffer.ToArray()).TrimStart([char]0xFEFF)
 $pattern = '(?i)gh\s+issue|gh\s+pr\s+(comment|review)|az\s+boards|az\s+devops|jira\s+issue|Invoke-RestMethod|Invoke-WebRequest|curl\s+.*(webhook|hooks\.)'
 
 function ConvertFrom-VerbatimWindowsPath {
@@ -40,6 +43,34 @@ function Test-PropPresent {
     if ($null -eq $Obj) { return $false }
     if ($Obj -is [System.Collections.IDictionary]) { return $Obj.Contains($Name) }
     return ($null -ne $Obj.PSObject.Properties[$Name])
+}
+
+function Test-SquadManagedNotificationContext {
+    param($HookPayload)
+    if ($null -eq $HookPayload) { return $false }
+    if (Test-PropPresent -Obj $HookPayload -Name 'squadManaged') {
+        return [bool](Get-PropValue $HookPayload 'squadManaged')
+    }
+    if (Test-PropPresent -Obj $HookPayload -Name 'squad_managed') {
+        return [bool](Get-PropValue $HookPayload 'squad_managed')
+    }
+    $agentIdentity = ''
+    foreach ($key in @('agent_type', 'agentType', 'subagent_type', 'subagentType', 'agent_name', 'agentName')) {
+        $value = [string](Get-PropValue $HookPayload $key)
+        if (-not [string]::IsNullOrWhiteSpace($value)) { $agentIdentity = $value; break }
+    }
+    return (
+        $agentIdentity -match '^(?i)hve-squad:' -or
+        $agentIdentity -match '^(?i)squad(?:$|[-_: ].*)' -or
+        $agentIdentity -match '^(?i)(?:ADO|GitHub|Jira) Backlog Executor$' -or
+        -not [string]::IsNullOrWhiteSpace([string](Get-PropValue $HookPayload 'squadRoot')) -or
+        -not [string]::IsNullOrWhiteSpace([string](Get-PropValue $HookPayload 'squad_root')) -or
+        $null -ne (Get-PropValue $HookPayload 'connectionSnapshot') -or
+        -not [string]::IsNullOrWhiteSpace([string](Get-PropValue $HookPayload 'connectionBindingId')) -or
+        -not [string]::IsNullOrWhiteSpace([string](Get-PropValue $HookPayload 'bindingId')) -or
+        -not [string]::IsNullOrWhiteSpace($env:HVE_SQUAD_SESSION_ID) -or
+        -not [string]::IsNullOrWhiteSpace($env:HVE_SQUAD_CONNECTION_BINDING)
+    )
 }
 
 function Get-CanonicalTargetFingerprint {
@@ -76,6 +107,10 @@ function Get-CanonicalTargetFingerprint {
 if ($input_raw -match $pattern) {
     $payload = $null
     try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
+    if (-not (Test-SquadManagedNotificationContext -HookPayload $payload)) {
+        Write-Output '{}'
+        exit 0
+    }
     $cwd = ConvertFrom-VerbatimWindowsPath ([string](Get-PropValue $payload 'cwd'))
     if ([string]::IsNullOrWhiteSpace($cwd)) { $cwd = ConvertFrom-VerbatimWindowsPath (Get-Location).Path }
 
@@ -230,10 +265,7 @@ if ($input_raw -match $pattern) {
             if ([string]::IsNullOrWhiteSpace($effectiveAuthRef) -and $cmdText -match '(?i)\bauthRef\s*=\s*(?<ar>[A-Za-z0-9._:/-]+)\b') {
                 $effectiveAuthRef = [string]$Matches['ar']
             }
-            if ([string]::IsNullOrWhiteSpace($effectiveAuthRef) -and $provider -eq 'github') {
-                $effectiveAuthRef = 'env:GH_TOKEN'
-            }
-            if ([string]::IsNullOrWhiteSpace($effectiveAuthRef) -or $effectiveAuthRef -cne $boundAuthRef) {
+            if (-not [string]::IsNullOrWhiteSpace($effectiveAuthRef) -and $effectiveAuthRef -cne $boundAuthRef) {
                 $denyCode = 'connection-auth-reference-drift'
                 $denyReason = "Notification credential reference '$effectiveAuthRef' does not match binding '$bId'."
             }

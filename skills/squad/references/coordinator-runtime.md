@@ -80,7 +80,7 @@ capped at two.
 
 Prepare every worker, including quick single-role intake/research/planning,
 without a ceiling and under autopilot.
-Put roles, routes, endpoints, dependencies, write sets, host models, supplied active
+Put roles, routes, `skillMode`, endpoints, dependencies, write sets, host models, supplied active
 `routing` as `requestedModelRouting` and cost object in transport JSON outside
 squad state. Run
 `New-SquadDispatchPlan.ps1 -RepoRoot <repo> -InputPath <json> -ApplyModelRouting`.
@@ -94,11 +94,10 @@ use `roster-expansion.md`; substitution, recasting or removal needs a separate c
 
 Honor connector defaults; `both` needs disjoint outputs/admission, Alternates need
 cues. Require `routingReady: true` and persisted preflight before `admittedUnits`. Expand a
-confirmed catalog roster before planning its new role. `routing=off` and non-additive
-roster changes stay cold; `off` passes no override and Scribe keeps its pin.
+confirmed catalog roster before planning its new role. `off` passes no override and Scribe keeps its pin.
 
 Confirm tier once per eligible parallel batch. Honor artifact/verdict barriers
-before the next wave regardless of graph eligibility. Before output verify research,
+before the next wave, whatever the graph. Before output verify research,
 plan and any required
 non-Stop Council Verdict or recorded waiver. Dispatch the missing stage, never
 write it inline. Admit settled slots before children; at/above ceiling starts
@@ -108,10 +107,11 @@ nothing. `approved-over-ceiling` is one sequential unit, not another gate's waiv
 
 Before nontrivial work load `Get-SquadProcedure.ps1 -Name progress` alongside active
 sections. Progress Presentation owns 3-7 outcomes, tracker/chat fallback, phases
-and blockers: coordinator-owned ephemeral UI, not role work or state.
+and blockers as ephemeral coordinator UI, not state.
 
 Dispatch planned native `task`/`runSubagent` endpoints with request, scoped
 context, exact output root, read-only inputs and admitted Decision Ref/round/slot.
+Put `endpoint.skillMode` on a `Skill-Mode:` line and in history.
 Forward brief `responsibleUsePath`/`sourceDataRule` verbatim to isolated workers;
 read policy there.
 Pass non-empty `endpoint.model` exactly as the native
@@ -129,7 +129,7 @@ no handoff. Exit 2 takes the cold path. Supply actual usage;
 `Write-SquadVerdict.ps1 -Quiet` at that root per
 `verdict-writer.md`; validate its Decision Ref first.
 
-Exit 2 uses `scribe-payload-template.md` and cold Scribe; other failures have no
+Exit 2 uses `scribe-payload-template.md`; other failures have no
 manual fallback. Memory, notifications, `routing=off`, non-additive roster
 changes/summaries stay cold. Serialize writers/Cost Preflight per root.
 For cold Scribe dispatches only, pipeline per references/gates-and-modes.md.
@@ -139,7 +139,7 @@ For cold Scribe dispatches only, pipeline per references/gates-and-modes.md.
 Validate the writer's exit, JSON status, turn/counts and warnings. Then run
 `Test-SquadTurnCompletion.ps1 -RepoRoot <repo> -SquadRoot <root>
 -ProofPath <actual handoff JSON> -ExpectedTurn <receipt turn>`.
-Cold consultative proofs include `role`, `findingsOnly` and `decisionRef`.
+Findings-only proofs: `role`, `findingsOnly`; cold adds `decisionRef`.
 It checks files, turn/member history, consumption, admission, ledger and state;
 no second audit or model verifier.
 
@@ -148,4 +148,4 @@ Complete only with verified evidence. Backfill history, not the producer.
 unadmitted slots require repair/escalation.
 
 Return classification, agents/tiers, findings, verified paths/receipt and open
-gates. Forward paths/excerpts, not whole artifacts.
+gates. Forward excerpts, not whole artifacts.

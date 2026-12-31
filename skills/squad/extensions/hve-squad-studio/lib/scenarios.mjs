@@ -23,7 +23,7 @@ export function buildPreviewSnapshot(stage = 'start') {
     const normalized = PREVIEW_STAGES.includes(stage) ? stage : 'start';
 
     const chosenSquadMembers = [
-        describeRolePlainly('UX UI Designer'),
+        describeRolePlainly('Squad Designer'),
         describeRolePlainly('Squad Lead'),
         describeRolePlainly('Squad Implementor'),
         describeRolePlainly('Squad Reviewer'),

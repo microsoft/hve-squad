@@ -35,7 +35,7 @@ All squad state lives under a **squad root**: `.copilot-tracking/squad/` for a s
 | `consumption.md`       | Member, model, and credit ledger            | Replace via validated writer or Scribe |
 | `consumption-rates.md` | Per-model token-rate table                  | Replace via seeder or Scribe |
 
-`<agent>` is the agent's `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/BRD Builder.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.
+`<agent>` is the agent's `name:` frontmatter value **verbatim** — spaces and capitalization intact, as in `history/Squad Analyst.md`. Never slugify, lowercase, or substitute the role id; a renamed file reads as a missing entry and drops that agent from every later ledger rewrite.
 
 Init seeds only `history/Squad Scribe.md` with actual initialization overhead. Each role file is created by the dispatch it records; a header-only file per roster member would destroy proof of dispatch.
 
@@ -117,6 +117,8 @@ The `Deliverable Root` cell of the role's `team.md` row is where that role's art
 * **A stage that wrote no file did not run.** `Deliverable: N/A`, `inline verdict`, `no artifact written`, and an entry with no `Deliverable:` line at all are the same statement: this stage produced nothing the next one can read. A role whose output is a judgment writes that judgment to a file at its Deliverable Root — a verdict that exists only in a chat turn is gone when the turn ends, and the gate that depends on it has nothing to open.
 
 Exception: read-only BRD/PRD reviewers return full payloads for coordinator capture at their roster root; that verified, attributed capture plus history/consumption satisfies the artifact gate. Forward this exception in their briefs.
+
+Exception: a findings-only dispatch (a council member; the discovery `designer`, `challenger` or `experimenter`; or a `cost-manager`, `deployer`, `fact-checker`, `asbuilt-author`, `azure-diagnose` or `aws-diagnose` role that wrote no file) is recorded by the ordinary writer with `findingsOnly`, as `Deliverable: none` plus a `Decision Ref:` to the `decisions.md` section that keeps its findings. Watch Mode stage evidence still needs a deliverable file.
 
 A promotion rebases the roster's roots but **cannot rebase the entries**. History is append-only, so a `Deliverable:` path recorded before a promotion still names the pre-promotion location while the file now sits under `members/<name>/`. Resolve it through the relocation the promotion recorded; never edit the entry to match. An edited history file has broken a stronger rule than the one it repaired.
 

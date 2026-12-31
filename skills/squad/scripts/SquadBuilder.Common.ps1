@@ -104,7 +104,7 @@ function ConvertTo-SquadBuilderYamlText {
 
 function ConvertTo-SquadBuilderBulletList {
     param(
-        [Parameter(Mandatory)][string[]]$Values,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Values,
         [string]$Fallback = 'TODO: describe this requirement before production use.'
     )
 
@@ -878,6 +878,15 @@ function ConvertTo-SquadCloudAgentInstruction {
     $withoutFrontmatter = $raw -replace '(?s)\A\uFEFF?---\r?\n.*?\r?\n---\r?\n', ''
     $withoutHeader = $withoutFrontmatter -replace '(?s)\A<!--\r?\nCopyright \(c\) Microsoft Corporation\.\r?\nLicensed under the MIT license\.\r?\n-->\r?\n+', ''
     $cleanedBody = $withoutHeader -replace '(?m)^Read installed `squad/references/responsible-use\.md` once\.\r?\n+', ''
+    $skillRoutesBody = ''
+    if ($cleanedBody -match '(?m)^Read installed `squad/references/skill-routes\.md` once\.') {
+        $cleanedBody = $cleanedBody -replace '(?m)^Read installed `squad/references/skill-routes\.md` once\.\r?\n+', ''
+        $srRaw = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../references/skill-routes.md') -Raw
+        $srNoFm = $srRaw -replace '(?s)\A\uFEFF?---\r?\n.*?\r?\n---\r?\n', ''
+        $srNoHdr = $srNoFm -replace '(?s)\A<!--\r?\nCopyright \(c\) Microsoft Corporation\.\r?\nLicensed under the MIT license\.\r?\n-->\r?\n+', ''
+        $srBody = ($srNoHdr -replace "`r`n", "`n").Trim() -replace '(?m)^# Skill Routes\s*\n+', '' -replace '(?m)^## ', '#### '
+        $skillRoutesBody = "`n`n### Inlined HVE Squad Skill Routes Contract`n`n$srBody"
+    }
     $cleanedBody = ($cleanedBody -replace "`r`n", "`n").Trim()
 
     $responsibleUsePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../references/responsible-use.md'))
@@ -918,7 +927,7 @@ This worker was exported from HVE Squad to execute inside **$platformLabel** beh
 
 ### Inlined HVE Squad Responsible-Use Policy
 
-$responsibleUseBody
+$responsibleUseBody$skillRoutesBody
 "@
     (($compiled -replace "`r`n", "`n").TrimEnd()) + "`n"
 }

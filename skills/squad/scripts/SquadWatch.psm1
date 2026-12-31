@@ -16,6 +16,7 @@ Import-Module $script:SquadWatchConnectionModule -Scope Local -ErrorAction Stop
 if (-not (Get-Command -Name Test-SquadConnectionBindingSchema -ErrorAction SilentlyContinue)) {
     throw 'Squad Watch requires Test-SquadConnectionBindingSchema from SquadConnectionBinding.psm1.'
 }
+. (Join-Path $PSScriptRoot 'SquadRoleCharters.ps1')
 
 $script:RuntimeOverlayPaths = @(
     '.github/agents'
@@ -669,7 +670,8 @@ function Get-SquadWatchRosterModel {
             continue
         }
 
-        foreach ($row in $table.Rows) {
+        foreach ($rawRow in $table.Rows) {
+            $row = ConvertTo-SquadCurrentRosterRow -Row $rawRow -KeepRetired
             $role = ([string]$row['Role']).Trim().ToLowerInvariant()
             $agents = [System.Collections.Generic.List[string]]::new()
             foreach ($value in @(

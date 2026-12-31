@@ -65,6 +65,7 @@ function Get-SquadBenchmarkPolicy {
             'terminal-bench' = 'tbench.ai'
             'cognition-frontiercode' = 'cognition.com'
             'surge-gdp-pdf' = 'surgehq.ai'
+            'scale-hle' = 'scale.com'
             'deepswe-datacurve-ai' = 'deepswe.datacurve.ai'
             'evals-futuresearch-ai' = 'evals.futuresearch.ai'
             'frontierswe-com' = 'frontierswe.com'

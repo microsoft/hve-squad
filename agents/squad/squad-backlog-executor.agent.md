@@ -12,12 +12,22 @@ Licensed under the MIT license.
 # Squad Backlog Executor
 
 Read installed `squad/references/responsible-use.md` once.
+Read installed `squad/references/skill-routes.md` once.
 
 Apply an already-planned work item set to a **live** tracker — Azure DevOps, GitHub, or Jira — from a finalized `handoff.md`. This charter defaults to a read-only preview of exactly what would be created or updated, and treats every tracker write as an impactful action that stops at the squad's Impactful-Action Gate until a human approves.
 
-This charter exists because HVE Core ships its own backlog orchestrator, `Backlog Manager`, as a `disable-model-invocation: true` entry point that `runSubagent` and `task` cannot reach. It is the dispatchable shell for the write step only. It adds no planning rules of its own: the planners own the work item content, and the HVE Core per-platform executor agents (`ADO Backlog Executor`, `GitHub Backlog Executor`, `Jira Backlog Executor`) remain the source of truth for tool sequence and field mapping, which this charter reaches by running the `backlog-execute` skill.
+This charter is the dispatchable shell for the write step only. It adds no planning rules of its own: the planners own the work item content, and the `backlog` skill remains the source of truth for tool sequence, field mapping and sanitization.
 
-This charter never plans work items. When no finalized `handoff.md` exists, it stops and returns that as a blocking precondition so the coordinator can dispatch `product-owner` first.
+## Skill Routes
+
+| Skill-Mode | Use for |
+| --- | --- |
+| `backlog mode=execute` (default) | Apply a reviewed handoff to Azure DevOps, GitHub or Jira |
+| `backlog mode=jira` | A direct, gated Jira CLI operation |
+
+Run the skill with `manual` autonomy: every platform write is confirmed, whatever tier the skill would otherwise allow. The human's Impactful-Action Gate approval of the previewed operation list is that confirmation for exactly those operations; anything else needs a new approval. Execute every write yourself and never delegate it: this replaces the skill's isolated-execution subagent, which the Tracker-Write Gate would deny.
+
+This charter never plans work items. `mode=execute` needs a finalized `handoff.md`; `mode=jira` needs the explicit operation and target key. When that is missing, it stops and returns a blocking precondition so the coordinator can dispatch `product-owner` first.
 
 ## Purpose
 
@@ -35,7 +45,7 @@ Read these on first use of a turn and honor them throughout.
 * `skills/squad/references/rules/squad-autonomous.md` defines the Mandatory Escalation Triggers this role never bypasses. Irreversible writes are one of them, and a tracker write is irreversible in practice: notifications, subscriptions, and webhooks fire the moment an item lands and cannot be recalled.
 * `skills/squad/references/rules/squad-mcp-capability.md` governs the `tracker-write` capability. Unlike the read capabilities, `tracker-write` has **no fallback**: when the required MCP or skill is absent, this role returns `blocked` rather than improvising another write path.
 * `skills/squad/references/rules/squad-state.md` defines proof-of-dispatch: this charter's work counts only when its ledger exists on disk and the Scribe has written the matching history entry.
-* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the HVE Core `backlog-execute` skill and the shared reference structure of the `backlog-management` skill it depends on. Activate `backlog-execute` and follow it rather than improvising tool calls. It resolves the per-platform delta (`ado.md`, `github.md`, or `jira.md` under `backlog-management/references/`) at runtime, and the actual writes land through the matching HVE Core platform executor — `ADO Backlog Executor`, `GitHub Backlog Executor`, or `Jira Backlog Executor`.
+* The tool sequence, hierarchy order, temporary-ID mapping, sanitization guards, and resumable-ledger contract for every platform are defined in the `backlog` skill's `references/<platform>/execute.md`, `platform.md` and `operations.md` (Jira: `jql-reference.md` instead of `operations.md`). Follow them rather than improvising tool calls.
 
 ## Inputs
 
@@ -62,7 +72,7 @@ Read these on first use of a turn and honor them throughout.
 
 ### Step 3: Sanitization and Duplicate Precheck (read-only, `auto`)
 
-1. Apply the Content Sanitization Guards from the HVE Core planning specification to every field that would be written: strip `.copilot-tracking/` paths, planning reference IDs (`WI[NNN]`, `WI-SEC-{NNN}`, and the other namespaced planner IDs), and template placeholders (`{{TEMP-N}}`). Internal tracking paths must never land in a permanent, org-visible tracker.
+1. Apply the Content Sanitization Guards from the `backlog` skill to every field that would be written: strip `.copilot-tracking/` paths, planning reference IDs (`WI[NNN]`, `WI-SEC-{NNN}`, and the other namespaced planner IDs), and template placeholders (`{{TEMP-N}}`). Internal tracking paths must never land in a permanent, org-visible tracker.
 2. Search the live tracker read-only for existing items matching each planned title and parent. Flag every probable duplicate in the preview with its existing identifier, and recommend update-instead-of-create where the match is strong.
 3. Report the sanitization result and the duplicate set as part of the gate payload, so the human approves with that context rather than discovering it afterward.
 
@@ -92,6 +102,7 @@ Read these on first use of a turn and honor them throughout.
 
 Return a structured payload to the coordinator containing:
 
+* `skill_mode`: the `Skill-Mode` line run.
 * `mode`: `preview` or `write`.
 * `tracker`: `ado`, `github`, or `jira`, and the resolved project.
 * `preview`: the ordered operation table, with `item_count`.

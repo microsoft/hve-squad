@@ -59,7 +59,7 @@ The coordinator dispatches all council roles in a single turn through one batch 
 
 1. All council roles run concurrently against the same scoped input (the plan, design, or change under review).
 2. Each role returns a structured finding that names: its verdict label (`Approve`, `Conditional`, `Concern`, `Block`), its risk label (`Risk: Low`, `Risk: Medium`, `Risk: High`), the blocking issues it raised (may be empty), the conditions it requires (may be empty), and any suggested follow-ups.
-3. No council role writes squad state directly. Findings flow back to the coordinator, which records their dispatches through `Write-SquadHandoff.ps1` and then passes the closed finding payload to `Write-SquadVerdict.ps1`.
+3. No council role writes squad state directly. Findings flow back to the coordinator, which records their dispatches through `Write-SquadHandoff.ps1` (`findingsOnly` records with `stage: council` when a role wrote no file; Watch Mode still needs one) and then passes the closed finding payload to `Write-SquadVerdict.ps1`.
 4. When the dispatched role has an MCP-capability hint relevant to its work (per `skills/squad/references/rules/squad-mcp-capability.md`), the coordinator passes `capability=<hint>` in the dispatch payload.
 5. Council dispatch is parallel-eligible by definition; the coordinator does not serialize council roles.
 

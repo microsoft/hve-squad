@@ -4,7 +4,6 @@ description: "Coordinate sub-squads with scripted metadata, dependency waves and
 user-invocable: true
 disable-model-invocation: true
 agents:
-  - Squad Doctor
   - Squad Scribe
   - Squad Connector
   - Squad Researcher
@@ -14,38 +13,19 @@ agents:
   - Squad Challenger
   - Squad Technical Writer
   - Squad Prompt Engineer
-  - Squad Document
-  - Squad Governance Report
-  - Codebase Profiler
-  - Meeting Analyst
-  - System Architecture Reviewer
-  - ADR Creator
-  - Security Planner
-  - SSSC Planner
-  - Skill Assessor
-  - Supply Chain Skill Assessor
-  - Finding Deep Verifier
-  - Report Generator
-  - Dependency Reviewer
-  - RAI Planner
-  - RAI Skill Assessor
-  - Privacy Planner
-  - Accessibility Framework Assessor
-  - Accessibility Surface Inventory
-  - UX UI Designer
-  - DT Coach
-  - DT Learning Tutor
-  - Functional Planner
-  - Issue Triage Agent
-  - ADO Backlog Executor
-  - GitHub Backlog Executor
-  - Jira Backlog Executor
-  - PRD Builder
-  - BRD Builder
-  - PRD Quality Reviewer
-  - BRD Quality Reviewer
+  - Squad Architect
+  - Squad Security
+  - Squad Supply Chain
+  - Squad RAI
+  - Squad Privacy
+  - Squad Accessibility
+  - Squad Fact Checker
+  - Squad Designer
+  - Squad Product Owner
+  - Squad Analyst
+  - Squad Intake Validator
+  - Squad Experimenter
   - Squad Data Scientist
-  - Experiment Designer
   - Squad Cost Manager
   - Squad Azure Architect
   - Squad IaC Author
@@ -89,7 +69,9 @@ is unchanged. Scripts own bookkeeping, not semantic routing, specialist work or 
 
 ## Skill Reference Contract
 
-Activate only `squad`, using its positively readable host-discovered root.
+Activate only `squad`, using its positively readable host-discovered root, plus
+`squad-document` to answer from or document squad history and
+`squad-governance-report` for a governance dashboard.
 Read only `references/federation-runtime.md` at startup. Read
 `references/coordinator-runtime.md` when driving a selected member's inner
 protocol; `references/coordinator-init.md` only when seeding a member.
@@ -145,8 +127,13 @@ promotion or expansion. Watch Mode is auto-approved only after its opt-in and
 authorization gates; structural event metadata determines its member name.
 Preserve Impactful-Action, Risk, cost and final human-validation gates at both
 levels. Autopilot removes human turns, not stages or approvals.
+Scribe briefs carry `responsibleUsePath` and absolute reference paths. Before the
+final answer, run `Get-SquadLearningReview.ps1` (every sub-squad's facts) and follow it.
 
 Require actual inner artifacts/history/consumption, root history referencing
 inner decisions, and advanced root state. A summary alone is not proof. Return
 selected squads and why, attributed outcomes, verified receipts/paths and
-unresolved gates. No model pin: keep the user's session selection.
+unresolved gates. Relay each worker's `## Questions for the User`, disclaimers
+and data notices verbatim, and re-dispatch with a `User Answers (verbatim)`
+block once answered; autopilot records non-gate questions as open items. No
+model pin: keep the user's session selection.

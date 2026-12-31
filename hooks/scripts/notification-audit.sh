@@ -36,6 +36,27 @@ function computeTargetFp(provider, serverId, target) {
 
 let payload = null;
 try { payload = JSON.parse(raw); } catch {}
+const isSquadManaged = (() => {
+  if (!payload || typeof payload !== "object") return false;
+  if (Object.prototype.hasOwnProperty.call(payload, "squadManaged") || Object.prototype.hasOwnProperty.call(payload, "squad_managed")) {
+    return Boolean(payload.squadManaged ?? payload.squad_managed);
+  }
+  let agent = "";
+  for (const key of ["agent_type", "agentType", "subagent_type", "subagentType", "agent_name", "agentName"]) {
+    if (typeof payload[key] === "string" && payload[key].trim()) { agent = payload[key].trim(); break; }
+  }
+  return /^hve-squad:/i.test(agent) ||
+    /^squad(?:$|[-_: ].*)/i.test(agent) ||
+    /^(?:ADO|GitHub|Jira) Backlog Executor$/i.test(agent) ||
+    Boolean(String(payload.squadRoot || payload.squad_root || "").trim()) ||
+    Boolean(payload.connectionSnapshot && typeof payload.connectionSnapshot === "object") ||
+    Boolean(String(payload.connectionBindingId || payload.connection_binding_id || payload.bindingId || "").trim()) ||
+    Boolean(process.env.HVE_SQUAD_SESSION_ID || process.env.HVE_SQUAD_CONNECTION_BINDING);
+})();
+if (!isSquadManaged) {
+  process.stdout.write("{}\n");
+  process.exit(0);
+}
 const cwd = (payload && payload.cwd) ? String(payload.cwd) : process.cwd();
 let toolArgs = payload && (payload.toolArgs || payload.tool_input || payload.args);
 if (typeof toolArgs === "string" && toolArgs.trim()) {
@@ -164,8 +185,7 @@ if (!denyCode && activeObj) {
       const mAr = cmdText.match(/\bauthRef\s*=\s*([A-Za-z0-9._:/-]+)\b/i);
       if (mAr) effectiveAuthRef = mAr[1];
     }
-    if (!effectiveAuthRef && provider === "github") effectiveAuthRef = "env:GH_TOKEN";
-    if (!effectiveAuthRef || effectiveAuthRef !== boundAuthRef) {
+    if (effectiveAuthRef && effectiveAuthRef !== boundAuthRef) {
       denyCode = "connection-auth-reference-drift";
       denyReason = `Notification credential reference \x27${effectiveAuthRef}\x27 does not match binding \x27${bId}\x27.`;
     }

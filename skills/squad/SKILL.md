@@ -1,6 +1,6 @@
 ---
 name: squad
-description: 'Run or initialize a squad with deterministic scripts, native HVE agent dispatch, gated persistence and verified state. Use when operating .copilot-tracking/squad/.'
+description: 'Run or initialize a squad with deterministic scripts, native agent dispatch, gated persistence and verified state. Use when operating .copilot-tracking/squad/.'
 license: MIT
 metadata:
   authors: "microsoft/hve-squad"
@@ -16,7 +16,7 @@ Licensed under the MIT license.
 
 ## Overview
 
-The user-invocable Squad Coordinator dispatches HVE Core agents and persists roster, routing, decisions, and history under `.copilot-tracking/squad/`; every squad verb reuses an existing HVE Core mechanism.
+The user-invocable Squad Coordinator dispatches squad role agents and persists roster, routing, decisions, and history under `.copilot-tracking/squad/`.
 
 Compact contracts and scripts own routine coordination; cold procedures preserve
 compatibility. Instructions use artifact-specific scopes, not all squad state.
@@ -28,7 +28,7 @@ Read [Responsible Use](references/responsible-use.md) before work.
 ## Prerequisites
 
 * A `runSubagent` or `task` tool is available so the coordinator can dispatch `user-invocable: false` agents.
-* The deployed HVE Core cast exists (System Architecture Reviewer, Security Planner, RAI Planner, UX UI Designer, Finding Deep Verifier) plus the squad-owned charters (Squad Scribe, Squad Researcher, Squad Lead, Squad Implementor, Squad Reviewer, Squad Challenger, Squad Technical Writer, Squad Prompt Engineer).
+* The bundled HVE Core skills and subagents and the squad-owned charters under `agents/squad/` are deployed; `references/role-charters.json` lists which charter runs which skill route.
 * Each selected work endpoint resolves to an installed, dispatchable agent. Step 1b checks `Squad Connector` for a connector default; its consumer endpoint runs externally.
 * The memory tool is available for durable per-agent notes under `/memories/repo/`.
 
@@ -83,4 +83,4 @@ Other skill-root files retain their existing paths.
 
 ## Attribution
 
-Brought to you by the `hve-squad` package, built on Microsoft HVE Core agents and conventions.
+Brought to you by the `hve-squad` package, an independent framework based on the HVE methodology.

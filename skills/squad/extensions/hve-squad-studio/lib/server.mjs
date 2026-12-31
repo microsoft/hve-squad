@@ -24,6 +24,7 @@ import {
     SPENDING_PRESETS,
     WORKING_STYLES,
 } from './catalog.mjs';
+import { createMissionRouter } from './mission-routes.mjs';
 import { buildPreviewSnapshot, PREVIEW_STAGES } from './scenarios.mjs';
 import { validateAndWriteStudioConnections } from './squad-initializer.mjs';
 import {
@@ -41,7 +42,12 @@ const STATIC_ROUTES = Object.freeze({
     '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8', template: true },
     '/ui/styles.css': { file: 'styles.css', type: 'text/css; charset=utf-8' },
     '/ui/app.mjs': { file: 'app.mjs', type: 'text/javascript; charset=utf-8' },
+    '/ui/mission-control.css': { file: 'mission-control.css', type: 'text/css; charset=utf-8' },
+    '/ui/mission-control.mjs': { file: 'mission-control.mjs', type: 'text/javascript; charset=utf-8' },
 });
+
+// Governance reports are self-contained HTML; they render in a sandboxed frame without scripts.
+const REPORT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; base-uri 'none'; form-action 'none'";
 
 export const CONTENT_SECURITY_POLICY = [
     "default-src 'none'",
@@ -49,6 +55,7 @@ export const CONTENT_SECURITY_POLICY = [
     "style-src 'self'",
     "img-src 'self' data:",
     "connect-src 'self'",
+    "frame-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
 ].join('; ');
@@ -212,6 +219,13 @@ async function tryOpenInCodeEditor(fullPath) {
 export async function createStudioServer(deps) {
     const csrfToken = randomBytes(24).toString('hex');
     const sseClients = new Set();
+    let allowedHosts = new Set();
+    const mission = createMissionRouter({
+        getRepoRoot: deps.getRepoRoot,
+        store: deps.store,
+        bridge: deps.bridge,
+        openInEditor: deps.openInEditor,
+    });
 
     async function assembleFullViewModel() {
         const sessionKey = deps.getSessionKey();
@@ -327,8 +341,29 @@ export async function createStudioServer(deps) {
 
     const server = http.createServer(async (req, res) => {
         try {
+            // Refuses DNS-rebound pages that reach the loopback port under another host name.
+            if (!allowedHosts.has(String(req.headers.host ?? '').toLowerCase())) {
+                sendJson(res, 421, { error: 'Unexpected host.' });
+                return;
+            }
             const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
             const pathname = reqUrl.pathname;
+
+            const reportMatch = req.method === 'GET' && pathname.match(/^\/report\/([a-f0-9]{36})$/);
+            if (reportMatch) {
+                const html = await mission.readReport(reportMatch[1]);
+                if (html === null) {
+                    sendJson(res, 404, { error: 'This report preview expired.' });
+                    return;
+                }
+                res.writeHead(200, {
+                    ...SECURITY_HEADERS,
+                    'Content-Security-Policy': REPORT_SECURITY_POLICY,
+                    'Content-Type': 'text/html; charset=utf-8',
+                });
+                res.end(html);
+                return;
+            }
 
             if (req.method === 'GET' && STATIC_ROUTES[pathname]) {
                 const entry = STATIC_ROUTES[pathname];
@@ -381,6 +416,11 @@ export async function createStudioServer(deps) {
                     pathname === '/api/upload' ? MAX_UPLOAD_JSON_BYTES : MAX_JSON_BYTES,
                 );
                 const sessionKey = deps.getSessionKey();
+
+                if (mission.handles(pathname)) {
+                    sendJson(res, 200, await mission.dispatch(pathname, body));
+                    return;
+                }
 
                 if (pathname === '/api/upload') {
                     const current = await deps.store.loadSessionState(sessionKey);
@@ -640,6 +680,7 @@ export async function createStudioServer(deps) {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
+    allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
     return {
         url: `http://127.0.0.1:${port}/`,

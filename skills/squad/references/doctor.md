@@ -8,10 +8,10 @@ Licensed under the MIT license.
 
 # Squad Doctor Runtime
 
-Select **Squad Doctor** after every upgrade, in a fresh session in the affected
-client. Request `check` first, then `repair` to confirm supported fixes. The
-`/squad-doctor` prompt and plugin invocation dispatch this same agent. Doctor
-works before Init and never creates a team merely because state is absent.
+Run the **squad-doctor** skill (`/squad-doctor`) after every upgrade, in a fresh
+session in the affected client. Request `check` first, then `repair` to confirm
+supported fixes. Doctor works before Init and never creates a team merely because
+state is absent.
 
 ## Script Contract
 
@@ -52,9 +52,10 @@ Keep stdout as one JSON receipt; do not treat exit `2` as success.
 | `rates` | Missing or invalid `consumption-rates.md` in an existing squad or federation | `Initialize-SquadConsumptionRates.ps1`, at each affected registered root |
 | `template-migration` | Allowlisted prior schema version in `state.json` (`squad` `1.0`..`1.3`, federation `1.0`..`1.2`), a connector manifest (`1.0`), or `connections.json` (`0.9`/`1.0-preview`) | Staged state/manifest/connections upgrade under `Invoke-SquadDoctor.ps1` after `-PreviewMigration` |
 | `stale-connection-leases` | Expired temp-scoped connection namespace lease files (`*.lease.json`) | `Invoke-SquadDoctor.ps1`, clearing only confirmed expired leases |
+| `legacy-roster` | `team.md` still names a retired agent. The runtime already translates it, so this is optional and never a failure | `Invoke-SquadDoctor.ps1`, rewriting only the Primary, Alternate, and Selection Cue cells after a content-hash backup |
 
-Use `-Repair rates -Confirmed` or `-Repair template-migration -Confirmed` only
-after user approval naming this scope.
+Use `-Repair rates -Confirmed`, `-Repair template-migration -Confirmed`, or
+`-Repair legacy-roster -Confirmed` only after user approval naming this scope.
 Without `-Confirmed`, repair is rejected before writes. The shared per-root
 handoff lock rejects concurrent writers. Each existing rate file is backed up
 by content hash before the seeder runs; linked paths and repository escapes
@@ -80,7 +81,8 @@ recovery path. File presence cannot prove hooks executed or agents dispatched.
 
 ## Coordinator Recovery
 
-On an explicit Doctor request, dispatch native **Squad Doctor** before Init,
+On an explicit Doctor request, activate the **squad-doctor** skill in this
+conversation before Init,
 classification, or roster/model preparation. On a runtime/availability failure,
 stop affected work and all writers at that root, then invoke Doctor once with
 the exact repository, root, original operation and error. Maintenance is outside

@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 // SPDX-License-Identifier: MIT
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,10 @@ const DEFAULT_PREFERENCES = Object.freeze({
     contrast: 'standard',
     neverAutoOpen: false,
     showPlainTips: true,
+    workspaceMode: 'guided',
+    missionDensity: 'focused',
+    missionLive: true,
+    missionFollow: false,
 });
 
 const DEFAULT_SESSION_STATE = Object.freeze({
@@ -94,6 +99,18 @@ export function normalizePreferences(current = {}, patch = {}) {
         }
         if (typeof patch.showPlainTips === 'boolean') {
             next.showPlainTips = patch.showPlainTips;
+        }
+        if (['guided', 'mission'].includes(String(patch.workspaceMode))) {
+            next.workspaceMode = String(patch.workspaceMode);
+        }
+        if (['focused', 'full'].includes(String(patch.missionDensity))) {
+            next.missionDensity = String(patch.missionDensity);
+        }
+        if (typeof patch.missionLive === 'boolean') {
+            next.missionLive = patch.missionLive;
+        }
+        if (typeof patch.missionFollow === 'boolean') {
+            next.missionFollow = patch.missionFollow;
         }
     }
     return next;
@@ -194,6 +211,19 @@ export function createStudioStore(options = {}) {
         ? path.resolve(options.artifactsDir)
         : path.join(resolveCopilotHome(), 'extensions', 'hve-squad-studio', 'artifacts');
     const preferencesPath = path.join(globalRoot, 'preferences.json');
+    // Private Seen/Bookmark marks live here, never in the repository or the review record.
+    const marksPath = path.join(globalRoot, 'marks.json');
+    let marksQueue = Promise.resolve();
+
+    function repoKey(repoRoot) {
+        const resolved = path.resolve(String(repoRoot ?? ''));
+        return createHash('sha256').update(process.platform === 'win32' ? resolved.toLowerCase() : resolved).digest('hex').slice(0, 16);
+    }
+
+    async function readMarks() {
+        const raw = await readJsonSafe(marksPath);
+        return raw && typeof raw.repos === 'object' && raw.repos ? raw : { schemaVersion: 1, repos: {} };
+    }
 
     function resolveSessionStatePath(sessionKey) {
         const wsPath = options.getSessionWorkspacePath?.();
@@ -205,6 +235,25 @@ export function createStudioStore(options = {}) {
 
     return {
         globalRoot,
+        async loadMarks(repoRoot) {
+            await marksQueue;
+            return (await readMarks()).repos[repoKey(repoRoot)] ?? {};
+        },
+        saveMark(repoRoot, markKey, patch) {
+            const run = marksQueue.then(async () => {
+                const data = await readMarks();
+                const key = repoKey(repoRoot);
+                const repo = data.repos[key] ?? {};
+                const mark = { ...(repo[markKey] ?? {}), ...patch };
+                if (!mark.seen && !mark.bookmark) delete repo[markKey];
+                else repo[markKey] = { seen: Boolean(mark.seen), bookmark: Boolean(mark.bookmark) };
+                data.repos[key] = repo;
+                await writeJsonAtomic(marksPath, data);
+                return repo[markKey] ?? { seen: false, bookmark: false };
+            });
+            marksQueue = run.catch(() => {});
+            return run;
+        },
         async loadPreferences() {
             const raw = await readJsonSafe(preferencesPath);
             return normalizePreferences(DEFAULT_PREFERENCES, raw ?? {});

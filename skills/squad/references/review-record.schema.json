@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Squad Implementation Review record",
+  "description": "review-record.json written by scripts/Write-SquadReviewRecord.ps1 and read by HVE Squad Studio and scripts/Get-SquadReviewStatus.ps1. A null field means the evidence was not available, never that it passed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "reviewId", "revision", "origin", "createdAt", "source", "target", "verdict", "status", "trace", "areas", "findings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string" },
+    "topicId": { "type": ["string", "null"] },
+    "reviewId": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "origin": { "enum": ["interactive", "watch"] },
+    "createdAt": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["markdownRef", "markdownDigest"],
+      "properties": {
+        "markdownRef": { "type": "string" },
+        "markdownDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "historyRef": { "type": ["string", "null"] },
+        "captureRef": { "type": ["string", "null"] }
+      }
+    },
+    "captureRef": {
+      "description": "The HVE Core code-review capture the review cited, if exactly one.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["stateRef", "manifestDigest"],
+      "properties": {
+        "schemaVersion": { "type": "integer" },
+        "captureId": { "type": "string" },
+        "reviewId": { "type": "string" },
+        "fingerprint": { "type": ["string", "null"] },
+        "manifestDigest": { "type": "string" },
+        "capturedAt": { "type": ["string", "null"] },
+        "manifestRef": { "type": "string" },
+        "stateRef": { "type": "string" },
+        "stateRevision": { "type": ["integer", "null"] }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "baseSha", "headSha"],
+      "properties": {
+        "kind": { "enum": ["pr", "branch", "commit", "worktree", "selection", "unknown"] },
+        "id": { "type": ["string", "null"] },
+        "repositoryId": { "type": ["string", "null"] },
+        "baseSha": { "$ref": "#/$defs/sha" },
+        "headSha": { "$ref": "#/$defs/sha" },
+        "mergeBaseSha": { "$ref": "#/$defs/sha" },
+        "selectionFingerprint": { "type": ["string", "null"] },
+        "basis": {
+          "description": "captured: from the code-review capture; declared: named by the reviewer or caller; hand-off: HEAD when the hand-off was recorded.",
+          "enum": ["captured", "declared", "hand-off"]
+        }
+      }
+    },
+    "observation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "sameTargetId": { "type": ["string", "null"] },
+        "headSha": { "$ref": "#/$defs/sha" },
+        "observedAt": { "type": "string" },
+        "basis": { "type": "string" }
+      }
+    },
+    "verdict": { "enum": ["Pass", "Pass-With-Findings", "Fail", null] },
+    "status": { "enum": ["pending", "complete", "incomplete", "unavailable"] },
+    "reasons": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+      }
+    },
+    "trace": { "$ref": "#/$defs/trace" },
+    "changeReasons": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": ["string", "null"] },
+          "why": { "type": ["string", "null"] },
+          "fileIds": { "$ref": "#/$defs/strings" }
+        }
+      }
+    },
+    "areas": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "fileIds", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "fileIds": { "$ref": "#/$defs/strings" },
+          "paths": { "$ref": "#/$defs/strings" },
+          "reason": { "type": ["string", "null"] },
+          "status": { "enum": ["needs-review", "in-progress", "reviewed", "blocked", "unavailable", "not-assessed"] },
+          "trace": { "$ref": "#/$defs/trace" }
+        }
+      }
+    },
+    "omissions": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fileId": { "type": "string" },
+          "path": { "type": "string" },
+          "kind": { "enum": ["capped", "unsupported"] }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "severity", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "areaId": { "type": ["string", "null"] },
+          "severity": { "enum": ["Critical", "High", "Medium", "Low"] },
+          "label": { "type": "string" },
+          "category": { "type": ["string", "null"] },
+          "pack": { "type": ["string", "null"] },
+          "disposition": { "type": ["string", "null"] },
+          "location": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": { "path": { "type": "string" }, "line": { "type": ["integer", "null"] } }
+          },
+          "anchor": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["fileId", "side"],
+            "properties": {
+              "fileId": { "type": "string" },
+              "hunkId": { "type": "string" },
+              "side": { "enum": ["old", "new"] },
+              "line": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{7,64}$" },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["linked", "partial", "not-assessed"] },
+        "researchRefs": { "$ref": "#/$defs/strings" },
+        "planRefs": { "$ref": "#/$defs/strings" },
+        "conditionRefs": { "$ref": "#/$defs/strings" },
+        "implementationRefs": { "$ref": "#/$defs/strings" },
+        "acceptanceRefs": { "$ref": "#/$defs/strings" }
+      }
+    }
+  }
+}
