@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { describeProfilePlainly, describeRolePlainly, PACK_CARDS } from './catalog.mjs';
+import { movedPaths, parsePrefixMappings, parseTables, stripMarkdown, tableRecords, TIMESTAMP_PATTERN } from './markdown.mjs';
 
 const MAX_READ_BYTES = 128 * 1024;
 export const MAX_UPLOAD_FILE_BYTES = 8 * 1024 * 1024;
@@ -532,13 +533,54 @@ function humanizeFileName(relativePath) {
     return stem.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Sub-squad names and profiles from the federation registry; empty outside a federation. */
+async function readFederationMembers(repoRoot) {
+    const text = await readSmallText(repoRoot, '.copilot-tracking/squad/federation.md');
+    const table = parseTables(text).find((item) => item.header.some((cell) => /sub-squad/i.test(cell)));
+    return tableRecords(table)
+        .map((row) => ({ name: stripMarkdown(row['sub-squad']), profile: stripMarkdown(row.profile) }))
+        .filter((member) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(member.name));
+}
+
+/** A federation keeps each roster under its sub-squad; the registry names the profiles. */
+function federationTeamInfo(members, rosters) {
+    const teams = rosters.map((roster) => parseTeamMarkdown(roster));
+    const unique = (items, key) => [...new Map(items.map((item) => [item[key], item])).values()];
+    return {
+        profileId: members.length === 1 ? members[0].profile || null : null,
+        profileTitle: members.length === 1
+            ? describeProfilePlainly(members[0].profile)
+            : `Squad federation: ${members.map((member) => member.name).join(', ')}`,
+        activePacks: unique(teams.flatMap((team) => team.activePacks), 'id'),
+        members: unique(teams.flatMap((team) => team.members), 'friendlyName').slice(0, 12),
+    };
+}
+
+/** Orders the root and sub-squad decision logs by entry time, so "latest" means latest anywhere. */
+function mergeDecisionLogs(logs) {
+    const stamp = (section) => section.split('\n', 1)[0].match(TIMESTAMP_PATTERN)?.[0] ?? '';
+    return logs
+        .flatMap((log) => String(log ?? '').split(/^(?=##\s)/m).filter((section) => /^##\s/.test(section)))
+        .sort((a, b) => stamp(a).localeCompare(stamp(b)))
+        .join('\n');
+}
+
+/** Squad bookkeeping is not a deliverable; a sub-squad's work in its own folders is. */
+function isDeliverablePath(candidate) {
+    if (!candidate || candidate.includes('state.json') || candidate.endsWith('/')) return false;
+    return !candidate.startsWith('.copilot-tracking/squad/')
+        || /^\.copilot-tracking\/squad\/members\/[a-z0-9-]+\/(?!history\/)[^/]+\//.test(candidate);
+}
+
 /**
- * Extracts completed history milestones and deliverable paths from `.copilot-tracking/squad/history/`.
+ * Extracts completed history milestones and deliverable paths from a squad root's `history/`.
  *
  * @param {string} repoRoot
+ * @param {string} squadRoot
+ * @param {Array<{ from: string, to: string }>} mappings  Promotion prefix mappings.
  */
-async function readSquadHistory(repoRoot) {
-    const historyDir = path.join(repoRoot, '.copilot-tracking', 'squad', 'history');
+async function readSquadHistory(repoRoot, squadRoot, mappings) {
+    const historyDir = path.join(repoRoot, ...squadRoot.split('/'), 'history');
     const st = await statSafe(historyDir);
     if (!st || !st.isDirectory() || st.isSymbolicLink()) {
         return { completedMilestones: [], deliverableCandidates: [] };
@@ -553,9 +595,11 @@ async function readSquadHistory(repoRoot) {
 
     const completedMilestones = [];
     const deliverableCandidates = [];
+    const member = squadRoot.includes('/members/') ? path.posix.basename(squadRoot) : '';
+    const moves = mappings.filter(({ to }) => to.startsWith(`${squadRoot}/`));
 
     for (const fileName of names.filter((n) => n.endsWith('.md')).slice(0, 20)) {
-        const relPath = `.copilot-tracking/squad/history/${fileName}`;
+        const relPath = `${squadRoot}/history/${fileName}`;
         const content = await readSmallText(repoRoot, relPath);
         if (!content) continue;
         const agentName = fileName.replace(/\.md$/i, '');
@@ -565,16 +609,18 @@ async function readSquadHistory(repoRoot) {
         for (const section of sections.slice(-3)) {
             const lines = section.split(/\r?\n/);
             const heading = (lines[0] ?? '').replace(/^\S+\s+/, '').trim();
+            const at = (lines[0] ?? '').match(TIMESTAMP_PATTERN)?.[0] ?? '';
             const outcomeMatch = section.match(/^\*\s*Outcome:\s*(.+)$/im);
             const deliverableMatch = section.match(/^\*\s*Deliverable:\s*(.+)$/im);
             const outcome = outcomeMatch ? outcomeMatch[1].trim() : '';
 
             if (agentName !== 'Squad Scribe' && (heading || outcome)) {
                 completedMilestones.push({
-                    id: `hist-${agentName}-${completedMilestones.length}`,
+                    id: `hist-${member ? `${member}-` : ''}${agentName}-${completedMilestones.length}`,
                     status: 'done',
                     title: heading || `${role.friendlyName} completed a step`,
                     detail: outcome || role.roleSummary,
+                    at,
                 });
             }
 
@@ -584,15 +630,12 @@ async function readSquadHistory(repoRoot) {
                 const candidates = backticked.length > 0 ? backticked : [rawDeliv.split('(')[0].trim()];
                 for (const candidate of candidates) {
                     const cleaned = candidate.trim().replace(/\\/g, '/');
-                    if (
-                        cleaned &&
-                        !cleaned.startsWith('.copilot-tracking/squad/') &&
-                        !cleaned.includes('state.json') &&
-                        !cleaned.endsWith('/')
-                    ) {
+                    if (cleaned) {
+                        const local = member && !cleaned.startsWith('.copilot-tracking/') ? [`${squadRoot}/${cleaned}`] : [];
                         deliverableCandidates.push({
-                            relativePath: cleaned,
+                            paths: [cleaned, ...local, ...movedPaths(cleaned, moves)].filter(isDeliverablePath),
                             summary: outcome || `Created by ${role.friendlyName}`,
+                            at,
                         });
                     }
                 }
@@ -703,7 +746,12 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
         }
     }
 
-    const teamInfo = parseTeamMarkdown(teamRaw);
+    const federation = await readFederationMembers(repoRoot);
+    const memberRoots = federation.map((member) => `.copilot-tracking/squad/members/${member.name}`);
+    const readMemberFiles = (file) => Promise.all(memberRoots.map((root) => readSmallText(repoRoot, `${root}/${file}`)));
+    const teamInfo = federation.length
+        ? federationTeamInfo(federation, await readMemberFiles('team.md'))
+        : parseTeamMarkdown(teamRaw);
     const combinedBindings = [];
     const scopesConfigured = [];
     const inventories = [];
@@ -785,9 +833,20 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
         invalidScopes,
         blockedByInvalid,
     };
-    const decisions = parseDecisionsMarkdown(decisionsRaw);
-    const { intakeCheckup, councilCheckup } = parseStructuredVerdicts(decisionsRaw);
-    const { completedMilestones, deliverableCandidates } = await readSquadHistory(repoRoot);
+    const decisionLog = federation.length
+        ? mergeDecisionLogs([decisionsRaw, ...await readMemberFiles('decisions.md')])
+        : decisionsRaw;
+    const decisions = parseDecisionsMarkdown(decisionLog);
+    const { intakeCheckup, councilCheckup } = parseStructuredVerdicts(decisionLog);
+    const mappings = parsePrefixMappings(decisionsRaw);
+    const histories = await Promise.all(['.copilot-tracking/squad', ...memberRoots]
+        .map((root) => readSquadHistory(repoRoot, root, mappings)));
+    const completedMilestones = histories.flatMap((history) => history.completedMilestones);
+    const deliverableCandidates = histories.flatMap((history) => history.deliverableCandidates);
+    if (federation.length) {
+        completedMilestones.sort((a, b) => a.at.localeCompare(b.at));
+        deliverableCandidates.sort((a, b) => a.at.localeCompare(b.at));
+    }
 
     const activeRoles = Array.isArray(parsedState?.activeRoles) ? parsedState.activeRoles : [];
     const activeMilestones = activeRoles.map((roleName, idx) => {
@@ -803,35 +862,38 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const deliverables = [];
     const seenPaths = new Set();
     for (const item of deliverableCandidates.reverse()) {
-        if (seenPaths.has(item.relativePath)) continue;
-        try {
-            const { fullPath, relativePath } = await resolveSafeWorkspacePath(repoRoot, item.relativePath);
-            const st = await statSafe(fullPath);
-            if (!st || !st.isFile()) continue;
-            seenPaths.add(relativePath);
-            const kindInfo = classifyDeliverable(relativePath);
-            let previewExcerpt = '';
-            if (TEXT_EXTENSIONS.has(path.extname(relativePath).toLowerCase()) && st.size <= 32768) {
-                const rawText = await fs.readFile(fullPath, 'utf8').catch(() => '');
-                previewExcerpt = rawText
-                    .replace(/^---[\s\S]*?---/, '')
-                    .replace(/<[^>]+>/g, ' ')
-                    .replace(/\s+/g, ' ')
-                    .trim()
-                    .slice(0, 180);
+        for (const candidate of item.paths) {
+            try {
+                const { fullPath, relativePath } = await resolveSafeWorkspacePath(repoRoot, candidate);
+                const st = await statSafe(fullPath);
+                if (!st || !st.isFile()) continue;
+                if (seenPaths.has(relativePath)) break;
+                seenPaths.add(relativePath);
+                const kindInfo = classifyDeliverable(relativePath);
+                let previewExcerpt = '';
+                if (TEXT_EXTENSIONS.has(path.extname(relativePath).toLowerCase()) && st.size <= 32768) {
+                    const rawText = await fs.readFile(fullPath, 'utf8').catch(() => '');
+                    previewExcerpt = rawText
+                        .replace(/^---[\s\S]*?---/, '')
+                        .replace(/<[^>]+>/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                        .slice(0, 180);
+                }
+                deliverables.push({
+                    id: `deliv-${deliverables.length + 1}`,
+                    kind: kindInfo.kind,
+                    title: humanizeFileName(relativePath),
+                    friendlyType: kindInfo.friendlyType,
+                    relativePath,
+                    summary: item.summary,
+                    previewExcerpt,
+                    isPreviewOnly: false,
+                });
+                break;
+            } catch {
+                // Ignore unsafe or missing paths
             }
-            deliverables.push({
-                id: `deliv-${deliverables.length + 1}`,
-                kind: kindInfo.kind,
-                title: humanizeFileName(relativePath),
-                friendlyType: kindInfo.friendlyType,
-                relativePath,
-                summary: item.summary,
-                previewExcerpt,
-                isPreviewOnly: false,
-            });
-        } catch {
-            // Ignore unsafe or missing paths
         }
     }
 
@@ -840,7 +902,7 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
     const ceilingUsd = typeof preflight.ceilingUsd === 'number' ? preflight.ceilingUsd : null;
     const remainingUsd = typeof preflight.remainingUsd === 'number' ? preflight.remainingUsd : null;
 
-    const initialized = Boolean(parsedState || teamRaw);
+    const initialized = Boolean(parsedState || teamRaw || federation.length);
 
     return {
         hasSquadState: initialized,
@@ -860,7 +922,7 @@ export async function readLiveWorkspaceSnapshot(repoRoot) {
         connections: connectionsInfo,
         intakeCheckup,
         councilCheckup,
-        milestones: [...activeMilestones, ...completedMilestones.slice(-6)],
+        milestones: [...activeMilestones, ...completedMilestones.slice(-6).map(({ at, ...milestone }) => milestone)],
         decisions,
         deliverables,
     };

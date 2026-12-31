@@ -143,6 +143,24 @@ Describe 'Write-SquadVerdict.ps1 deterministic verdict persistence' {
         $fact.role | Should -Be 'security'
     }
 
+    It 'notes the fixed gaps for the end-of-run review when intake passes after Not-Ready' {
+        $root = New-VerdictRoot
+        $blocked = New-IntakePayload
+        $blocked.verdict = 'Not-Ready'
+        $blocked.findings[2].result = 'fail'
+        $blocked.findings[2].blockingGaps = @('no acceptance criteria')
+        $result = Invoke-VerdictWriter -Root $root -Payload $blocked
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $passed = New-IntakePayload
+        $passed.timestamp = '2026-10-25T16:30:00Z'
+        $passed.remediationCycles = 1
+        $result = Invoke-VerdictWriter -Root $root -Payload $passed
+        $result.ExitCode | Should -Be 0 -Because $result.Output
+        $fact = Get-Content -LiteralPath (Join-Path $root 'learnings/inbox.jsonl') -Raw | ConvertFrom-Json
+        $fact.kind | Should -Be 'fix'
+        $fact.text | Should -Match 'no acceptance criteria'
+    }
+
     It 'writes Intake and Discovery Verdicts without dispatching Scribe' {
         $intakeRoot = New-VerdictRoot
         $intake = Invoke-VerdictWriter -Root $intakeRoot -Payload (New-IntakePayload)

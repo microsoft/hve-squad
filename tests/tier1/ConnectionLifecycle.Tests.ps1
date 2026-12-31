@@ -728,7 +728,7 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                 toolArgs = @{ organization = 'contoso-alpha'; project = 'AlphaProject'; authRef = 'env:ADO_ALPHA_TOKEN' }
             }
             $hostAProvider.status | Should -Be 'ok' -Because ($hostAProvider | ConvertTo-Json -Depth 12)
-            $hostAProvider.guard.permissionDecision | Should -Be 'allow'
+            $hostAProvider.guard | ConvertTo-Json -Compress | Should -BeExactly '{}'
             $hostBProvider = Invoke-HostCommand -ControlRoot $controlB -Command @{
                 action = 'provider'
                 workspaceRoot = $repo
@@ -738,7 +738,7 @@ $null = Exit-SquadConnectionNamespaceLease -Snapshot $snapshot -LeaseRoot $Lease
                 toolArgs = @{ organization = 'contoso-beta'; project = 'BetaProject'; authRef = 'env:ADO_BETA_TOKEN' }
             }
             $hostBProvider.status | Should -Be 'ok' -Because ($hostBProvider | ConvertTo-Json -Depth 12)
-            $hostBProvider.guard.permissionDecision | Should -Be 'allow'
+            $hostBProvider.guard | ConvertTo-Json -Compress | Should -BeExactly '{}'
             $hostAProvider.serverAlias | Should -Be $hostBProvider.serverAlias
             $hostAProvider.authRef | Should -Not -Be $hostBProvider.authRef
             $hostAProvider.namespaceKey | Should -Not -Be $hostBProvider.namespaceKey

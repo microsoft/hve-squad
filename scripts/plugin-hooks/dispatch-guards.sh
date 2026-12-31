@@ -177,12 +177,8 @@ const deny = (reason) => {
   process.stdout.write(JSON.stringify({ permissionDecision: "deny", permissionDecisionReason: reason }) + "\n");
   process.exit(0);
 };
-const allow = () => {
-  process.stdout.write(JSON.stringify({ permissionDecision: "allow" }) + "\n");
-  process.exit(0);
-};
-// No opinion: an empty object leaves the host permission flow unchanged. An explicit
-// allow is emitted only after a Squad check actually ran and passed.
+// No opinion: an empty object leaves the host permission flow unchanged. The guard only
+// restricts and never emits allow, which would skip the host\x27s own permission prompt.
 const noDecision = () => {
   process.stdout.write("{}\n");
   process.exit(0);
@@ -612,7 +608,6 @@ try {
 if (Array.isArray(data.toolCalls)) {
   if (data.toolCalls.length === 0) noDecision();
   const decisions = [];
-  let childWithoutOpinion = false;
   const evaluatorSource = Array.isArray(process.execArgv) && process.execArgv[0] === "-e" ? process.execArgv[1] : "";
   if (!evaluatorSource) deny("dispatch-guards: batch hook evaluation requires the Node -e runtime.");
   for (const call of data.toolCalls) {
@@ -633,10 +628,7 @@ if (Array.isArray(data.toolCalls)) {
       deny(`dispatch-guards: batched call evaluation failed for \x27${call.name}\x27.`);
     }
     const childOutput = String(child.stdout || "").trim();
-    if (!childOutput) {
-      childWithoutOpinion = true;
-      continue;
-    }
+    if (!childOutput) continue;
     let decision;
     try { decision = JSON.parse(childOutput); } catch {
       deny(`dispatch-guards: batched call \x27${call.name}\x27 returned invalid hook JSON.`);
@@ -644,10 +636,7 @@ if (Array.isArray(data.toolCalls)) {
     if (!decision || typeof decision !== "object" || Array.isArray(decision)) {
       deny(`dispatch-guards: batched call \x27${call.name}\x27 returned an invalid decision.`);
     }
-    if (Object.keys(decision).length === 0) {
-      childWithoutOpinion = true;
-      continue;
-    }
+    if (Object.keys(decision).length === 0) continue;
     if (!["allow", "ask", "deny"].includes(String(decision.permissionDecision || ""))) {
       deny(`dispatch-guards: batched call \x27${call.name}\x27 returned an invalid decision.`);
     }
@@ -659,8 +648,6 @@ if (Array.isArray(data.toolCalls)) {
     process.stdout.write(JSON.stringify(blocking) + "\n");
     process.exit(0);
   }
-  // Grant only when every batched call passed a Squad check; otherwise keep host defaults.
-  if (decisions.length > 0 && !childWithoutOpinion) allow();
   noDecision();
 }
 const cwd = typeof data.cwd === "string" && data.cwd.trim() ? data.cwd : process.cwd();
@@ -1103,7 +1090,7 @@ if (topToolName !== "task" && topToolName !== "Agent") {
   const pBindings = allBindings.filter((b) => String(b.provider || "") === provider);
   if (pBindings.length === 0) {
     const operation = requiredOperation(provider, topToolName, args);
-    if (allBindings.length === 0 && legacyReadSnapshotMatches(provider, operation, data, args, cwd)) allow();
+    if (allBindings.length === 0 && legacyReadSnapshotMatches(provider, operation, data, args, cwd)) noDecision();
     if (["write", "approve", "notify"].includes(operation)) stopForSetup(data, provider, operation, topToolName, args);
     deny(`Connection-Isolation Gate: provider "${provider}" has no exact active binding or adapter-proven legacy snapshot for this operation (connection-binding-not-found).`);
   }
@@ -1230,11 +1217,10 @@ if (topToolName !== "task" && topToolName !== "Agent") {
       }
     }
   }
-  allow();
+  noDecision();
 }
 if (parsedToolArgs.error) deny(parsedToolArgs.error);
 const dispatches = Array.isArray(args.tasks) ? args.tasks : (Array.isArray(args.dispatches) ? args.dispatches : [args]);
-let squadDispatchEvaluated = false;
 let squadSessionMarked = false;
 for (const d of dispatches) {
   if (!d || typeof d !== "object") continue;
@@ -1249,7 +1235,6 @@ for (const d of dispatches) {
     squadSessionMarked = true;
   }
   if (!isSquadAgent(agent) && !isSquadManagedContext(cwd, data)) continue;
-  squadDispatchEvaluated = true;
   if (/scribe/i.test(agent)) continue;
   const promptText = String(d.prompt || "");
   const trackerWrite = /\b(?:create|push|apply|sync)\b/i.test(promptText) &&
@@ -1392,7 +1377,6 @@ for (const d of dispatches) {
     }
   }
 }
-if (squadDispatchEvaluated) allow();
 noDecision();
 ' 2>&1)"; then
         printf '%s\n' "$node_output"

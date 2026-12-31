@@ -67,7 +67,7 @@ Describe 'SquadUsage exact native accounting' {
         $snapshot.duplicates | Should -Be 1
         $snapshot.totalNanoAiu | Should -Be 3000000000
         $snapshot.credits | Should -Be 3
-        $snapshot.usd | Should -Be 0.03
+        $snapshot.usd | Should -Be ([decimal]::Parse('0.03', [cultureinfo]::InvariantCulture))
         $snapshot.checkpointNanoAiu | Should -Be 1000000000
     }
 
@@ -79,7 +79,7 @@ Describe 'SquadUsage exact native accounting' {
         $snapshot = Get-SquadUsageSnapshot -EventsPath $path -BaselineNanoAiu 1250000000
         $snapshot.consumedNanoAiu | Should -Be 1750000000
         $snapshot.credits | Should -Be 1.75
-        $snapshot.usd | Should -Be 0.0175
+        $snapshot.usd | Should -Be ([decimal]::Parse('0.0175', [cultureinfo]::InvariantCulture))
     }
 
     It 'fails metering closed for incomplete credit status or missing accounting identity' {
@@ -198,6 +198,52 @@ Describe 'SquadUsage exact native accounting' {
         $snapshot.totalNanoAiu | Should -Be 1000000000
         $snapshot.attributionStatus | Should -Be 'incomplete'
         @($snapshot.attributionProblems).Count | Should -BeGreaterThan 0
+    }
+
+    It 'meters 1-hour cache writes and keeps unknown billed token types exact' {
+        $record = {
+            param($Id, $NanoAiu, $CacheWrite, $Extra)
+            @{
+                type = 'session.usage_record'
+                timestamp = "2026-10-24T10:00:0$Id.000Z"
+                data = @{
+                    usage = @{
+                        model = 'gpt-5.6-sol'
+                        inputTokens = 30 + $CacheWrite
+                        outputTokens = 2
+                        cacheReadTokens = 20
+                        cacheWriteTokens = $CacheWrite
+                        accounting = @{ sourceSessionId = 'main-session'; usageId = $Id }
+                        aiCreditsStatus = 'complete'
+                        copilotUsage = @{
+                            totalNanoAiu = $NanoAiu
+                            tokenDetails = @(
+                                @{ tokenType = 'input'; tokenCount = 10; batchSize = 1; costPerBatch = 100000000 }
+                                @{ tokenType = 'cache_read'; tokenCount = 20; batchSize = 1; costPerBatch = 10000000 }
+                                $Extra
+                                @{ tokenType = 'output'; tokenCount = 2; batchSize = 1; costPerBatch = 100000000 }
+                            )
+                        }
+                    }
+                }
+            } | ConvertTo-Json -Depth 12 -Compress
+        }
+        $path = Write-UsageEvents @(
+            (@{ type = 'session.start'; timestamp = '2026-10-24T09:59:59.000Z'; data = @{ sessionId = 'main-session' } } | ConvertTo-Json -Compress)
+            (& $record '1' 1600000000 5 @{ tokenType = 'cache_write_1h'; tokenCount = 5; batchSize = 1; costPerBatch = 40000000 })
+            (& $record '2' 1700000000 0 @{ tokenType = 'new_billed_type'; tokenCount = 3; batchSize = 1; costPerBatch = 100000000 })
+        )
+
+        $snapshot = Get-SquadUsageSnapshot -EventsPath $path -IncludeAgentRuns
+        $snapshot.status | Should -Be 'complete' -Because ($snapshot.problems -join '; ')
+        $snapshot.attributionStatus | Should -Be 'complete'
+        $snapshot.totalNanoAiu | Should -Be 3300000000
+        $snapshot.unclassifiedTokenTypes | Should -Be @('new_billed_type')
+        $run = @($snapshot.agentRuns)[0]
+        $run.cacheWriteTokens | Should -Be 5
+        $run.inputTokens | Should -Be 20
+        $run.cacheReadTokens | Should -Be 40
+        $run.outputTokens | Should -Be 4
     }
 
     It 'treats an unterminated last usage line from a host that is still appending as not yet written, not as damage' {

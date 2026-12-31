@@ -2748,10 +2748,11 @@ Describe 'Sync original-source verification is a real check, not a new timestamp
         $script:SupportedMethod = '<table><tr><td>SciCode</td><td>288 subproblems (test set)</td><td>3</td></tr></table><h4 id="scicode">SciCode</h4><p>scientist-annotated background information; sub-problem level scoring; Pass@1; 300-second execution timeout (dataset v1.0.1)</p><h3 id="next">Next</h3>'
 
         function Get-SyntheticPublisherHtml {
-            param([decimal]$FirstScore = 0.600, [string]$FirstName = 'GPT-5.6 Terra (High)')
+            # Parse the scores: PowerShell 7.7 turns a [decimal] cast of 0.600 into 0.59999999999999997779.
+            param([decimal]$FirstScore = [decimal]::Parse('0.600', [cultureinfo]::InvariantCulture), [string]$FirstName = 'GPT-5.6 Terra (High)')
             $data = @{ models = @(
                     @{ slug = 'gpt-5-6-terra'; name = $FirstName; scicode = $FirstScore }
-                    @{ slug = 'gpt-5-6-sol'; name = 'GPT-5.6 Sol (High)'; scicode = [decimal]0.700 }
+                    @{ slug = 'gpt-5-6-sol'; name = 'GPT-5.6 Sol (High)'; scicode = [decimal]::Parse('0.700', [cultureinfo]::InvariantCulture) }
                 ) } | ConvertTo-Json -Depth 6 -Compress
             $payload = ConvertTo-Json -InputObject @(1, "a:$data`n") -Compress
             "<script>self.__next_f.push($payload)</script>"

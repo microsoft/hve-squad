@@ -98,3 +98,21 @@ export function headingSlug(heading) {
         .trim()
         .replace(/\s+/g, '-');
 }
+
+/**
+ * The `from → to` lines a federation promotion records (with or without the script's `Prefix mapping:`
+ * label), longest prefix first.
+ */
+export function parsePrefixMappings(markdown) {
+    const line = /^[*-]\s+(?:Prefix mapping:\s+)?`?(\.copilot-tracking\/[^`\s]*\/)`?\s*(?:→|->)\s*`?(\.copilot-tracking\/squad\/members\/[^`\s]*\/)`?/gm;
+    return [...String(markdown ?? '').matchAll(line)]
+        .map(([, from, to]) => ({ from, to }))
+        .sort((a, b) => b.from.length - a.from.length);
+}
+
+/** Where a path recorded before a promotion may now live; append-only history keeps the old path. */
+export function movedPaths(relativePath, mappings) {
+    return mappings
+        .filter(({ from, to }) => relativePath.startsWith(from) && !relativePath.startsWith(to))
+        .map(({ from, to }) => to + relativePath.slice(from.length));
+}

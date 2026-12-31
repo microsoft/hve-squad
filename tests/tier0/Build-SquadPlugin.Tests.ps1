@@ -593,11 +593,11 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         $hookSource = Join-Path $script:SourceRootResolved 'scripts/plugin-hooks'
         $shared = @(
             @{ Begin = '# >>> squad-session-marker'; End = '# <<< squad-session-marker'
-                Files = @('dispatch-guards.ps1', 'dispatch-guards-entry.ps1', 'impactful-action-gate.ps1') }
+                Files = @('dispatch-guards.ps1', 'dispatch-guards-entry.ps1', 'impactful-action-gate.ps1', 'state-write-guard.ps1') }
             @{ Begin = '// >>> squad-session-marker'; End = '// <<< squad-session-marker'
                 Files = @('dispatch-guards.sh', 'impactful-action-gate.sh') }
             @{ Begin = '# >>> squad-hook-ownership-precheck'; End = '# <<< squad-hook-ownership-precheck'
-                Files = @('dispatch-guards.sh', 'impactful-action-gate.sh') }
+                Files = @('dispatch-guards.sh', 'impactful-action-gate.sh', 'state-write-guard.sh') }
         )
         foreach ($block in $shared) {
             $copies = foreach ($file in $block.Files) {
@@ -673,6 +673,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                     [int]$RemediationCycles = 0,
                     [switch]$Federated,
                     [switch]$Unscoped,
+                    [switch]$AnalystAlsoResearches,
                     [string]$Prompt = 'Quick planning'
                 )
                 $repo = Join-Path $TestDrive ("guard-" + [guid]::NewGuid().ToString('N'))
@@ -700,7 +701,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
                         '| intake-validator | Delta | PRD Quality Reviewer | BRD Quality Reviewer | gpt-5.6-sol |'
                         '| analyst | Alpha | PRD Builder | - | gpt-5.6-sol |'
                         '| product-owner | Gamma | Functional Planner | - | gpt-5.6-sol |'
-                        '| researcher | Rho | Squad Researcher | - | gpt-5.6-sol |'
+                        "| researcher | Rho | Squad Researcher | $(if ($AnalystAlsoResearches) { 'PRD Builder' } else { '-' }) | gpt-5.6-sol |"
                         '| scribe | Sigma | Squad Scribe | - | - |'
                     }
                 ) -join "`n"
@@ -765,7 +766,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             ($wrong.Output | ConvertFrom-Json).permissionDecision | Should -Be 'deny'
             $correct = Invoke-DispatchGuard -Mode $Mode -Model 'gpt-5.6-sol'
             $correct.ExitCode | Should -Be 0 -Because $correct.Output
-            ($correct.Output | ConvertFrom-Json).permissionDecision | Should -Be 'allow'
+            $correct.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'enforces the target Model cell for the native replacement Connector under <Mode>' -ForEach @(
@@ -777,7 +778,7 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             ($wrong.Output | ConvertFrom-Json).permissionDecision | Should -Be 'deny'
             $correct = Invoke-DispatchGuard @options -Model 'gpt-5.6-sol'
             $correct.ExitCode | Should -Be 0 -Because $correct.Output
-            ($correct.Output | ConvertFrom-Json).permissionDecision | Should -Be 'allow'
+            $correct.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'denies unresolved cells and resolves a federation member using Windows paths' {
@@ -798,10 +799,10 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         It 'preserves off mode and the native Scribe exemption' {
             $off = Invoke-DispatchGuard -Mode ''
             $off.ExitCode | Should -Be 0 -Because $off.Output
-            ($off.Output | ConvertFrom-Json).permissionDecision | Should -Be 'allow'
+            $off.Output.Trim() | Should -BeExactly '{}'
             $scribe = Invoke-DispatchGuard -Agent 'hve-squad:squad-scribe' -Prompt 'Record the request to create work items in Azure DevOps'
             $scribe.ExitCode | Should -Be 0 -Because $scribe.Output
-            ($scribe.Output | ConvertFrom-Json).permissionDecision | Should -Be 'allow'
+            $scribe.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'retains the tracker-write gate for a native planning agent' {
@@ -818,18 +819,19 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             $result = Invoke-DispatchGuard -Agent $Agent -Shape $Shape -IntakeVerdict 'Not-Ready' -Model 'gpt-5.6-sol' `
                 -Prompt 'Revalidate the extracted source against the intake findings; do not plan, research, or implement.'
             $result.ExitCode | Should -Be 0 -Because $result.Output
-            ($result.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
+            $result.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'allows <Agent> only for the current intake remediation or bookkeeping task' -ForEach @(
-            @{ Agent = 'hve-squad:prd-builder'; TaskName = 'intake-remediation-sample' }
-            @{ Agent = 'hve-squad:functional-planner'; TaskName = 'intake-remediation-sample' }
-            @{ Agent = 'hve-squad:squad-scribe'; TaskName = 'intake-handoff-sample' }
+            @{ Agent = 'hve-squad:prd-builder'; TaskName = 'intake-remediation-sample'; DualRole = $false }
+            @{ Agent = 'hve-squad:prd-builder'; TaskName = 'intake-remediation-sample'; DualRole = $true }
+            @{ Agent = 'hve-squad:functional-planner'; TaskName = 'intake-remediation-sample'; DualRole = $false }
+            @{ Agent = 'hve-squad:squad-scribe'; TaskName = 'intake-handoff-sample'; DualRole = $false }
         ) {
-            $params = @{ Agent = $Agent; Mode = ''; IntakeVerdict = 'Not-Ready'; Prompt = 'Resolve the current intake findings without downstream planning.' }
+            $params = @{ Agent = $Agent; Mode = ''; IntakeVerdict = 'Not-Ready'; AnalystAlsoResearches = $DualRole; Prompt = 'Resolve the current intake findings without downstream planning.' }
             $approved = Invoke-DispatchGuard @params -TaskName $TaskName
             $approved.ExitCode | Should -Be 0 -Because $approved.Output
-            ($approved.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
+            $approved.Output.Trim() | Should -BeExactly '{}'
             $unmarked = Invoke-DispatchGuard @params
             $unmarked.ExitCode | Should -Be 0 -Because $unmarked.Output
             ($unmarked.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'deny'
@@ -875,14 +877,14 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
             ($review.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Routed-model guard'
             $downstream = Invoke-DispatchGuard -IntakeVerdict @('Not-Ready', $Label) -Model 'gpt-5.6-sol' -Prompt 'Plan the next stage.'
             $downstream.ExitCode | Should -Be 0 -Because $downstream.Output
-            ($downstream.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
+            $downstream.Output.Trim() | Should -BeExactly '{}'
         }
 
         It 'keeps a federation member gate active for scoped work and requires explicit scope when a member is blocked' {
             $params = @{ Member = $true; Federated = $true; IntakeVerdict = 'Not-Ready'; Model = 'gpt-5.6-sol' }
             $review = Invoke-DispatchGuard @params -Agent 'hve-squad:prd-quality-reviewer' -Prompt 'Revalidate. Do not plan.'
             $review.ExitCode | Should -Be 0 -Because $review.Output
-            ($review.Output | ConvertFrom-Json).permissionDecision | Should -BeExactly 'allow'
+            $review.Output.Trim() | Should -BeExactly '{}'
             $work = Invoke-DispatchGuard @params -Prompt 'Continue.'
             $work.ExitCode | Should -Be 0 -Because $work.Output
             ($work.Output | ConvertFrom-Json).permissionDecisionReason | Should -Match 'Intake Gate:'
@@ -945,6 +947,30 @@ if ($policy -notmatch 'Preserve human gates and Stop decisions') { throw 'Worker
         }
         finally {
             Pop-Location
+        }
+    }
+
+    It 'warns in a Squad repository when a user-scope Studio copy hides the plugin''s' {
+        $hook = Join-Path $script:OutputRoot 'hooks/scripts/session-start-check.ps1'
+        $shipped = Join-Path $script:OutputRoot 'skills/squad/extensions/hve-squad-studio'
+        $consumer = Join-Path $TestDrive 'studio-consumer'
+        $userStudio = Join-Path $TestDrive 'studio-home/extensions/hve-squad-studio'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $consumer '.copilot-tracking/squad'), (Join-Path $userStudio 'lib')
+        [IO.File]::WriteAllText((Join-Path $consumer '.copilot-tracking/squad/federation.md'), '# Federation')
+        [IO.File]::WriteAllText((Join-Path $userStudio 'extension.mjs'), 'export default {};')
+        $previous = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = Join-Path $TestDrive 'studio-home'
+            $payload = @{ cwd = $consumer } | ConvertTo-Json -Compress
+            (($payload | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).additionalContext |
+                Should -Match 'user-scope HVE Squad Studio'
+            Copy-Item -LiteralPath (Join-Path $shipped 'extension.mjs') -Destination $userStudio -Force
+            Copy-Item -Path (Join-Path $shipped 'lib/*.mjs') -Destination (Join-Path $userStudio 'lib') -Force
+            (($payload | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).additionalContext |
+                Should -Not -Match 'user-scope HVE Squad Studio'
+        }
+        finally {
+            $env:COPILOT_HOME = $previous
         }
     }
 

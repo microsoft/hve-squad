@@ -188,11 +188,11 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 toolName = 'salesforce_update_record'
                 toolArgs = [ordered]@{ serverName = 'salesforce'; endpointNamespace = 'crm'; targetScope = 'tenant/default' }
             }
-            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall).permissionDecision |
-                Should -Be 'allow'
+            Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $aliasCall | ConvertTo-Json -Compress |
+                Should -BeExactly '{}'
             if ($script:BashHooks) {
-                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall).permissionDecision |
-                    Should -Be 'allow'
+                Invoke-HookBash -Path $script:DispatchHookSh -Payload $aliasCall | ConvertTo-Json -Compress |
+                    Should -BeExactly '{}'
             }
             $aliasDocument.bindings += [ordered]@{
                 bindingId = 'salesforce-custom'
@@ -424,11 +424,11 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     toolName                  = $case.ToolName
                     toolArgs                  = $case.ToolArgs
                 }
-                (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload).permissionDecision |
-                    Should -Be 'allow' -Because "$($case.Provider) valid binding"
+                Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $payload | ConvertTo-Json -Compress |
+                    Should -BeExactly '{}' -Because "$($case.Provider) valid binding"
                 if ($script:BashHooks) {
-                    (Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload).permissionDecision |
-                        Should -Be 'allow' -Because "$($case.Provider) valid binding in Bash fallback"
+                    Invoke-HookBash -Path $script:DispatchHookSh -Payload $payload | ConvertTo-Json -Compress |
+                        Should -BeExactly '{}' -Because "$($case.Provider) valid binding in Bash fallback"
                 }
                 if ($case.Provider -eq 'github') {
                     $repositoryCreate = [ordered]@{
@@ -438,11 +438,11 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                         toolName = 'create_repository'
                         toolArgs = [ordered]@{ organization = 'microsoft'; name = 'hve-squad' }
                     }
-                    (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $repositoryCreate).permissionDecision |
-                        Should -Be 'allow'
+                    Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $repositoryCreate | ConvertTo-Json -Compress |
+                        Should -BeExactly '{}'
                     if ($script:BashHooks) {
-                        (Invoke-HookBash -Path $script:DispatchHookSh -Payload $repositoryCreate).permissionDecision |
-                            Should -Be 'allow'
+                        Invoke-HookBash -Path $script:DispatchHookSh -Payload $repositoryCreate | ConvertTo-Json -Compress |
+                            Should -BeExactly '{}'
                     }
                     $missingTarget = [ordered]@{
                         cwd = $fx.RepoRoot
@@ -534,8 +534,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     prompt = 'Create the implementation plan from the local research.'
                 }
             }
-            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask).permissionDecision |
-                Should -Be 'allow'
+            Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask | ConvertTo-Json -Compress |
+                Should -BeExactly '{}'
             $trackerTask = [ordered]@{
                 cwd      = $fx.RepoRoot
                 toolName = 'task'
@@ -644,8 +644,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             }
             Assert-HookNoDecision -PowerShellPath $script:DispatchHookPs1 -BashPath $script:DispatchHookSh `
                 -Payload $localTool -Because 'a local tool has no provider, so an unreadable connections file is irrelevant'
-            (Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask).permissionDecision |
-                Should -Be 'allow'
+            Invoke-HookPowerShell -Path $script:DispatchHookPs1 -Payload $localCreateTask | ConvertTo-Json -Compress |
+                Should -BeExactly '{}'
             $unrelatedProvider = [ordered]@{
                 cwd      = $fx.RepoRoot
                 squadManaged = $true
@@ -655,8 +655,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             Assert-HookNoDecision -PowerShellPath $script:DispatchHookPs1 -BashPath $script:DispatchHookSh `
                 -Payload $unrelatedProvider -Because 'an unsupported provider has no Squad connection check'
             if ($script:BashHooks) {
-                (Invoke-HookBash -Path $script:DispatchHookSh -Payload $localCreateTask).permissionDecision |
-                    Should -Be 'allow'
+                Invoke-HookBash -Path $script:DispatchHookSh -Payload $localCreateTask | ConvertTo-Json -Compress |
+                    Should -BeExactly '{}'
             }
 
             $standaloneStop = [ordered]@{
@@ -811,8 +811,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 squadManaged = $true
                 toolArgs     = [ordered]@{ command = 'az account show' }
             }
-            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $managedRead).permissionDecision |
-                Should -Be 'allow'
+            Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $managedRead | ConvertTo-Json -Compress |
+                Should -BeExactly '{}'
             foreach ($chainedCommand in @(
                 'gh api --method GET repos/microsoft/hve-squad && gh api --method POST repos/contoso/other/dispatches',
                 'gh api --method GET repos/microsoft/hve-squad & gh api --method POST repos/contoso/other/dispatches',
@@ -867,8 +867,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     Should -Match 'Squad Connection Setup'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $ghApi).permissionDecisionReason |
                     Should -Match 'Squad Connection Setup'
-                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $managedRead).permissionDecision |
-                    Should -Be 'allow'
+                Invoke-HookBash -Path $script:ImpactHookSh -Payload $managedRead | ConvertTo-Json -Compress |
+                    Should -BeExactly '{}'
             }
 
             Write-SquadConnectionsFile -RepoRoot $fx.RepoRoot `
@@ -931,8 +931,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 hostIsolationCapabilities = [ordered]@{ isolatedProcess = $true; isolatedAuth = $true }
                 toolArgs = [ordered]@{ command = 'gh api --method=POST repos/microsoft/hve-squad/issues --field title=fixture' }
             }
-            (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $githubApiEqualsMethod).permissionDecision |
-                Should -Be 'allow'
+            Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $githubApiEqualsMethod | ConvertTo-Json -Compress |
+                Should -BeExactly '{}'
             $githubGraphql = [ordered]@{}
             foreach ($key in $githubApiEqualsMethod.Keys) { $githubGraphql[$key] = $githubApiEqualsMethod[$key] }
             $githubGraphql['toolArgs'] = [ordered]@{ command = 'gh api --method=POST graphql -f query=fixture' }
@@ -945,8 +945,8 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
             (Invoke-HookPowerShell -Path $script:ImpactHookPs1 -Payload $hostMismatchApi).permissionDecision |
                 Should -Be 'deny'
             if ($script:BashHooks) {
-                (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubApiEqualsMethod).permissionDecision |
-                    Should -Be 'allow'
+                Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubApiEqualsMethod | ConvertTo-Json -Compress |
+                    Should -BeExactly '{}'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $githubGraphql).permissionDecision |
                     Should -Be 'deny'
                 (Invoke-HookBash -Path $script:ImpactHookSh -Payload $hostMismatchApi).permissionDecision |
@@ -1429,11 +1429,57 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $command = 'pwsh -NoProfile -File "/home/user/.copilot/installed-plugins/hve-squad/skills/squad/scripts/Write-SquadHandoff.ps1" -SquadRoot .copilot-tracking/squad -Quiet'
                 $run = New-SessionPayload -SessionId 'session-script' -Cwd $fx.RepoRoot -ToolName 'bash' `
                     -ToolArgs ([ordered]@{ command = $command } | ConvertTo-Json -Compress)
-                Assert-SessionDecision -Hook impact -Payload $run -Decision allow -Because 'a squad skill script run is a Squad call'
+                Assert-SessionDecision -Hook impact -Payload $run -Decision none -Because 'a squad skill script run is a Squad call'
                 $markerPath = Get-SessionMarkerPath -SessionId 'session-script'
                 Test-Path -LiteralPath $markerPath -PathType Leaf | Should -BeTrue
                 (Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json).signal | Should -BeExactly 'squad-skill-script'
                 Assert-RootAgentSession -SessionId 'session-script' -Cwd $fx.RepoRoot -Expect squad -Because 'after running a squad skill script'
+            }
+
+            It 'denies commands that would print secrets into a Squad session, and nothing outside it' {
+                $fx = New-ConnectionTestRepo
+                $cases = @(
+                    @{ Tool = 'powershell'; Command = 'Get-ChildItem Env:'; Expected = 'deny' }
+                    @{ Tool = 'powershell'; Command = '$env:GH_TOKEN'; Expected = 'deny' }
+                    @{ Tool = 'powershell'; Command = 'Write-Host "key=$env:AZURE_OPENAI_API_KEY"'; Expected = 'deny' }
+                    @{ Tool = 'powershell'; Command = 'pwsh -c "[Environment]::GetEnvironmentVariables()"'; Expected = 'deny' }
+                    @{ Tool = 'bash'; Command = 'env | grep -i token'; Expected = 'deny' }
+                    @{ Tool = 'bash'; Command = 'echo $GITHUB_TOKEN'; Expected = 'deny' }
+                    @{ Tool = 'powershell'; Command = '(Get-ChildItem Env:).Name'; Expected = 'none' }
+                    @{ Tool = 'powershell'; Command = '$env:COPILOT_HOME'; Expected = 'none' }
+                    @{ Tool = 'powershell'; Command = '$set = [bool]$env:GH_TOKEN'; Expected = 'none' }
+                    @{ Tool = 'bash'; Command = 'echo $HOME'; Expected = 'none' }
+                )
+                foreach ($case in $cases) {
+                    $payload = New-SessionPayload -SessionId 'session-secret-squad' -Cwd $fx.RepoRoot -ToolName $case.Tool `
+                        -ToolArgs ([ordered]@{ command = $case.Command } | ConvertTo-Json -Compress) -AgentType 'hve-squad:squad-scribe'
+                    Assert-SessionDecision -Hook impact -Payload $payload -Decision $case.Expected `
+                        -Reason $(if ($case.Expected -eq 'deny') { 'connection-secret-read-blocked' }) -Because $case.Command
+                }
+                $plain = New-SessionPayload -SessionId 'session-secret-plain' -Cwd $fx.RepoRoot -ToolName 'powershell' `
+                    -ToolArgs ([ordered]@{ command = 'Get-ChildItem Env:' } | ConvertTo-Json -Compress)
+                Assert-SessionDecision -Hook impact -Payload $plain -Decision none -Because 'outside Squad the gate has no say'
+            }
+
+            It 'denies overwriting append-only squad files in Squad sessions only, for Windows and POSIX paths' {
+                $fx = New-ConnectionTestRepo
+                $guard = Join-Path (Split-Path -Parent $script:ImpactHookPs1) 'state-write-guard.ps1'
+                $history = Join-Path $fx.RepoRoot '.copilot-tracking/squad/history/Squad Lead.md'
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $history))
+                Set-Content -LiteralPath $history -Value '# History'
+                $create = {
+                    param([string]$SessionId, [string]$Path, [string]$AgentType)
+                    New-SessionPayload -SessionId $SessionId -Cwd $fx.RepoRoot -ToolName 'create' -AgentType $AgentType `
+                        -ToolArgs ([ordered]@{ path = $Path; file_text = 'replaced' } | ConvertTo-Json -Compress)
+                }
+                foreach ($path in @($history, '.copilot-tracking/squad/history/Squad Lead.md')) {
+                    $squad = Invoke-HookRawOutput -Path $guard -Payload (& $create 'session-guard' $path 'hve-squad:squad-scribe')
+                    ($squad.Output | ConvertFrom-Json).permissionDecision | Should -Be 'deny' -Because "Squad overwrite of $path"
+                    (Invoke-HookRawOutput -Path $guard -Payload (& $create 'session-guard-plain' $path '')).Output |
+                        Should -BeExactly '{}' -Because "outside Squad, $path"
+                }
+                $new = & $create 'session-guard' (Join-Path $fx.RepoRoot '.copilot-tracking/squad/history/New.md') 'hve-squad:squad-scribe'
+                (Invoke-HookRawOutput -Path $guard -Payload $new).Output | Should -BeExactly '{}' -Because 'a new file is not an overwrite'
             }
 
             It 'decides ownership before PowerShell 7.4 starts (Windows entry)' {
@@ -1563,12 +1609,13 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 $deleteDecision.permissionDecisionReason | Should -Match 'Node is unavailable'
                 foreach ($case in @(
                         @{ Command = 'git -C . push origin HEAD'; Expected = 'ask' }
-                        @{ Command = 'git status'; Expected = 'allow' }
+                        @{ Command = 'git status'; Expected = 'none' }
                     )) {
                     $payload = New-SessionPayload -SessionId 'session-l2' -Cwd $fx.RepoRoot -ToolName 'bash' `
                         -ToolArgs ([ordered]@{ command = $case.Command } | ConvertTo-Json -Compress)
-                    ((& $invokeBash $script:ImpactHookSh $payload $noRuntime).Output | ConvertFrom-Json).permissionDecision |
-                        Should -Be $case.Expected -Because "no Node: $($case.Command)"
+                    $output = (& $invokeBash $script:ImpactHookSh $payload $noRuntime).Output
+                    if ($case.Expected -eq 'none') { $output | Should -BeExactly '{}' -Because "no Node: $($case.Command)" }
+                    else { ($output | ConvertFrom-Json).permissionDecision | Should -Be $case.Expected -Because "no Node: $($case.Command)" }
                 }
                 Set-SessionMarkerExpired -SessionId 'session-l2'
                 (& $invokeBash $script:DispatchHookSh $markedRead $noRuntime).Output | Should -BeExactly '{}' -Because 'an expired marker'
@@ -1615,10 +1662,14 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 foreach ($case in @(
                         @{ Option = '--repo=contoso/other'; Expected = 'deny' }
                         @{ Option = '-Rcontoso/other'; Expected = 'deny' }
-                        @{ Option = '--repo=microsoft/hve-squad'; Expected = 'allow' }
+                        @{ Option = '--repo=microsoft/hve-squad'; Expected = 'none' }
                     )) {
                     $payload = New-HostGatePayload -Cwd $fx.RepoRoot -Command "gh pr edit 355 $($case.Option) --body x"
                     $result = Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload
+                    if ($case.Expected -eq 'none') {
+                        $result.Output | Should -BeExactly '{}' -Because $case.Option
+                        continue
+                    }
                     $decision = $result.Output | ConvertFrom-Json
                     $decision.permissionDecision | Should -Be $case.Expected -Because "$($case.Option): $($result.Output)"
                     if ($case.Expected -eq 'deny') {
@@ -1660,7 +1711,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                             'cd infra && az bicep build --file main.bicep'
                             'curl -X POST http://localhost:3000/api -d x'
                             "gh api graphql -f query='query { viewer { login } }'"
-                        )) { @{ Repo = $unbound; Command = $command; Expected = 'allow' } }
+                        )) { @{ Repo = $unbound; Command = $command; Expected = 'none' } }
                     foreach ($command in @(
                             'git -C . push origin HEAD'
                             'git lfs push origin main'
@@ -1669,7 +1720,7 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                             "gh api graphql -f query='mutation { x }'"
                         )) { @{ Repo = $unbound; Command = $command; Expected = 'deny' } }
                     foreach ($command in @('az account show', 'az bicep build --file main.bicep', 'git restore --staged README.md')) {
-                        @{ Repo = $bound; Command = $command; Expected = 'allow' }
+                        @{ Repo = $bound; Command = $command; Expected = 'none' }
                     }
                     # An approval relay comment needs an approval binding, not the work binding.
                     @{ Repo = $bound; Command = 'gh issue comment 1 --body "/approve" --repo microsoft/hve-squad'; Expected = 'deny' }
@@ -1679,6 +1730,10 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     $results = @(Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload)
                     if ($script:BashHooks) { $results += Invoke-HookRawOutput -Path $script:ImpactHookSh -Payload $payload -Bash }
                     foreach ($result in $results) {
+                        if ($case.Expected -eq 'none') {
+                            $result.Output | Should -BeExactly '{}' -Because $case.Command
+                            continue
+                        }
                         ($result.Output | ConvertFrom-Json).permissionDecision |
                             Should -Be $case.Expected -Because "$($case.Command): $($result.Output)"
                     }
@@ -1690,10 +1745,10 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                 New-HostRepo -RepoRoot $fx.RepoRoot
                 $cases = @(
                     @{ Command = 'git push origin HEAD:refs/heads/test'; Expected = 'ask' }
-                    @{ Command = 'gh pr create --title x --body y'; Expected = 'allow' }
-                    @{ Command = 'gh pr view 410'; Expected = 'allow' }
-                    @{ Command = 'gh pr view 410 --repo contoso/other'; Expected = 'allow' }
-                    @{ Command = 'gh api user'; Expected = 'allow' }
+                    @{ Command = 'gh pr create --title x --body y'; Expected = 'none' }
+                    @{ Command = 'gh pr view 410'; Expected = 'none' }
+                    @{ Command = 'gh pr view 410 --repo contoso/other'; Expected = 'none' }
+                    @{ Command = 'gh api user'; Expected = 'none' }
                     @{ Command = 'gh issue create --repo contoso/other --title x'; Expected = 'deny' }
                 )
                 foreach ($case in $cases) {
@@ -1705,6 +1760,10 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
                     $results = @(Invoke-HostProcess -Path $script:ImpactHookPs1 -Payload $payload)
                     if ($script:BashHooks) { $results += Invoke-HookRawOutput -Path $script:ImpactHookSh -Payload $payload -Bash }
                     foreach ($result in $results) {
+                        if ($case.Expected -eq 'none') {
+                            $result.Output | Should -BeExactly '{}' -Because $case.Command
+                            continue
+                        }
                         $decision = $result.Output | ConvertFrom-Json
                         $decision.permissionDecision | Should -Be $case.Expected -Because "$($case.Command): $($result.Output)"
                         if ($case.Expected -eq 'deny') {
@@ -1734,9 +1793,9 @@ Describe 'Copilot App hook scope and first-write connection setup (#407, #408)' 
 
                 $blocked = 'connection-binding-unauthorized-role'
                 foreach ($case in @(
-                        @{ Agent = ''; Push = 'ask'; Read = 'allow'; Reason = '' }
-                        @{ Agent = 'hve-squad:squad-implementor'; Push = 'ask'; Read = 'allow'; Reason = '' }
-                        @{ Agent = 'hve-squad:squad-security'; Push = 'ask'; Read = 'allow'; Reason = '' }
+                        @{ Agent = ''; Push = 'ask'; Read = 'none'; Reason = '' }
+                        @{ Agent = 'hve-squad:squad-implementor'; Push = 'ask'; Read = 'none'; Reason = '' }
+                        @{ Agent = 'hve-squad:squad-security'; Push = 'ask'; Read = 'none'; Reason = '' }
                         @{ Agent = 'hve-squad:squad-reviewer'; Push = 'deny'; Read = 'deny'; Reason = $blocked }
                     )) {
                     $push = [ordered]@{
@@ -3144,8 +3203,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
             }
         } | ConvertTo-Json -Depth 8 -Compress
         $psAllowOut = ($allowPayload | & pwsh -NoProfile -File $hookPs1) -join "`n"
-        $psAllowJson = $psAllowOut | ConvertFrom-Json
-        $psAllowJson.permissionDecision | Should -Be 'allow'
+        $psAllowOut | Should -BeExactly '{}'
 
         # 1b. Matching active strict bindingId WITHOUT hostIsolationCapabilities -> deny (connection-isolation-unavailable)
         $noIsoPayload = [ordered]@{
@@ -3206,8 +3264,7 @@ Describe 'Review Remediation Regressions (RV-001 & RV-002 Disk-Backed Hooks, Wat
             try {
                 $env:HVE_SQUAD_HOOK_NO_PWSH = '1'
                 $shAllowOut = ($allowPayload | & bash $hookSh) -join "`n"
-                $shAllowJson = $shAllowOut | ConvertFrom-Json
-                $shAllowJson.permissionDecision | Should -Be 'allow'
+                $shAllowOut | Should -BeExactly '{}'
 
                 $shDenyOut = ($missingPayload | & bash $hookSh) -join "`n"
                 $shDenyJson = $shDenyOut | ConvertFrom-Json
@@ -3487,7 +3544,7 @@ Describe 'PR 355 blocking-issue regressions' {
                     toolArgs = [ordered]@{ owner = 'microsoft'; repo = 'hve-squad'; issue_number = 355 }
                 } | ConvertTo-Json -Depth 12 -Compress
                 $legacyResult = ($legacyPayload | & pwsh -NoProfile -File (Join-Path $script:RepoRoot 'scripts/plugin-hooks/dispatch-guards.ps1')) -join "`n" | ConvertFrom-Json
-                $legacyResult.permissionDecision | Should -Be 'allow'
+                $legacyResult | ConvertTo-Json -Compress | Should -BeExactly '{}'
             }
 
             It 'BR-F07/F09/F10: enforces purpose on selectors, member-root identity, and the sole wildcard-authorized role candidate' {
@@ -3599,11 +3656,9 @@ Describe 'PR 355 blocking-issue regressions' {
                     tool_input = [ordered]@{ agent_type = 'Squad Backlog Executor'; prompt = 'binding=gh-hook Read backlog.' }
                 }
                 & $write @('*')
-                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).permissionDecision |
-                    Should -Be 'allow'
+                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n") | Should -BeExactly '{}'
                 & $write @('squad-backlog-executor')
-                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json).permissionDecision |
-                    Should -Be 'allow'
+                (($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n") | Should -BeExactly '{}'
                 & $write @('deployer')
                 $denied = ($dispatch | ConvertTo-Json -Depth 8 -Compress | & pwsh -NoProfile -File $hook) -join "`n" | ConvertFrom-Json
                 $denied.permissionDecision | Should -Be 'deny'
@@ -3654,10 +3709,10 @@ Describe 'PR 355 blocking-issue regressions' {
                 }
                 & $writeBinding @('*')
                 $wildcard = & $invokeNode $dispatch
-                $wildcard.permissionDecision | Should -Be 'allow'
+                $wildcard | ConvertTo-Json -Compress | Should -BeExactly '{}'
                 & $writeBinding @('squad-backlog-executor')
                 $alias = & $invokeNode $dispatch
-                $alias.permissionDecision | Should -Be 'allow'
+                $alias | ConvertTo-Json -Compress | Should -BeExactly '{}'
                 & $writeBinding @('deployer')
                 $roleDenied = & $invokeNode $dispatch
                 $roleDenied.permissionDecision | Should -Be 'deny'
@@ -3696,7 +3751,7 @@ Describe 'PR 355 blocking-issue regressions' {
                     toolName = 'azure-devops-repo_search_commits'
                     toolArgs = [ordered]@{ organization = 'contoso'; project = 'Platform' }
                 })
-                $legacyRead.permissionDecision | Should -Be 'allow'
+                $legacyRead | ConvertTo-Json -Compress | Should -BeExactly '{}'
                 $legacyWrite = & $invokeNode ([ordered]@{
                     cwd = $fx.RepoRoot; sessionId = 'node-legacy-session'; connectionSnapshot = $legacySnapshot
                     toolName = 'azure-devops-wit_work_item_write'

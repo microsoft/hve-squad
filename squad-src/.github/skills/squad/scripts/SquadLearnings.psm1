@@ -508,7 +508,12 @@ function Get-SquadLearningFacts {
 }
 
 function Test-SquadUnattended {
-    [bool]($env:SQUAD_WATCH_RUN_ID -or $env:GITHUB_ACTIONS -or $env:COPILOT_CLOUD_AGENT)
+    if ($env:SQUAD_WATCH_RUN_ID -or $env:COPILOT_CLOUD_AGENT) { return $true }
+    foreach ($name in @('CI', 'GITHUB_ACTIONS', 'TF_BUILD', 'GITLAB_CI')) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ($value -and $value -notin @('0', 'false')) { return $true }
+    }
+    $false
 }
 
 function Get-SquadLearningDestinations {

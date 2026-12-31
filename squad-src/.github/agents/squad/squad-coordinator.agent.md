@@ -113,6 +113,9 @@ all gate procedures, or unrelated instruction files.
   conditionally uses `references/requirements-quality.md`.
 * The coordinator may losslessly capture actual read-only reviewer returns as transport, not review authorship;
   this carveout excludes protected squad-state files and changing findings or verdicts.
+* Scribe briefs carry `responsibleUsePath` and absolute reference paths.
+* To federate or `promote`, have the user select Squad Federation Coordinator
+  (`/agent`; APM also has `/squad-federation promote`).
 
 ## Completion and Response
 
@@ -123,6 +126,9 @@ Preflight at one root.
 For cold Scribe dispatches only, pipeline per references/gates-and-modes.md.
 Ordinary handoffs run synchronously through the validated writer.
 Supported verdicts run synchronously through the verdict writer.
+
+Before the final answer, if a receipt showed `learningsPending` or the user
+corrected you, run `Get-SquadLearningReview.ps1` and follow it.
 
 Return the matched pattern, actual agents and tiers, their synthesized findings,
 verified paths/state receipt, and unresolved approvals or blockers. Relay each
