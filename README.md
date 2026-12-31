@@ -71,6 +71,17 @@ initialization-to-completion example. The Coach uses the terms defined on
 [Concepts](https://microsoft.github.io/hve-squad/concepts.html): read it first if team, federation, profile,
 pack, `init` or `promote` is new to you.
 
+## Agents and skills
+
+You select only three agents: **Squad Coach**, **Squad Coordinator**, and **Squad Federation Coordinator**.
+The coordinators dispatch every other role for you. The utilities are skills, not agents: run one with
+its slash command in any conversation.
+
+| Skill | Can Copilot also choose it from a plain request? |
+|---|---|
+| `/squad-doctor`, `/squad-document`, `/squad-governance-report` | Yes |
+| `/squad-learn`, `/squad-connection-setup`, `/squad-connector-builder`, `/squad-external-agent-builder`, `/squad-foundry-exporter` | No, type the command |
+
 ## Prefer a visual workspace instead of chat commands? Open HVE Squad Studio
 
 Non-technical users, first-time AI users, and beginners working in the **GitHub Copilot app** can use **HVE Squad Studio** (`hve-squad-studio`)—an opt-in side-panel canvas that guides you through cards, uploads, and buttons instead of chat syntax, while keeping chat and CLI workflows completely unchanged for technical users.

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 
@@ -87,30 +87,34 @@ function assertSelected(document, host) {
 }
 
 for (const lang of ['en', 'fr']) {
-  test(`${lang}: each workflow selects its own agent and preserves named and positional arguments`, () => {
-    const workflows = [
+  test(`${lang}: agents get prefix-free requests and utility skills keep their slash command`, () => {
+    const agentWorkflows = [
       ['/squad', 'Squad Coordinator', locales[lang].defaultRequests['/squad']],
       ['/squad init', 'Squad Coordinator', 'init'],
       ['/squad request="Review this" mode=autopilot cost-ceiling=20', 'Squad Coordinator', 'request="Review this" mode=autopilot cost-ceiling=20'],
       ['/squad-coach', 'Squad Coach', locales[lang].defaultRequests['/squad-coach']],
       ['/squad-coach request="Help me choose a setup"', 'Squad Coach', 'request="Help me choose a setup"'],
-      ['/squad-doctor', 'Squad Doctor', locales[lang].defaultRequests['/squad-doctor']],
-      ['/squad-doctor check', 'Squad Doctor', 'check'],
-      ['/squad-doctor repair squadRoot=.copilot-tracking/squad/members/api issue="rates missing"', 'Squad Doctor', 'repair squadRoot=.copilot-tracking/squad/members/api issue="rates missing"'],
-      ['/squad-connector-builder', 'Squad Connector Builder', locales[lang].defaultRequests['/squad-connector-builder']],
-      ['/squad-connector-builder mode=template destination=.', 'Squad Connector Builder', 'mode=template destination=.'],
-      ['/squad-external-agent-builder', 'Squad External Agent Builder', locales[lang].defaultRequests['/squad-external-agent-builder']],
-      ['/squad-external-agent-builder action=adapt kind=agent', 'Squad External Agent Builder', 'action=adapt kind=agent'],
-      ['/squad-foundry-exporter', 'Squad Foundry Exporter', locales[lang].defaultRequests['/squad-foundry-exporter']],
-      ['/squad-foundry-exporter role=azure-architect contact=platform@contoso.com', 'Squad Foundry Exporter', 'role=azure-architect contact=platform@contoso.com'],
       ['/squad-federation', 'Squad Federation Coordinator', locales[lang].defaultRequests['/squad-federation']],
-      ['/squad-federation promote', 'Squad Federation Coordinator', 'promote'],
-      ['/squad-document request="summarize" format=html outputPath=docs/summary.html', 'Squad Document', 'request="summarize" format=html outputPath=docs/summary.html'],
-      ['/squad-governance-report', 'Squad Governance Report', locales[lang].defaultRequests['/squad-governance-report']],
-      ['/squad-governance-report period=30d output=docs/report.html', 'Squad Governance Report', 'period=30d output=docs/report.html'],
-      ['/squad-learn', 'Squad Learn', locales[lang].defaultRequests['/squad-learn']],
-      ['/squad-learn request="Remember this" squad=local', 'Squad Learn', 'request="Remember this" squad=local']
+      ['/squad-federation promote', 'Squad Federation Coordinator', 'promote']
     ];
+    const skillWorkflows = [
+      ['/squad-doctor', 'Squad Doctor'],
+      ['/squad-doctor check', 'Squad Doctor'],
+      ['/squad-doctor repair squadRoot=.copilot-tracking/squad/members/api issue="rates missing"', 'Squad Doctor'],
+      ['/squad-connection-setup scope=workspace', 'Squad Connection Setup'],
+      ['/squad-connector-builder', 'Squad Connector Builder'],
+      ['/squad-connector-builder mode=template destination=.', 'Squad Connector Builder'],
+      ['/squad-external-agent-builder', 'Squad External Agent Builder'],
+      ['/squad-external-agent-builder action=adapt kind=agent', 'Squad External Agent Builder'],
+      ['/squad-foundry-exporter', 'Squad Foundry Exporter'],
+      ['/squad-foundry-exporter role=azure-architect contact=platform@contoso.com', 'Squad Foundry Exporter'],
+      ['/squad-document request="summarize" format=html outputPath=docs/summary.html', 'Squad Document'],
+      ['/squad-governance-report', 'Squad Governance Report'],
+      ['/squad-governance-report period=30d output=docs/report.html', 'Squad Governance Report'],
+      ['/squad-learn', 'Squad Learn'],
+      ['/squad-learn request="Remember this" squad=local', 'Squad Learn']
+    ];
+    const workflows = [...agentWorkflows, ...skillWorkflows.map(([command, name]) => [command, name, command])];
     const canonical = workflows.map(([command]) => command).join('\n');
     const { window, document } = openPage({ lang, examples: [canonical] });
     try {
@@ -119,7 +123,7 @@ for (const lang of ['en', 'fr']) {
         assert.deepEqual(codes(panel), workflows.map(([, , input]) => input));
         assert.deepEqual([...panel.querySelectorAll('strong')].map(agent => agent.textContent), workflows.map(([, agent]) => agent));
         assert.equal(panel.textContent.includes('/agent'), host === 'cli');
-        for (const input of codes(panel)) {
+        for (const input of codes(panel).slice(0, agentWorkflows.length)) {
           assert.ok(input.trim());
           assert.notEqual(input, 'undefined');
           assert.doesNotMatch(input, /^\/squad(?:\s|-)/);
@@ -134,38 +138,52 @@ for (const lang of ['en', 'fr']) {
   });
 }
 
+test('only user-invocable agents are offered for selection, and skill wording follows each SKILL.md', () => {
+  const frontmatter = url => readFileSync(url, 'utf8').split(/^---\r?$/m)[1];
+  const agentsRoot = new URL('../../squad-src/.github/agents/squad/', import.meta.url);
+  const selectable = readdirSync(agentsRoot).map(file => frontmatter(new URL(file, agentsRoot)))
+    .filter(meta => /^user-invocable: true\r?$/m.test(meta))
+    .map(meta => meta.match(/^name: (.+?)\r?$/m)[1]).sort();
+  for (const lang of ['en', 'fr']) assert.deepEqual(Object.values(locales[lang].agents).sort(), selectable);
+
+  const skillsRoot = new URL('../../squad-src/.github/skills/', import.meta.url);
+  const skills = readdirSync(skillsRoot).filter(name => name.startsWith('squad-'));
+  const { window, document } = openPage({ examples: skills.map(name => `/${name} request="x"`) });
+  try {
+    const examples = [...document.querySelectorAll('.command-example')];
+    assert.equal(examples.length, skills.length);
+    skills.forEach((name, index) => {
+      const panel = examples[index].querySelector('[data-host="vscode"]');
+      assert.deepEqual(codes(panel), [`/${name} request="x"`]);
+      const auto = /^disable-model-invocation: false\r?$/m.test(frontmatter(new URL(`${name}/SKILL.md`, skillsRoot)));
+      const group = auto ? 'autoSkillInstructions' : 'skillInstructions';
+      assert.equal(panel.querySelector('.command-instruction').textContent,
+        locales.en[group].vscode.replace('{skill}', locales.en.skills[`/${name}`]), name);
+    });
+  } finally { window.close(); }
+});
+
 test('default request translations retain their original English and French wording', () => {
   assert.deepEqual(locales.en.defaultRequests, {
     '/squad': 'Initialize the squad.',
     '/squad-coach': 'Help me choose the simplest HVE Squad setup for my goal.',
-    '/squad-doctor': 'Check the HVE Squad installation after this upgrade.',
-    '/squad-connector-builder': 'Help me scaffold a Squad Connector.',
-    '/squad-external-agent-builder': 'Help me create or adapt an external agent for HVE Squad.',
-    '/squad-foundry-exporter': 'Export a Squad worker role to Microsoft Foundry with a dedicated Entra Agent ID.',
-    '/squad-federation': 'Initialize the federation.',
-    '/squad-governance-report': 'Generate the governance report with default settings.',
-    '/squad-learn': 'Help me propose a shared learning.'
+    '/squad-federation': 'Initialize the federation.'
   });
   assert.deepEqual(locales.fr.defaultRequests, {
     '/squad': 'Initialise la squad.',
     '/squad-coach': 'Aide-moi à choisir la configuration HVE Squad la plus simple pour mon objectif.',
-    '/squad-doctor': "Vérifie l'installation HVE Squad après cette mise à jour.",
-    '/squad-connector-builder': 'Aide-moi à préparer un Squad Connector.',
-    '/squad-external-agent-builder': 'Aide-moi à créer ou adapter un agent externe pour HVE Squad.',
-    '/squad-foundry-exporter': 'Exporte un rôle HVE Squad vers Microsoft Foundry avec son propre Entra Agent ID.',
-    '/squad-federation': 'Initialise la fédération.',
-    '/squad-governance-report': 'Génère le rapport de gouvernance avec les paramètres par défaut.',
-    '/squad-learn': 'Aide-moi à proposer un apprentissage partagé.'
+    '/squad-federation': 'Initialise la fédération.'
   });
 });
 
 test('multiline requests retain blank lines, embedded commands, comments and escaped quotes', () => {
   const input = 'request="Keep this exact text:\n\n/squad-learn is a literal example\n# not a comment here\nUse \\"quoted\\" text and .copilot-tracking/squad/." mode=autopilot cost-ceiling=20';
-  const canonical = `/squad ${input}\n/squad-federation promote`;
+  const skill = '/squad-connector-builder request="First line\n\nSecond line" destination=.';
+  const canonical = `/squad ${input}\n/squad-federation promote\n${skill}`;
   const { window, document } = openPage({ examples: [canonical] });
   try {
     for (const host of hosts) {
-      assert.deepEqual(codes(panelFor(document, host)), [input, 'promote']);
+      assert.deepEqual(codes(panelFor(document, host)), [input, 'promote', skill]);
       assert.equal(panelFor(document, host).querySelector('.command-note'), null);
     }
   } finally { window.close(); }
@@ -194,7 +212,7 @@ test('argument whitespace, tabs and escaped backslashes remain literal', () => {
 test('argument-free requests with trailing whitespace use defaults, never blank copy text', () => {
   const { window, document } = openPage({ examples: ['/squad   \n/squad-learn\t'] });
   try {
-    assert.deepEqual(codes(panelFor(document, 'cli')), [locales.en.defaultRequests['/squad'], locales.en.defaultRequests['/squad-learn']]);
+    assert.deepEqual(codes(panelFor(document, 'cli')), [locales.en.defaultRequests['/squad'], '/squad-learn']);
   } finally { window.close(); }
 });
 
@@ -211,9 +229,6 @@ test('unknown, partial, mixed, unterminated and comment-only snippets remain who
     '/squad init\n/squad-unknown',
     '/squad init\n# Unattached trailing comment',
     '# Comment only',
-    '/squad-document',
-    '/squad-document  ',
-    '/squad init\n/squad-document',
     ''
   ];
   const { window, document } = openPage({ examples });
@@ -393,6 +408,8 @@ test('missing language, configuration or required translations fails before muta
   delete incomplete.fr.instructions.app;
   const badTemplate = structuredClone(locales);
   badTemplate.en.instructions.cli = 'Select an agent.';
+  const badSkillTemplate = structuredClone(locales);
+  badSkillTemplate.en.autoSkillInstructions.app = 'Use a skill.';
   const scenarios = [
     [{ config: null }, /#site-ui/],
     [{ config: '{broken' }, /JSON/],
@@ -401,7 +418,8 @@ test('missing language, configuration or required translations fails before muta
     [{ lang: 'fr-CA' }, /html.lang="fr-CA"/],
     [{ config: { host: { en: locales.en } }, lang: 'fr' }, /html.lang="fr"/],
     [{ config: { host: incomplete }, lang: 'fr' }, /instructions.app/],
-    [{ config: { host: badTemplate } }, /requires one \{agent\}/]
+    [{ config: { host: badTemplate } }, /requires one \{agent\}/],
+    [{ config: { host: badSkillTemplate } }, /requires one \{skill\}/]
   ];
   for (const [options, error] of scenarios) {
     const { window, document, ready, run } = openPage({ ...options, html: manualGuide, examples: ['/squad init'], scripts: false });

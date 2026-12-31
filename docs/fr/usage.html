@@ -55,7 +55,7 @@ Licensed under the MIT license.
       <p>Lorsqu’une équipe approuvée exporte une squad, des membres de fédération sélectionnés ou des ressources de connecteur, utilisez <code>Get-SquadInitContext.ps1 -BundlePath &lt;bundle&gt;</code> pour prévisualiser le mappage cible et les dépendances. N’appliquez qu’un plan <code>Get-SquadImportPlan.ps1</code> examiné avec le hachage exact et <code>Import-SquadBundle.ps1 -Confirmed</code> ; l’historique actif, les secrets et les échanges privés du connecteur ne font pas partie du bundle de configuration.</p>
 
       <h2>Appeler le coordinateur</h2>
-      <p>Adressez vos demandes dans la conversation de l'agent HVE Squad correspondant, et non dans le terminal de votre système. Dans Copilot Harness pour VS Code, choisissez l'agent dans le sélecteur d'agents ; la CLI et l'application utilisent aussi l'agent correspondant. Consultez <a href="getting-started.html">Bien démarrer</a> pour l'installation et votre première conversation.</p>
+      <p>Adressez vos demandes dans la conversation de l'agent HVE Squad correspondant, et non dans le terminal de votre système. Dans Copilot Harness pour VS Code, choisissez l'agent dans le sélecteur d'agents ; la CLI et l'application utilisent aussi l'agent correspondant. Consultez <a href="getting-started.html">Bien démarrer</a> pour l'installation et votre première conversation. Seuls Squad Coach et les deux coordinateurs sont des agents ; les commandes utilitaires comme <code>/squad-doctor</code> sont des <a href="concepts.html#utility-skills">compétences</a> que vous lancez dans n'importe quelle conversation.</p>
       <p>Pas encore d'initialisation, ou vous hésitez sur la marche à suivre ? Sélectionnez l'agent de conseil <strong>Squad Coach</strong> dans VS Code, la CLI ou l'application. Il lit le code et la documentation actuels et fournit un parcours détaillé prêt à copier sans modifier l'état. Consultez <a href="getting-started.html#chat-with-the-squad-coach">le guide du Coach</a>.</p>
       <p data-release-change="20261114-hve-squad-studio-canvas">Vous préférez un espace visuel sans syntaxe de commande ? Dans l'application GitHub Copilot, ouvrez <a href="getting-started.html#use-hve-squad-studio">HVE Squad Studio</a> (<code>hve-squad-studio</code>) depuis le panneau Canvas ou envoyez <code>Open HVE Squad Studio</code> dans la conversation pour choisir un objectif, déposer des documents et consulter vos livrables via des cartes guidées.</p>
       <pre><code>/squad request="add input validation to the login form"</code></pre>
@@ -65,7 +65,8 @@ Licensed under the MIT license.
           <strong>Vous utilisez Copilot Harness pour VS Code ?</strong> Sélectionnez <strong>Squad Coordinator</strong>
           dans le sélecteur d'agents et envoyez le texte de la demande affiché dans l'onglet VS Code sélectionné
           sans le préfixe <code>/squad</code>. Chaque onglet d'environnement nomme l'agent correspondant pour les
-          workflows de fédération, de document, de rapport de gouvernance et d'apprentissage.
+          demandes de fédération, et conserve la commande slash des compétences de document, de rapport de
+          gouvernance et d'apprentissage.
         </p>
       </div>
 
@@ -3935,6 +3936,11 @@ layouts:
           </tr>
         </tbody>
       </table>
+
+      <p>
+        Pour la recherche et le tableau de bord, vous pouvez aussi décrire votre besoin et laisser Copilot choisir la
+        compétence ; <code>/squad-learn</code> ne s'exécute que si vous la saisissez.
+      </p>
 
       <p>
         Sur la CLI, vous pouvez sélectionner un agent de manière interactive avec <code>/agent</code>, ou lancer une exécution

@@ -419,7 +419,7 @@ targets:
             <tr><th>Topic</th><th>What to expect</th></tr>
           </thead>
           <tbody>
-            <tr><td>Installation and hosts</td><td>All hosts use selected agents and prefix-free chat messages. Follow the installation panel above for your host; launching Copilot CLI in VS Code's terminal is still the CLI, not native VS Code Chat.</td></tr>
+            <tr><td>Installation and hosts</td><td>All hosts use a selected coordinator or Coach and prefix-free chat messages; utility skills run by slash command. Follow the installation panel above for your host; launching Copilot CLI in VS Code's terminal is still the CLI, not native VS Code Chat.</td></tr>
             <tr><td>Initialization</td><td>The coordinator proposes the roster first and writes state only after you confirm. Coaching does not initialize it.</td></tr>
             <tr><td>Autonomy</td><td>Omit <code>mode</code> for interactive approvals. <code>mode=autonomous</code> runs a bounded validation loop; <code>mode=autopilot</code> sequences the full pipeline but keeps mandatory human gates.</td></tr>
             <tr><td>Approvals</td><td>Impactful actions, high-risk outcomes, unresolved cost gates, and final release decisions still stop for a human. Initialization also asks how approvals should reach you.</td></tr>

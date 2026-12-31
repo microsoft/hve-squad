@@ -306,15 +306,19 @@ test('the Azure track treats prompt boundaries and cloud-enforced worker identit
   assert.match(lesson('migration').steps.find(step => step.title === 'Review the identity and authorization matrix').body, /local prompt restrictions alone are not a security boundary/)
 })
 
-test('every client gets the same message, and no slash command is involved', () => {
+test('every client gets the same message, and only utility skills use a slash command', () => {
   const settings = { ...defaults, ...publication }
   for (const prompt of allPrompts) {
     if (prompt.kind === 'shell') continue
     const reference = renderPrompt(prompt, { ...settings, experience: 'cli' })
     for (const experience of ['app', 'vscode']) assert.equal(renderPrompt(prompt, { ...settings, experience }), reference, `${experience} · ${prompt.title}`)
-    assert.doesNotMatch(reference, /^\/|request="/, prompt.title)
+    const { identifier } = agentSelection(prompt, { experience: 'cli' })
+    if (identifier.startsWith('/')) assert.ok(reference.startsWith(`${identifier} `), prompt.title)
+    else assert.doesNotMatch(reference, /^\//, prompt.title)
+    assert.doesNotMatch(reference, /request="/, prompt.title)
   }
   const vscode = { ...defaults, experience: 'vscode' }
+  assert.equal(renderPrompt(doctorCheck, vscode), '/squad-doctor check')
   assert.ok(renderPrompt(lifecycleSteps[0].request, vscode).startsWith('init\n\nUse the documents in knowledge-docs'))
   assert.ok(renderPrompt(lifecycleSteps[1].request, vscode).startsWith('promote\n\nWe want'))
   assert.ok(renderPrompt(lifecycleSteps[2].request, vscode).startsWith('init\n\nAdd a new team named "azure-migration"'))
@@ -326,9 +330,21 @@ test('every client gets the same message, and no slash command is involved', () 
 
 test('no obsolete VS Code slash-command guidance remains', () => {
   const copy = JSON.stringify({ lessons, troubleshooting, prerequisites, installation, glossary, readFirst, clientAdvice, newConversation, lifecycleExplainers })
-  assert.doesNotMatch(copy, /(?<![\w.-])\/squad(?:-[a-z-]+)?(?![\w/-])/)
+  const withoutSkills = copy.replaceAll(/\/squad-(?:doctor|document|governance-report|learn|connection-setup|connector-builder|external-agent-builder|foundry-exporter)(?![\w-])/g, '')
+  assert.doesNotMatch(withoutSkills, /(?<![\w.-])\/squad(?:-[a-z-]+)?(?![\w/-])/)
   assert.doesNotMatch(copy, /request=|Hands a request to|skill with the same name/)
   assert.match(clientAdvice.vscode, /agents dropdown/)
+})
+
+test('every guide entry is a user-invocable agent or a utility skill that ships', async () => {
+  const source = path => readFile(new URL(`../../squad-src/.github/${path}`, import.meta.url), 'utf8')
+  for (const prompt of allPrompts.filter(prompt => prompt.kind !== 'shell' && prompt.kind !== 'plain')) {
+    const { identifier } = agentSelection(prompt, { experience: 'cli' })
+    const path = identifier.startsWith('/')
+      ? `skills/${identifier.slice(1)}/SKILL.md`
+      : `agents/squad/${identifier.replace('hve-squad:', '')}.agent.md`
+    assert.match(await source(path), /^user-invocable: true\r?$/m, `${prompt.title} · ${path}`)
+  }
 })
 
 test('every glossary term links to a section of the microsoft/hve-squad docs (in English and French)', () => {
@@ -490,8 +506,8 @@ test('optional Part 09 covers custom agents, Connector 1.1 and a zero-deploy Fou
   assert.match(conn.concept, /add/)
   assert.match(conn.concept, /replace/)
   assert.match(conn.behaviors.join(' '), /External provenance/)
-  assert.equal(agentSelection(conn.flow[0].prompt, { experience: 'vscode' }).identifier, 'Squad External Agent Builder')
-  assert.equal(agentSelection(conn.flow[0].prompt, { experience: 'cli' }).identifier, 'hve-squad:squad-external-agent-builder')
+  assert.equal(agentSelection(conn.flow[0].prompt, { experience: 'vscode' }).identifier, '/squad-external-agent-builder')
+  assert.match(agentSelection(conn.flow[0].prompt, { experience: 'cli' }).instruction, /No agent to select[\s\S]*\/squad-external-agent-builder/)
   assert.deepEqual(conn.reviewKey.items.map(item => item.label).slice(0, 4), ['backlog-executor', 'azure-architect', 'iac-author', 'deployer'])
   assert.match(conn.reviewKey.items.find(item => item.label === 'deployer').detail, /Impactful-Action Gate/)
   const identity = conn.flow[2].prompt
@@ -502,8 +518,8 @@ test('optional Part 09 covers custom agents, Connector 1.1 and a zero-deploy Fou
   assert.match(identity.text, /zero-Azure-ARM-RBAC/)
   assert.match(identity.text, /Do not sign in, create/)
   assert.match(identity.text, /Wait for my confirmation before generating/)
-  assert.equal(agentSelection(identity, { experience: 'vscode' }).identifier, 'Squad Foundry Exporter')
-  assert.equal(agentSelection(identity, { experience: 'cli' }).identifier, 'hve-squad:squad-foundry-exporter')
+  assert.equal(agentSelection(identity, { experience: 'vscode' }).identifier, '/squad-foundry-exporter')
+  assert.equal(agentSelection(identity, { experience: 'cli' }).identifier, '/squad-foundry-exporter')
   const validate = conn.steps.find(step => step.prompt?.promptId === 'connector-validate').prompt
   assert.match(validate.text, /Name -notlike "\*\.ownership\.json"/)
   assert.match(conn.steps.find(step => step.prompt?.promptId === 'foundry-identity-inspect').body, /without running a live bridge/)

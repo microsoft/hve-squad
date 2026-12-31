@@ -11,7 +11,7 @@ Licensed under the MIT license.
 
 These conventions define `mode=autopilot`: a full delivery pipeline the Squad Coordinator runs end-to-end on the user's behalf. Autopilot sequences the squad's normal roles — research, then planning, then implementation, then review — without pausing for a human at every stage. It pauses **only** at the two places that matter: any impactful or irreversible action, and the final outcome.
 
-Autopilot exists so the squad earns its keep. If a human had to approve every intermediate step, there would be no reason to run a squad over the individual HVE Core agents. Autopilot delegates the *flow* to the coordinator while keeping the *consequential decisions* with the human.
+Autopilot exists so the squad earns its keep. If a human had to approve every intermediate step, there would be no reason to use a squad rather than run each skill yourself. Autopilot delegates the *flow* to the coordinator while keeping the *consequential decisions* with the human.
 
 ## Relationship to the Other Modes
 

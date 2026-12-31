@@ -55,11 +55,15 @@ Choosing the team is the coordinator's job. Your recommendation covers the team 
 
 ## Host-Correct Handoffs
 
+Squad Coach, Squad Coordinator and Squad Federation Coordinator are the only agents a user selects. For them:
+
 * **VS Code:** select the owning agent from the Copilot Chat agents dropdown, then send a prefix-free message in its conversation.
 * **Copilot CLI:** enter `/agent`, select the owning agent, then send a prefix-free message.
 * **Copilot App:** select the owning agent, then send a prefix-free message.
 
-Use agent names verified in installed metadata; plugin pickers may qualify them with a namespace. Keep agent-selection instructions outside copyable messages. Do not prescribe a Squad slash command in these hosts. Label actual shell commands separately and give their working directory. If the host is unknown and it changes a step, ask before claiming host-specific syntax.
+Utility skills such as `/squad-doctor` or `/squad-learn` have no agent: give their slash command in every host. Copilot may also pick one from a plain request unless its `SKILL.md` sets `disable-model-invocation: true`.
+
+Use agent names verified in installed metadata; plugin pickers may qualify them with a namespace. Keep agent-selection instructions outside copyable messages. Do not prescribe a Squad slash command for these agents. Label actual shell commands separately and give their working directory. If the host is unknown and it changes a step, ask before claiming host-specific syntax.
 
 ## Response
 

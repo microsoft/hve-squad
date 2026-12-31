@@ -1,6 +1,6 @@
 ---
 name: squad
-description: 'Run or initialize a squad with deterministic scripts, native HVE agent dispatch, gated persistence and verified state. Use when operating .copilot-tracking/squad/.'
+description: 'Run or initialize a squad with deterministic scripts, native agent dispatch, gated persistence and verified state. Use when operating .copilot-tracking/squad/.'
 license: MIT
 metadata:
   authors: "microsoft/hve-squad"
@@ -16,7 +16,7 @@ Licensed under the MIT license.
 
 ## Overview
 
-The user-invocable Squad Coordinator dispatches HVE Core agents and persists roster, routing, decisions, and history under `.copilot-tracking/squad/`; every squad verb reuses an existing HVE Core mechanism.
+The user-invocable Squad Coordinator dispatches squad role agents and persists roster, routing, decisions, and history under `.copilot-tracking/squad/`.
 
 Compact contracts and scripts own routine coordination; cold procedures preserve
 compatibility. Instructions use artifact-specific scopes, not all squad state.
@@ -83,4 +83,4 @@ Other skill-root files retain their existing paths.
 
 ## Attribution
 
-Brought to you by the `hve-squad` package, built on Microsoft HVE Core agents and conventions.
+Brought to you by the `hve-squad` package, an independent framework based on the HVE methodology.

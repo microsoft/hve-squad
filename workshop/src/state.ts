@@ -392,6 +392,19 @@ export function promptBlockers(prompt: Prompt, settings: Settings, checked: stri
 export const squadLabels: Record<SquadKey, string> = englishUi.squadLabels
 export const publicationLabels: Record<PublicationField, string> = englishUi.publicationLabels
 
+// Utility skills have no agent to select: their message starts with the slash command instead.
+const entrypoints: Record<EntryAgent, { name: string; pluginId: string; skill?: boolean }> = {
+  squad: { name: 'Squad Coordinator', pluginId: 'squad-coordinator' },
+  'squad-federation': { name: 'Squad Federation Coordinator', pluginId: 'squad-federation-coordinator' },
+  'squad-coach': { name: 'Squad Coach', pluginId: 'squad-coach' },
+  'squad-doctor': { name: 'Squad Doctor', pluginId: 'squad-doctor', skill: true },
+  'squad-document': { name: 'Squad Document', pluginId: 'squad-document', skill: true },
+  'squad-governance-report': { name: 'Squad Governance Report', pluginId: 'squad-governance-report', skill: true },
+  'squad-external-agent-builder': { name: 'Squad External Agent Builder', pluginId: 'squad-external-agent-builder', skill: true },
+  'squad-connector-builder': { name: 'Squad Connector Builder', pluginId: 'squad-connector-builder', skill: true },
+  'squad-foundry-exporter': { name: 'Squad Foundry Exporter', pluginId: 'squad-foundry-exporter', skill: true },
+}
+
 export function renderPrompt(prompt: Prompt, settings: Settings = defaults): string {
   const lang = settings.language ?? 'en'
   const ui = contentByLocale(lang).ui
@@ -407,6 +420,8 @@ export function renderPrompt(prompt: Prompt, settings: Settings = defaults): str
       .join('\n')
   }
   if (resolved.kind === 'plain') return text
+  const { pluginId, skill } = entrypoints[resolved.entry ?? 'squad']
+  if (skill) return `/${pluginId} ${text}`
 
   let squadOption = ''
   if (resolved.squadTarget) {
@@ -427,25 +442,14 @@ export function depthOption(settings: Pick<Settings, 'depth'>) {
   return `depth=${JSON.stringify(settings.depth ?? 'standard')}`
 }
 
-const agents: Record<EntryAgent, { name: string; pluginId: string }> = {
-  squad: { name: 'Squad Coordinator', pluginId: 'squad-coordinator' },
-  'squad-federation': { name: 'Squad Federation Coordinator', pluginId: 'squad-federation-coordinator' },
-  'squad-coach': { name: 'Squad Coach', pluginId: 'squad-coach' },
-  'squad-doctor': { name: 'Squad Doctor', pluginId: 'squad-doctor' },
-  'squad-document': { name: 'Squad Document', pluginId: 'squad-document' },
-  'squad-governance-report': { name: 'Squad Governance Report', pluginId: 'squad-governance-report' },
-  'squad-external-agent-builder': { name: 'Squad External Agent Builder', pluginId: 'squad-external-agent-builder' },
-  'squad-connector-builder': { name: 'Squad Connector Builder', pluginId: 'squad-connector-builder' },
-  'squad-foundry-exporter': { name: 'Squad Foundry Exporter', pluginId: 'squad-foundry-exporter' },
-}
-
-/** Every client receives the same message: only the way you select the agent differs. */
+/** Every client receives the same message: only the way you select the agent differs. Skills select none. */
 export function agentSelection(prompt: Pick<Prompt, 'entry' | 'kind'>, settings: Pick<Settings, 'experience'> & { language?: Locale }) {
   const ui = contentByLocale(settings.language).ui
   if (prompt.kind === 'plain') {
     return { name: ui.plainAgentName, identifier: '', instruction: ui.plainAgentInstruction }
   }
-  const { name, pluginId: id } = agents[prompt.entry ?? 'squad']
+  const { name, pluginId: id, skill } = entrypoints[prompt.entry ?? 'squad']
+  if (skill) return { name, identifier: `/${id}`, instruction: ui.skillInstruction(name, `/${id}`) }
   if (settings.experience === 'vscode') {
     return { name, identifier: name, instruction: ui.vscodeAgentInstruction(name) }
   }

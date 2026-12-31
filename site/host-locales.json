@@ -9,30 +9,37 @@
     "agents": {
       "/squad": "Squad Coordinator",
       "/squad-coach": "Squad Coach",
-      "/squad-doctor": "Squad Doctor",
-      "/squad-connector-builder": "Squad Connector Builder",
-      "/squad-external-agent-builder": "Squad External Agent Builder",
-      "/squad-foundry-exporter": "Squad Foundry Exporter",
-      "/squad-federation": "Squad Federation Coordinator",
-      "/squad-document": "Squad Document",
-      "/squad-governance-report": "Squad Governance Report",
-      "/squad-learn": "Squad Learn"
+      "/squad-federation": "Squad Federation Coordinator"
     },
     "instructions": {
       "cli": "In Copilot CLI, enter /agent and choose {agent}. Send in its conversation:",
       "app": "In Copilot App, select {agent}. Send in its conversation:",
       "vscode": "In VS Code Copilot Chat, select {agent} from the agents dropdown. Send in its conversation:"
     },
+    "skills": {
+      "/squad-doctor": "Squad Doctor",
+      "/squad-connection-setup": "Squad Connection Setup",
+      "/squad-connector-builder": "Squad Connector Builder",
+      "/squad-external-agent-builder": "Squad External Agent Builder",
+      "/squad-foundry-exporter": "Squad Foundry Exporter",
+      "/squad-document": "Squad Document",
+      "/squad-governance-report": "Squad Governance Report",
+      "/squad-learn": "Squad Learn"
+    },
+    "skillInstructions": {
+      "cli": "In Copilot CLI, {skill} is a skill, so there is no agent to choose. Send in any conversation:",
+      "app": "In Copilot App, {skill} is a skill, so there is no agent to select. Send in any conversation:",
+      "vscode": "In VS Code Copilot Chat, {skill} is a skill, so there is no agent to select. Send in any conversation:"
+    },
+    "autoSkillInstructions": {
+      "cli": "In Copilot CLI, {skill} is a skill, so there is no agent to choose. Send in any conversation, or describe the task and let Copilot pick the skill:",
+      "app": "In Copilot App, {skill} is a skill, so there is no agent to select. Send in any conversation, or describe the task and let Copilot pick the skill:",
+      "vscode": "In VS Code Copilot Chat, {skill} is a skill, so there is no agent to select. Send in any conversation, or describe the task and let Copilot pick the skill:"
+    },
     "defaultRequests": {
       "/squad": "Initialize the squad.",
       "/squad-coach": "Help me choose the simplest HVE Squad setup for my goal.",
-      "/squad-doctor": "Check the HVE Squad installation after this upgrade.",
-      "/squad-connector-builder": "Help me scaffold a Squad Connector.",
-      "/squad-external-agent-builder": "Help me create or adapt an external agent for HVE Squad.",
-      "/squad-foundry-exporter": "Export a Squad worker role to Microsoft Foundry with a dedicated Entra Agent ID.",
-      "/squad-federation": "Initialize the federation.",
-      "/squad-governance-report": "Generate the governance report with default settings.",
-      "/squad-learn": "Help me propose a shared learning."
+      "/squad-federation": "Initialize the federation."
     }
   },
   "fr": {
@@ -45,30 +52,37 @@
     "agents": {
       "/squad": "Squad Coordinator",
       "/squad-coach": "Squad Coach",
-      "/squad-doctor": "Squad Doctor",
-      "/squad-connector-builder": "Squad Connector Builder",
-      "/squad-external-agent-builder": "Squad External Agent Builder",
-      "/squad-foundry-exporter": "Squad Foundry Exporter",
-      "/squad-federation": "Squad Federation Coordinator",
-      "/squad-document": "Squad Document",
-      "/squad-governance-report": "Squad Governance Report",
-      "/squad-learn": "Squad Learn"
+      "/squad-federation": "Squad Federation Coordinator"
     },
     "instructions": {
       "cli": "Dans Copilot CLI, saisissez /agent et choisissez {agent}. Envoyez dans sa conversation :",
       "app": "Dans Copilot App, choisissez {agent}. Envoyez dans sa conversation :",
       "vscode": "Dans Copilot Chat pour VS Code, sélectionnez {agent} dans le sélecteur d'agents. Envoyez dans sa conversation :"
     },
+    "skills": {
+      "/squad-doctor": "Squad Doctor",
+      "/squad-connection-setup": "Squad Connection Setup",
+      "/squad-connector-builder": "Squad Connector Builder",
+      "/squad-external-agent-builder": "Squad External Agent Builder",
+      "/squad-foundry-exporter": "Squad Foundry Exporter",
+      "/squad-document": "Squad Document",
+      "/squad-governance-report": "Squad Governance Report",
+      "/squad-learn": "Squad Learn"
+    },
+    "skillInstructions": {
+      "cli": "Dans Copilot CLI, {skill} est une compétence : aucun agent à choisir. Envoyez dans n'importe quelle conversation :",
+      "app": "Dans Copilot App, {skill} est une compétence : aucun agent à choisir. Envoyez dans n'importe quelle conversation :",
+      "vscode": "Dans Copilot Chat pour VS Code, {skill} est une compétence : aucun agent à sélectionner. Envoyez dans n'importe quelle conversation :"
+    },
+    "autoSkillInstructions": {
+      "cli": "Dans Copilot CLI, {skill} est une compétence : aucun agent à choisir. Envoyez dans n'importe quelle conversation, ou décrivez la tâche et laissez Copilot choisir la compétence :",
+      "app": "Dans Copilot App, {skill} est une compétence : aucun agent à choisir. Envoyez dans n'importe quelle conversation, ou décrivez la tâche et laissez Copilot choisir la compétence :",
+      "vscode": "Dans Copilot Chat pour VS Code, {skill} est une compétence : aucun agent à sélectionner. Envoyez dans n'importe quelle conversation, ou décrivez la tâche et laissez Copilot choisir la compétence :"
+    },
     "defaultRequests": {
       "/squad": "Initialise la squad.",
       "/squad-coach": "Aide-moi à choisir la configuration HVE Squad la plus simple pour mon objectif.",
-      "/squad-doctor": "Vérifie l'installation HVE Squad après cette mise à jour.",
-      "/squad-connector-builder": "Aide-moi à préparer un Squad Connector.",
-      "/squad-external-agent-builder": "Aide-moi à créer ou adapter un agent externe pour HVE Squad.",
-      "/squad-foundry-exporter": "Exporte un rôle HVE Squad vers Microsoft Foundry avec son propre Entra Agent ID.",
-      "/squad-federation": "Initialise la fédération.",
-      "/squad-governance-report": "Génère le rapport de gouvernance avec les paramètres par défaut.",
-      "/squad-learn": "Aide-moi à proposer un apprentissage partagé."
+      "/squad-federation": "Initialise la fédération."
     }
   }
 }

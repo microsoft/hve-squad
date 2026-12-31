@@ -67,7 +67,7 @@ Licensed under the MIT license.
           <tbody>
             <tr><td><strong>HVE Core</strong></td><td>Une bibliothèque amont d'agents, de prompts, d'instructions et de compétences officiels accessibles à HVE Squad.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
             <tr><td><strong>HVE Squad</strong></td><td>Un framework indépendant fondé sur la méthodologie HVE qui coordonne des agents et artefacts officiels au moyen de rosters, de points de contrôle et d'un état persistant.</td><td><a href="#hve-squad-and-hve-core">HVE Squad et HVE Core</a></td></tr>
-            <tr><td><strong>Agent</strong> et <strong>compétence</strong></td><td>Un agent est un rôle qui agit ; une compétence est une procédure qu'un agent charge.</td><td><a href="#agents-and-skills">Agents et compétences</a></td></tr>
+            <tr><td><strong>Agent</strong> et <strong>compétence</strong></td><td>Un agent est un rôle qui agit ; une compétence est une procédure qu'un agent charge, ou que vous lancez par une commande slash.</td><td><a href="#agents-and-skills">Agents et compétences</a></td></tr>
             <tr><td><strong>Squad Coach</strong></td><td>Un agent de conseil seul qui explique HVE Squad et vous remet des messages prêts à copier.</td><td><a href="#squad-coach">Squad Coach</a></td></tr>
             <tr><td><strong>Équipe</strong> (ou : squad)</td><td>Un roster d'agents avec un plan, un journal de décisions et un historique.</td><td><a href="#teams-and-federations">Équipes et fédérations</a></td></tr>
             <tr><td><strong>Fédération</strong></td><td>Plusieurs équipes indépendantes dans un même dépôt, avec un registre qui aiguille le travail entre elles.</td><td><a href="#teams-and-federations">Équipes et fédérations</a></td></tr>
@@ -99,7 +99,7 @@ flowchart LR
       <p>
         <a href="https://github.com/microsoft/hve-core">HVE Core</a> est une bibliothèque amont
         d'agents, de prompts, d'instructions et de compétences publiés officiellement pour un travail
-        d'ingénierie structuré. Utilisé directement, vous choisissez l'un de ses agents à la fois.
+        d'ingénierie structuré. Utilisé directement, vous lancez l'une de ses compétences ou l'un de ses agents à la fois.
       </p>
       <p>
         <strong>HVE Squad est un framework indépendant fondé sur la méthodologie HVE.</strong> Il
@@ -132,7 +132,7 @@ flowchart LR
         ou des ressources amont enregistrées que vous activez explicitement. Chaque association figure
         dans le roster de l'équipe (<code>team.md</code>) ; le modèle ne la décide pas au fil de l'eau.
       </p>
-      <p>Vous ne sélectionnez vous-même que quelques agents. Les autres sont délégués pour vous :</p>
+      <p data-release-change="20261228-skills-first-v1">Vous ne sélectionnez vous-même que trois agents. Les autres sont délégués pour vous :</p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -140,17 +140,39 @@ flowchart LR
           </thead>
           <tbody>
             <tr><td><strong>Squad Coach</strong></td><td>Comprendre HVE Squad, choisir une configuration et obtenir les prochains messages à envoyer.</td><td>Non. Il donne uniquement des conseils et fonctionne avant toute initialisation.</td></tr>
-            <tr><td><strong>Squad Connection Setup</strong> (compétence <code>/squad-connection-setup</code>)</td><td>Activer volontairement la création ou la mise à jour de connexions externes validées pour l'espace de travail, la squad ou un membre de fédération.</td><td>Mode aperçu jusqu'à votre confirmation de la cible exacte ; il dispose ensuite d'une autorité de mutation limitée aux scripts.</td></tr>
             <tr><td><strong>Squad Coordinator</strong></td><td>Créer une équipe (<code>init</code>) et lui envoyer des demandes de travail.</td><td>Oui : il délègue à l'équipe et écrit son état.</td></tr>
             <tr><td><strong>Squad Federation Coordinator</strong></td><td>Créer ou agrandir une fédération, promouvoir une équipe unique et envoyer du travail à l'une de ses équipes.</td><td>Oui, au niveau de la fédération et dans chaque équipe.</td></tr>
           </tbody>
         </table>
       </div>
       <p>
-        Les compétences utilitaires, comme le rapport de gouvernance, la recherche documentaire et les
-        enseignements partagés, sont décrites dans <a href="usage.html">Utilisation</a>. Researcher, Lead, Implementor, Reviewer et les
-        autres rôles ne sont jamais sélectionnés par vous : le coordinateur les délègue.
+        Researcher, Lead, Implementor, Reviewer et les autres rôles ne sont jamais sélectionnés par vous :
+        le coordinateur les délègue.
       </p>
+
+      <h3 id="utility-skills" data-release-change="20261228-skills-first-v1">Compétences utilitaires</h3>
+      <p>
+        Les utilitaires de la squad sont des compétences et non des agents : il n'y a donc rien à sélectionner.
+        Lancez-en une par sa commande slash dans n'importe quelle conversation. Copilot peut aussi choisir Doctor,
+        Document ou Governance Report lorsque vous décrivez la tâche ; les autres ne s'exécutent que si vous saisissez leur commande.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Commande slash</th><th>Servez-vous-en pour</th><th>Copilot peut-il la choisir ?</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><a href="troubleshooting.html"><code>/squad-doctor</code></a></td><td>Vérifier une installation et appliquer des réparations confirmées.</td><td>Oui</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-document</code></a></td><td>Répondre à des questions et rédiger des documents à partir de l'historique de la squad.</td><td>Oui</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-governance-report</code></a></td><td>Générer le tableau de bord HTML de gouvernance.</td><td>Oui</td></tr>
+            <tr><td><a href="usage.html"><code>/squad-learn</code></a></td><td>Promouvoir un enseignement assaini au moyen d'une pull request.</td><td>Non</td></tr>
+            <tr><td><a href="getting-started.html#squad-connection-setup"><code>/squad-connection-setup</code></a></td><td>Créer ou mettre à jour des connexions externes pour un espace de travail, une squad ou un membre de fédération. Elle reste en aperçu jusqu'à votre confirmation de la cible exacte.</td><td>Non</td></tr>
+            <tr><td><a href="connector.html"><code>/squad-connector-builder</code></a></td><td>Connecter votre propre agent comme Squad Connector.</td><td>Non</td></tr>
+            <tr><td><a href="connector.html"><code>/squad-external-agent-builder</code></a></td><td>Créer ou adapter un agent externe et son connecteur.</td><td>Non</td></tr>
+            <tr><td><a href="worker-identity.html"><code>/squad-foundry-exporter</code></a></td><td>Exporter un rôle de la squad en bundle d'agent Microsoft Foundry.</td><td>Non</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 id="teams-and-federations">Équipes et fédérations</h2>
       <p>
@@ -181,8 +203,9 @@ flowchart LR
       <h2 id="messages-you-send">Les messages que vous envoyez</h2>
       <p>
         Vous dialoguez avec la squad en sélectionnant un agent et en lui envoyant un message. Les messages se répartissent en
-        quelques types, et seul le mot-clé initial les distingue. Aucune commande slash n'est nécessaire dans aucun hôte :
+        quelques types, et seul le mot-clé initial les distingue. Les agents ne nécessitent de commande slash dans aucun hôte :
         les onglets d'hôte de cette documentation indiquent quel agent sélectionner et le texte exact à envoyer.
+        Seules les <a href="#utility-skills">compétences utilitaires</a> passent par une commande slash.
       </p>
 
       <h3 id="init-promote-and-work-requests"><code>init</code>, <code>promote</code> et demandes de travail</h3>

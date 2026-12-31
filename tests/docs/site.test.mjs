@@ -33,7 +33,7 @@ function assertNoPartnerWorkshopLinks(document) {
   }
 }
 
-const invocation = /^\s*\/squad(?:-coach|-federation|-document|-governance-report|-learn)?(?:\s|$)/m;
+const invocation = /^\s*\/squad(?:-coach|-federation)?(?:\s|$)/m;
 
 for (const name of pages) {
   for (const locale of ['en', 'fr']) {
@@ -128,7 +128,7 @@ for (const name of pages) {
               assert.doesNotMatch(input, invocation, 'Agent inputs have no slash-command prefix');
               assert.doesNotMatch(input, /^#|^\/agent/m, 'Selection instructions stay outside copyable inputs');
             }
-            const argumentLines = canonical.split('\n').filter(line => !line.trimStart().startsWith('#')).map(line => line.replace(/^[ \t]*\/squad(?:-coach|-federation|-document|-governance-report|-learn)?(?=\s|$)[ \t]?/, '')).filter(line => line.trim());
+            const argumentLines = canonical.split('\n').filter(line => !line.trimStart().startsWith('#')).map(line => line.replace(/^[ \t]*\/squad(?:-coach|-federation)?(?=\s|$)[ \t]?/, '')).filter(line => line.trim());
             for (const line of argumentLines) assert.ok(inputs.join('\n').includes(line), `Preserve arguments: ${line}`);
           });
           const unchanged = [...document.querySelectorAll('pre > code')].filter(code => !code.closest('.command-example')).map(code => code.textContent);
@@ -147,14 +147,11 @@ function renderExample(text, lang = 'en') {
   return openPage('usage.html', { html, query: '?host=cli' });
 }
 
-test('each workflow selects its own agent, including requests with no arguments', () => {
+test('each agent workflow selects its own agent, including requests with no arguments', () => {
   const workflows = [
     ['/squad init', 'Squad Coordinator', 'init'],
     ['/squad-coach', 'Squad Coach', 'Help me choose the simplest HVE Squad setup for my goal.'],
-    ['/squad-federation promote', 'Squad Federation Coordinator', 'promote'],
-    ['/squad-document request="summarize" format=html', 'Squad Document', 'request="summarize" format=html'],
-    ['/squad-governance-report', 'Squad Governance Report', 'Generate the governance report with default settings.'],
-    ['/squad-learn', 'Squad Learn', 'Help me propose a shared learning.']
+    ['/squad-federation promote', 'Squad Federation Coordinator', 'promote']
   ];
   const dom = renderExample(workflows.map(([command]) => command).join('\n'));
   try {
@@ -374,7 +371,7 @@ test('formatter indentation and comments do not hide executable examples', () =>
 });
 
 test('non-command snippets and explicit host references are not converted', () => {
-  for (const text of ['gh issue comment 42 --body "/squad review"', '.github/skills/squad/squad-watch.workflow.yml', '/squad-doctor', '/squad request="unfinished']) {
+  for (const text of ['gh issue comment 42 --body "/squad review"', '.github/skills/squad/squad-watch.workflow.yml', '/squad-doctor', '/squad-document request="summarize" format=html', '/squad-learn', '/squad request="unfinished']) {
     const dom = renderExample(text);
     try {
       assert.equal(dom.window.document.querySelector('.command-example'), null);
@@ -386,26 +383,15 @@ test('non-command snippets and explicit host references are not converted', () =
   finally { dom.window.close(); }
 });
 
-test('VS Code command examples select the correct agent and preserve request arguments', () => {
+test('utility skill examples keep their slash command instead of an agent tab', () => {
   const dom = openPage('fr/usage.html', { query: '?host=vscode' });
   try {
     const document = dom.window.document;
     assert.equal(document.querySelector('.hero [role="tablist"]'), null);
-    const examples = [...document.querySelectorAll('.command-example')];
-    assert.ok(examples.length > 1);
-    const documentExample = examples.find(example => example.querySelector('[data-host="vscode"] strong')?.textContent === 'Squad Document');
-    const governanceExample = examples.find(example => example.querySelector('[data-host="vscode"] strong')?.textContent === 'Squad Governance Report');
-    const documentPanel = documentExample.querySelector('[data-host="vscode"]');
-    const governancePanel = governanceExample.querySelector('[data-host="vscode"]');
-    assert.equal(documentPanel.hidden, false);
-    assert.equal(governancePanel.hidden, false);
-    assert.match(documentPanel.textContent, /Squad Document/);
-    assert.match(governancePanel.textContent, /Squad Governance Report/);
-    for (const panel of [documentPanel, governancePanel]) {
-      for (const code of panel.querySelectorAll('pre code')) assert.doesNotMatch(code.textContent, /^\/squad/m);
-    }
-    assert.match(documentPanel.textContent, /format=docx outputPath=docs\/briefing.docx/);
-    assert.match(governancePanel.textContent, /output=docs\/governance.html period=30d/);
+    assert.ok(document.querySelectorAll('.command-example').length > 1);
+    const unchanged = [...document.querySelectorAll('pre > code')].filter(code => !code.closest('.command-example')).map(code => code.textContent);
+    assert.ok(unchanged.some(text => text.startsWith('/squad-document ') && text.includes('format=docx outputPath=docs/briefing.docx')));
+    assert.ok(unchanged.some(text => text.includes('/squad-governance-report output=docs/governance.html period=30d')));
   } finally { dom.window.close(); }
 });
 
