@@ -5,6 +5,156 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-31
+
+### Added
+
+- **HVE Squad could not run in Copilot Code (Microsoft 365 Copilot), which has no custom agents, plugin hooks or PowerShell.** Added a third build target that generates a skills-only Microsoft 365 plugin package from the published GitHub Copilot plugin, in the same stable and preview channels and at the same release: `hve-squad` (coordinator with roles dispatched as Copilot Code subagents), `hve-squad-coach` and `hve-squad-doctor`. A dependency-free Node helper ports the deterministic state writers (`Get-SquadInitContext`, `Initialize-Squad -Direct`, `Write-SquadHandoff`, `Write-SquadVerdict`, `Measure-SquadLedger`, `Initialize-SquadConsumptionRates`) with the same contracts and receipts, so Init and hand-offs no longer wait on a Scribe dispatch, and enforces the append-only and completion checks the hooks provide elsewhere. Init asks where the squad lives: the session, the user's OneDrive, or a SharePoint library that several teams share, with eTag-checked writes and a replay merge when two sessions write at once. A new session finds the squad to continue and opens it only when exactly one matches; when several do, it asks which one (`store candidates`). A CI workflow tests both channels, including byte parity with the PowerShell writers, and `publish-plugin.yml` attaches the package to the release. The app icons are rendered from the official HVE Squad mark in `docs/assets`. Not available: federation, Watch Mode, connectors and model routing. `copilot-code/`, `scripts/build-copilot-code-package.mjs`, `tests/copilot-code/`, `.github/workflows/copilot-code.yml`, `.github/workflows/publish-plugin.yml`.
+
+- **Team learnings are asked once, at the end of a run (issues #274 and #346).** Council conditions, checks that failed then passed, corrections and lasting decisions are noted silently in their own words. At the end of the run one question lets you edit, skip or place each lesson: private, this project, a connected store or a proposal to HVE Squad; your last answer is preselected.
+- **Lessons are read within a size budget.** The dispatch brief and each specialist unit carry the most relevant lessons in full and one line for the others; `Get-SquadLearnings.ps1` opens, searches or ranks them for the request, including answers from a connected Foundry IQ knowledge base.
+- **Connect stores you already have.** `Set-SquadLearningStore.ps1` connects a folder (including a synced SharePoint or Teams library), Azure Blob, SharePoint through an app registration, or a Foundry IQ knowledge base; repository-defined stores need a one-time trust. Nothing is installed or deployed, and secrets are never stored.
+- **`/squad-learn` now writes one lesson file per learning** instead of appending a numbered table row, and an organization learnings pack can be scaffolded with `Initialize-SquadLearningsRepo.ps1`.
+
+- **HVE Squad Studio gained an opt-in Mission Control workspace (issue #397).** A persistent Guided / Mission Control switch adds a live stage rail with gate, Council and cost cards, federation and Watch roots, an Implementation Review view backed by a new local `review-record.json`, an execution and telemetry inspector, and a capability directory that previews each native request before handing it to the owning agent. Canvas declarations and agent prompts are unchanged.
+- **`Write-SquadHandoff.ps1` now records Squad Reviewer results for Studio.** `Write-SquadReviewRecord.ps1` binds a review only to a Code Review capture the reviewer explicitly referenced; hand-off output and verdicts are unchanged.
+
+### Changed
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (35 catalog models; 322 score rows across 29 benchmarked models; digest `sha256:01b9f078a72460c39d6f135084d242b66a2f5d463ec74956ad6976613913403a`).
+- Added newly supported Copilot models: `kimi-k3.1-pro`.
+- Pruned retired Copilot models from active routing and benchmark checks: `gemini-3.8-flash,claude-fable-5,gemini-4-argon,grok-4.6`.
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (35 catalog models; 322 score rows across 29 benchmarked models; digest `sha256:cda706fdf5f8e5933e6a3bcbe45d5f66fc18b50a0823edec3fb473bf207989f4`).
+
+- Moved the `exp-mock-usage-analysis` External Cast row to the Blocklist after Verification Gate step 1 found the upstream `dotnet/skills` `plugins/dotnet-experimental` plugin removed at HEAD, closing microsoft/hve-squad#406.
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (36 catalog models; 319 score rows across 31 benchmarked models; digest `sha256:89f145adb1872b0c753b796813aabb79cd57e44273057c0afb85e6ecc4ed94ac`).
+
+- **The Squad Coach now teaches you how to ask the coordinators instead of picking your team.** It still says whether to use the `Squad Coordinator` or the `Squad Federation Coordinator`, then helps you describe the goal, context, constraints and what done looks like. Its copy-ready messages name no profile or pack unless you chose one, so the coordinator's own discovery is never overridden (`squad-src/.github/agents/squad/squad-coach.agent.md`, `copilot-code/skills/hve-squad-coach/SKILL.md`).
+- **Profile and pack suggestions always come from the installed catalog.** `Get-SquadInitContext.ps1` now returns each profile's and pack's "Choose when" text from the roster tables, and the coordinator proposes from that output instead of a hand-written list that had missed `power-platform`, `m365-copilot` and `aws`. Anything added to those tables is picked up without updating the coordinator's procedure.
+
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+- **HVE Squad 1.0.0 moves to HVE Core's skills-first layout (#396).** The HVE Core pin moves to a
+  commit where the cast ships as skills under `plugins/**`; most HVE Core agents the squad used to
+  dispatch no longer exist. Twelve new role charters (Squad Accessibility, Analyst, Architect,
+  Designer, Experimenter, Fact Checker, Intake Validator, Privacy, Product Owner, RAI, Security and
+  Supply Chain) and the updated existing charters run HVE Core skills on an explicit
+  `Skill-Mode: <skill> <argument>=<value>` line, mapped in
+  `squad-src/.github/skills/squad/references/role-charters.json`.
+- **Rosters that name a retired agent keep working.** Every reader translates the name to its
+  replacement charter and route when it runs, including history written before the upgrade; Squad
+  Doctor can rewrite `team.md` after you confirm, keeping a backup to restore before any rollback
+  to 0.x. A custom agent of your own with the same name as a retired HVE Core agent is replaced the
+  same way, so rename it.
+- **Breaking: the eight Squad utility agents are now skills.** Run `/squad-doctor`,
+  `/squad-learn`, `/squad-document`, `/squad-governance-report`, `/squad-connection-setup`,
+  `/squad-connector-builder`, `/squad-external-agent-builder` or `/squad-foundry-exporter` instead of
+  selecting an agent; their separate prompts are removed.
+- **The coding standards that HVE Core removed now ship with the squad** under
+  `instructions/coding-standards/` (MIT), so projects keep the same rules.
+- **Implementation reviews have a published contract.** `review-record.json` now follows
+  `references/review-record.schema.json` and names the reviewed base and head, plan, research,
+  changes, acceptance criteria and Council conditions. `Get-SquadReviewStatus.ps1` reports
+  Fresh, Stale or Unknown from chat, a terminal or CI, and Watch Mode uploads the record for pull
+  request reviews. The producer is renamed to `Write-SquadReviewRecord.ps1`; re-run the Studio
+  installer for user-scope copies so they can read new records.
+- **HVE Squad Studio includes HVE Core's Code Review, RPI Workflow and Session Log canvases.** They
+  are composed from a pinned, hash-checked copy (`hve-core.lock.json`) when the plugin is built or
+  Studio is installed, not copied into this repository. The HVE Core delta report now lists new or
+  changed canvas actions on every pin move.
+- **The HVE Core sync checks the new layout.** It flags removed or renamed components the squad
+  uses, new untriaged components and charter routes that no longer exist, and holds those pin moves
+  for a maintainer.
+- **The Copilot Code build accepts both plugin layouts**, translates retired agent names and records
+  `Skill-Mode` like the PowerShell writers.
+- **Squad rules win over skill instructions.** Workers never pick their own subagent models, never
+  self-verify or run guard-isolated checks inline, and relay user questions and disclaimers through
+  the coordinator. Council roles return the full finding with its risk label, read-only fact-check
+  and intake roles are tool-limited, plans keep their standard critique, and every authored BRD or
+  PRD gets an independent `intake-validator` review.
+- **Exact ledgers cover promoted squads and compacted sessions.** A federation's only sub-squad now
+  records the whole session exactly, including work from before its promotion, so planning after a
+  promotion appears in its main usage table, and the federation total adds no estimate for usage that
+  ledger already holds. Compaction records no longer force a whole ledger back to estimates. In
+  federations with several sub-squads, dispatches no exact snapshot covers appear under *Usage Not in
+  Exact Totals* and in the run total.
+- **An agent that serves two roles no longer needs a Member Name.** A record without one goes to the
+  role its Selection Cue names, else the role the agent leads, and the ledger and completion check
+  resolve it the same way. Charters also treat a skill's own state file, such as a requirements builder's, as theirs to
+  write, and the model passed on a dispatch outranks the agent's pin when a record is backfilled.
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (36 catalog models; 319 score rows across 31 benchmarked models; digest `sha256:713f0ab10ef7eb9acad3f881dc6bfeac17ddf18fce4067f9e4ea6bce781d9881`).
+
+- Refreshed `model-catalog.md`, `consumption-rates-template.md`, and `model-benchmarks.md` (36 catalog models; 319 score rows across 31 benchmarked models; digest `sha256:da7f4c2532aa5b256dc4bcf9b763db34d54c114e90313dfbe159a588347239a4`).
+
+### Fixed
+
+- **A live model catalog refresh could invalidate routing tests that intentionally cover retired models.** Pin the affected scenarios to the frozen routing catalog and complete the standalone benchmark fallback fixture with Fable 5.2 and Gemini 4 Carbon rows (`tests/tier1/ModelRouting.Tests.ps1`, `tests/tier1/fixtures/model-routing/model-catalog.md`).
+
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+- Remove the APM CLI 0.29.0 workaround: give colliding companion instructions and prompts explicit package-directory aliases while preserving agent names, content and source pins. Update installation docs and the bilingual hands-on workshop to APM CLI 1.0.0, and gate native Windows, macOS and Linux clean installation and configuration-preserving reinstall.
+
+- **Standalone Copilot App connections could be blocked by Squad state.** Scope provider and escalation hooks to trusted Squad context, stop every supported provider's first unbound Squad-managed write with the existing preview-and-confirm connection setup, and keep unattended calls, and MCP calls without proven isolation, fail-closed. Calls outside Squad now get no hook decision, so the host's normal permission prompts apply, and host built-in tools such as `apply_patch` no longer reach the dispatch guard (`scripts/plugin-hooks/dispatch-guards.ps1`, `scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/Build-SquadPlugin.ps1`).
+- **A binding added only to work around the old standalone denial is no longer needed.** Standalone reads no longer consult `connections.json`. A strict binding left in place still applies to Squad-dispatched MCP calls and Backlog Executor dispatches, which report `connection-isolation-unavailable` until the provider runs through the isolated host launch, so remove it unless Squad agents use that connection (`.copilot-tracking/squad/connections.json`, `scripts/plugin-hooks/dispatch-guards.ps1`).
+- **The Squad Coordinator's own calls are gated again.** A root-agent session becomes Squad-managed at its first Squad signal (a `task` dispatch of any HVE Squad plugin agent, including bundled helpers such as PRD Builder, or a command that runs a script from the installed `squad` skill) and stays so for four hours after the latest one. Its own calls, and calls from any subagent it dispatches, get the same binding checks as Squad agents, while other sessions keep the host's normal permissions. Running `squad init` or Squad Connection Setup also starts a Squad session, so do standalone work, such as reading Azure DevOps through another plugin's MCP server, in a new chat (`scripts/plugin-hooks/dispatch-guards.ps1`, `scripts/plugin-hooks/impactful-action-gate.ps1`).
+- **Windows no longer needs PowerShell 7.4 for calls outside Squad.** The dispatch guard now starts under Windows PowerShell and only passes a call that may be Squad-managed to PowerShell 7.4; without it, such a call is denied with install guidance and every other MCP call and subagent works as before. On macOS and Linux, a missing or older `pwsh` no longer blocks calls outside Squad either (`scripts/plugin-hooks/dispatch-guards-entry.ps1`, `scripts/plugin-hooks/dispatch-guards.sh`).
+- **Squad actions without a binding now stop for Connection Setup.** When no binding covers the target, Squad writes such as `git push`, `gh issue create`, `az group delete`, and a Backlog Executor `task` that writes to a tracker are denied with Squad Connection Setup guidance. After setup, a matching shell command follows the normal approval flow: the gate checks the exact target and operation, but no host can prove which account the CLI uses, so confirm it when asked. A binding that names roles restricts Squad subagents, matched through the squad roster (`squad-implementor` counts as `developer`), and never the root conversation or the coordinator. MCP tool calls and Backlog Executor dispatches still require an isolated connection (`scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/dispatch-guards.ps1`).
+- **Windows hooks work with accented folder names.** Hooks read the host's UTF-8 payload instead of the console code page, so a repository under a folder such as `Démo` no longer makes the dispatch guard deny every Squad call or hides Squad state, and the Impactful-Action Gate's approval prompt is valid JSON on any code page (`scripts/plugin-hooks/dispatch-guards.ps1`, `scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/session-start-check.ps1`, `scripts/plugin-hooks/notification-audit.ps1`).
+- **Local commands and reads in Squad sessions need no binding.** Git commands other than a push (including commits or stashes that mention push), local `gh` and `az` commands such as `gh --version`, `az account show`, and `az bicep build`, HTTP calls to this machine, and shell reads such as `gh pr view` of any repository run as before; sign-in and account switching are still checked. `gh search`, `gh status`, and inline read-only GraphQL queries count as reads, and Windows again recognizes `gh issue comment` approval and notification relays. Without Node, the Bash gate asks before impactful commands and runs the rest (`scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/impactful-action-gate.sh`).
+
+- **Ranked and Economy routing had benchmark evidence only for implementation work, so research, planning, review, council and intake picks fell back to declared fit.** The benchmark sync now verifies Epoch-run evaluations against their native run records, `HLE` against Scale AI's leaderboard and `GDP.pdf` against Surge AI's, and records native scores instead of the rescaled Epoch Capabilities Index inputs. Research, planning, review, intake and bookkeeping now have comparable evidence panels; council still has only one complete model (`scripts/Sync-ModelBenchmarks.ps1`, `model-benchmarks.md`, `model-scoring.md`).
+- **The daily model sync failed once GitHub retired `mai-code-1.1-flash`.** The affected routing and hand-off tests now use frozen fixtures, the sync no longer adds a row for a retired model, and a new check fails a sync that leaves a core assignment class with no complete model (`tests/tier1/ModelRouting.Tests.ps1`, `tests/tier0/WriteSquadHandoff.Tests.ps1`).
+- **Every daily catalog sync proposed a change even when nothing moved upstream.** The retired-model sample in `model-catalog.md` came out in a random order. It now lists the newest retirements first and leaves out models that are still offered. The benchmark sync also ignores edits to unused Epoch columns (`scripts/Sync-ModelCatalog.ps1`, `scripts/Sync-ModelBenchmarks.ps1`).
+- Refreshed the model catalog, rates and benchmarks: added `claude-opus-5.6`, `claude-sonnet-5.6` and `gemini-helium`; retired `kimi-k3` and `mai-code-1.1-flash`.
+
+- **The Copilot Code package build failed once the published plugin shipped team learnings.** Every upstream Squad reference must be copied, bundled or excluded, and `references/learnings.md` was none of them. It is now excluded, and the Copilot Code skills say the end-of-run learning review and learning stores are not available there; the bundled shared-learnings playbook still applies. `copilot-code/`.
+
+<!--
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT license.
+-->
+- **Findings-only Discovery Gate and council dispatches forced a cold Scribe hand-off.** The ordinary
+  writer now records them with `findingsOnly: true` and the roster `role` instead of a deliverable,
+  anchored to a `decisionRef` (for example the Discovery Verdict) or to the hand-off's own `decision`,
+  and the same payload proves completion. Findings-only is limited to consultative roles, council
+  members, and discovery `designer`, `challenger` and `experimenter`; every other role still needs a
+  file (`squad-src/.github/skills/squad/scripts/Write-SquadHandoff.ps1`,
+  `squad-src/.github/skills/squad/scripts/Test-SquadTurnCompletion.ps1`).
+
+- **The exact cost ledger stopped when the host billed 1-hour cache writes.** Duration-suffixed cache writes such as `cache_write_1h` now count as cache writes, and other unknown token types keep the billed amount with a warning instead of falling back to estimates (`scripts/SquadUsage.psm1`, `scripts/Measure-SquadLedger.ps1`).
+- **A federation root could keep a stale total.** When the baseline was captured after the sub-squad's work, the federation hand-off now recomputes the coordinator overhead from the root history instead of refusing (`scripts/Write-SquadFederationHandoff.ps1`).
+- **Intake remediation could deny the analyst.** An agent that is both Primary of one role and Alternate of another, such as Squad Analyst in the `product` profile, can remediate again (`scripts/plugin-hooks/dispatch-guards.ps1`).
+- **A passed intake now teaches something.** When intake passes after a Not-Ready verdict, the fixed gaps are noted for the end-of-run learning review, and coordinators run that review before their final answer. CI, Azure Pipelines and GitLab runs count as unattended (`scripts/Write-SquadVerdict.ps1`, `scripts/SquadLearnings.psm1`).
+- **Studio misread federations.** The Guided view now shows every sub-squad's members, results and checkups; files recorded before a promotion resolve at their new location; an analyst's work is no longer credited to the researcher; and a Squad session warns when an older user-scope Studio hides the plugin's (`extensions/hve-squad-studio/`, `scripts/plugin-hooks/session-start-check.ps1`).
+- **Smaller fixes.** Squad Init reads the documents the request names and writes nothing until you confirm; the Coach states only constraints it observed; promotion requests point to the Squad Federation Coordinator; Scribe payloads record `skillMode`; and `New-SquadExternalEndpoint.ps1` no longer fails without `-SkillRequirements` (`scripts/SquadBuilder.Common.ps1`).
+
+- **A pull request could push a hot file past its byte budget and still pass Tier 0.** The pull request ratchet added a file's every-mode allowance on top of the base's growth, counting it twice. It now ratchets against the combined limit, matching the push check, and `squad-state.instructions.md` drops a redundant sentence to get back within budget (`tests/tier0/HotFileBudget.Tests.ps1`, `squad-src/.github/instructions/squad/squad-state.instructions.md`).
+
+- **The documentation still offered the squad utilities as agents to select.** The docs host tabs, the workshop, the Squad Coach and the concept pages now present `/squad-doctor`, `/squad-document`, `/squad-governance-report` and the other utilities as skills run by slash command, and say which three Copilot can also choose from a plain request. The Squad Coordinator and `/squad` descriptions no longer say they dispatch HVE Core agents (`site/assets/hosts.js`, `docs/concepts.html`, `workshop/src/`, `squad-src/.github/agents/squad/`).
+
+### Security
+
+- **Squad sessions approved commands without asking.** After a chat ran a Squad script or dispatched a Squad agent, the Impactful-Action Gate and the dispatch guard answered `allow` to most calls for four hours, and the state write guard answered `allow` to every file create and edit in any chat, so the host skipped its permission prompts. The hooks now only deny or ask; every other call gets no decision, so the normal prompts apply. Headless Squad runs need the host's allow-all option, which Watch Mode already sets (`scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/dispatch-guards.ps1`, `scripts/plugin-hooks/state-write-guard.ps1`).
+- **Squad sessions could print tokens into the chat.** Environment listings and commands that echo a token or secret variable are now denied in Squad sessions, and nothing changes outside them. Coordinators give the Scribe the paths it needs, so it no longer searches the environment for them (`scripts/plugin-hooks/impactful-action-gate.ps1`, `scripts/plugin-hooks/impactful-action-gate.sh`).
+- **The append-only guard for squad history never fired on Windows.** It now recognizes Windows paths and applies only to Squad sessions (`scripts/plugin-hooks/state-write-guard.ps1`, `scripts/plugin-hooks/state-write-guard.sh`).
+
+### Consumer install
+
+Pin to this version:
+
+```powershell
+apm install "microsoft/hve-squad#v1.0.0"
+```
+
+[1.0.0]: https://github.com/microsoft/hve-squad/releases/tag/v1.0.0
+
 ## [0.23.1] - 2026-12-15
 
 ### Changed
