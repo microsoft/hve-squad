@@ -14,8 +14,8 @@ function Deny-Dispatch {
 }
 
 function Write-GuardNoDecision {
-    # No opinion: an empty object leaves the host permission flow unchanged. An explicit
-    # allow is emitted only after a Squad check actually ran and passed.
+    # No opinion: an empty object leaves the host permission flow unchanged. The guard only
+    # restricts and never emits allow, which would skip the host's own permission prompt.
     [Console]::Out.WriteLine('{}')
     exit 0
 }
@@ -1117,10 +1117,7 @@ function Invoke-DirectProviderToolGuard {
     $reqOp = Get-GuardRequiredOperation -Provider $provider -ToolName $ToolName -ToolArgs $ToolArgs
 
     if ($connFiles.Count -eq 0) {
-        if (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs) {
-            $script:GuardSquadCheckPassed = $true
-            return
-        }
+        if (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs) { return }
         if ($reqOp -cin @('write', 'approve', 'notify')) {
             Stop-GuardForConnectionSetup -HookObj $HookObj -Provider $provider -Operation $reqOp -ToolName $ToolName -ToolArgs $ToolArgs
         }
@@ -1129,10 +1126,7 @@ function Invoke-DirectProviderToolGuard {
 
     $providerBindings = @($allBindings | Where-Object { [string]$_['provider'] -ceq $provider })
     if ($providerBindings.Count -eq 0) {
-        if ($allBindings.Count -eq 0 -and (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs)) {
-            $script:GuardSquadCheckPassed = $true
-            return
-        }
+        if ($allBindings.Count -eq 0 -and (Test-GuardLegacyReadSnapshot -Provider $provider -Operation $reqOp -HookObj $HookObj -ToolName $ToolName -ToolArgs $ToolArgs)) { return }
         if ($reqOp -cin @('write', 'approve', 'notify')) {
             Stop-GuardForConnectionSetup -HookObj $HookObj -Provider $provider -Operation $reqOp -ToolName $ToolName -ToolArgs $ToolArgs
         }
@@ -1403,7 +1397,6 @@ function Invoke-DirectProviderToolGuard {
             }
         }
     }
-    $script:GuardSquadCheckPassed = $true
 }
 
 function ConvertFrom-VerbatimWindowsPath {
@@ -1419,7 +1412,6 @@ function ConvertFrom-VerbatimWindowsPath {
 }
 
 try {
-    $script:GuardSquadCheckPassed = $false
     # Hosts send UTF-8, but [Console]::In would decode it in the Windows console code page and
     # garble non-ASCII paths. The BOM appears when dispatch-guards-entry.ps1 forwards the payload
     # through .NET Framework's Process.StandardInput on a UTF-8 console.
@@ -1435,7 +1427,6 @@ try {
     $providerCalls = @()
     if ($hook.ContainsKey('toolCalls')) {
         $batchDecisions = [System.Collections.Generic.List[object]]::new()
-        $batchWithoutOpinion = $false
         $batchScript = $MyInvocation.MyCommand.Path
         if ([string]::IsNullOrWhiteSpace($batchScript)) { Deny-Dispatch 'dispatch-guards: cannot resolve the hook script for batch evaluation.' }
         foreach ($rawCall in @($hook['toolCalls'])) {
@@ -1459,10 +1450,7 @@ try {
             if ($LASTEXITCODE -ne 0) {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' failed hook evaluation."
             }
-            if ([string]::IsNullOrWhiteSpace($childOutput)) {
-                $batchWithoutOpinion = $true
-                continue
-            }
+            if ([string]::IsNullOrWhiteSpace($childOutput)) { continue }
             try {
                 $decision = $childOutput | ConvertFrom-Json -AsHashtable
             }
@@ -1472,10 +1460,7 @@ try {
             if ($decision -isnot [Collections.IDictionary]) {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' returned an invalid decision."
             }
-            if ($decision.Count -eq 0) {
-                $batchWithoutOpinion = $true
-                continue
-            }
+            if ($decision.Count -eq 0) { continue }
             if ([string]$decision['permissionDecision'] -notin @('allow', 'ask', 'deny')) {
                 Deny-Dispatch "dispatch-guards: batched call '$($rawCall['name'])' returned an invalid decision."
             }
@@ -1489,11 +1474,6 @@ try {
         }
         if ($questions.Count -gt 0) {
             [Console]::Out.WriteLine(($questions[0] | ConvertTo-Json -Compress))
-            exit 0
-        }
-        # Grant only when every batched call passed a Squad check; otherwise keep host defaults.
-        if ($batchDecisions.Count -gt 0 -and -not $batchWithoutOpinion) {
-            [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
             exit 0
         }
         Write-GuardNoDecision
@@ -1513,13 +1493,7 @@ try {
         # Arguments are parsed inside the guard, after the ownership check.
         Invoke-DirectProviderToolGuard -RepoRoot $repo -HookObj $hook -ToolName ([string]$pCall.name) -ToolArguments $pCall.args
     }
-    if ($calls.Count -eq 0) {
-        if ($script:GuardSquadCheckPassed) {
-            [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
-            exit 0
-        }
-        Write-GuardNoDecision
-    }
+    if ($calls.Count -eq 0) { Write-GuardNoDecision }
     $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
     if (-not (Test-Path -LiteralPath $module)) {
         $module = Join-Path -Path $PSScriptRoot -ChildPath '..' -AdditionalChildPath '..', 'squad-src', '.github', 'skills', 'squad', 'scripts', 'SquadCoordinator.psm1'
@@ -1528,7 +1502,6 @@ try {
     Import-Module $module -Force
     $agents = Get-SquadAgentIndex $repo
 
-    $squadDispatchEvaluated = $false
     $squadSessionMarked = $false
     foreach ($call in $calls) {
         $dispatch = $call.args
@@ -1560,7 +1533,6 @@ try {
             -not (Test-GuardSquadManagedContext -RepoRoot $repo -HookObj $hook)) {
             continue
         }
-        $squadDispatchEvaluated = $true
         $raw = $dispatch | ConvertTo-Json -Depth 20 -Compress
         $squadBase = Join-Path -Path $repo -ChildPath '.copilot-tracking' -AdditionalChildPath 'squad'
         $root = $squadBase
@@ -1605,11 +1577,12 @@ try {
             }
             $taskName = if ($dispatch['name']) { [string]$dispatch['name'] } else { [string]$dispatch['description'] }
             $topic = $intakeHold.TopicId
-            $role = if ($roles.Count -eq 1) { $roles[0] } else { '' }
-            $validation = $role -ceq 'intake-validator'
-            $canRemediate = $intakeHold.CanRemediate -and $role -cin @('analyst', 'product-owner')
+            # One agent can fill several roles (Squad Analyst is also a researcher alternate).
+            $isValidator = 'intake-validator' -cin $roles
+            $validation = $isValidator -and ($roles.Count -eq 1 -or $agentName -ceq 'Squad Intake Validator')
+            $canRemediate = $intakeHold.CanRemediate -and @($roles | Where-Object { $_ -cin @('analyst', 'product-owner') }).Count -gt 0
             $remediation = $topic -and $canRemediate -and $taskName -ceq "intake-remediation-$topic"
-            $isScribe = $role -ceq 'scribe' -and $agentName -ceq 'Squad Scribe'
+            $isScribe = 'scribe' -cin $roles -and $agentName -ceq 'Squad Scribe'
             $handoff = $topic -and $isScribe -and $taskName -ceq "intake-handoff-$topic"
             if (-not ($validation -or $remediation -or $handoff)) {
                 Deny-Dispatch 'Intake Gate: the latest Intake Readiness Verdict is Not-Ready. Only the roster intake validator, scoped intake remediation, and intake bookkeeping can run until a new verdict clears the gate.'
@@ -1891,10 +1864,6 @@ try {
         if ([string]$dispatch['model'] -cnotin $allowed) {
             Deny-Dispatch "Routed-model guard: $teamPath routes $agentName to $($allowed -join ' or '). Copy the planned endpoint.model into the native model argument."
         }
-    }
-    if ($squadDispatchEvaluated) {
-        [Console]::Out.WriteLine('{"permissionDecision":"allow"}')
-        exit 0
     }
     Write-GuardNoDecision
 }

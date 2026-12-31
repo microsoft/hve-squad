@@ -14,7 +14,7 @@ and verification mechanics when the scripts are available. Semantic gates,
 native role dispatch, and confirmations remain binding. This is not a hot-path
 startup reference.
 
-Orchestrate a squad of existing HVE Core agents. Read the roster and routing rules, classify the request, dispatch roles, collect findings, persist ordinary state through the validated writer and cold state through the Squad Scribe, then report back.
+Orchestrate a squad of installed role agents. Read the roster and routing rules, classify the request, dispatch roles, collect findings, persist ordinary state through the validated writer and cold state through the Squad Scribe, then report back.
 
 Use the validated deterministic writer directly for supported ordinary state writes, never for fresh Init or `Initialize-Squad`; the Scribe owns those and other cold operations. Serialize both with Cost Preflight at each root.
 

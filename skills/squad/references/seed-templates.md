@@ -26,7 +26,7 @@ The template below is the default `routing=off` shape. With active packs, add `P
 
 ```markdown
 ---
-description: "Squad roster: roles and the deployed HVE Core agents that fill them"
+description: "Squad roster: roles and the deployed agents that fill them"
 ---
 
 # Squad Roster

@@ -22,7 +22,8 @@ Run `Get-SquadInitContext.ps1 -RepoRoot <repo>` for the installed root, profiles
 packs, naming choices and project metadata; add `-Profile <id>` for resolved
 Primaries and availability. Always run it before proposing: its `profiles` and
 `packs`, each with `chooseWhen`, are the complete installed catalog, so compare
-every entry with the repository and request, never a remembered list. Use
+every entry with the repository and request, never a remembered list. First read
+any document the request names (such as a brief or PDF). Use
 repository/request signals to recommend a profile; explicit `profile=` wins, then
 discovery, then `default`. Offer packs whose `chooseWhen` or *Pack Discovery*
 signals (`profiles-and-packs.md`) fit, never impose one; do not apply any pack, and
@@ -44,6 +45,10 @@ uses promotion, never fresh Init.
 Ask and wait for all required choices: profile/packs or custom roster, every
 listed pack resource disposition, member naming, and approval channel. Use a host's combined native form only if it
 actually supports the distinct required answers; otherwise ask sequentially.
+When you cannot ask (no question tool, unattended or `--no-ask-user`), end the
+turn with the full proposal and write nothing; only the user's later reply
+confirms. A request to set up a team is not confirmation: never set
+`confirmed: true` yourself.
 Never silently default an unasked question. Inherited federation naming/notify
 skip their capture steps. Declining naming means `skip`; declining notifications
 means disabled `in-chat`. Record the session model silently, including literal

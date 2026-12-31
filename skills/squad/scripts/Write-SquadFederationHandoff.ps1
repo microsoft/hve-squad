@@ -15,7 +15,8 @@
     [{producer,consumer,paths:[]}], orchestration (a ten-field coordinator block).
     The snapshot is written before child dispatch by Get-SquadDispatchBrief
     -AsJson -SnapshotPath, outside squad state. Previous root overhead is carried
-    exactly once; member totals are summed after proof verification. Existing file
+    exactly once (recomputed from the root history if the snapshot did not precede
+    the member work); member totals are summed after proof verification. Existing file
     bytes are appended intact, and unrelated state survives. State advances last.
     Init, expansion, promotion, aggregate autopilot and verdicts remain cold.
     Exit 0 returns a verified JSON receipt; 1 rejects input; 2 needs the documented
@@ -37,7 +38,6 @@ if (Test-Path -LiteralPath $connectionBindingModulePath -PathType Leaf) {
     Import-Module $connectionBindingModulePath -Force
 }
 $lock = $null
-$scratch = $null
 $originals = [ordered]@{}
 $owned = @{}
 $exitCode = 1
@@ -58,6 +58,22 @@ function Assert-Line {
 function Get-Hash {
     param([byte[]]$Bytes)
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes))
+}
+
+function Measure-OrchestrationHistory {
+    param([Parameter(Mandatory)][string]$HistoryText, [Parameter(Mandatory)][string]$TeamPath, [Parameter(Mandatory)][string]$Root)
+    $directory = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-federation-price-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $null = [IO.Directory]::CreateDirectory((Join-Path $directory 'history'))
+        [IO.File]::WriteAllText((Join-Path $directory 'history' 'Squad Scribe.md'), $HistoryText)
+        [IO.File]::Copy($TeamPath, (Join-Path $directory 'team.md'))
+        [IO.File]::Copy((Join-Path $Root 'consumption-rates.md'), (Join-Path $directory 'consumption-rates.md'))
+        [IO.File]::Copy((Join-Path $Root 'state.json'), (Join-Path $directory 'state.json'))
+        $price = Invoke-SquadLocalScript -Name 'Measure-SquadLedger.ps1' -Arguments @('-SquadRoot', $directory, '-Format', 'json')
+        if ($price.exitCode -ne 0) { throw "Orchestration pricing failed: $($price.stderr.Trim())" }
+        $price.stdout | ConvertFrom-Json -AsHashtable
+    }
+    finally { if (Test-Path -LiteralPath $directory) { [IO.Directory]::Delete($directory, $true) } }
 }
 
 function Add-EntryBytes {
@@ -191,9 +207,23 @@ try {
     $oldMemberCredits = [double](@($snapshot.members.Values | ForEach-Object credits) | Measure-Object -Sum).Sum
     $overheadUsd = [double]$state.currentRun.estCostUsd - $oldMemberUsd
     $overheadCredits = [double]$state.currentRun.estCreditsTotal - $oldMemberCredits
-    if (-not [double]::IsFinite($overheadUsd) -or -not [double]::IsFinite($overheadCredits) -or $overheadUsd -lt -0.00005 -or $overheadCredits -lt -0.005) {
+    if (-not [double]::IsFinite($overheadUsd) -or -not [double]::IsFinite($overheadCredits)) {
         $exitCode = 2
-        throw 'Prior federation totals do not cover baseline member totals; cold reconciliation is required.'
+        throw 'Prior federation totals are not numeric; cold reconciliation is required.'
+    }
+    $teamPath = Join-Path $SquadRoot 'members' $payload.subSquads[0].name 'team.md'
+    # A baseline captured after member work already holds this turn's member totals, so the
+    # subtraction cannot isolate earlier coordinator overhead; price the root's own records instead.
+    $lateBaseline = @($names | Where-Object { $snapshot.members[$_].stateHash -ceq $current.members[$_].stateHash }).Count -gt 0
+    if ($lateBaseline -or $overheadUsd -lt -0.00005 -or $overheadCredits -lt -0.005) {
+        $recorded = @{ estCostUsd = 0.0; estCredits = 0.0 }
+        $rootScribe = Join-Path $SquadRoot 'history' 'Squad Scribe.md'
+        if (Test-Path -LiteralPath $rootScribe -PathType Leaf) {
+            $recorded = (Measure-OrchestrationHistory -HistoryText ([IO.File]::ReadAllText($rootScribe)) -TeamPath $teamPath -Root $SquadRoot).total
+        }
+        $overheadUsd = [Math]::Max([double]$recorded.estCostUsd, [Math]::Max(0.0, $overheadUsd))
+        $overheadCredits = [Math]::Max([double]$recorded.estCredits, [Math]::Max(0.0, $overheadCredits))
+        $warnings.Add("The baseline did not precede this turn's member work; root coordinator overhead was recomputed from the root history.")
     }
     $sessionModel = if ($payload.Contains('sessionModel')) { $payload.sessionModel } else { [string]$state.currentRun.sessionModel }
     if ($sessionModel -isnot [string] -or $sessionModel -match '[\r\n\x00]') { throw 'Invalid sessionModel.' }
@@ -237,15 +267,7 @@ try {
     $overheadNote = if ($countedByMember) { "Coordinator usage is in the sole sub-squad's exact ledger." } else { 'Coordinator overhead; no Scribe dispatch.' }
     $orchestrationEntry = "### $timestamp Federation coordinator, turn $turn`n`n* Turn: $turn`n* Request: Federation routing`n* Deliverable: federation state`n* Outcome: $overheadNote`n`n#### Consumption $([char]0x2014) Orchestration`n`n``````json`n$($orderedBlock | ConvertTo-Json)`n``````"
     if (-not $countedByMember -and -not $payload.Contains('orchestration')) { $warnings.Add('Federation coordinator usage uses the documented orchestration estimator floor, not measured or billed telemetry.') }
-    $scratch = Join-Path ([IO.Path]::GetTempPath()) "hve-squad-federation-price-$([guid]::NewGuid().ToString('N'))"
-    $null = [IO.Directory]::CreateDirectory((Join-Path $scratch 'history'))
-    [IO.File]::WriteAllText((Join-Path $scratch 'history' 'Squad Scribe.md'), "# History: Squad Scribe`n`n$orchestrationEntry`n")
-    [IO.File]::Copy((Join-Path $SquadRoot 'members' $payload.subSquads[0].name 'team.md'), (Join-Path $scratch 'team.md'))
-    [IO.File]::Copy((Join-Path $SquadRoot 'consumption-rates.md'), (Join-Path $scratch 'consumption-rates.md'))
-    [IO.File]::Copy($statePath, (Join-Path $scratch 'state.json'))
-    $price = Invoke-SquadLocalScript -Name 'Measure-SquadLedger.ps1' -Arguments @('-SquadRoot', $scratch, '-Format', 'json')
-    if ($price.exitCode -ne 0) { throw "Orchestration pricing failed: $($price.stderr.Trim())" }
-    $priced = $price.stdout | ConvertFrom-Json -AsHashtable
+    $priced = Measure-OrchestrationHistory -HistoryText "# History: Squad Scribe`n`n$orchestrationEntry`n" -TeamPath $teamPath -Root $SquadRoot
     if ($priced.total.turns -ne $orderedBlock.internal_turns -or @($priced.attribution).Count -ne 1 -or $priced.attribution[0].role -ne 'orchestration') {
         throw "Orchestration accounting did not validate: expected $($orderedBlock.internal_turns) turns, priced $($priced.total.turns); $($priced.warnings -join '; ')."
     }
@@ -356,6 +378,5 @@ catch {
 }
 finally {
     if ($lock) { $lock.Dispose() }
-    if ($scratch -and (Test-Path -LiteralPath $scratch)) { [IO.Directory]::Delete($scratch, $true) }
 }
 exit $exitCode

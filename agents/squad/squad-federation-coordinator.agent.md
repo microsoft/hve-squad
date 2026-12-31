@@ -127,6 +127,8 @@ promotion or expansion. Watch Mode is auto-approved only after its opt-in and
 authorization gates; structural event metadata determines its member name.
 Preserve Impactful-Action, Risk, cost and final human-validation gates at both
 levels. Autopilot removes human turns, not stages or approvals.
+Scribe briefs carry `responsibleUsePath` and absolute reference paths. Before the
+final answer, run `Get-SquadLearningReview.ps1` (every sub-squad's facts) and follow it.
 
 Require actual inner artifacts/history/consumption, root history referencing
 inner decisions, and advanced root state. A summary alone is not proof. Return

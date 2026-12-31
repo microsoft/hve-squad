@@ -12,6 +12,8 @@ import {
     bulletField,
     canonicalVerdict,
     headingSlug,
+    movedPaths,
+    parsePrefixMappings,
     parseTables,
     splitSections,
     stripMarkdown,
@@ -192,9 +194,13 @@ export function parseRoster(teamMarkdown) {
         }));
 }
 
-/** Exact roster names win; replacements cover pre-charter rosters and pre-upgrade history. */
+/**
+ * Exact roster names win, and the row an agent leads beats a row that lists it as an alternate (as the
+ * Squad writers pick it). Replacements cover pre-charter rosters and pre-upgrade history.
+ */
 export function findRosterRow(roster, agent) {
-    return roster.find((row) => row.agent === agent || row.alternates.includes(agent))
+    return roster.find((row) => row.agent === agent)
+        ?? roster.find((row) => row.alternates.includes(agent))
         ?? roster.find((row) => row.current?.includes(agent))
         ?? roster.find((row) => row.agent === currentAgent(agent, row.role))
         ?? roster.find((row) => row.alternates.includes(currentAgent(agent, row.role)))
@@ -303,7 +309,8 @@ export function parseHistory(markdown, agent) {
         const backticked = [...raw.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
         const deliverables = (backticked.length ? backticked : [raw.split(' (')[0]])
             .map((item) => item.trim().replace(/\\/g, '/'))
-            .filter((item) => item && !/^(n\/?a|none)$/i.test(item))
+            // Coordinator entries write phrases such as "federation state", which are not files.
+            .filter((item) => /[/.]/.test(item) && !/^(n\/?a|none)$/i.test(item))
             .slice(0, 8);
         let consumption = null;
         const block = body.match(/^####\s+Consumption[^\n]*\n+```json\n([\s\S]*?)\n```/m);
@@ -359,9 +366,15 @@ export async function readRunOutcome(repoRoot, rootPath) {
     return latest;
 }
 
+/** Promotion moves records but never rewrites the append-only history that names their old paths. */
+export async function readPromotionMappings(repoRoot, rootPath) {
+    const text = await readConfinedText(repoRoot, `${SQUAD_BASE}/decisions.md`);
+    return parsePrefixMappings(text).filter(({ to }) => to.startsWith(`${rootPath}/`));
+}
+
 /** Deliverables are recorded relative to the repository or to the squad root. */
-export async function resolveDeliverable(repoRoot, rootPath, deliverable) {
-    for (const candidate of [deliverable, `${rootPath}/${deliverable}`]) {
+export async function resolveDeliverable(repoRoot, rootPath, deliverable, mappings = []) {
+    for (const candidate of [deliverable, `${rootPath}/${deliverable}`, ...movedPaths(deliverable, mappings)]) {
         const entry = await statConfined(repoRoot, candidate);
         if (entry?.stat.isFile()) return entry.relativePath;
     }
@@ -531,12 +544,13 @@ export async function buildMissionView(repoRoot, { rootId, busy = false } = {}) 
     const decisions = parseDecisions(decisionsText);
     const history = await readRootHistory(repoRoot, root.path);
     const runOutcome = await readRunOutcome(repoRoot, root.path);
+    const mappings = await readPromotionMappings(repoRoot, root.path);
 
     const resolved = new Map();
     for (const entry of history) {
         entry.artifacts = [];
         for (const deliverable of entry.deliverables) {
-            if (!resolved.has(deliverable)) resolved.set(deliverable, await resolveDeliverable(repoRoot, root.path, deliverable));
+            if (!resolved.has(deliverable)) resolved.set(deliverable, await resolveDeliverable(repoRoot, root.path, deliverable, mappings));
             entry.artifacts.push({ path: resolved.get(deliverable) ?? deliverable, exists: Boolean(resolved.get(deliverable)) });
         }
     }

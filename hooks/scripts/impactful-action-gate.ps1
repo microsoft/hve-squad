@@ -262,6 +262,106 @@ function Test-SquadUnattendedHook {
     return [bool]([Environment]::GetEnvironmentVariable('HVE_SQUAD_UNATTENDED') -cin @('1', 'true'))
 }
 
+# Squad sessions refuse commands that would print environment secrets into the conversation.
+# Commands are matched in command position and outside quotes, so searching for these words is fine.
+function Test-SquadSecretName {
+    param([string]$Name)
+    if ($Name -match '(?i)_(?:FILE|PATH|DIR|URL|URI|ENDPOINT|NAME|ID)$') { return $false }
+    return $Name -match '(?i)TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|CONNECTION_?STRING|(?:^|_)(?:PAT|SAS|KEY)(?:$|_)'
+}
+
+function Split-SquadShellSegment {
+    param([string]$Command, [string]$Shell)
+    $escape = [char]'`'
+    if ($Shell -eq 'bash') { $escape = [char]'\' }
+    $segments = New-Object System.Collections.Generic.List[string]
+    $current = New-Object System.Text.StringBuilder
+    $quote = [char]0
+    $previous = [char]0
+    foreach ($ch in $Command.ToCharArray()) {
+        if ($quote -ne [char]0) {
+            if ($ch -eq $quote -and -not ($quote -eq [char]'"' -and $previous -eq $escape)) { $quote = [char]0 }
+            [void]$current.Append($ch)
+        }
+        elseif ($ch -eq [char]'"' -or $ch -eq [char]"'") {
+            $quote = $ch
+            [void]$current.Append($ch)
+        }
+        elseif (';|&}'.IndexOf($ch) -ge 0 -or $ch -eq [char]10 -or $ch -eq [char]13 -or ($ch -eq [char]'{' -and $previous -ne [char]'$')) {
+            $segments.Add($current.ToString())
+            [void]$current.Clear()
+        }
+        else {
+            [void]$current.Append($ch)
+        }
+        $previous = $ch
+    }
+    $segments.Add($current.ToString())
+    return $segments.ToArray()
+}
+
+function Test-SquadSecretPrintingCommand {
+    param([string]$Command, [string]$Shell = 'powershell', [int]$Depth = 0)
+    if ([string]::IsNullOrWhiteSpace($Command) -or $Depth -gt 2) { return $false }
+    foreach ($segment in @(Split-SquadShellSegment -Command $Command -Shell $Shell)) {
+        $text = $segment.Trim()
+        if (-not $text) { continue }
+        foreach ($sub in [regex]::Matches($text, '\$\((?<inner>[^()]*)\)')) {
+            if (Test-SquadSecretPrintingCommand -Command $sub.Groups['inner'].Value -Shell $Shell -Depth ($Depth + 1)) { return $true }
+        }
+        # Listing names only is safe.
+        if ($text -match '(?i)^(?:\$\w+\s*=\s*)?\(\s*(?:Get-ChildItem|gci|ls|dir)\s+(?:-Path\s+)?env:[\\/]?\*?\s*\)\.(?:Name|Key)\b') { continue }
+        $text = $text -replace '^[({\s]+', ''
+        $nested = [regex]::Match($text, '(?is)^(?<shell>pwsh|powershell|bash|sh|zsh|cmd)(?:\.exe)?\b.*?\s(?:-c|-command|-lc|/c)\s+(?<inner>.+)$')
+        if ($nested.Success) {
+            $inner = $nested.Groups['inner'].Value.Trim() -replace '^(["''])([\s\S]*)\1$', '$2'
+            $innerShell = 'powershell'
+            if ($nested.Groups['shell'].Value -match '^(?i)(?:bash|sh|zsh)$') { $innerShell = 'bash' }
+            if ($nested.Groups['shell'].Value -eq 'cmd' -and
+                ($inner -match '(?i)^set(?:\s+\w+)?\s*(?:$|[|>&])' -or $inner -match '(?i)%[^%]*(?:TOKEN|SECRET|PASSWORD|KEY)[^%]*%')) { return $true }
+            if (Test-SquadSecretPrintingCommand -Command $inner -Shell $innerShell -Depth ($Depth + 1)) { return $true }
+            continue
+        }
+        $assignment = $text -match '^\$[\w:]+\s*[-+*/]?='
+        $body = ($text -replace '^\$[\w:]+\s*[-+*/]?=\s*', '') -replace '^[({\s]+', ''
+        if ($body -match '(?i)^(?:Get-ChildItem|gci|ls|dir|Get-Item|gi|Get-Content|gc|cat|type|Get-ItemProperty)\b') {
+            foreach ($reference in [regex]::Matches($body, '(?i)(?<![\w$])env:[\\/]?(?<name>[\w*?\[\]]*)')) {
+                $name = $reference.Groups['name'].Value
+                if (-not $name -or $name -match '[*?\[]' -or (Test-SquadSecretName -Name $name)) { return $true }
+            }
+        }
+        $code = [regex]::Replace($body, '''[^'']*''|"(?:(?!\$\()[^"])*"', '""')
+        if ($code -match '(?i)\[(?:System\.)?Environment\]::GetEnvironmentVariables\s*\([^)]*\)(?!\s*\.Keys)') { return $true }
+        if ($body -match '(?i)/proc/(?:self|\d+|\$\$)/environ') { return $true }
+        if ($body -match '(?i)^(?:env|printenv)(?:\s+(?:-0|--null))?\s*(?:$|[>)])' -or
+            $body -match '(?i)^(?:export\s+-p|declare\s+-[xp]+)\s*(?:$|[>)])' -or
+            $body -match '(?i)^set\s*(?:$|[>)])') { return $true }
+        if ($body -match '(?i)^printenv\s+(?<names>[^>]+)') {
+            foreach ($name in @($Matches['names'] -split '\s+')) {
+                if (Test-SquadSecretName -Name $name) { return $true }
+            }
+        }
+        if ($assignment) { continue }
+        if ($code -match '(?i)^(?:(?:Write-Output|Write-Host|echo)\s+)?\[(?:System\.)?Environment\]::GetEnvironmentVariable\s*\(') {
+            $variable = [regex]::Match($body, '(?i)GetEnvironmentVariable\s*\(\s*["'']?(?<name>\w+)')
+            if ($variable.Success -and (Test-SquadSecretName -Name $variable.Groups['name'].Value)) { return $true }
+        }
+        # Tests such as [bool]$env:X or $env:X.Length print no value.
+        $visible = $body -replace "'[^']*'", "''"
+        $visible = $visible -replace '(?i)(?:\[bool\]|-not\s+|!)\s*\$env:\w+|\[string\]::IsNullOr(?:Empty|WhiteSpace)\(\s*\$env:\w+\s*\)|\$env:\w+\.Length', ''
+        $prints = $visible -match '(?i)^(?:echo|printf|write|Write-Output|Write-Host|Write-Information|Write-Warning|Write-Error|Write-Verbose|Out-Host|Out-Default|Out-String)\b' -or
+            $visible.StartsWith('"') -or
+            $visible -match '(?i)^\$\{?env:\w+\}?(?:\.\w+(?:\(\))?)*\s*(?:$|[>)])'
+        if (-not $prints) { continue }
+        $references = @([regex]::Matches($visible, '(?i)\$\{?env:(?<name>\w+)'))
+        if ($Shell -eq 'bash') { $references += @([regex]::Matches($visible, '\$\{?(?<name>[A-Z_][A-Z0-9_]*)(?!\w|:\+)')) }
+        foreach ($reference in $references) {
+            if (Test-SquadSecretName -Name $reference.Groups['name'].Value) { return $true }
+        }
+    }
+    return $false
+}
+
 function Get-SquadHookRole {
     param($HookPayload)
     foreach ($key in @('role', 'targetRole', 'target_role', 'squadRole', 'squad_role')) {
@@ -623,7 +723,6 @@ try { $payload = $input_raw | ConvertFrom-Json } catch { $payload = $null }
 
 if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) {
     $batchDecisions = [System.Collections.Generic.List[object]]::new()
-    $batchWithoutOpinion = $false
     $batchScript = $MyInvocation.MyCommand.Path
     if ([string]::IsNullOrWhiteSpace($batchScript)) {
         Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): cannot resolve the script for batch evaluation."}'
@@ -655,10 +754,7 @@ if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) 
             Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate (hook-runtime-failure): batched shell evaluation failed."}'
             exit 0
         }
-        if ([string]::IsNullOrWhiteSpace($childOutput) -or $childOutput -ceq '{}') {
-            $batchWithoutOpinion = $true
-            continue
-        }
+        if ([string]::IsNullOrWhiteSpace($childOutput) -or $childOutput -ceq '{}') { continue }
         try { $decision = $childOutput | ConvertFrom-Json } catch { $decision = $null }
         if ($null -eq $decision -or [string](Get-PropValue $decision 'permissionDecision') -notin @('allow', 'ask', 'deny')) {
             Write-Output '{"permissionDecision":"deny","permissionDecisionReason":"Impactful-Action Gate: batched shell evaluation returned an invalid decision."}'
@@ -670,11 +766,6 @@ if ($null -ne $payload -and (Test-PropPresent -Obj $payload -Name 'toolCalls')) 
     $questions = @($batchDecisions | Where-Object { [string](Get-PropValue $_ 'permissionDecision') -ceq 'ask' })
     if ($denials.Count -gt 0) { $denials[0] | ConvertTo-Json -Compress; exit 0 }
     if ($questions.Count -gt 0) { $questions[0] | ConvertTo-Json -Compress; exit 0 }
-    # Grant only when every batched call passed a Squad check; otherwise keep host defaults.
-    if ($batchDecisions.Count -gt 0 -and -not $batchWithoutOpinion) {
-        Write-Output '{"permissionDecision":"allow"}'
-        exit 0
-    }
     Write-Output '{}'
     exit 0
 }
@@ -758,6 +849,13 @@ if ($squadSkillScriptSignal) {
 if (-not $squadSkillScriptSignal -and -not (Test-SquadManagedHookContext -HookPayload $payload)) {
     # No opinion outside Squad: an empty object keeps the host's own permission prompts.
     Write-Output '{}'
+    exit 0
+}
+
+$shellName = 'powershell'
+if ([string](Get-PropValue $payload 'toolName') -eq 'bash') { $shellName = 'bash' }
+if (Test-SquadSecretPrintingCommand -Command ([string](Get-PropValue $toolArgs 'command')) -Shell $shellName) {
+    Write-Output (@{ permissionDecision = 'deny'; permissionDecisionReason = 'Impactful-Action Gate (connection-secret-read-blocked): this command would print environment secrets into the session, which Squad sessions never allow. Read only the non-secret variable you need, for example $env:COPILOT_HOME, or list names with (Get-ChildItem Env:).Name (bash: compgen -e).' } | ConvertTo-Json -Compress)
     exit 0
 }
 
@@ -1550,5 +1648,6 @@ if ($isImpactful) {
     $out = @{ permissionDecision = 'ask'; permissionDecisionReason = $reason } | ConvertTo-Json -Compress
     Write-Output $out
 } else {
-    Write-Output '{"permissionDecision":"allow"}'
+    # The gate only restricts: an allow here would skip the host's own permission prompt.
+    Write-Output '{}'
 }

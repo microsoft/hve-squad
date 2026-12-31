@@ -3424,6 +3424,9 @@ function Get-ExactLedgerUsageLocal {
         $Warnings.Add("WARN: exact native usage is incomplete: $(@($snapshot.problems) -join ' ')")
         return $null
     }
+    if ($snapshot.PSObject.Properties['unclassifiedTokenTypes'] -and @($snapshot.unclassifiedTokenTypes).Count) {
+        $Warnings.Add("WARN: billed token type(s) '$(@($snapshot.unclassifiedTokenTypes) -join "', '")' are not recognized; their billed cost is included exactly, and their token counts come from the host's usage totals.")
+    }
     if ($snapshot.attributionStatus -ne 'complete') {
         $Warnings.Add("WARN: exact per-role attribution is incomplete: $(@($snapshot.attributionProblems) -join ' ')")
         return $null
