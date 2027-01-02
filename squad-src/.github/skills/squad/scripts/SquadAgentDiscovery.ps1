@@ -50,6 +50,45 @@ function Get-DeclaredPluginAgentPath {
     }
 }
 
+function Get-SquadHostCopilotHome {
+    if ($env:COPILOT_HOME) { return [IO.Path]::GetFullPath($env:COPILOT_HOME) }
+    Join-Path ([Environment]::GetFolderPath('UserProfile')) '.copilot'
+}
+
+function Test-SquadCopiedHookRuntime {
+    param([string]$RepoRoot, [Parameter(Mandatory)][string]$ScriptRoot)
+    if (-not $RepoRoot) { return $false }
+    $repository = [IO.Path]::GetFullPath($RepoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $runtime = [IO.Path]::GetFullPath($ScriptRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $relative = [IO.Path]::GetRelativePath($repository, $runtime)
+    if ($relative -eq '..' -or $relative -match '^\.\.[\\/]' -or [IO.Path]::IsPathRooted($relative)) { return $false }
+    $segments = @($relative -split '[\\/]')
+    return $segments.Count -ge 2 -and $segments[-1] -ieq 'runtime' -and $segments[-2] -ieq 'hve-squad'
+}
+
+function Get-SquadInstalledPluginAgentPath {
+    $installedRoot = Join-Path (Get-SquadHostCopilotHome) 'installed-plugins'
+    if (-not (Test-Path -LiteralPath $installedRoot -PathType Container)) { return @() }
+    $paths = [Collections.Generic.List[string]]::new()
+    foreach ($marketplace in @(Get-ChildItem -LiteralPath $installedRoot -Directory -ErrorAction SilentlyContinue | Sort-Object FullName)) {
+        $candidates = [Collections.Generic.List[string]]::new()
+        foreach ($plugin in @(Get-ChildItem -LiteralPath $marketplace.FullName -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -ieq 'hve-squad' } | Sort-Object FullName)) {
+            $candidates.Add($plugin.FullName)
+        }
+        if ($marketplace.Name -ieq 'hve-squad') { $candidates.Add($marketplace.FullName) }
+        foreach ($candidate in $candidates | Select-Object -Unique) {
+            $manifestPath = Join-Path $candidate 'plugin.json'
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { continue }
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+            if ($manifest -isnot [Collections.IDictionary] -or $manifest['name'] -ne 'hve-squad') { continue }
+            $declared = @(Get-DeclaredPluginAgentPath -PluginRoot $candidate -ManifestPath $manifestPath -Context 'installed')
+            foreach ($path in $declared) { if ($path) { $paths.Add($path) } }
+        }
+    }
+    @($paths | Select-Object -Unique)
+}
+
 function Get-SquadAgentFile {
     param([string]$RepoRoot, [Parameter(Mandatory)][string]$ScriptRoot)
 
@@ -109,6 +148,9 @@ function Get-SquadAgentFile {
             (Join-Path $parent 'hve-core/.github/agents'),
             (Join-Path $parent 'hve-core/agents')
         )
+        if (Test-SquadCopiedHookRuntime -RepoRoot $RepoRoot -ScriptRoot $ScriptRoot) {
+            $paths += @(Get-SquadInstalledPluginAgentPath)
+        }
     }
 
     $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }

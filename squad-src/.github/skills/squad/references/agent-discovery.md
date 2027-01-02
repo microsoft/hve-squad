@@ -28,6 +28,13 @@ installation that split Squad and HVE Core across plugin roots. When present,
 it must be a JSON array of absolute enabled plugin roots and replaces sibling
 guesses. Do not set it for the current self-contained plugin.
 
+A repository hook runtime copied by `squad-init-hooks` has no plugin manifest
+ancestor. When `SQUAD_ACTIVE_PLUGIN_ROOTS` is unset, that copied runtime resolves
+agents from the installed `hve-squad` plugin under the host's Copilot home
+(`$COPILOT_HOME`, or `~/.copilot`). Repository-local agents stay ahead of this
+fallback, and a present `SQUAD_ACTIVE_PLUGIN_ROOTS` remains authoritative,
+including an empty array.
+
 ```powershell
 $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @('<host-advertised active companion root>') -Compress
 & '<squad skill>/scripts/Get-SquadInitContext.ps1' -RepoRoot '<repo>' -Role security
