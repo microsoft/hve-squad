@@ -1123,4 +1123,5 @@ Source: `squad-src/.github/skills/squad/extensions/hve-squad-studio/extension.mj
 | HOOK-02 | Squad sessions deny shell commands that would print environment secrets, while listing names and reading non-secret variables still work; nothing changes outside Squad | `scripts/plugin-hooks/impactful-action-gate.ps1`; `ConnectionIsolation.Tests.ps1` |
 | HOOK-03 | The state write guard denies a `create` over an existing append-only squad file only in Squad sessions, for Windows and POSIX paths | `scripts/plugin-hooks/state-write-guard.ps1`; `ConnectionIsolation.Tests.ps1` |
 | HOOK-04 | While intake is Not-Ready, analyst or product-owner remediation runs even when its agent also fills another role, such as `Squad Analyst` as a `researcher` Alternate | `scripts/plugin-hooks/dispatch-guards.ps1`; `Build-SquadPlugin.Tests.ps1` |
+| HOOK-05 | A repository hook runtime copied by `squad-init-hooks` resolves the installed `hve-squad` plugin agents when no active plugin inventory is set, while repository-local agents stay first and an explicit inventory stays authoritative | `squad-src/.github/skills/squad/scripts/SquadAgentDiscovery.ps1`; `AgentDiscovery.Tests.ps1` |
 

@@ -27,15 +27,22 @@ BeforeAll {
     function New-AgentLayout {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
             Justification = 'Creates only isolated Pester TestDrive fixtures.')]
-        param([switch]$Synced, [switch]$Bundled)
+        param([switch]$Synced, [switch]$Bundled, [switch]$Installed)
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $repo = Join-Path $base 'consumer repo'
         $null = [IO.Directory]::CreateDirectory($repo)
         $squad = Join-Path $base 'installed-plugins/market/hve-squad'
         $core = Join-Path $base 'installed-plugins/market/hve-squad-hve-core'
+        $copilotHome = $null
         if ($Synced) {
             $squad = Join-Path $base 'agentPlugins/squad-source/current-squad'
             $core = Join-Path $base 'agentPlugins/core-source/current-core'
+        }
+        if ($Installed) {
+            $copilotHome = Join-Path $base 'copilot-home'
+            $squad = Join-Path $copilotHome 'installed-plugins/hve-squad/hve-squad'
+            $core = $squad
+            $Bundled = $true
         }
         if ($Bundled) { $core = $squad }
         $skill = Join-Path $squad 'skills/squad'
@@ -55,7 +62,7 @@ BeforeAll {
         else {
             [IO.File]::WriteAllText((Join-Path $core 'plugin.json'), '{"name":"hve-core","agents":[".github/agents/security/security-planner.agent.md"]}')
         }
-        [pscustomobject]@{ Repo = $repo; Squad = $squad; Core = $core; Scripts = Join-Path $skill 'scripts'; Base = $base }
+        [pscustomobject]@{ Repo = $repo; Squad = $squad; Core = $core; Scripts = Join-Path $skill 'scripts'; Base = $base; CopilotHome = $copilotHome }
     }
 
     function Read-AgentIndex {
@@ -69,6 +76,25 @@ BeforeAll {
         param($Layout, [string[]]$AvailableSkill = @())
         $module = Import-Module (Join-Path $Layout.Scripts 'SquadCoordinator.psm1') -Force -PassThru -DisableNameChecking
         try { Get-SquadSkillIndex -RepoRoot $Layout.Repo -AvailableSkill $AvailableSkill }
+        finally { Remove-Module $module.Name -Force }
+    }
+
+    function New-CopiedHookRuntime {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Creates only isolated Pester TestDrive fixtures.')]
+        param($Layout)
+        $target = Join-Path $Layout.Repo '.github/hooks'
+        $runtime = Join-Path $target 'hve-squad/runtime'
+        $null = [IO.Directory]::CreateDirectory($runtime)
+        Copy-Item -Path (Join-Path $Layout.Scripts '*') -Destination $runtime -Recurse -Force
+        [IO.File]::WriteAllText((Join-Path $target 'hve-squad.json'), '{"_generatedBy":"squad-init-hooks"}')
+        $runtime
+    }
+
+    function Read-RuntimeAgentIndex {
+        param($Layout, [string]$Runtime)
+        $module = Import-Module (Join-Path $Runtime 'SquadCoordinator.psm1') -Force -PassThru -DisableNameChecking
+        try { Get-SquadAgentIndex -RepoRoot $Layout.Repo }
         finally { Remove-Module $module.Name -Force }
     }
 }
@@ -279,5 +305,93 @@ Describe 'Bundled and legacy plugin agent discovery (COORD-13)' {
         [IO.File]::WriteAllText((Join-Path $layout.Core 'plugin.json'), '{"agents":["../stale/agents"]}')
         $env:SQUAD_ACTIVE_PLUGIN_ROOTS = ConvertTo-Json -InputObject @($layout.Core) -Compress
         { Read-AgentIndex $layout } | Should -Throw '*Agent path leaves active plugin*'
+    }
+
+    It 'resolves installed hve-squad agents from a copied repository hook runtime' {
+        $layout = New-AgentLayout -Installed
+        $runtime = New-CopiedHookRuntime $layout
+        $previousCopilotHome = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = $layout.CopilotHome
+            $index = Read-RuntimeAgentIndex $layout $runtime
+            $index.ContainsKey('Squad Researcher') | Should -BeTrue
+            $index['Squad Researcher'].path | Should -BeExactly (Join-Path $layout.Squad 'agents/squad/squad-researcher.agent.md')
+            $index.ContainsKey('Security Planner') | Should -BeTrue
+            $index['Security Planner'].path | Should -BeExactly (Join-Path $layout.Squad '.github/agents/security/security-planner.agent.md')
+        }
+        finally {
+            if ($null -eq $previousCopilotHome) { Remove-Item Env:COPILOT_HOME -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_HOME = $previousCopilotHome }
+        }
+    }
+
+    It 'keeps an explicit active inventory authoritative in a copied hook runtime' {
+        $layout = New-AgentLayout -Installed
+        $runtime = New-CopiedHookRuntime $layout
+        $previousCopilotHome = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = $layout.CopilotHome
+            $env:SQUAD_ACTIVE_PLUGIN_ROOTS = '[]'
+            $index = Read-RuntimeAgentIndex $layout $runtime
+            $index.ContainsKey('Squad Researcher') | Should -BeFalse
+            $index.ContainsKey('Security Planner') | Should -BeFalse
+        }
+        finally {
+            if ($null -eq $previousCopilotHome) { Remove-Item Env:COPILOT_HOME -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_HOME = $previousCopilotHome }
+        }
+    }
+
+    It 'keeps repository-local agents ahead of installed plugin agents in a copied hook runtime' {
+        $layout = New-AgentLayout -Installed
+        $runtime = New-CopiedHookRuntime $layout
+        $local = Join-Path $layout.Repo '.github/agents/squad-researcher.agent.md'
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $local))
+        [IO.File]::WriteAllText($local, "---`nname: Squad Researcher`n---`n")
+        $previousCopilotHome = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = $layout.CopilotHome
+            $index = Read-RuntimeAgentIndex $layout $runtime
+            $index['Squad Researcher'].path | Should -BeExactly $local
+            $index['Security Planner'].path | Should -BeExactly (Join-Path $layout.Squad '.github/agents/security/security-planner.agent.md')
+        }
+        finally {
+            if ($null -eq $previousCopilotHome) { Remove-Item Env:COPILOT_HOME -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_HOME = $previousCopilotHome }
+        }
+    }
+
+    It 'does not scan installed plugin agents outside a copied hook runtime' {
+        $sourceLayout = New-AgentLayout -Synced
+        $installedLayout = New-AgentLayout -Installed
+        [IO.File]::WriteAllText(
+            (Join-Path $installedLayout.Squad 'agents/squad/installed-only.agent.md'),
+            "---`nname: Installed Only Agent`n---`n"
+        )
+        $previousCopilotHome = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = $installedLayout.CopilotHome
+            $index = Read-AgentIndex $sourceLayout
+            $index.ContainsKey('Installed Only Agent') | Should -BeFalse
+        }
+        finally {
+            if ($null -eq $previousCopilotHome) { Remove-Item Env:COPILOT_HOME -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_HOME = $previousCopilotHome }
+        }
+    }
+
+    It 'rejects an installed plugin agent path that leaves the installed plugin' {
+        $layout = New-AgentLayout -Installed
+        $runtime = New-CopiedHookRuntime $layout
+        [IO.File]::WriteAllText((Join-Path $layout.Squad 'plugin.json'), '{"name":"hve-squad","agents":["../outside/agents"]}')
+        $previousCopilotHome = $env:COPILOT_HOME
+        try {
+            $env:COPILOT_HOME = $layout.CopilotHome
+            { Read-RuntimeAgentIndex $layout $runtime } | Should -Throw '*Agent path leaves installed plugin*'
+        }
+        finally {
+            if ($null -eq $previousCopilotHome) { Remove-Item Env:COPILOT_HOME -ErrorAction SilentlyContinue }
+            else { $env:COPILOT_HOME = $previousCopilotHome }
+        }
     }
 }
